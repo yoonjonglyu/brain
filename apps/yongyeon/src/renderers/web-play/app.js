@@ -171,7 +171,7 @@ async function ensureStageInitialized() {
             const zone = world?.zones?.find((z) => z.id === aria?.zoneId);
             stage?.playMotionClip?.('emote_greeting_bow', { once: true });
             soundscape.playChime('greet');
-            showSpeech(`용연까지 걸어와 주셔서 반가워요! 지금 '${zone?.name || '연못'}'에 있어요.`);
+            showSpeech(`어서 오세요. 지금 '${zone?.name || '연못'}'에 머물고 있어요.`);
           },
           onFootstep: () => soundscape.playFootstep(),
           onBellRing: () => soundscape.playBell(),
@@ -185,7 +185,7 @@ async function ensureStageInitialized() {
           stage?.triggerCollabBeam?.('aria', bot.id, bot.state?.accentColor || '#f59e0b', '대화');
           const res = await api('/api/world/hideout/chat', {
             method: 'POST',
-            body: JSON.stringify({ botId: bot.id, message: '지금 어떤 작업 중이야?' }),
+            body: JSON.stringify({ botId: bot.id, message: '지금 어떤 작업을 진행 중인가요?' }),
           });
           if (res?.ok) {
             applyWorld(res.world);
@@ -203,9 +203,9 @@ async function ensureStageInitialized() {
         });
         preferredRenderer = '2d';
         if (reason === 'WEBGL_UNAVAILABLE') {
-          showSpeech('이 브라우저/기기에서 WebGL이 비활성화되어 2D 컴퍼니 오피스 모드로 표시됩니다.');
+          showSpeech('이 브라우저에서는 WebGL이 비활성화되어 오피스 뷰로 표시됩니다.');
         } else {
-          showSpeech(`3D 로드 오류: ${reason.slice(0, 120)} (2D 컴퍼니 오피스 모드로 전환됨)`);
+          showSpeech(`산사 뷰를 불러오지 못해 오피스 뷰로 전환했습니다. (${reason.slice(0, 90)})`);
         }
       }
     } else {
@@ -214,7 +214,7 @@ async function ensureStageInitialized() {
         stage?.triggerCollabBeam?.('aria', bot.id, bot.state?.accentColor || '#f59e0b', '대화');
         const res = await api('/api/world/hideout/chat', {
           method: 'POST',
-          body: JSON.stringify({ botId: bot.id, message: '지금 어떤 작업 중이야?' }),
+          body: JSON.stringify({ botId: bot.id, message: '지금 어떤 작업을 진행 중인가요?' }),
         });
         if (res?.ok) {
           applyWorld(res.world);
@@ -232,8 +232,8 @@ async function ensureStageInitialized() {
       });
     }
 
-    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 컴퍼니';
-    document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '2D 전환' : '3D 전환';
+    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '산사 뷰' : '오피스 뷰';
+    document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '오피스 뷰' : '산사 뷰';
     stage.setCameraPreset(activeCamPreset);
     updateCameraHud();
     if (world) stage.update(world);
@@ -271,12 +271,12 @@ function updateCameraHud() {
   if (is3d && officePopover) officePopover.hidden = true;
   if (stageChatInput) {
     stageChatInput.placeholder = is3d
-      ? '3D 용연에서 Aria에게 바로 말 걸기...'
-      : '2D 컴퍼니 오피스에서 Aria에게 말 걸기...';
+      ? 'Aria에게 바로 말을 걸어보세요...'
+      : '오피스에서 Aria에게 말을 걸어보세요...';
   }
   if (hint) {
     hint.textContent = !is3d
-      ? '방 클릭 Aria 이동 · 팀원 클릭 협업 대화 (2D 컴퍼니 오피스)'
+      ? '방 클릭 Aria 이동 · 팀원 클릭 협업 대화'
       : isWalk
         ? 'WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭'
         : '드래그 회전 · 휠 확대 · 정자 클릭 Aria 이동';
@@ -372,7 +372,7 @@ function renderBrief() {
   }
   const jumpBtn = document.createElement('button');
   jumpBtn.className = 'btn btn-sm btn-primary';
-  jumpBtn.textContent = '3D에서 Aria 만나기 →';
+  jumpBtn.textContent = '용연에서 Aria 만나기 →';
   jumpBtn.onclick = async () => {
     switchTab('sanctuary');
     await ensureStageInitialized();
@@ -674,7 +674,7 @@ function renderSpiritsRail() {
         talk.onclick = async () => {
           const res = await api('/api/world/hideout/chat', {
             method: 'POST',
-            body: JSON.stringify({ botId: r.id, message: '지금 어떤 작업 중이야?' }),
+            body: JSON.stringify({ botId: r.id, message: '지금 어떤 작업을 진행 중인가요?' }),
           });
           if (res?.ok) {
             applyWorld(res.world);
@@ -977,13 +977,13 @@ async function triggerProximityInteraction() {
     return;
   }
   if (currentProximity.kind === 'aria') {
-    await triggerEmote(currentProximity.emote || 'wave', '용연까지 걸어와 주셔서 반가워요!');
+    await triggerEmote(currentProximity.emote || 'wave', '반가워요, 잠시 이야기 나눠요.');
     return;
   }
   if (currentProximity.kind === 'bot' && currentProximity.botId) {
     const res = await api('/api/world/hideout/chat', {
       method: 'POST',
-      body: JSON.stringify({ botId: currentProximity.botId, message: '지금 어떤 작업 중이야?' }),
+      body: JSON.stringify({ botId: currentProximity.botId, message: '지금 어떤 작업을 진행 중인가요?' }),
     });
     if (res?.ok) {
       applyWorld(res.world);
@@ -1188,7 +1188,7 @@ function renderAvatarStatus(meta) {
       presetBtn.hidden = meta.filename === 'aria-yongyeon-vrm.vrm';
     }
   } else {
-    badge.textContent = '내장 3D';
+    badge.textContent = '기본 아리아';
     badge.className = 'status-badge badge-ready';
     resetBtn.hidden = true;
     if (presetBtn) presetBtn.hidden = false;
@@ -1249,7 +1249,7 @@ async function uploadAvatarFile(file) {
     const origText = btnPreset.textContent;
     btnPreset.disabled = true;
     btnPreset.textContent = '⏳ VRM 적용 중...';
-    showSpeech('CC0 아리아 VRM을 준비하고 있어요...');
+    showSpeech('아리아 VRM 아바타를 준비하고 있습니다...');
     try {
       const res = await fetch('/api/world/avatar/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
       const data = await res.json().catch(() => ({}));
@@ -1282,7 +1282,7 @@ async function uploadAvatarFile(file) {
     if (data?.ok) {
       renderAvatarStatus(null);
       stage?.resetDefaultAvatar?.();
-      showSpeech('귀여운 내장 3D Aria 아바타로 복원했어요.');
+      showSpeech('기본 아리아 아바타로 복원했습니다.');
     }
   });
 

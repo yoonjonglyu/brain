@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>아리아 라이브 — 용연 1인 방송 · 미연시 스튜디오</title>
+  <title>아리아 라이브 — 용연 실시간 대화 스튜디오</title>
   <script type="importmap">
   {
     "imports": {
@@ -17,7 +17,7 @@
 </head>
 <body>
   <div class="live-shell" id="live-shell">
-    <canvas id="live-canvas" aria-label="아리아 라이브 3D 스튜디오"></canvas>
+    <canvas id="live-canvas" aria-label="아리아 라이브 스튜디오"></canvas>
 
     <!-- Top Broadcast Bar -->
     <header class="live-topbar" id="live-topbar">
@@ -79,15 +79,15 @@
         </form>
         <div class="topic-form" style="margin-top:6px;">
           <select id="live-voice-select" class="live-select" aria-label="아리아 목소리" style="width:100%;">
-            <option value="browser:local">Browser local TTS</option>
-            <option value="windows-sapi">Windows local SAPI</option>
-            <option value="custom-url">Configured TTS URL</option>
-            <option value="custom-cmd">Configured TTS command</option>
-            <option value="gemini:Leda">아리아 · 레다 (발랄·청량 연기형 · 추천)</option>
-            <option value="gemini:Aoede">아리아 · 아오이데 (부드럽고 다정 · 연기형)</option>
-            <option value="gemini:Zephyr">아리아 · 제퍼 (활기찬 방송 톤 · 연기형)</option>
-            <option value="gemini:Callirrhoe">아리아 · 칼리로에 (편안한 심야 톤 · 연기형)</option>
-            <option value="edge:ko-KR-SunHiNeural">선희 (Edge 기본 TTS)</option>
+            <option value="browser:local">브라우저 기본 음성</option>
+            <option value="windows-sapi">Windows 로컬 음성 (SAPI)</option>
+            <option value="custom-url">사용자 지정 TTS URL</option>
+            <option value="custom-cmd">사용자 지정 TTS 명령</option>
+            <option value="gemini:Leda">아리아 · 레다 (맑고 경쾌한 톤 · 추천)</option>
+            <option value="gemini:Aoede">아리아 · 아오이데 (부드럽고 차분한 톤)</option>
+            <option value="gemini:Zephyr">아리아 · 제퍼 (활기찬 대화 톤)</option>
+            <option value="gemini:Callirrhoe">아리아 · 칼리로에 (잔잔한 심야 톤)</option>
+            <option value="edge:ko-KR-SunHiNeural">선희 (Edge 기본 음성)</option>
           </select>
         </div>
       </div>
@@ -97,7 +97,7 @@
 
     <!-- Bottom Visual-Novel Dialogue & Floating Choices -->
     <section class="live-vn-overlay" id="live-vn-overlay">
-      <div class="live-choices" id="live-choices" role="group" aria-label="미연시 선택지"></div>
+      <div class="live-choices" id="live-choices" role="group" aria-label="추천 답변 선택지"></div>
 
       <article class="live-dialogue-box" id="live-dialogue-box">
         <div class="dialogue-head">
@@ -116,11 +116,11 @@
         <p class="dialogue-text" id="live-dialogue-text" title="클릭하면 전체 대사를 즉시 표시합니다">아리아 라이브 스튜디오를 준비 중이에요...</p>
 
         <div class="dialogue-reactions">
-          <button type="button" class="react-btn" data-react="안녕! 오늘도 방송 화이팅!" title="인사">👋 인사</button>
-          <button type="button" class="react-btn" data-react="따뜻한 차 한 잔 마시자" title="차">🍵 차</button>
-          <button type="button" class="react-btn" data-react="오늘따라 정말 귀엽네!" title="칭찬">✨ 감탄</button>
-          <button type="button" class="react-btn" data-react="오늘 목표 해냈어! 축하해줘" title="축하">🎉 축하</button>
-          <button type="button" class="react-btn" data-react="잠깐 쉬면서 이야기하자" title="휴식">🌙 휴식</button>
+          <button type="button" class="react-btn" data-react="안녕하세요, 오늘도 잘 부탁해요." title="인사">👋 인사</button>
+          <button type="button" class="react-btn" data-react="따뜻한 차 한 잔 같이 할까요?" title="차">🍵 차</button>
+          <button type="button" class="react-btn" data-react="오늘 분위기가 참 좋네요." title="공감">✨ 공감</button>
+          <button type="button" class="react-btn" data-react="오늘 목표를 마쳤어요!" title="축하">🎉 축하</button>
+          <button type="button" class="react-btn" data-react="잠깐 쉬면서 이야기 나눠요." title="휴식">🌙 휴식</button>
         </div>
 
         <form class="live-input-row" id="live-chat-form">

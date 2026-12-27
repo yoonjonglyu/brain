@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>용연(龍淵) — 3D 수묵 산사 · Aria 동행 공간</title>
+  <title>용연(龍淵) — 수묵 산사 · Aria 동행 공간</title>
   <script type="importmap">
   {
     "imports": {
@@ -22,13 +22,13 @@
         <img class="brand-avatar" id="brand-avatar" src="/api/assets/aria/idle.png" alt="Aria" />
         <div>
           <h1>용연 <span class="hanja">龍淵</span></h1>
-          <p class="subtitle">수묵 3D 산사 · Aria 동행 월드모델</p>
+          <p class="subtitle">수묵 산사 · Aria 동행 공간</p>
         </div>
       </div>
 
       <nav class="primary-tabs" aria-label="주 탐색">
         <button class="nav-tab active" data-tab="feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
-        <button class="nav-tab" data-tab="sanctuary">3D 용연 · 작업</button>
+        <button class="nav-tab" data-tab="sanctuary">용연 공간 · 협업</button>
         <button class="nav-tab" data-tab="live">🎙️ 아리아 라이브</button>
         <button class="nav-tab" data-tab="make">만들기 · 예측</button>
       </nav>
@@ -102,11 +102,11 @@
                   <button type="button" class="cam-btn" id="btn-2d-huddle" title="중앙 스탠드업 광장으로 팀원 소집">📣 스탠드업</button>
                 </div>
                 <div class="stage-badges">
-                  <span class="status-pill" id="stage-mode-badge">3D 수묵</span>
+                  <span class="status-pill" id="stage-mode-badge">산사 뷰</span>
                   <span class="status-pill" id="stage-tick-badge">tick #0</span>
                   <span class="status-pill" id="stage-weather-badge">clear</span>
                   <button class="cam-btn" id="btn-photo-mode" title="포토 모드 & 스냅샷 저장 (P)">📷</button>
-                  <button class="cam-btn" id="btn-toggle-render" title="3D/2D 뷰 전환">2D 전환</button>
+                  <button class="cam-btn" id="btn-toggle-render" title="산사 뷰 / 오피스 뷰 전환">오피스 뷰</button>
                 </div>
               </div>
               <div class="office-2d-popover" id="office-2d-popover" hidden role="dialog" aria-label="2D 컴퍼니 협업 패널"></div>
@@ -125,7 +125,7 @@
                   <button type="button" class="emote-btn" data-emote="celebrate" title="축하">🎉 축하</button>
                 </div>
                 <form class="stage-chat-form" id="stage-chat-form">
-                  <input id="stage-chat-input" type="text" autocomplete="off" placeholder="3D 용연에서 Aria에게 바로 말 걸기..." />
+                  <input id="stage-chat-input" type="text" autocomplete="off" placeholder="Aria에게 바로 말을 걸어보세요..." />
                   <button type="submit" class="btn btn-primary btn-sm">전송</button>
                 </form>
               </div>
@@ -167,16 +167,16 @@
               <div class="doll-intention-pill" id="doll-intention-pill" hidden></div>
               <div class="avatar-dropzone" id="avatar-dropzone">
                 <div class="avatar-dropzone-head">
-                  <span>3D 아바타 (VRM / GLB)</span>
-                  <span class="status-badge badge-ready" id="avatar-status-badge">내장 아리아</span>
+                  <span>아바타 설정 (VRM / GLB)</span>
+                  <span class="status-badge badge-ready" id="avatar-status-badge">기본 아리아</span>
                 </div>
-                <p class="avatar-hint">`.vrm`/`.glb` 파일을 여기나 3D 화면에 끌어다 놓거나, 원클릭으로 CC0 아리아 VRM·기본 3D를 전환하세요.</p>
+                <p class="avatar-hint">VRM·GLB 파일을 끌어다 놓거나, 기본 아리아 아바타로 바로 전환할 수 있습니다.</p>
                 <div class="avatar-actions">
                   <input type="file" id="avatar-file-input" accept=".vrm,.glb" hidden />
                   <button type="button" class="btn btn-sm btn-primary" id="btn-avatar-preset">🐉 아리아 VRM 적용</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-avatar-reset" hidden>✨ 기본 3D 복원</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-avatar-reset" hidden>✨ 기본 아바타 복원</button>
                   <button type="button" class="btn btn-sm" id="btn-avatar-upload">📁 파일 업로드</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-face-mirror" title="로컬 GNM 사이드카(127.0.0.1:3399)와 연결해 실시간 표정 미러링을 켭니다">🎭 표정 미러 OFF</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-face-mirror" title="로컬 표정 인식 사이드카와 연결해 실시간 표정 미러링을 켭니다">🎭 표정 미러 OFF</button>
                 </div>
                 <div class="motion-row">
                   <select id="motion-clip-select" class="btn btn-sm motion-select" aria-label="아리아 모션 클립">
@@ -185,7 +185,7 @@
                   <button type="button" class="btn btn-sm btn-ghost" id="btn-motion-play">▶ 재생</button>
                 </div>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-walk-to-aria">3D에서 Aria에게 다가가기</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-walk-to-aria">Aria 곁으로 다가가기</button>
             </div>
             <div class="rail-head">
               <h3>이 성역에 함께 있는 존재</h3>
@@ -212,12 +212,12 @@
         </div>
       </section>
 
-      <!-- TAB 4: Aria Live Studio (1인 방송 · 미연시, lazy-loaded isolated iframe) -->
+      <!-- TAB 4: Aria Live Studio (isolated interactive voice/talk session) -->
       <section class="view" id="view-live">
         <div class="live-embed-bar">
           <div>
             <strong>🎙️ 아리아 라이브 스튜디오</strong>
-            <span class="live-embed-sub">1인 방송 · 미연시 전용 격리 세션 (`aria-live-studio`)</span>
+            <span class="live-embed-sub">실시간 음성·대화 전용 공간 (독립 세션)</span>
           </div>
           <a href="/live" target="_blank" rel="noopener" class="btn btn-sm btn-primary">↗ 새 창으로 열기 (/live)</a>
         </div>
@@ -243,7 +243,7 @@
           <article class="card">
             <div class="card-head">
               <div>
-                <p class="eyebrow">Muse Spaces · 자동화</p>
+                <p class="eyebrow">성역 루틴 · 자동화</p>
                 <h3>용연 루틴</h3>
               </div>
             </div>

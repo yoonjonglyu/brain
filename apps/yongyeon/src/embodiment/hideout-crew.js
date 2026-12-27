@@ -134,30 +134,29 @@ export function replyAsHideoutBot(bot, message, state) {
   if (/고마워|좋아|멋져|수고|축하|nice|good/.test(lower)) emote = 'celebrate';
   else if (/설계|분석|코드|작업|집중|계획|help/.test(lower)) emote = 'focus';
 
-  const provTag = bot?.provenance === 'brain-profile' ? 'Brain 프로필 연동' : '아지트 로컬';
-  const taskLine = bot?.state?.currentTask ? ` 현재 담당은 '${bot.state.currentTask}'이에요.` : '';
-  const collabLine = lastCollab ? ` 방금 협업 로그: "${lastCollab.summary}"` : '';
+  const taskLine = bot?.state?.currentTask ? ` 지금은 '${bot.state.currentTask}' 작업을 맡고 있어요.` : '';
+  const collabLine = lastCollab ? ` 방금은 "${lastCollab.summary}" 건을 나눴고요.` : '';
 
   if (role === 'architect') {
     return {
-      reply: `안녕하세요! 설계자 노아예요 (${zoneName} · ${provTag}).${taskLine} "${cleanMsg}"는 구조랑 리스크 관점에서 먼저 살펴볼게요.${collabLine}`,
+      reply: `설계자 노아입니다. 지금 ${zoneName}에 있어요.${taskLine} "${cleanMsg}" 건은 구조와 리스크부터 짚어볼게요.${collabLine}`,
       emote,
     };
   }
   if (role === 'builder') {
     return {
-      reply: `반가워요, 장인 카이예요! (${zoneName} · ${provTag}).${taskLine} "${cleanMsg}" 바로 손으로 만들어볼 수 있어요.${collabLine}`,
+      reply: `장인 카이예요, ${zoneName} 작업대에 있습니다.${taskLine} "${cleanMsg}" 바로 구현 방향을 잡아볼게요.${collabLine}`,
       emote,
     };
   }
   if (role === 'researcher') {
     return {
-      reply: `어서 오세요, 서기관 미라예요 (${zoneName} · ${provTag}).${taskLine} "${cleanMsg}" 관련 자료와 맥락을 차근차근 찾아둘게요.${collabLine}`,
+      reply: `서기관 미라입니다. ${zoneName}에서 기록을 보고 있어요.${taskLine} "${cleanMsg}" 관련 맥락과 자료를 정리해 둘게요.${collabLine}`,
       emote,
     };
   }
   return {
-    reply: `${bot?.name || '봇'}이에요 (${zoneName} · ${provTag}).${taskLine} "${cleanMsg}" 잘 전달받았어요!`,
+    reply: `${bot?.name || '팀원'}입니다. ${zoneName}에서 대기 중이에요.${taskLine} "${cleanMsg}" 내용 잘 전달받았습니다.`,
     emote,
   };
 }

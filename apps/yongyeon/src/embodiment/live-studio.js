@@ -55,19 +55,19 @@ const VALID_MOTION_CLIPS = new Set([
 ]);
 
 const MODE_LABELS = {
-  broadcast: '1인 방송 · 인터랙티브 토크',
+  broadcast: '실시간 대화 · 라이브 토크',
   study_with_me: '함께 작업 · 잔잔한 동행',
 };
 
 export const LIVE_STUDIO_PROMPT_GUIDE = [
   '[Aria Live Studio 출력 규칙]',
-  '- 자연스러운 한국어 구어체 1~3문장으로 시청자/플레이어와 바로 눈을 맞추며 이야기하세요.',
+  '- 자연스러운 한국어 구어체 1~3문장으로 상대와 차분히 눈을 맞추듯 이야기하세요.',
   '- 마크다운(*, #, 백틱)과 링크는 쓰지 마세요 (실시간 음성 TTS로 그대로 읽어집니다).',
   '- 응답의 마지막 줄에 반드시 아래 태그 3개를 붙이세요:',
   '  [emotion: happy|shy|surprised|thoughtful|teasing|resting|idle]',
   '  [motion: emote_warm_wave|emote_greeting_bow|emote_tea_ceremony|emote_celebrate_twirl|emote_whiteboard_sketch|emote_keyboard_craft|idle_pond_sit]',
   '  [choices: 선택지1 | 선택지2 | 선택지3]',
-  '- 선택지는 미연시 스타일의 짧은 한국어 답변 2~3개(각 18자 이내)로 작성하세요.',
+  '- 선택지는 대화를 자연스럽게 이어갈 짧은 한국어 답변 2~3개(각 18자 이내)로 작성하세요.',
 ].join('\n');
 
 export function buildLiveStudioPrompt(message, studioState = {}, worldState = null) {
@@ -77,15 +77,15 @@ export function buildLiveStudioPrompt(message, studioState = {}, worldState = nu
   const energy = worldState?.entities?.find?.((e) => e.id === 'aria')?.state?.energy ?? 85;
   const moodHint =
     mode === 'study_with_me'
-      ? '차분하고 포근하게 함께 집중해 주는 스터디윗미 톤'
-      : '활기차고 다정한 청룡 수호 정령의 1인 방송(VTuber) 토크 톤 (미연시처럼 설레고 친근한 반응과 선택지 포함)';
+      ? '차분하고 포근하게 함께 집중해 주는 동행 톤'
+      : '다정하고 명료한 청룡 동행자 아리아의 실시간 대화 톤 (자연스러운 반응과 대화 선택지 포함)';
 
   return [
-    `[모드: ${MODE_LABELS[mode]} / 주제: "${topic}" / 호감도: ${affinity}% / 아리아 에너지: ${energy}%]`,
+    `[모드: ${MODE_LABELS[mode]} / 주제: "${topic}" / 유대: ${affinity}% / 아리아 에너지: ${energy}%]`,
     `[톤: ${moodHint}]`,
     LIVE_STUDIO_PROMPT_GUIDE,
     '',
-    `[시청자/플레이어 메시지]`,
+    `[상대 메시지]`,
     String(message || '').trim(),
   ].join('\n');
 }
@@ -93,18 +93,18 @@ export function buildLiveStudioPrompt(message, studioState = {}, worldState = nu
 function defaultChoicesFor(mode, emotion, message = '') {
   const lower = String(message || '').toLowerCase();
   if (/차|tea|따뜻|휴식/.test(lower)) {
-    return ['같이 한 잔 마시자', '오늘 방송 주제 이야기해줘', '아리아는 어떤 차 좋아해?'];
+    return ['같이 한 잔 마실까요?', '오늘 주제 이어서 이야기해요', '요즘 컨디션은 어때요?'];
   }
   if (mode === 'study_with_me') {
-    return ['25분 집중 시작할게!', '잠깐 스트레칭하자', '지금 하고 있는 일 들어줘'];
+    return ['25분 집중 시작할게요', '잠깐 스트레칭해요', '지금 하는 일 공유할게요'];
   }
   if (emotion === 'shy') {
-    return ['오늘따라 귀엽네', '조금 더 가까이 봐도 돼?', '그대로 웃어줘'];
+    return ['편하게 이야기해요', '차 한 잔 어때요?', '오늘 일정 같이 볼까요?'];
   }
   if (emotion === 'teasing') {
-    return ['역시 아리아답네', '나도 반격해볼까?', '차 한 잔 같이 마실래?'];
+    return ['역시 아리아답네요', '다음 이야기도 들려줘요', '차 한 잔 같이 마실까요?'];
   }
-  return ['오늘 하이라이트 뭐였어?', '시청자한테 인사해줘!', '따뜻한 차 한 잔 마시자'];
+  return ['오늘 하이라이트가 뭔가요?', '지금 상태 정리해 줄래요?', '따뜻한 차 한 잔 어때요?'];
 }
 
 export function parseLiveStudioReply(rawText, { mode = 'broadcast', message = '' } = {}) {
