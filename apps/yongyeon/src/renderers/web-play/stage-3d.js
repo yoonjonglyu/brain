@@ -1871,7 +1871,7 @@ export async function createStage3D(
   function syncModOverlay(modOverlay, disposeTree) {
     const sig = JSON.stringify({
       z: (modOverlay?.zones || []).map((z) => [z.id, z.visited]),
-      o: (modOverlay?.objects || []).map((o) => [o.id, Boolean(o.state?.lit), o.state?.count || 0]),
+      o: (modOverlay?.objects || []).map((o) => [o.id, Boolean(o.state?.lit), o.state?.count || 0, o.meshAssetUrl || null]),
       n: (modOverlay?.npcs || []).map((n) => [n.id, n.state?.count || 0]),
       p: (modOverlay?.disabledPlaceholders || []).map((p) => [p.modId, p.completedQuests, p.inventoryCount]),
     });
@@ -1913,18 +1913,20 @@ export async function createStage3D(
       modOverlayGroup.add(plate);
     }
 
+    const overlayEpoch = sig;
     for (const o of modOverlay.objects || []) {
       const fallback = zonePosMap.get(o.zoneId) || { x: 16, y: 0.4, z: -12 };
       const op = o.pos3d || { x: fallback.x + 1.1, y: fallback.y, z: fallback.z + 0.8 };
       const isLit = Boolean(o.state?.lit);
       const group = new THREE.Group();
       group.position.set(op.x, op.y + 0.2, op.z);
+      const fallbackGroup = new THREE.Group();
       const pillar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.16, 0.22, 1.2, 6),
         new THREE.MeshStandardMaterial({ color: 0x1f3b44, roughness: 0.6 })
       );
       pillar.position.y = 0.6;
-      group.add(pillar);
+      fallbackGroup.add(pillar);
       const orb = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.32, 1),
         new THREE.MeshStandardMaterial({
@@ -1935,8 +1937,43 @@ export async function createStage3D(
       );
       orb.position.y = 1.45;
       orb.userData = { modTargetId: o.id };
-      group.add(orb);
+      fallbackGroup.add(orb);
+      group.add(fallbackGroup);
       modHitMeshes.push(orb);
+
+      // Load real creator .glb prop from content-addressed /api/mods/assets/:sha256 with procedural fallback
+      if (o.meshAssetUrl && sharedGlbLoader) {
+        sharedGlbLoader.load(
+          o.meshAssetUrl,
+          (gltf) => {
+            if (lastModOverlaySig !== overlayEpoch || !gltf?.scene) return;
+            const model = gltf.scene;
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const scale = 1.4 / maxDim;
+            model.scale.setScalar(scale);
+            const scaledBox = new THREE.Box3().setFromObject(model);
+            model.position.y -= scaledBox.min.y;
+            model.traverse((node) => {
+              if (node.isMesh) {
+                node.castShadow = true;
+                node.receiveShadow = true;
+                node.userData = { modTargetId: o.id };
+                modHitMeshes.push(node);
+              }
+            });
+            fallbackGroup.visible = false;
+            group.add(model);
+          },
+          undefined,
+          () => {
+            // Keep procedural fallback mesh cleanly if .glb fails to load
+          }
+        );
+      }
+
       const plate = createNameplateSprite(`${isLit ? '✨' : '🕯️'} ${o.title?.ko || o.id}`, isLit ? '점화됨' : '클릭해 상호작용', isLit ? '#f3c96b' : '#7dd3fc', 2.3, 0.56);
       plate.position.y = 2.15;
       group.add(plate);

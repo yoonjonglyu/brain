@@ -175,6 +175,9 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 5테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`, `mod_entitlements`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD), 그리고 **P3 로컬 카탈로그·권한 엔진**(`catalog.js`, `/api/mods/catalog*`, SKU↔digest 분리 HMAC-SHA256 만료형 티켓, 멱등 잠금 해제/환불, 비파괴 환불 세이브 보존, 오프라인 시뮬레이션)을 제공합니다. 공식 무료 샘플(`examples/mods/moon-garden`, CC0-1.0)과 공식 프리미엄 Mock 픽스처(`examples/mods/jade-academy`, `Commercial-All-Rights-Reserved`)가 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
 
 ```bash
+# 새 크리에이터 모드 스캐폴딩 (가이드: apps/yongyeon/docs/MOD_CREATOR_GUIDE.md)
+node apps/yongyeon/src/cli.js mod init ./my-tea-house --id alice.tea-house --license cc0 --author "Alice" --title "달빛 다실"
+
 # 공식 샘플 모드 검증 / 권한 미리보기 / .yymod 패키징
 node apps/yongyeon/src/cli.js mod validate apps/yongyeon/examples/mods/moon-garden
 node apps/yongyeon/src/cli.js mod inspect apps/yongyeon/examples/mods/moon-garden

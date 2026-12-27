@@ -212,10 +212,22 @@ export class ModGameplayRuntime {
       };
     });
 
+    const assetShaByMod = new Map();
+    const activePins = this.modStore.listPins(worldId).filter((p) => p.enabled);
+    for (const pin of activePins) {
+      const inst = this.modStore.getInstall(pin.modId, pin.version, pin.digest);
+      const fileMap = new Map();
+      for (const f of inst?.manifest?.files || []) {
+        if (f?.path && f?.sha256) fileMap.set(f.path, f.sha256);
+      }
+      assetShaByMod.set(pin.modId, fileMap);
+    }
+
     const objects = overlay.objects.map((o) => {
       const modId = extractModIdFromNamespaced(o.id);
       const st = stateByMod.get(modId);
       const objState = st?.interactedObjects?.[o.id] || { count: 0, lit: false };
+      const meshSha = o.meshRef ? assetShaByMod.get(modId)?.get(o.meshRef) || null : null;
       return {
         id: o.id,
         modId,
@@ -225,6 +237,7 @@ export class ModGameplayRuntime {
         affordances: o.affordances || ['inspect'],
         pos3d: o.pos3d || null,
         meshRef: o.meshRef || null,
+        meshAssetUrl: meshSha ? `/api/mods/assets/${meshSha}` : null,
         state: objState,
       };
     });

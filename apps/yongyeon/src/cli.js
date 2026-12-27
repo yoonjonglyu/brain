@@ -16,6 +16,7 @@ import { inspectModPackage, packModDirectory } from './mods/package-reader.js';
 import { ModStore } from './mods/store.js';
 import { ModRegistry } from './mods/registry.js';
 import { ModCatalogService } from './mods/catalog.js';
+import { scaffoldModProject } from './mods/scaffold.js';
 
 const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,14 +86,16 @@ async function main() {
   if (cmd === 'mod') {
     const sub = (rest[1] || 'list').toLowerCase();
     const target = rest[2];
-    const offlineSubs = ['validate', 'inspect', 'pack'];
-    const storeSubs = ['list', 'install', 'enable', 'disable', 'rollback', 'remove'];
+    const offlineSubs = ['init', 'validate', 'inspect', 'pack'];
+    const storeSubs = ['list', 'install', 'enable', 'disable', 'rollback', 'remove', 'catalog', 'unlock', 'refund'];
     if (!offlineSubs.includes(sub) && !storeSubs.includes(sub)) {
-      console.log('Usage: yongyeon mod <validate|inspect> <dir-or-.yymod> [--json]');
+      console.log('Usage: yongyeon mod init <target-dir> [--id ns.slug] [--license cc0|cc-by|mit|commercial] [--author name] [--title text] [--force] [--json]');
+      console.log('       yongyeon mod <validate|inspect> <dir-or-.yymod> [--json]');
       console.log('       yongyeon mod pack <source-dir> [out.yymod] [--json]');
       console.log('       yongyeon mod list [--db path] [--json]');
       console.log('       yongyeon mod install <dir-or-.yymod> [--allow-unsigned] [--dry-run] [--json]');
       console.log('       yongyeon mod <enable|disable|rollback|remove> <modId> [--purge-state] [--dry-run] [--json]');
+      console.log('       yongyeon mod <catalog|unlock|refund> [sku] [--order-id id] [--json]');
       process.exitCode = 1;
       return;
     }
@@ -101,6 +104,24 @@ async function main() {
         if (!target) {
           console.error(`Missing target path for 'yongyeon mod ${sub}'`);
           process.exitCode = 1;
+          return;
+        }
+        if (sub === 'init') {
+          const created = scaffoldModProject({
+            targetDir: target,
+            modId: flags.id ? String(flags.id) : null,
+            titleKo: flags.title ? String(flags.title) : null,
+            titleEn: flags['title-en'] ? String(flags['title-en']) : null,
+            author: flags.author ? String(flags.author) : 'Creator',
+            license: flags.license ? String(flags.license) : 'cc0',
+            force: Boolean(flags.force),
+          });
+          if (flags.json) {
+            console.log(JSON.stringify(created, null, 2));
+          } else {
+            console.log(`✨ Scaffolded mod ${created.modId} (${created.license}) -> ${created.dir}`);
+            console.log(`   Next: yongyeon mod validate "${created.dir}" && yongyeon mod pack "${created.dir}"`);
+          }
           return;
         }
         if (sub === 'pack') {
