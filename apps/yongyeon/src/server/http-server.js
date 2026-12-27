@@ -20,9 +20,15 @@ import { getTtsStatus, synthesizeSpeech } from '../voice/tts-engine.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
 import { createPassportAuthority } from '../peers/passport.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
+import { MOD_ERROR_CODES } from '../mods/errors.js';
+import { ModStore } from '../mods/store.js';
+import { ModRegistry } from '../mods/registry.js';
+import { createOwnerAuth } from '../mods/owner-auth.js';
+import { buildAssetResponseHeaders, detectSafeAssetMime, isValidAssetDigest } from '../mods/assets.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(MODULE_DIR, '..', 'renderers', 'web-play');
+const SAMPLE_MOON_GARDEN_DIR = path.resolve(MODULE_DIR, '..', '..', 'examples', 'mods', 'moon-garden');
 const PRESET_CACHE_PATH = path.join(os.homedir(), '.cache', 'yongyeon', 'aria-vrm-shibu-v1.1.vrm');
 
 function isValidGlbFile(filePath) {
@@ -133,6 +139,14 @@ function sendJson(res, status, body) {
     'X-Frame-Options': 'SAMEORIGIN',
   });
   res.end(payload);
+}
+
+function modErrorStatus(err) {
+  const code = err?.code;
+  if (code === MOD_ERROR_CODES.ERR_MOD_SEQ_CONFLICT) return 409;
+  if (code === MOD_ERROR_CODES.ERR_MOD_CAPABILITY_DENIED || code === MOD_ERROR_CODES.ERR_MOD_CORE_OVERRIDE) return 403;
+  if (code === MOD_ERROR_CODES.ERR_MOD_BUDGET_EXCEEDED) return 413;
+  return 400;
 }
 
 async function readJsonBody(req, maxBytes = 256 * 1024) {
@@ -461,6 +475,15 @@ export function createYongyeonServer({
     maxHops: peerMaxHops,
   });
   const passportAuthority = createPassportAuthority({ store: kernel.store });
+  const ownerAuth = createOwnerAuth({ dbPath });
+  const modStore = new ModStore({ db: kernel.store.db, dbPath });
+  const modRegistry = new ModRegistry({
+    modStore,
+    getWorldContext: () => {
+      const st = kernel.getState();
+      return { worldId: st.worldId || 'default', worldSeq: st.clock?.tickSeq || 0 };
+    },
+  });
   const avatarStore = createAvatarStore(dbPath);
   const agentAvatarStore = createAgentAvatarStore(dbPath);
   const liveStudio = createLiveStudioStore({ dbPath });
@@ -510,10 +533,18 @@ export function createYongyeonServer({
       const pathname = parsedUrl.pathname;
       if (method !== 'GET' && method !== 'HEAD') {
         const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-        const expectedType = pathname === '/api/world/avatar' && method === 'POST'
-          ? 'application/octet-stream' : 'application/json';
-        if (contentType !== expectedType) {
-          return sendJson(res, 415, { ok: false, error: `Content-Type must be ${expectedType}` });
+        const isBinaryModRoute = (pathname === '/api/mods/inspect' || pathname === '/api/mods/install') && method === 'POST';
+        const isAgentAvatarUpload = /^\/api\/world\/agents\/[^/]+\/avatar$/.test(pathname) && method === 'POST';
+        if (isBinaryModRoute) {
+          if (contentType !== 'application/json' && contentType !== 'application/octet-stream') {
+            return sendJson(res, 415, { ok: false, error: 'Content-Type must be application/json or application/octet-stream' });
+          }
+        } else {
+          const expectedType = (pathname === '/api/world/avatar' && method === 'POST') || isAgentAvatarUpload
+            ? 'application/octet-stream' : 'application/json';
+          if (contentType !== expectedType) {
+            return sendJson(res, 415, { ok: false, error: `Content-Type must be ${expectedType}` });
+          }
         }
       }
       if (pathname === '/api/health' && method === 'GET') {
@@ -523,6 +554,162 @@ export function createYongyeonServer({
           tickSeq: kernel.getState().clock.tickSeq,
           bridge: bridge.getStatus(),
         });
+        return;
+      }
+
+      // ── Declarative Mod Platform API (P1 · RFC v0.3 §5–§6) ──
+      if (pathname === '/api/mods/auth/bootstrap' && method === 'GET') {
+        sendJson(res, 200, {
+          ok: true,
+          ownerToken: ownerAuth.getToken(),
+          header: 'Authorization',
+          sampleMoonGardenPath: fs.existsSync(SAMPLE_MOON_GARDEN_DIR) ? SAMPLE_MOON_GARDEN_DIR : null,
+        });
+        return;
+      }
+
+      if (pathname === '/api/mods' && method === 'GET') {
+        sendJson(res, 200, modRegistry.list());
+        return;
+      }
+
+      const modAssetMatch = pathname.match(/^\/api\/mods\/assets\/([0-9a-f]{64})$/);
+      if (modAssetMatch && (method === 'GET' || method === 'HEAD')) {
+        const sha256 = modAssetMatch[1];
+        if (!isValidAssetDigest(sha256)) {
+          return sendJson(res, 400, { ok: false, code: MOD_ERROR_CODES.ERR_MOD_DIGEST_MISMATCH, error: 'Invalid asset digest' });
+        }
+        const buf = modStore.readBlob(sha256);
+        if (!buf) {
+          return sendJson(res, 404, { ok: false, error: 'Mod asset blob not found' });
+        }
+        const mime = detectSafeAssetMime(buf);
+        res.writeHead(200, buildAssetResponseHeaders(mime, buf.length));
+        if (method === 'HEAD') res.end();
+        else res.end(buf);
+        return;
+      }
+
+      if (pathname === '/api/mods/inspect' && method === 'POST') {
+        try {
+          const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+          let result;
+          if (ct === 'application/octet-stream') {
+            const zipBuffer = await readBinaryBody(req, 60 * 1024 * 1024);
+            result = modRegistry.inspect({ zipBuffer, trustTier: 'local_unsigned' });
+          } else {
+            const body = await readJsonBody(req);
+            result = modRegistry.inspect({
+              packPath: body?.packPath,
+              trustTier: body?.trustTier || 'local_unsigned',
+            });
+          }
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), {
+            ok: false,
+            code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA,
+            error: err?.message || 'Mod inspection failed',
+            details: err?.details || null,
+          });
+        }
+        return;
+      }
+
+      if (pathname === '/api/mods/install' && method === 'POST') {
+        const auth = ownerAuth.verifyHeaders(req.headers);
+        if (!auth.ok) return sendJson(res, auth.status, { ok: false, error: auth.error });
+        try {
+          const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+          let result;
+          if (ct === 'application/octet-stream') {
+            const zipBuffer = await readBinaryBody(req, 60 * 1024 * 1024);
+            const expectedDigest = typeof req.headers['x-mod-expected-digest'] === 'string'
+              ? req.headers['x-mod-expected-digest'].trim()
+              : undefined;
+            const allowUnsigned = String(req.headers['x-mod-allow-unsigned'] || '').toLowerCase() === 'true';
+            result = modRegistry.install({
+              zipBuffer,
+              expectedDigest,
+              allowUnsigned,
+              trustTier: 'local_unsigned',
+            });
+          } else {
+            const body = await readJsonBody(req);
+            result = modRegistry.install({
+              packPath: body?.packPath,
+              expectedDigest: body?.expectedDigest,
+              allowUnsigned: Boolean(body?.allowUnsigned),
+              trustTier: body?.trustTier || 'local_unsigned',
+            });
+          }
+          broadcast('mod_registry', { event: 'install', modId: result.modId, version: result.version, worldSeq: result.worldSeq });
+          sendJson(res, 201, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), {
+            ok: false,
+            code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA,
+            error: err?.message || 'Mod install failed',
+            details: err?.details || null,
+          });
+        }
+        return;
+      }
+
+      const modActionMatch = pathname.match(/^\/api\/mods\/([^/]+)\/(enable|disable|rollback)$/);
+      if (modActionMatch && method === 'POST') {
+        const auth = ownerAuth.verifyHeaders(req.headers);
+        if (!auth.ok) return sendJson(res, auth.status, { ok: false, error: auth.error });
+        const modId = decodeURIComponent(modActionMatch[1]);
+        const op = modActionMatch[2];
+        try {
+          const body = await readJsonBody(req);
+          let result;
+          if (op === 'enable') {
+            result = modRegistry.enable(modId, {
+              version: body?.version,
+              digest: body?.digest,
+              expectedSeq: body?.expectedSeq,
+            });
+          } else if (op === 'disable') {
+            result = modRegistry.disable(modId, { expectedSeq: body?.expectedSeq });
+          } else {
+            result = modRegistry.rollback(modId, { expectedSeq: body?.expectedSeq });
+          }
+          broadcast('mod_registry', { event: op, modId, worldSeq: result.worldSeq });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), {
+            ok: false,
+            code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA,
+            error: err?.message || `Mod ${op} failed`,
+            details: err?.details || null,
+          });
+        }
+        return;
+      }
+
+      const modDeleteMatch = pathname.match(/^\/api\/mods\/([^/]+)$/);
+      if (modDeleteMatch && method === 'DELETE') {
+        const auth = ownerAuth.verifyHeaders(req.headers);
+        if (!auth.ok) return sendJson(res, auth.status, { ok: false, error: auth.error });
+        const modId = decodeURIComponent(modDeleteMatch[1]);
+        try {
+          const body = await readJsonBody(req);
+          const result = modRegistry.remove(modId, {
+            expectedSeq: body?.expectedSeq,
+            purgeState: Boolean(body?.purgeState),
+          });
+          broadcast('mod_registry', { event: 'remove', modId, worldSeq: result.worldSeq });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), {
+            ok: false,
+            code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA,
+            error: err?.message || 'Mod remove failed',
+            details: err?.details || null,
+          });
+        }
         return;
       }
 
@@ -2180,5 +2367,14 @@ export function createYongyeonServer({
     kernel.close();
   };
 
-  return { server, kernel, bridge, start, close, _handleLiveBrainEvent: handleLiveBrainEvent };
+  return {
+    server,
+    kernel,
+    bridge,
+    modRegistry,
+    ownerToken: ownerAuth.getToken(),
+    start,
+    close,
+    _handleLiveBrainEvent: handleLiveBrainEvent,
+  };
 }

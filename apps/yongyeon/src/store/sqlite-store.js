@@ -186,6 +186,53 @@ export class SqliteWorldStore {
 
       CREATE INDEX IF NOT EXISTS idx_world_events_type ON world_events (action_type, seq DESC);
       CREATE INDEX IF NOT EXISTS idx_rollout_traces_base ON rollout_traces (base_seq, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS mod_installs (
+        mod_id TEXT NOT NULL,
+        version TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        trust_tier TEXT NOT NULL,
+        rating TEXT NOT NULL DEFAULT 'general',
+        manifest_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        installed_at TEXT NOT NULL,
+        PRIMARY KEY (mod_id, version, digest)
+      );
+
+      CREATE TABLE IF NOT EXISTS world_mod_pins (
+        world_id TEXT NOT NULL DEFAULT 'default',
+        mod_id TEXT NOT NULL,
+        version TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        pinned_seq INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (world_id, mod_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS mod_state (
+        world_id TEXT NOT NULL DEFAULT 'default',
+        mod_id TEXT NOT NULL,
+        schema_version INTEGER NOT NULL DEFAULT 1,
+        data_json TEXT NOT NULL,
+        updated_seq INTEGER NOT NULL,
+        PRIMARY KEY (world_id, mod_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS mod_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        world_id TEXT NOT NULL DEFAULT 'default',
+        mod_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        from_version TEXT,
+        to_version TEXT,
+        digest TEXT NOT NULL,
+        world_seq INTEGER NOT NULL,
+        detail_json TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_mod_events_mod ON mod_events (world_id, mod_id, id DESC);
     `);
     try {
       this.db.exec('ALTER TABLE registered_peers ADD COLUMN webhook_url TEXT;');

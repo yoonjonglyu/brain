@@ -31,6 +31,7 @@
         <button class="nav-tab" data-tab="live" data-i18n="tab.live">🎙️ 아리아 라이브</button>
         <button class="nav-tab" data-tab="feed" data-i18n="tab.feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
         <button class="nav-tab" data-tab="make" data-i18n="tab.make">만들기 · 예측</button>
+        <button class="nav-tab" data-tab="mods" data-i18n="tab.mods">🧩 모드</button>
       </nav>
 
       <div class="hud-actions">
@@ -407,6 +408,51 @@
               <div class="event-list" id="event-list"></div>
             </div>
           </details>
+        </div>
+      </section>
+
+      <!-- TAB 5: Declarative Mod Platform Manager (P1) -->
+      <section class="view" id="view-mods">
+        <div class="make-grid">
+          <article class="card make-wide">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Declarative .yymod Platform · RFC v0.3</p>
+                <h3>🧩 용연 모드 매니저</h3>
+              </div>
+              <div class="sim-bar">
+                <span class="mini-chip" id="mods-world-seq">seq #0</span>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-mod-inspect-sample">🏮 공식 샘플(달빛 정원) 미리보기</button>
+                <button type="button" class="btn btn-sm" id="btn-mods-refresh">새로고침</button>
+              </div>
+            </div>
+            <div class="mod-dropzone" id="mod-dropzone" role="button" tabindex="0" aria-label=".yymod 파일 업로드">
+              <span>📦 <code>.yymod</code> 파일을 끌어다 놓거나 클릭해 권한·무결성을 미리 검증하세요 (코드 실행 0, 자유 라이선스 지원)</span>
+              <input type="file" id="mod-file-input" accept=".yymod,.zip" hidden />
+            </div>
+            <div class="mod-status-banner" id="mods-status-banner" hidden></div>
+            <div class="mod-preview-card" id="mods-inspect-preview" hidden></div>
+          </article>
+
+          <article class="card make-wide">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Installed & Pinned Mods</p>
+                <h3>설치된 모드 목록</h3>
+              </div>
+            </div>
+            <div class="mods-list" id="mods-installed-list"></div>
+          </article>
+
+          <article class="card make-wide">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Audit Trail</p>
+                <h3>모드 수명주기 이력</h3>
+              </div>
+            </div>
+            <div class="mods-events" id="mods-events-list"></div>
+          </article>
         </div>
       </section>
     </main>

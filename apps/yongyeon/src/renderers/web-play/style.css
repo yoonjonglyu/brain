@@ -1768,3 +1768,103 @@ body[data-photo-mode="true"] .fps-hud-pill,
 body[data-photo-mode="true"] #btn-game-settings {
   display: none !important;
 }
+
+/* ── Declarative Mod Manager Tab (P1) ────────────────────────── */
+.mod-dropzone {
+  margin-top: 8px;
+  padding: 20px 16px;
+  border: 1.5px dashed color-mix(in srgb, var(--celadon) 52%, var(--border));
+  border-radius: 14px;
+  background: var(--surface-soft);
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.mod-dropzone:hover,
+.mod-dropzone.drag-over {
+  border-color: var(--celadon);
+  background: color-mix(in srgb, var(--celadon) 10%, var(--surface-soft));
+  color: inherit;
+}
+.mod-status-banner {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--celadon) 14%, var(--surface-soft));
+  border: 1px solid color-mix(in srgb, var(--celadon) 42%, var(--border));
+}
+.mod-status-banner.mod-status-err {
+  background: rgba(225, 29, 72, 0.12);
+  border-color: rgba(225, 29, 72, 0.45);
+  color: #fda4af;
+}
+.mod-preview-card {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  border: 1px solid color-mix(in srgb, var(--celadon) 38%, var(--border));
+}
+.mod-warn-box {
+  margin: 8px 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+.mod-cap-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.mods-list,
+.mods-events {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+.mod-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 13.5px;
+}
+.mod-row-meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mod-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mod-ev-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}

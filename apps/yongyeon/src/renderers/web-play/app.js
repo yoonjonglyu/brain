@@ -6,8 +6,10 @@ import { createSanctuarySoundscape } from './soundscape.js';
 import { createLipSyncController } from './lipsync-engine.js';
 import { AGENT_ARCHETYPES, resolveAgentArchetype } from './agent-avatars.js';
 import { t, getLang, applyI18n, toggleLang } from './i18n.js';
+import { createModsPanelController } from './mods-panel.js';
 
 const soundscape = createSanctuarySoundscape();
+const modsPanel = createModsPanelController({ getLang });
 const sanctuaryLipSync = createLipSyncController({
   onWeights: (w) => {
     stage?.setAriaVisemes?.(w);
@@ -98,6 +100,9 @@ function switchTab(tabId) {
     if (iframe && iframe.getAttribute('src') === 'about:blank' && iframe.dataset.src) {
       iframe.setAttribute('src', iframe.dataset.src);
     }
+  } else if (tabId === 'mods') {
+    modsPanel.init();
+    modsPanel.refresh().catch(() => {});
   }
   if (tabId !== 'live') {
     const iframe = document.getElementById('live-studio-iframe');
@@ -1744,6 +1749,9 @@ async function boot() {
       }
       soundscape.playChime('jade');
     } catch {}
+  });
+  es.addEventListener('mod_registry', () => {
+    if (activeTab === 'mods') modsPanel.refresh().catch(() => {});
   });
   document.querySelector('.obs-details')?.addEventListener('toggle', (ev) => {
     if (ev.currentTarget?.open) fetchObservationDigest();
