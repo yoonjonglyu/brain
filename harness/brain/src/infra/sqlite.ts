@@ -17,6 +17,14 @@ export interface SqliteOptions {
 export type SqliteDatabase = Database.Database;
 
 const openWritableDatabases = new Set<Database.Database>();
+const trackedDatabasePaths = new Set<string>();
+
+/**
+ * Returns canonical resolved paths of writable WAL SQLite databases opened in this process.
+ */
+export function getTrackedSqliteDatabasePaths(): string[] {
+  return Array.from(trackedDatabasePaths);
+}
 
 /**
  * Creates and configures an enterprise-grade SQLite connection with WAL multi-process concurrency
@@ -39,6 +47,9 @@ export function createSqliteDatabase(
       db.pragma('journal_mode = WAL');
       db.pragma('wal_autocheckpoint = 200');
       openWritableDatabases.add(db);
+      if (dbPath && dbPath !== ':memory:') {
+        trackedDatabasePaths.add(path.resolve(dbPath));
+      }
     }
     db.pragma(`busy_timeout = ${options.busyTimeout || 5000}`);
     db.pragma(`synchronous = ${options.synchronous || 'NORMAL'}`);

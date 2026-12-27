@@ -316,7 +316,17 @@ export class PathGuard {
           };
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      const code = err?.code;
+      if (code === 'ELOOP' || code === 'EACCES' || code === 'EPERM') {
+        return {
+          isSafe: false,
+          reason: `Path resolution blocked (${code}): [${raw}].`,
+          category: 'SYMLINK_ESCAPE_ATTEMPT',
+          normalizedPath: resolved,
+        };
+      }
+    }
 
     return {
       isSafe: true,

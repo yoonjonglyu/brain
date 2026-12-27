@@ -7,6 +7,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import PATHS from '../paths.js';
+import { getTrackedSqliteDatabasePaths } from '../sqlite.js';
 
 export type HostPressureLevel = 'nominal' | 'moderate' | 'high' | 'critical';
 
@@ -138,26 +139,77 @@ export function classifyHostPressure(input: PressureClassificationInput): Pressu
   };
 }
 
+export const KNOWN_DATA_WAL_RELATIVE_PATHS: readonly string[] = Object.freeze([
+  'audit.db',
+  'budget.db',
+  'semantic_dictionary.db',
+  path.join('agent', 'chronicle.db'),
+  path.join('backend', 'agent_jobs.db'),
+  path.join('dolls', 'dolls.db'),
+  path.join('domain_library', 'domain_library.db'),
+  path.join('gateway', 'gateway.db'),
+  path.join('profiles', 'profiles.db'),
+  path.join('rsi', 'proposals.db'),
+  path.join('sessions', 'sessions.db'),
+  path.join('tasks', 'tasks.db'),
+  path.join('yongyeon', 'yongyeon.db'),
+]);
+
+function toWalTargetPath(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  return resolved.endsWith('-wal') ? resolved : `${resolved}-wal`;
+}
+
 /**
- * Safely scans a data directory (depth 1) for SQLite WAL files (`*-wal`) without throwing.
+ * Measures SQLite WAL footprint using explicit/tracked DB targets and known canonical DB paths
+ * instead of recursive directory crawling.
  */
-export function measureWalFootprint(dataDir: string): StorageTelemetry {
-  let walTotalBytes = 0;
-  let walFiles = 0;
-  try {
-    if (dataDir && fs.existsSync(dataDir)) {
-      const entries = fs.readdirSync(dataDir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.isFile() && entry.name.endsWith('-wal')) {
-          try {
-            const st = fs.statSync(path.join(dataDir, entry.name));
-            walTotalBytes += st.size;
-            walFiles += 1;
-          } catch {}
+export function measureWalFootprint(
+  dataDir: string,
+  explicitDbPaths?: readonly string[]
+): StorageTelemetry {
+  const walTargets = new Set<string>();
+
+  if (explicitDbPaths && explicitDbPaths.length > 0) {
+    for (const dbPath of explicitDbPaths) {
+      if (dbPath) walTargets.add(toWalTargetPath(dbPath));
+    }
+  } else if (dataDir) {
+    for (const relDb of KNOWN_DATA_WAL_RELATIVE_PATHS) {
+      walTargets.add(toWalTargetPath(path.join(dataDir, relDb)));
+    }
+    try {
+      if (path.resolve(dataDir) === path.resolve(PATHS.data)) {
+        for (const tracked of getTrackedSqliteDatabasePaths()) {
+          walTargets.add(toWalTargetPath(tracked));
         }
       }
-    }
-  } catch {}
+    } catch {}
+    // Fallback for custom/test DBs placed directly in dataDir
+    try {
+      if (fs.existsSync(dataDir)) {
+        const entries = fs.readdirSync(dataDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isFile() && entry.name.endsWith('-wal')) {
+            walTargets.add(path.resolve(path.join(dataDir, entry.name)));
+          }
+        }
+      }
+    } catch {}
+  }
+
+  let walTotalBytes = 0;
+  let walFiles = 0;
+  for (const walPath of walTargets) {
+    try {
+      const st = fs.statSync(walPath);
+      if (st.isFile()) {
+        walTotalBytes += st.size;
+        walFiles += 1;
+      }
+    } catch {}
+  }
+
   return { dataDir, walTotalBytes, walFiles };
 }
 
@@ -208,7 +260,7 @@ export class ProprioceptionMonitor {
     return found ? { ...found } : null;
   }
 
-  public sample(options: { dataDir?: string } = {}): ProprioceptionSnapshot {
+  public sample(options: { dataDir?: string; dbPaths?: readonly string[] } = {}): ProprioceptionSnapshot {
     const totalBytes = os.totalmem();
     const freeBytes = os.freemem();
     const usedBytes = Math.max(0, totalBytes - freeBytes);
@@ -236,7 +288,7 @@ export class ProprioceptionMonitor {
     };
 
     const dataDir = options.dataDir ?? PATHS.data;
-    const storage = measureWalFootprint(dataDir);
+    const storage = measureWalFootprint(dataDir, options.dbPaths);
 
     const modelLatency: Record<string, ModelLatencyMetrics> = {};
     let maxModelEwmaMs = 0;

@@ -79,19 +79,29 @@ function runTests() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-telemetry-'));
     try {
       fs.writeFileSync(path.join(tmpDir, 'sessions.db-wal'), Buffer.alloc(4096));
+      fs.mkdirSync(path.join(tmpDir, 'yongyeon'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'yongyeon', 'yongyeon.db-wal'), Buffer.alloc(8192));
       fs.writeFileSync(path.join(tmpDir, 'notes.txt'), 'ignored');
+
+      // Default target set includes canonical nested DBs + top-level WAL fallback
       const wal = measureWalFootprint(tmpDir);
-      assert.strictEqual(wal.walFiles, 1);
-      assert.strictEqual(wal.walTotalBytes, 4096);
+      assert.strictEqual(wal.walFiles, 2);
+      assert.strictEqual(wal.walTotalBytes, 12288);
+
+      // Explicit target list reads only specified DBs and deduplicates overlapping entries
+      const explicitTarget = path.join(tmpDir, 'yongyeon', 'yongyeon.db');
+      const targetedWal = measureWalFootprint(tmpDir, [explicitTarget, `${explicitTarget}-wal`]);
+      assert.strictEqual(targetedWal.walFiles, 1);
+      assert.strictEqual(targetedWal.walTotalBytes, 8192);
 
       const mon = new ProprioceptionMonitor();
       mon.recordModelLatency('gemini-2.5-pro', 900, true);
       const snap = mon.sample({ dataDir: tmpDir });
       assert.ok(snap.memory.totalMb > 0);
       assert.ok(snap.cpu.cores >= 1);
-      assert.strictEqual(snap.storage.walFiles, 1);
+      assert.strictEqual(snap.storage.walFiles, 2);
       assert.strictEqual(snap.modelLatency['gemini-2.5-pro'].ewmaMs, 900);
-      console.log('  ✅ WAL footprint scan & live ProprioceptionSnapshot verified.\n');
+      console.log('  ✅ Targeted WAL footprint measurement & live ProprioceptionSnapshot verified.\n');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
