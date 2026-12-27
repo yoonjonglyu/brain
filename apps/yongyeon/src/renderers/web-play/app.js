@@ -241,6 +241,9 @@ async function ensureStageInitialized() {
     if (stage.mode === '3d' && currentAvatarMeta?.url) {
       applyAvatarToStage(currentAvatarMeta).catch(() => {});
     }
+    if (stage.mode === '3d') {
+      syncAgentVrmsToStage();
+    }
     return stage;
   })();
 
@@ -248,6 +251,18 @@ async function ensureStageInitialized() {
     return await stageInitPromise;
   } finally {
     stageInitPromise = null;
+  }
+}
+
+let agentVrmMap = {};
+let pendingAgentVrmBotId = null;
+
+function syncAgentVrmsToStage() {
+  if (stage?.mode !== '3d' || typeof stage.loadAgentAvatar !== 'function') return;
+  for (const [botId, meta] of Object.entries(agentVrmMap || {})) {
+    if (meta?.url) {
+      stage.loadAgentAvatar(botId, meta.url, meta.format || 'vrm').catch(() => {});
+    }
   }
 }
 
@@ -263,6 +278,7 @@ function updateCameraHud() {
   const stageChatInput = document.getElementById('stage-chat-input');
   const walkToAriaBtn = document.getElementById('btn-walk-to-aria');
   const mirrorBtn = document.getElementById('btn-mirror-mode');
+  const broadcastBtn = document.getElementById('btn-inworld-broadcast');
   const modeBadge = document.getElementById('stage-mode-badge');
   const toggleBtn = document.getElementById('btn-toggle-render');
   const is3d = stage?.mode === '3d' || preferredRenderer === '3d';
@@ -277,6 +293,7 @@ function updateCameraHud() {
   if (officeBar) officeBar.hidden = is3d;
   if (walkToAriaBtn) walkToAriaBtn.hidden = !is3d;
   if (mirrorBtn) mirrorBtn.hidden = !is3d;
+  if (broadcastBtn) broadcastBtn.hidden = !is3d;
   if (is3d && officePopover) officePopover.hidden = true;
   if (stageChatInput) {
     stageChatInput.placeholder = is3d
@@ -792,6 +809,39 @@ function renderSpiritsRail() {
           showSpeech(`${next.icon} ${r.name} 아바타 배지를 변경했어요!`);
         };
         rowActions.appendChild(cust);
+
+        const vrmBtn = document.createElement('button');
+        vrmBtn.type = 'button';
+        vrmBtn.className = 'btn btn-sm btn-ghost';
+        vrmBtn.textContent = t('agent.uploadVrm');
+        vrmBtn.title = getLang() === 'en' ? 'Upload custom .vrm / .glb 3D avatar' : '커스텀 .vrm / .glb 3D 아바타 업로드';
+        vrmBtn.onclick = () => {
+          pendingAgentVrmBotId = r.id;
+          const inp = document.getElementById('agent-avatar-file-input');
+          if (inp) {
+            inp.value = '';
+            inp.click();
+          }
+        };
+        rowActions.appendChild(vrmBtn);
+
+        if (agentVrmMap[r.id]?.url) {
+          const resetVrmBtn = document.createElement('button');
+          resetVrmBtn.type = 'button';
+          resetVrmBtn.className = 'btn btn-sm btn-ghost';
+          resetVrmBtn.textContent = t('agent.resetVrm');
+          resetVrmBtn.onclick = async () => {
+            const res = await api(`/api/world/agents/${encodeURIComponent(r.id)}/avatar`, { method: 'DELETE' });
+            if (res?.ok) {
+              delete agentVrmMap[r.id];
+              stage?.resetAgentAvatar?.(r.id);
+              renderSpiritsRail();
+              soundscape.playChime('jade');
+              showSpeech(getLang() === 'en' ? `Restored default 3D avatar for ${r.name}.` : `${r.name}의 기본 3D 아바타로 되돌렸어요.`);
+            }
+          };
+          rowActions.appendChild(resetVrmBtn);
+        }
       }
       if (r.isBot && r.id) {
         const talk = document.createElement('button');
@@ -1567,6 +1617,20 @@ async function boot() {
       if (stage?.mode === '3d') applyAvatarToStage(data.avatar || null).catch(() => {});
     } catch {}
   });
+  es.addEventListener('agent_avatar', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (!data?.botId) return;
+      if (data.avatar?.url) {
+        agentVrmMap[data.botId] = data.avatar;
+        if (stage?.mode === '3d') stage.loadAgentAvatar?.(data.botId, data.avatar.url, data.avatar.format || 'vrm').catch(() => {});
+      } else {
+        delete agentVrmMap[data.botId];
+        if (stage?.mode === '3d') stage.resetAgentAvatar?.(data.botId);
+      }
+      renderSpiritsRail();
+    } catch {}
+  });
   es.addEventListener('choreography', (ev) => {
     try {
       const data = JSON.parse(ev.data);
@@ -1827,7 +1891,7 @@ async function boot() {
       } else if (act === 'photo') {
         setPhotoMode(true);
       } else if (act === 'live') {
-        switchTab('live');
+        await setInworldBroadcastBooth(!broadcastBoothActive);
       } else if (act) {
         const clip = RADIAL_MOTION_MAP[act];
         if (clip && stage?.mode === '3d') stage.playMotionClip?.(clip, { once: true });
@@ -1909,6 +1973,8 @@ async function boot() {
   const syncProgressUi = () => {
     const badge = document.getElementById('jade-points-badge');
     if (badge) badge.textContent = String(progress.jade);
+    const boothJade = document.getElementById('booth-jade-count');
+    if (boothJade) boothJade.textContent = String(progress.jade);
     const auroraBtn = document.getElementById('btn-filter-aurora');
     if (auroraBtn) auroraBtn.hidden = !progress.unlocked.includes('aurora_filter');
   };
@@ -2207,6 +2273,151 @@ async function boot() {
     if (willOpen) renderWhiteboard();
   });
 
+  // ── Phase 4: In-World 3D Broadcast Booth & Per-Agent VRM/GLB Slots ──
+  const boothHudEl = document.getElementById('inworld-booth-hud');
+  const btnBroadcastHud = document.getElementById('btn-inworld-broadcast');
+  const btnBoothVoice = document.getElementById('btn-booth-voice');
+  const btnBoothMic = document.getElementById('btn-booth-mic');
+  let broadcastBoothActive = false;
+
+  const syncBoothVoiceUi = () => {
+    if (!btnBoothVoice) return;
+    btnBoothVoice.textContent = voiceReplyEnabled ? '🔊' : '🔇';
+    btnBoothVoice.classList.toggle('active', voiceReplyEnabled);
+  };
+  syncBoothVoiceUi();
+
+  async function setInworldBroadcastBooth(enabled) {
+    broadcastBoothActive = Boolean(enabled);
+    if (broadcastBoothActive) {
+      setRadialWheel(false);
+      if (document.body.dataset.photoMode === 'true') setPhotoMode(false);
+      if (mirrorActive) await setMirrorMode(false);
+      if (preferredRenderer !== '3d') {
+        preferredRenderer = '3d';
+        await ensureStageInitialized();
+      }
+      activeCamPreset = 'walk';
+      document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));
+      stage?.walkToAria?.();
+      updateCameraHud();
+      if (stageBoxEl) stageBoxEl.dataset.broadcastBooth = 'true';
+      if (boothHudEl) boothHudEl.hidden = false;
+      if (btnBroadcastHud) btnBroadcastHud.classList.add('active');
+      syncProgressUi();
+      syncBoothVoiceUi();
+      soundscape.playChime('jade');
+      showSpeech(getLang() === 'en'
+        ? 'Broadcast Booth ON AIR — Aria is framed close-up with live lip-sync & cheers!'
+        : '신사 내 방송 부스 ON AIR — 아리아 클로즈업과 실시간 립싱크·응원이 준비됐어요!');
+    } else {
+      if (stageBoxEl) delete stageBoxEl.dataset.broadcastBooth;
+      if (boothHudEl) boothHudEl.hidden = true;
+      if (btnBroadcastHud) btnBroadcastHud.classList.remove('active');
+    }
+    setTimeout(() => stage?.resize?.(), 60);
+  }
+
+  btnBroadcastHud?.addEventListener('click', () => setInworldBroadcastBooth(!broadcastBoothActive));
+  document.getElementById('btn-booth-exit')?.addEventListener('click', () => setInworldBroadcastBooth(false));
+  btnBoothVoice?.addEventListener('click', () => {
+    document.getElementById('btn-voice')?.click();
+    syncBoothVoiceUi();
+  });
+  document.getElementById('btn-voice')?.addEventListener('click', () => {
+    setTimeout(syncBoothVoiceUi, 0);
+  });
+
+  btnBoothMic?.addEventListener('click', () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      showSpeech(getLang() === 'en' ? 'Speech recognition is not supported in this browser.' : '이 브라우저에서는 음성 인식을 지원하지 않습니다.');
+      return;
+    }
+    const rec = new SR();
+    rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
+    btnBoothMic.classList.add('listening');
+    btnBoothMic.textContent = t('booth.micListening');
+    rec.onresult = (e) => {
+      const transcript = (e.results?.[0]?.[0]?.transcript || '').trim();
+      if (!transcript) return;
+      const inp = document.getElementById('stage-chat-input');
+      const form = document.getElementById('stage-chat-form');
+      if (inp && form) {
+        inp.value = transcript;
+        form.requestSubmit();
+      }
+    };
+    const restoreMic = () => {
+      btnBoothMic.classList.remove('listening');
+      btnBoothMic.textContent = t('booth.mic');
+    };
+    rec.onend = restoreMic;
+    rec.onerror = restoreMic;
+    rec.start();
+  });
+
+  const BOOTH_CHEER_MAP = {
+    sparkle: { icons: ['✨', '💖', '⭐'], emote: 'wave', msgKo: '방송 부스 응원 고마워요! 반짝반짝 빛나요!', msgEn: 'Thanks for the stream cheer!' },
+    tea: { icons: ['🍵', '🌿', '✨'], emote: 'tea', msgKo: '따뜻한 차 선물 고마워요. 방송 중에도 여유롭게!', msgEn: 'Thanks for the tea gift!' },
+    celebrate: { icons: ['🎉', '🎆', '💎'], emote: 'celebrate', msgKo: '와아! 방송 부스 축포가 터졌어요!', msgEn: 'Stream celebration burst!' },
+  };
+  document.querySelectorAll('[data-booth-cheer]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cfg = BOOTH_CHEER_MAP[btn.dataset.boothCheer];
+      if (!cfg) return;
+      spawnCheerParticles(cfg.icons, 16);
+      soundscape.playChime(cfg.emote === 'celebrate' ? 'celebrate' : 'greet');
+      const clip = RADIAL_MOTION_MAP[cfg.emote];
+      if (clip && stage?.mode === '3d') stage.playMotionClip?.(clip, { once: true });
+      await triggerEmote(cfg.emote);
+      awardJade(5, 'booth_cheer');
+      showSpeech(getLang() === 'en' ? cfg.msgEn : cfg.msgKo);
+    });
+  });
+
+  // Per-agent VRM / GLB upload handler & boot hydration
+  document.getElementById('agent-avatar-file-input')?.addEventListener('change', async (ev) => {
+    const file = ev.target?.files?.[0];
+    const botId = pendingAgentVrmBotId;
+    pendingAgentVrmBotId = null;
+    if (!file || !botId) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const resp = await fetch(`/api/world/agents/${encodeURIComponent(botId)}/avatar`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Avatar-Filename': encodeURIComponent(file.name),
+        },
+        body: buf,
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'Upload failed');
+      agentVrmMap[botId] = data.avatar;
+      renderSpiritsRail();
+      if (stage?.mode === '3d') {
+        await stage.loadAgentAvatar?.(botId, data.avatar.url, data.avatar.format || 'vrm');
+      }
+      soundscape.playChime('celebrate');
+      showSpeech(getLang() === 'en'
+        ? `Applied custom 3D avatar (${file.name})!`
+        : `커스텀 3D 아바타(${file.name})를 적용했어요!`);
+    } catch (err) {
+      showSpeech(getLang() === 'en'
+        ? `Avatar upload failed: ${err?.message || 'invalid file'}`
+        : `아바타 업로드 실패: ${err?.message || '유효한 VRM/GLB 파일이 아닙니다'}`);
+    }
+  });
+
+  api('/api/world/agents/avatars').then((res) => {
+    if (res?.ok && res.avatars && typeof res.avatars === 'object') {
+      agentVrmMap = res.avatars;
+      renderSpiritsRail();
+      syncAgentVrmsToStage();
+    }
+  }).catch(() => {});
+
   const CAM_SHORTCUTS = ['walk', 'overview', 'follow', 'pond', 'courtyard'];
   window.addEventListener('keydown', (ev) => {
     const el = document.activeElement;
@@ -2216,6 +2427,7 @@ async function boot() {
       if (wbPanel && !wbPanel.hidden) { wbPanel.hidden = true; return; }
       if (rewardsPopover && !rewardsPopover.hidden) { rewardsPopover.hidden = true; return; }
       if (document.body.dataset.photoMode === 'true') { setPhotoMode(false); return; }
+      if (broadcastBoothActive) { setInworldBroadcastBooth(false); return; }
       if (mirrorActive) { setMirrorMode(false); return; }
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;

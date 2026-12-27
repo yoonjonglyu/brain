@@ -138,6 +138,13 @@ const MESSAGES = {
     'board.addBtn': '붙이기',
     'board.empty': '아직 고정된 메모가 없어요.',
     'agent.customize': '🎨 아바타',
+    'agent.uploadVrm': '📦 VRM',
+    'agent.resetVrm': '↺ 기본',
+    'booth.title': '방송 부스 · 아리아 클로즈업',
+    'booth.mic': '🎙️ 말하기',
+    'booth.micListening': '🔴 듣는 중…',
+    'booth.obs': '↗ OBS',
+    'booth.exit': '부스 닫기',
   },
   en: {
     'app.title': 'Yongyeon (龍淵) — Ink-Wash Sanctuary & Aria Workspace',
@@ -273,6 +280,13 @@ const MESSAGES = {
     'board.addBtn': 'Pin',
     'board.empty': 'No pinned notes yet.',
     'agent.customize': '🎨 Avatar',
+    'agent.uploadVrm': '📦 VRM',
+    'agent.resetVrm': '↺ Reset',
+    'booth.title': 'Broadcast Booth · Aria Close-Up',
+    'booth.mic': '🎙️ Talk',
+    'booth.micListening': '🔴 Listening…',
+    'booth.obs': '↗ OBS',
+    'booth.exit': 'Exit Booth',
   },
 };
 

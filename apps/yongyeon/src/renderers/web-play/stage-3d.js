@@ -1333,6 +1333,90 @@ export async function createStage3D(
   const entityGroup = new THREE.Group();
   scene.add(entityGroup);
 
+  // Per-agent custom VRM / GLB avatar slots
+  const agentCustomAvatars = new Map();
+
+  async function applyCustomAvatarToBotMesh(botId, mesh) {
+    const entry = agentCustomAvatars.get(botId);
+    if (!entry || !mesh) return null;
+    if (entry.appliedMesh === mesh && entry.avatar) return entry.avatar.getStats?.() || null;
+    if (entry.loading) return null;
+    entry.loading = true;
+    try {
+      const next = await loadExternalAvatar(entry.url, { format: entry.format || 'vrm', renderer, theme: curTheme });
+      // Verify entry wasn't cleared or replaced while loading
+      if (agentCustomAvatars.get(botId) !== entry) {
+        next.dispose?.();
+        return null;
+      }
+      const curMesh = entityMeshes.get(botId);
+      if (!curMesh) {
+        next.dispose?.();
+        return null;
+      }
+      // Remove previous procedural/custom children while preserving the nameplate sprite
+      const plate = curMesh.children.find((c) => c.isSprite && c.userData?.canvas) || null;
+      for (const child of [...curMesh.children]) {
+        if (child === plate) continue;
+        curMesh.remove(child);
+      }
+      if (entry.avatar) {
+        try { entry.avatar.dispose?.(); } catch {}
+      }
+      next.group.position.set(0, 0, 0);
+      next.group.rotation.set(0, 0, 0);
+      next.group.scale.setScalar(0.94);
+      curMesh.add(next.group);
+      if (plate) plate.position.y = 2.08;
+      curMesh.userData.customAvatar = next;
+      entry.avatar = next;
+      entry.appliedMesh = curMesh;
+      return next.getStats?.() || null;
+    } catch (err) {
+      console.warn('[yongyeon] Failed to load agent VRM/GLB:', botId, err);
+      return null;
+    } finally {
+      entry.loading = false;
+    }
+  }
+
+  async function loadAgentAvatar(botId, url, format = 'vrm') {
+    if (!botId || !url) return null;
+    const prev = agentCustomAvatars.get(botId);
+    if (prev?.avatar) {
+      try { prev.avatar.dispose?.(); } catch {}
+    }
+    const entry = { url, format, avatar: null, appliedMesh: null, loading: false };
+    agentCustomAvatars.set(botId, entry);
+    const mesh = entityMeshes.get(botId);
+    if (mesh) {
+      return applyCustomAvatarToBotMesh(botId, mesh);
+    }
+    return null;
+  }
+
+  function resetAgentAvatar(botId) {
+    if (!botId) return;
+    const prev = agentCustomAvatars.get(botId);
+    if (prev?.avatar) {
+      try { prev.avatar.dispose?.(); } catch {}
+    }
+    agentCustomAvatars.delete(botId);
+    const oldMesh = entityMeshes.get(botId);
+    const ent = oldMesh?.userData?.entity;
+    if (oldMesh && ent?.kind === 'agent_bot') {
+      const pos = oldMesh.position.clone();
+      const rotY = oldMesh.rotation.y;
+      entityGroup.remove(oldMesh);
+      const fresh = createAgentBotMesh(ent);
+      fresh.position.copy(pos);
+      fresh.rotation.y = rotY;
+      fresh.userData = { entity: ent, zoneId: ent.zoneId };
+      entityMeshes.set(botId, fresh);
+      entityGroup.add(fresh);
+    }
+  }
+
   // Collectible Jade Orbs for the Orb Hunt mini-game
   const orbMeshes = new Map();
   const orbGroup = new THREE.Group();
@@ -1702,6 +1786,9 @@ export async function createStage3D(
         }
         entityMeshes.set(e.id, mesh);
         entityGroup.add(mesh);
+        if (e.kind === 'agent_bot' && agentCustomAvatars.has(e.id)) {
+          applyCustomAvatarToBotMesh(e.id, mesh).catch(() => {});
+        }
       } else if (e.kind === 'agent_bot') {
         const tag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
         const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
@@ -1719,7 +1806,7 @@ export async function createStage3D(
         const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
         if (plate) updateNameplateSprite(plate, e.name, isPending ? '승인 대기' : '방문 중', colorHex);
       }
-      mesh.userData = { entity: e, zoneId: e.zoneId };
+      mesh.userData = { ...mesh.userData, entity: e, zoneId: e.zoneId };
     }
 
     function disposeObjectTree(root) {
@@ -2281,6 +2368,11 @@ export async function createStage3D(
         const lookToZ = camera.position.z - mesh.position.z;
         const targetYawBot = Math.atan2(lookToX, lookToZ);
         mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawBot) * smoothFactor(3.5, dt);
+        if (mesh.userData?.customAvatar?.update) {
+          try {
+            mesh.userData.customAvatar.update(dt, { elapsed, expression: 'idle', mood: 'calm', isMoving: false });
+          } catch {}
+        }
       } else {
         // Place courtyard visitors gracefully beside the tea table so they never block the Iljumun gate
         const ang = idx * 1.65 + 0.9;
@@ -2401,6 +2493,8 @@ export async function createStage3D(
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
+    loadAgentAvatar,
+    resetAgentAvatar,
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
@@ -2422,6 +2516,8 @@ export async function createStage3D(
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
+    loadAgentAvatar,
+    resetAgentAvatar,
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
@@ -2445,6 +2541,12 @@ export async function createStage3D(
       mistTex.dispose();
       glowTex.dispose();
       activeAvatar.dispose();
+      for (const entry of agentCustomAvatars.values()) {
+        if (entry?.avatar) {
+          try { entry.avatar.dispose?.(); } catch {}
+        }
+      }
+      agentCustomAvatars.clear();
       for (const tex of nameplateTextures) tex.dispose();
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();

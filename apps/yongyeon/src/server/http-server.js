@@ -152,6 +152,40 @@ function sanitizeAvatarFilename(rawHeader) {
   return { filename: base || `aria.${ext}`, format: ext };
 }
 
+function validateGlbV2Buffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 20 || buffer.subarray(0, 4).toString('ascii') !== 'glTF') {
+    throw new Error('Invalid VRM/GLB binary (missing glTF magic header)');
+  }
+  const gltfVersion = buffer.readUInt32LE(4);
+  const totalLen = buffer.readUInt32LE(8);
+  if (gltfVersion !== 2 || totalLen !== buffer.length) {
+    throw new Error('Invalid GLB v2 container header or truncated payload');
+  }
+  const chunk0Len = buffer.readUInt32LE(12);
+  const chunk0Type = buffer.readUInt32LE(16);
+  if (chunk0Type !== 0x4e4f534a || 20 + chunk0Len > buffer.length) {
+    throw new Error('Invalid GLB JSON chunk header');
+  }
+  let gltfJson;
+  try {
+    gltfJson = JSON.parse(buffer.subarray(20, 20 + chunk0Len).toString('utf8'));
+  } catch {
+    throw new Error('Invalid GLB JSON chunk');
+  }
+  const hasExternalUri = (arr) =>
+    Array.isArray(arr) &&
+    arr.some((item) => typeof item?.uri === 'string' && !item.uri.startsWith('data:'));
+  if (hasExternalUri(gltfJson?.buffers) || hasExternalUri(gltfJson?.images)) {
+    throw new Error('Security Violation: GLB/VRM with external buffer or image URIs is rejected');
+  }
+}
+
+function sanitizeAgentAvatarId(raw) {
+  const cleaned = String(raw || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
+  if (!cleaned || cleaned === '.' || cleaned === '..') return null;
+  return cleaned;
+}
+
 function createAvatarStore(dbPath) {
   const isMemory = !dbPath || dbPath === ':memory:';
   const dir = isMemory ? null : path.join(path.dirname(path.resolve(dbPath)), 'avatars');
@@ -194,31 +228,7 @@ function createAvatarStore(dbPath) {
       return { buffer: fs.readFileSync(binPath), meta };
     },
     save(buffer, rawFilename) {
-      if (!Buffer.isBuffer(buffer) || buffer.length < 20 || buffer.subarray(0, 4).toString('ascii') !== 'glTF') {
-        throw new Error('Invalid VRM/GLB binary (missing glTF magic header)');
-      }
-      const gltfVersion = buffer.readUInt32LE(4);
-      const totalLen = buffer.readUInt32LE(8);
-      if (gltfVersion !== 2 || totalLen !== buffer.length) {
-        throw new Error('Invalid GLB v2 container header or truncated payload');
-      }
-      const chunk0Len = buffer.readUInt32LE(12);
-      const chunk0Type = buffer.readUInt32LE(16);
-      if (chunk0Type !== 0x4e4f534a || 20 + chunk0Len > buffer.length) {
-        throw new Error('Invalid GLB JSON chunk header');
-      }
-      let gltfJson;
-      try {
-        gltfJson = JSON.parse(buffer.subarray(20, 20 + chunk0Len).toString('utf8'));
-      } catch {
-        throw new Error('Invalid GLB JSON chunk');
-      }
-      const hasExternalUri = (arr) =>
-        Array.isArray(arr) &&
-        arr.some((item) => typeof item?.uri === 'string' && !item.uri.startsWith('data:'));
-      if (hasExternalUri(gltfJson?.buffers) || hasExternalUri(gltfJson?.images)) {
-        throw new Error('Security Violation: GLB/VRM with external buffer or image URIs is rejected');
-      }
+      validateGlbV2Buffer(buffer);
       const { filename, format } = sanitizeAvatarFilename(rawFilename);
       const meta = {
         filename,
@@ -261,6 +271,130 @@ function createAvatarStore(dbPath) {
   };
 }
 
+function createAgentAvatarStore(dbPath) {
+  const isMemory = !dbPath || dbPath === ':memory:';
+  const dir = isMemory ? null : path.join(path.dirname(path.resolve(dbPath)), 'avatars', 'agents');
+  const memMap = new Map();
+
+  const readIndex = () => {
+    if (isMemory) {
+      const obj = {};
+      for (const [k, v] of memMap.entries()) obj[k] = { ...v.meta };
+      return obj;
+    }
+    try {
+      const idxPath = path.join(dir, 'index.json');
+      if (!fs.existsSync(idxPath)) return {};
+      const parsed = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const writeIndex = (idx) => {
+    if (isMemory) return;
+    fs.mkdirSync(dir, { recursive: true });
+    const idxPath = path.join(dir, 'index.json');
+    const tmpPath = `${idxPath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(idx, null, 2));
+    fs.renameSync(tmpPath, idxPath);
+  };
+
+  const toPublicMeta = (botId, meta) =>
+    meta
+      ? {
+          botId,
+          ...meta,
+          url: `/api/assets/avatar/agent/${encodeURIComponent(botId)}?t=${encodeURIComponent(meta.uploadedAt)}`,
+        }
+      : null;
+
+  return {
+    list() {
+      const idx = readIndex();
+      const out = {};
+      for (const [botId, meta] of Object.entries(idx)) {
+        if (!meta?.safeId) continue;
+        if (!isMemory) {
+          const binPath = path.join(dir, `${meta.safeId}.${meta.format === 'glb' ? 'glb' : 'vrm'}`);
+          if (!fs.existsSync(binPath)) continue;
+        }
+        out[botId] = toPublicMeta(botId, meta);
+      }
+      return out;
+    },
+    getBinary(botId) {
+      const key = String(botId || '').trim();
+      if (!key) return null;
+      if (isMemory) {
+        const entry = memMap.get(key);
+        return entry ? { buffer: entry.buffer, meta: entry.meta } : null;
+      }
+      const idx = readIndex();
+      const meta = idx[key];
+      if (!meta?.safeId) return null;
+      const binPath = path.join(dir, `${meta.safeId}.${meta.format === 'glb' ? 'glb' : 'vrm'}`);
+      if (!fs.existsSync(binPath)) return null;
+      return { buffer: fs.readFileSync(binPath), meta };
+    },
+    save(botId, buffer, rawFilename) {
+      const key = String(botId || '').trim().slice(0, 64);
+      const safeId = sanitizeAgentAvatarId(key);
+      if (!safeId) throw new Error('Invalid agent bot ID');
+      validateGlbV2Buffer(buffer);
+      const { filename, format } = sanitizeAvatarFilename(rawFilename);
+      const meta = {
+        safeId,
+        filename,
+        format,
+        sizeBytes: buffer.length,
+        uploadedAt: new Date().toISOString(),
+      };
+      if (isMemory) {
+        memMap.set(key, { buffer: Buffer.from(buffer), meta });
+        return toPublicMeta(key, meta);
+      }
+      fs.mkdirSync(dir, { recursive: true });
+      const targetBin = path.join(dir, `${safeId}.${format}`);
+      const altBin = path.join(dir, `${safeId}.${format === 'glb' ? 'vrm' : 'glb'}`);
+      const tmpBin = `${targetBin}.tmp`;
+      fs.writeFileSync(tmpBin, buffer);
+      fs.renameSync(tmpBin, targetBin);
+      if (fs.existsSync(altBin)) {
+        try { fs.unlinkSync(altBin); } catch {}
+      }
+      const idx = readIndex();
+      idx[key] = meta;
+      writeIndex(idx);
+      return toPublicMeta(key, meta);
+    },
+    clear(botId) {
+      const key = String(botId || '').trim();
+      if (!key) return;
+      if (isMemory) {
+        memMap.delete(key);
+        return;
+      }
+      const idx = readIndex();
+      const meta = idx[key];
+      const safeId = meta?.safeId || sanitizeAgentAvatarId(key);
+      if (safeId && dir && fs.existsSync(dir)) {
+        for (const ext of ['vrm', 'glb']) {
+          const p = path.join(dir, `${safeId}.${ext}`);
+          if (fs.existsSync(p)) {
+            try { fs.unlinkSync(p); } catch {}
+          }
+        }
+      }
+      if (idx[key]) {
+        delete idx[key];
+        writeIndex(idx);
+      }
+    },
+  };
+}
+
 export function createYongyeonServer({
   dbPath,
   port = 3299,
@@ -287,6 +421,7 @@ export function createYongyeonServer({
   });
   const passportAuthority = createPassportAuthority({ store: kernel.store });
   const avatarStore = createAvatarStore(dbPath);
+  const agentAvatarStore = createAgentAvatarStore(dbPath);
   const liveStudio = createLiveStudioStore({ dbPath });
   const bridge = new BrainBridgeClient({
     ...bridgeOptions,
@@ -1746,6 +1881,50 @@ export function createYongyeonServer({
         const bin = avatarStore.getBinary();
         if (!bin) {
           sendJson(res, 404, { ok: false, error: 'No custom avatar uploaded' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'model/gltf-binary',
+          'Content-Length': String(bin.buffer.length),
+          'Cache-Control': 'no-cache',
+        });
+        res.end(bin.buffer);
+        return;
+      }
+
+      if (pathname === '/api/world/agents/avatars' && method === 'GET') {
+        sendJson(res, 200, { ok: true, avatars: agentAvatarStore.list() });
+        return;
+      }
+
+      const agentAvatarRoute = pathname.match(/^\/api\/world\/agents\/([^/]+)\/avatar$/);
+      if (agentAvatarRoute && method === 'POST') {
+        const botId = decodeURIComponent(agentAvatarRoute[1]);
+        const buf = await readBinaryBody(req);
+        try {
+          const avatar = agentAvatarStore.save(botId, buf, req.headers['x-avatar-filename']);
+          broadcast('agent_avatar', { botId, avatar });
+          sendJson(res, 200, { ok: true, botId, avatar });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Invalid agent avatar file' });
+        }
+        return;
+      }
+
+      if (agentAvatarRoute && method === 'DELETE') {
+        const botId = decodeURIComponent(agentAvatarRoute[1]);
+        agentAvatarStore.clear(botId);
+        broadcast('agent_avatar', { botId, avatar: null });
+        sendJson(res, 200, { ok: true, botId, avatar: null });
+        return;
+      }
+
+      const agentAvatarAsset = pathname.match(/^\/api\/assets\/avatar\/agent\/([^/]+)$/);
+      if (agentAvatarAsset && method === 'GET') {
+        const botId = decodeURIComponent(agentAvatarAsset[1]);
+        const bin = agentAvatarStore.getBinary(botId);
+        if (!bin) {
+          sendJson(res, 404, { ok: false, error: 'No custom avatar for this agent' });
           return;
         }
         res.writeHead(200, {

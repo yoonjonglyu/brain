@@ -120,6 +120,7 @@
                   <button class="cam-btn" id="btn-radial-wheel" title="액션 휠 열기 (R)">🎡</button>
                   <button class="cam-btn" id="btn-mirror-mode" title="인월드 거울 모드">🪞</button>
                   <button class="cam-btn" id="btn-photo-mode" title="포토부스 열기 (P)">📷</button>
+                  <button class="cam-btn" id="btn-inworld-broadcast" title="신사 내 방송 부스 열기">🎙️</button>
                   <button class="cam-btn" id="btn-toggle-render" title="신사 뷰 / 오피스 뷰 전환">오피스 뷰</button>
                 </div>
               </div>
@@ -177,6 +178,23 @@
                   <button type="button" class="cam-btn" id="btn-photo-close" data-i18n="photo.exit">닫기 (Esc)</button>
                 </div>
               </div>
+              <div class="inworld-booth-hud" id="inworld-booth-hud" hidden role="region" aria-label="인월드 방송 부스">
+                <div class="booth-hud-left">
+                  <span class="booth-onair-pill">● ON AIR</span>
+                  <span class="booth-hud-title" data-i18n="booth.title">방송 부스 · 아리아 클로즈업</span>
+                  <span class="booth-jade-pill">💎 <strong id="booth-jade-count">0</strong></span>
+                </div>
+                <div class="booth-hud-actions">
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-booth-mic" data-i18n="booth.mic">🎙️ 말하기</button>
+                  <button type="button" class="cam-btn" id="btn-booth-voice" title="음성 응답 · 립싱크 토글">🔊</button>
+                  <button type="button" class="cam-btn" data-booth-cheer="sparkle" title="빛 응원">✨</button>
+                  <button type="button" class="cam-btn" data-booth-cheer="tea" title="차 선물">🍵</button>
+                  <button type="button" class="cam-btn" data-booth-cheer="celebrate" title="축하">🎉</button>
+                  <a class="cam-btn booth-obs-link" href="/live?obs=1" target="_blank" rel="noopener" data-i18n="booth.obs">↗ OBS</a>
+                  <button type="button" class="cam-btn" id="btn-booth-exit" data-i18n="booth.exit">부스 닫기</button>
+                </div>
+              </div>
+              <input type="file" id="agent-avatar-file-input" accept=".vrm,.glb" hidden />
               <div class="shutter-flash" id="shutter-flash" aria-hidden="true"></div>
               <div class="hover-label" id="hover-label" hidden></div>
               <div class="aria-speech" id="aria-speech" hidden></div>
