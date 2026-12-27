@@ -4,7 +4,7 @@
 
 # Brain System Architecture Specification (v2.0.11)
 
-> **Document Version**: 2.0.11
+> **Document Version**: 2.0.11 (historical subsystem overview). For Brain v2.1.0, use [Core Architecture](CORE_ARCHITECTURE.md), [Architecture Atlas](CORE_ARCHITECTURE_ATLAS.md), and the [release changelog](../CHANGELOG.md) for the updated boundaries, fatigue and host telemetry, and provider policy. The [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md) is a planned specification.
 > **Protocol Specification**: Brain Agent XML Protocol v2.3.0  
 > **Target Layers**: All Subsystems (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
 > **Cross-Reference**: [`README.md`](../README.md), [`docs/README.md`](./README.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)

@@ -4,7 +4,7 @@
 
 # Brain 시스템 아키텍처 명세서 (v2.0.11)
 
-> **문서 버전**: 2.0.11
+> **문서 버전**: 2.0.11 (기존 서브시스템 개요). Brain v2.1.0의 갱신된 경계·피로 및 호스트 텔레메트리·프로바이더 정책은 [코어 아키텍처](CORE_ARCHITECTURE.md), [아키텍처 아틀라스](CORE_ARCHITECTURE_ATLAS.md), [변경 이력](../CHANGELOG.md)을 참고하세요. [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md)는 설계 단계입니다.
 > **프로토콜 규격**: Brain Agent XML Protocol v2.3.0  
 > **대상 레이어**: 전체 서브시스템 (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
 > **상위 연계**: [`README.ko.md`](../README.ko.md), [`docs/README.ko.md`](./README.ko.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
