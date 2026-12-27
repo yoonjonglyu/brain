@@ -68,7 +68,7 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 ```
 
 - **UI 원클릭 전환**: 기본 `용연 월드 · 협업` 탭 우측 `#avatar-dropzone`에서 **`🐉 아리아 VRM 적용`**(`POST /api/world/avatar/setup`, 로컬 캐시 히트 시 즉시 전환) ↔ **`✨ 기본 아바타 복원`**(`DELETE /api/world/avatar`, 내장 3D Aria) ↔ **`📁 파일 업로드`**(`.vrm`/`.glb` 드래그 앤 드롭)을 한 번의 클릭으로 전환할 수 있습니다.
-- **내장 기본 3D Aria (`aria-avatar.js`)**: 다운로드·오프라인 없이 즉시 뜨는 **귀여운 3.8등신 치비 애니메풍** 절차적 3D 모델(둥근 볼살·큰 사파이어→아쿠아 별빛 눈동자·7가닥 앞머리·흔들리는 바보털·클리어코트 청옥 용 뿔·`512×512` 비늘 S자 용 꼬리·물결 등지느러미 리본·`orb_cradle` 동적 대기 모션).
+- **내장 기본 3D Aria (`aria-avatar.js`)**: 다운로드·오프라인 없이 즉시 뜨는 **귀여운 3.8등신 치비 애니메풍** 절차적 3D 모델(둥근 볼살·큰 사파이어→아쿠아 별빛 눈동자·7가닥 앞머리·흔들리는 바보털·클리어코트 청옥 용 뿔·`512×512` 비늘 S자 용 꼬리·물결 등지느러미 리본·**반투명 청옥 운무 선녀 띠 & 이중 여의주 링**·`orb_cradle` 동적 대기 모션).
 - **드래그 앤 드롭 커스텀 아바타**: VRoid Studio / Booth에서 받은 임의의 `.vrm` (0.x / 1.0) 또는 `.glb` 파일을 끌어다 놓으면 즉시 교체·영구 저장됩니다 (`<dirname(dbPath)>/avatars/aria.vrm`, 대용량 바이너리는 git 외부 보관).
 - **자동 생성 파이프라인 (`scripts/build_aria_vrm.py`)**:
   - 기반 출처: pixiv VRoid Studio **CC0 1.0 Public Domain** 샘플 `Sendagaya_Shibu.vrm` (16개 `VRMSpringBone`, 표정·립싱크 블렌드셰이프, `MToon` 셰이더 보존).
@@ -92,7 +92,7 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
   - **공동작업 포모도로 & 청옥 보상 루프 (`⏱️` · `💎`)**: `5m / 25m / 50m` 집중 세션(집중 오라 + 아리아 작업 모션), 완주·협업·촬영 보상 **청옥 포인트(`localStorage` 영속)**, 칭호 성장, 6종 해금 상점(벚꽃 꽃잎·별빛 등불·황금 말차·오로라 필터·축포 스타버스트·수호자 칭호), 버튜버 응원 리액션 파티클 레이어를 제공합니다.
   - **인월드 공간 화이트보드 (`📋`)**: 3D/2D 어디서나 팀원·외부 에이전트 실시간 작업과 협업 현황을 보고 스티키 노트를 붙일 수 있습니다(`SQLite` `world_meta` 영구 저장).
   - **신사 내 통합 방송 부스 (`🎙️` 또는 Radial 휠 `라이브`)**: 탭 전환이나 iframe 없이 3D 신사 안에서 바로 아리아 클로즈업 ON AIR 프레이밍, 실시간 청옥 카운터, 마이크 말하기(STT → 즉시 응답·립싱크), 음성 응답 토글, 퀵 응원 리액션, `↗ OBS (/live?obs=1)` 바로가기를 사용합니다.
-  - **팀원·외부 에이전트 8종 의인화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 3종(`📚 서기관(Claude)` · `🎧 코덱스(GPT)` · `✦ 성좌(Gemini)`)과 오픈 웨이트 5종(`🐋 심해(DeepSeek)` · `🦙 유랑(Llama)` · `📜 천문(Qwen)` · `🌬️ 질풍(Mistral)` · `💎 수정(Gemma)`)을 오마주한 **내장 3D 치비 아바타 팩(`agent-avatars.js`)**이 다운로드 없이 자동 매칭·즉시 렌더링됩니다. 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), CC0 VRM 프리셋 원클릭 생성(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
+  - **팀원·외부 에이전트 8종 용연(龍) 의인화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 3종(`📚 서기관(Claude)`·호박옥 뿔, `🎧 코덱스(GPT)`·사이버 뿔+회로 용꼬리, `✦ 성좌(Gemini)`·오드컬러 별빛 뿔+여의주 궤도 링)과 오픈 웨이트 5종(`🐋 심해(DeepSeek)`·산호 해룡 뿔, `🦙 유랑(Llama)`·라마 귀 사이 소뿔+청옥 방울, `📜 천문(Qwen)`·금빛 녹각+운무 띠, `🌬️ 질풍(Mistral)`·풍룡 뿔+미니 용날개, `💎 수정(Gemma)`·수정룡 뿔+아기 수정 꼬리) 모두 공통 **용연 청옥 서약 브로치**를 달고 다운로드 없이 자동 매칭·즉시 렌더링됩니다(`agent-avatars.js`). 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), CC0 VRM 프리셋 원클릭 생성(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
   - **공간 네임플레이트 · 근접 상호작용(`[E]`) · 인월드 빠른 채팅**: 화면을 벗어나지 않고 바로 이동·대화·감정 표현.
 - **`아리아 라이브` (`/live` 및 `/live?obs=1`)**: `📺 OBS 오버레이` 모드(`chroma_green` 자동 전환 + 좌상단 `LIVE` 티커 + 하단 자막/립싱크 파형)와 `📋 OBS URL` 원클릭 복사를 지원합니다. 음성 입출력(STT `ko-KR`/`en-US`, 브라우저 로컬 TTS, Windows SAPI, Edge Neural 영어 음성 `en-US-AriaNeural`/`en-US-JennyNeural`, Gemini TTS 연기 프롬프트)이 KO/EN 언어에 맞춰 자동 연동되며 각 음성 엔진의 실시간 사용 가능 여부 배지가 표시됩니다.
 - **`동행 피드`**: 시간대별 신사 브리핑 카드, 첫 실행 **빠른 시작 체크리스트**(Brain 연결·팀원 소환·아바타/음성 점검), 인라인 HITL 승인 게이트, 이중 입력 컴포저.

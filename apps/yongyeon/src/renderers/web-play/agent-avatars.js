@@ -357,6 +357,23 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
   ribbon.scale.set(1.25, 0.85, 0.6);
   root.add(ribbon);
 
+  // Shared Yongyeon Dragon-Oath Jade Brooch at chest center
+  const jadeBroochMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x5ce4d2,
+      emissive: 0x26ad9d,
+      emissiveIntensity: theme === 'night' ? 0.85 : 0.45,
+      roughness: 0.18,
+      metalness: 0.3,
+    })
+  );
+  const jadeBrooch = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 12, 10)), jadeBroochMat);
+  jadeBrooch.position.set(0, 0.72, 0.178);
+  root.add(jadeBrooch);
+  const broochRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.028, 0.005, 6, 16)), trimMat);
+  broochRim.position.set(0, 0.72, 0.175);
+  root.add(broochRim);
+
   // Arms
   const armGeo = trackGeo(new THREE.CapsuleGeometry(0.048, 0.2, 6, 10));
   const lArm = new THREE.Mesh(armGeo, outfitMat);
@@ -419,9 +436,32 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
     headPivot.add(lock);
   }
 
-  // Signature 2D-gijinka 3D accessories per archetype
+  // Signature 2D-gijinka + Yongyeon Dragon-Touched 3D accessories per archetype
   let floatingProp = null;
+  let dragonTail = null;
+  let miniWings = null;
+  let orbitRing = null;
   const wireMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.7, roughness: 0.25 }));
+
+  const addMiniHornPair = (matLeft, matRight, { x = 0.135, y = 0.265, z = 0.05, r = 0.026, h = 0.115, tiltZ = 0.34, tiltX = -0.18, branched = false } = {}) => {
+    const hGeo = trackGeo(new THREE.ConeGeometry(r, h, 8));
+    const bGeo = branched ? trackGeo(new THREE.ConeGeometry(r * 0.56, h * 0.55, 6)) : null;
+    for (const sx of [-1, 1]) {
+      const m = sx < 0 ? matLeft : matRight;
+      const horn = new THREE.Mesh(hGeo, m);
+      horn.position.set(sx * x, y, z);
+      horn.rotation.z = -sx * tiltZ;
+      horn.rotation.x = tiltX;
+      headPivot.add(horn);
+      if (branched && bGeo) {
+        const tine = new THREE.Mesh(bGeo, m);
+        tine.position.set(sx * (x + 0.032), y + 0.022, z - 0.01);
+        tine.rotation.z = -sx * (tiltZ + 0.55);
+        tine.rotation.x = tiltX - 0.15;
+        headPivot.add(tine);
+      }
+    }
+  };
 
   if (spec.accessory === 'glasses_spark' || spec.accessory === 'whale_glasses') {
     const ringGeo = trackGeo(new THREE.TorusGeometry(0.062, 0.009, 8, 20));
@@ -436,7 +476,7 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
   }
 
   if (spec.accessory === 'glasses_spark') {
-    // 6-ray golden spark hairpin (Claude Scribe homage)
+    // 6-ray golden spark hairpin + smooth amber baby dragon horns (Claude Scribe Dragon)
     const spark = new THREE.Group();
     const rayGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.016, 0.016));
     for (let r = 0; r < 3; r++) {
@@ -446,8 +486,10 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
     }
     spark.position.set(0.21, 0.18, 0.16);
     headPivot.add(spark);
+    const amberHornMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.28, roughness: 0.24, metalness: 0.15 }));
+    addMiniHornPair(amberHornMat, amberHornMat, { x: 0.13, y: 0.27, z: 0.06, r: 0.025, h: 0.11, tiltZ: 0.3 });
   } else if (spec.accessory === 'headset_visor') {
-    // Over-ear developer headset + glowing emerald visor band (Codex homage)
+    // Over-ear developer headset + cyber emerald dragon horns + circuit tail (Codex Cyber-Dragon)
     const band = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.305, 0.022, 8, 24, Math.PI)), trimMat);
     band.position.set(0, 0.04, 0.01);
     headPivot.add(band);
@@ -458,8 +500,21 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
       cup.position.set(sx, 0.02, 0.02);
       headPivot.add(cup);
     }
+    addMiniHornPair(accentMat, accentMat, { x: 0.14, y: 0.305, z: 0.04, r: 0.024, h: 0.125, tiltZ: 0.26, tiltX: -0.22 });
+    dragonTail = new THREE.Group();
+    const segGeo = trackGeo(new THREE.BoxGeometry(0.032, 0.032, 0.075));
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Mesh(segGeo, i % 2 === 0 ? trimMat : accentMat);
+      seg.position.set(0, -i * 0.025, -0.06 - i * 0.075);
+      dragonTail.add(seg);
+    }
+    const tip = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.042, 0)), accentMat);
+    tip.position.set(0, -0.09, -0.38);
+    dragonTail.add(tip);
+    dragonTail.position.set(0, 0.42, -0.18);
+    root.add(dragonTail);
   } else if (spec.accessory === 'star_prism') {
-    // 4-point star hair ornament + orbiting multimodal prism crystal (Gemini homage)
+    // 4-point star ornament + heterochromia sapphire/cyan dragon horns + prism with Jade orbit ring (Gemini Starlight Dragon)
     const star = new THREE.Group();
     const sGeo = trackGeo(new THREE.OctahedronGeometry(0.055, 0));
     const s1 = new THREE.Mesh(sGeo, accentMat);
@@ -470,11 +525,22 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
     star.position.set(-0.2, 0.2, 0.16);
     headPivot.add(star);
 
-    floatingProp = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.085, 0)), accentMat);
+    const sapHornMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.4, roughness: 0.2, transparent: true, opacity: 0.9 }));
+    const cyanHornMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.2, transparent: true, opacity: 0.9 }));
+    addMiniHornPair(sapHornMat, cyanHornMat, { x: 0.135, y: 0.275, z: 0.06, r: 0.025, h: 0.125, tiltZ: 0.34 });
+
+    floatingProp = new THREE.Group();
+    floatingProp.add(new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.078, 0)), accentMat));
+    orbitRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.115, 0.009, 8, 28)), jadeBroochMat);
+    orbitRing.rotation.x = Math.PI * 0.42;
+    floatingProp.add(orbitRing);
     floatingProp.position.set(0.36, 1.05, 0.12);
     root.add(floatingProp);
   } else if (spec.accessory === 'whale_glasses') {
-    // Stylized whale-tail ribbon at back (DeepSeek homage)
+    // Whale-tail ribbon + coral-branched sea-dragon horns (DeepSeek Abyssal Sea-Dragon)
+    const coralHornMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.38, roughness: 0.22, transparent: true, opacity: 0.9 }));
+    addMiniHornPair(coralHornMat, coralHornMat, { x: 0.14, y: 0.275, z: 0.04, r: 0.024, h: 0.13, tiltZ: 0.36, branched: true });
+
     const tail = new THREE.Group();
     const finGeo = trackGeo(new THREE.ConeGeometry(0.085, 0.22, 6));
     for (const sx of [-1, 1]) {
@@ -487,20 +553,26 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
     root.add(tail);
     floatingProp = tail;
   } else if (spec.accessory === 'llama_ears_scarf') {
-    // Fluffy llama ears + adventurer scarf (Llama homage)
+    // Fluffy llama ears + ivory dragon-kirin hornlets tucked inside + jade bell charm on scarf (Llama Cloud-Dragon)
     const earGeo = trackGeo(new THREE.CapsuleGeometry(0.048, 0.16, 6, 10));
-    for (const sx of [-0.15, 0.15]) {
+    for (const sx of [-0.165, 0.165]) {
       const ear = new THREE.Mesh(earGeo, hairTopMat);
-      ear.position.set(sx, 0.31, -0.02);
-      ear.rotation.z = sx < 0 ? 0.22 : -0.22;
+      ear.position.set(sx, 0.305, -0.02);
+      ear.rotation.z = sx < 0 ? 0.28 : -0.28;
       headPivot.add(ear);
     }
+    const ivoryMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0x92400e, emissiveIntensity: 0.12, roughness: 0.32 }));
+    addMiniHornPair(ivoryMat, ivoryMat, { x: 0.082, y: 0.28, z: 0.07, r: 0.021, h: 0.095, tiltZ: 0.14, tiltX: 0.08 });
+
     const scarfTail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.32, 0.045)), accentMat);
     scarfTail.position.set(-0.12, 0.56, -0.18);
     scarfTail.rotation.x = 0.25;
     root.add(scarfTail);
+    const jadeBell = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.032, 12, 10)), jadeBroochMat);
+    jadeBell.position.set(-0.12, 0.39, -0.22);
+    root.add(jadeBell);
   } else if (spec.accessory === 'scroll_collar') {
-    // Floating scholar scroll + golden crown bun (Qwen homage)
+    // Golden crown bun + branched Eastern golden dragon horns (鹿角) + celestial violet cloud sash + scroll (Qwen Astral Dragon)
     const bun = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.095, 12, 10)), hairTopMat);
     bun.position.set(0, 0.31, -0.04);
     headPivot.add(bun);
@@ -509,20 +581,49 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
     pin.position.set(0, 0.31, -0.04);
     headPivot.add(pin);
 
+    const goldHornMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.28, roughness: 0.25, metalness: 0.5 }));
+    addMiniHornPair(goldHornMat, goldHornMat, { x: 0.145, y: 0.275, z: 0.03, r: 0.022, h: 0.135, tiltZ: 0.38, branched: true });
+
+    const sashCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.28, 0.42, -0.1),
+      new THREE.Vector3(-0.24, 0.88, -0.24),
+      new THREE.Vector3(0, 1.02, -0.28),
+      new THREE.Vector3(0.24, 0.88, -0.24),
+      new THREE.Vector3(0.28, 0.42, -0.1),
+    ]);
+    const sashMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x7c3aed, emissiveIntensity: 0.35, transparent: true, opacity: 0.72, roughness: 0.3 }));
+    const cloudSash = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(sashCurve, 24, 0.022, 8, false)), sashMat);
+    root.add(cloudSash);
+
     floatingProp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 10)), trimMat);
     floatingProp.rotation.z = 0.45;
     floatingProp.position.set(-0.36, 0.96, 0.12);
     root.add(floatingProp);
   } else if (spec.accessory === 'wind_scarf') {
-    // Twin wind-pixel scarf tails + wing hairclip (Mistral homage)
+    // Swept-back gale dragon horns + translucent golden mini dragon wings + wind scarf (Mistral Zephyr Dragon)
+    addMiniHornPair(accentMat, accentMat, { x: 0.14, y: 0.26, z: 0.01, r: 0.023, h: 0.135, tiltZ: 0.44, tiltX: -0.58 });
+
     const scarf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.34, 0.04)), accentMat);
     scarf.position.set(0.12, 0.55, -0.2);
     scarf.rotation.x = 0.38;
     scarf.rotation.z = -0.22;
     root.add(scarf);
     floatingProp = scarf;
+
+    miniWings = new THREE.Group();
+    const wingMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf97316, emissiveIntensity: 0.4, transparent: true, opacity: 0.76, side: THREE.DoubleSide }));
+    const wingGeo = trackGeo(new THREE.ConeGeometry(0.11, 0.24, 4));
+    for (const sx of [-1, 1]) {
+      const w = new THREE.Mesh(wingGeo, wingMat);
+      w.position.set(sx * 0.16, 0.66, -0.19);
+      w.rotation.z = -sx * 1.05;
+      w.rotation.x = -0.3;
+      w.scale.set(0.35, 1.0, 1.25);
+      miniWings.add(w);
+    }
+    root.add(miniWings);
   } else if (spec.accessory === 'crystal_tiara') {
-    // Miniature pastel crystal tiara (Gemma homage)
+    // Pastel crystal tiara + translucent mint crystal dragon horns + plump baby crystal tail (Gemma Jewel-Dragon)
     const gemGeo = trackGeo(new THREE.OctahedronGeometry(0.048, 0));
     for (let i = -1; i <= 1; i++) {
       const gem = new THREE.Mesh(gemGeo, accentMat);
@@ -530,6 +631,16 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
       gem.scale.set(0.7, i === 0 ? 1.35 : 0.95, 0.7);
       headPivot.add(gem);
     }
+    const crysHornMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x0d9488, emissiveIntensity: 0.42, roughness: 0.15, transparent: true, opacity: 0.88 }));
+    addMiniHornPair(crysHornMat, crysHornMat, { x: 0.135, y: 0.27, z: 0.05, r: 0.024, h: 0.11, tiltZ: 0.34 });
+
+    dragonTail = new THREE.Group();
+    const babyTail = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.068, 0.28, 8)), crysHornMat);
+    babyTail.rotation.x = -Math.PI * 0.62;
+    babyTail.position.set(0, -0.02, -0.14);
+    dragonTail.add(babyTail);
+    dragonTail.position.set(0, 0.4, -0.16);
+    root.add(dragonTail);
   }
 
   let nextBlinkAt = 1.5 + Math.random() * 3.0;
@@ -541,6 +652,18 @@ export function createAgentChibiAvatar(presetOrId, { theme = 'light' } = {}) {
     headPivot.rotation.z = Math.sin(elapsed * 1.15) * 0.035;
     lArm.rotation.z = 0.28 + Math.sin(elapsed * 1.9) * 0.05;
     rArm.rotation.z = -0.28 - Math.sin(elapsed * 1.9) * 0.05;
+
+    if (dragonTail) {
+      dragonTail.rotation.y = Math.sin(elapsed * 2.8) * 0.22;
+    }
+    if (miniWings) {
+      const flap = Math.sin(elapsed * 5.2) * 0.14;
+      miniWings.children[0].rotation.y = flap;
+      miniWings.children[1].rotation.y = -flap;
+    }
+    if (orbitRing) {
+      orbitRing.rotation.z += dt * 2.2;
+    }
 
     if (floatingProp) {
       if (spec.accessory === 'star_prism' || spec.accessory === 'scroll_collar') {

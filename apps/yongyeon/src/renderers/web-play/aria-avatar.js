@@ -1045,7 +1045,28 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   tipSpade.scale.set(0.55, 1, 1.25);
   tailRoot.add(tipSpade);
 
-  // ── Hovering Glowing Jade Spirit Orb (여의주) + Tilted Orbital Ring + Stars ──
+  // ── Celestial Azure Dragon Cloud Sash (청룡 운무 선녀 띠) ──
+  const cloudSashCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.34, 0.56, -0.06),
+    new THREE.Vector3(-0.32, 0.96, -0.22),
+    new THREE.Vector3(0, 1.14, -0.28),
+    new THREE.Vector3(0.32, 0.96, -0.22),
+    new THREE.Vector3(0.34, 0.56, -0.06),
+  ]);
+  const cloudSashGeo = new THREE.TubeGeometry(cloudSashCurve, 32, 0.022, 8, false);
+  const cloudSashMat = new THREE.MeshStandardMaterial({
+    color: 0x8ef6e8,
+    emissive: 0x2ec4b6,
+    emissiveIntensity: theme === 'night' ? 0.62 : 0.34,
+    transparent: true,
+    opacity: 0.68,
+    roughness: 0.22,
+  });
+  disposables.push(cloudSashGeo, cloudSashMat);
+  const cloudSash = new THREE.Mesh(cloudSashGeo, cloudSashMat);
+  group.add(cloudSash);
+
+  // ── Hovering Glowing Jade Spirit Orb (여의주) + Dual Orbital Rings + Stars ──
   const orbGroup = new THREE.Group();
   orbGroup.position.set(-0.38, 1.02, 0.28);
   group.add(orbGroup);
@@ -1055,6 +1076,12 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.007, 8, 36), orbRingMat);
   orbRing.rotation.set(Math.PI * 0.42, 0.35, 0);
   orbGroup.add(orbRing);
+
+  const orbRing2Geo = new THREE.TorusGeometry(0.168, 0.0045, 8, 36);
+  disposables.push(orbRing2Geo);
+  const orbRing2 = new THREE.Mesh(orbRing2Geo, orbRingMat);
+  orbRing2.rotation.set(-Math.PI * 0.34, -0.5, 0.25);
+  orbGroup.add(orbRing2);
 
   const starGeo = makeFourPointStarGeo(0.032, 0.008);
   const stars = [0, 1, 2].map((i) => {
@@ -1322,7 +1349,10 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
     orbGroup.position.y = THREE.MathUtils.lerp(orbGroup.position.y, orbTargetY, poseAlpha);
     orbGroup.position.z = THREE.MathUtils.lerp(orbGroup.position.z, orbTargetZ, poseAlpha);
     if (motion) {
+      cloudSash.position.y = Math.sin(elapsed * 1.65) * 0.028;
+      cloudSash.rotation.z = Math.sin(elapsed * 1.1) * 0.04;
       orbRing.rotation.z += dt * (activeEmote === 'focus' || activeEmote === 'celebrate' ? 2.4 : 0.8 + wCradle * 0.8);
+      orbRing2.rotation.z -= dt * (activeEmote === 'focus' || activeEmote === 'celebrate' ? 1.9 : 0.65 + wCradle * 0.5);
       for (const s of stars) {
         const a = elapsed * 1.45 + s.phase;
         s.mesh.position.set(Math.cos(a) * 0.175, Math.sin(a * 1.7) * 0.08, Math.sin(a) * 0.175);
