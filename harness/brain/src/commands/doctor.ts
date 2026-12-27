@@ -16,6 +16,7 @@ import brainUpdater from '../infra/updater.js';
 import { getBuildStamp, inspectRunningGatewayStamp } from '../infra/build-stamp.js';
 import { cleanStaleGatewayPid, reapScratchDirectory } from '../infra/scratch-reaper.js';
 import proprioceptionMonitor from '../infra/telemetry/index.js';
+import { inspectRuntimeDependencies, formatRuntimeDependenciesLines } from '../infra/runtime-deps.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const doctorHandler: SlashCommandHandler = {
@@ -33,10 +34,16 @@ export const doctorHandler: SlashCommandHandler = {
     const lines: string[] = [];
     lines.push(`🩺 [Brain Diagnostics & Doctor Report${fixMode ? ' — Auto-Fix Mode' : ''}]\n`);
 
-    // 1. Runtime & OS
-    const nodeVer = process.version;
-    const isNodeOk = parseInt(nodeVer.slice(1).split('.')[0], 10) >= 22;
+    // 1. Runtime & OS (manifest-driven via config/runtime-deps.json)
     const buildStamp = getBuildStamp({ refresh: true });
+    const depReport = inspectRuntimeDependencies({
+      packageRoot: PATHS.packageRoot,
+      installMode: buildStamp.installMode,
+      userHome: PATHS.userHome,
+    });
+    const nodeDep = depReport.core.find((d) => d.id === 'node');
+    const gitDep = depReport.core.find((d) => d.id === 'git');
+    const isNodeOk = nodeDep?.status === 'ok';
     lines.push(`• Runtime Environment:`);
     lines.push(`  🧠 Brain Version: v${PACKAGE_VERSION} (${buildStamp.installMode}${buildStamp.commit ? ` @ ${buildStamp.commit}` : ''})`);
     const cachedUpdate = brainUpdater.getStartupNoticeSync();
@@ -47,8 +54,21 @@ export const doctorHandler: SlashCommandHandler = {
         } (Run '/update apply' or 'brain update apply')`
       );
     }
-    lines.push(`  ${isNodeOk ? '✅' : '❌'} Node.js: ${nodeVer} (Recommended: >= v22.12.0)`);
+    lines.push(
+      `  ${isNodeOk ? '✅' : '❌'} Node.js: ${process.version} (Required: >= v${nodeDep?.minVersion || '22.12.0'})`
+    );
+    if (gitDep) {
+      const gitIcon = gitDep.status === 'ok' ? '✅' : gitDep.required ? '❌' : '⚪';
+      const gitVer = gitDep.detectedVersion ? `v${gitDep.detectedVersion}` : 'Not installed';
+      lines.push(
+        `  ${gitIcon} Git: ${gitVer} (min >= v${gitDep.minVersion}, ${gitDep.required ? 'required for git mode' : 'optional in npm mode'})`
+      );
+    }
     lines.push(`  ℹ️ OS/Arch: ${process.platform} (${os.type()} ${os.release()}) / ${process.arch}`);
+
+    // 1b. Optional Feature Runtimes (Python, Yongyeon VRM/TTS, Plugins)
+    lines.push(`\n• Optional Feature Runtimes (config/runtime-deps.json):`);
+    lines.push(...formatRuntimeDependenciesLines(depReport));
 
     // 2. Storage & SQLite WAL
     lines.push(`\n• Storage & Database:`);
@@ -206,7 +226,9 @@ export const doctorHandler: SlashCommandHandler = {
 
     // Recommendations
     lines.push(`\n• Diagnostic Summary:`);
-    if (!hasAnyKey) {
+    if (depReport.hasCoreFailures) {
+      lines.push(`  ❌ Core runtime requirements not met. Upgrade Node.js/Git per config/runtime-deps.json.`);
+    } else if (!hasAnyKey) {
       lines.push(`  ⚠️ Warning: No AI provider API keys configured.`);
       lines.push(`  👉 Resolution: Run 'brain init' or enter API keys in ~/.brain/.env`);
     } else if (gwStamp.running && gwStamp.stale) {

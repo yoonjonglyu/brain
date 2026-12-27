@@ -1,13 +1,14 @@
 // core/sandbox/drivers/host-jail-driver.ts
 // Host-level sandbox driver with strict environment sanitization and process tree containment
 
-import { spawn, execFileSync } from 'child_process';
+import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { BaseSandboxDriver } from './base-driver.js';
 import pathGuard from '../../../guards/path-guard.js';
 import outputInterceptor from '../../../guards/output-interceptor.js';
 import logger from '../../../infra/log/index.js';
+import { resolvePythonInvocation } from '../../../infra/runtime-deps.js';
 import type {
   SandboxDriverType,
   SandboxExecOptions,
@@ -18,7 +19,11 @@ import type {
 const resolveTsxCliPath = (): string => fileURLToPath(import.meta.resolve('tsx/cli'));
 
 const SCRIPT_RUNTIME_MAP: Record<string, { language: string; getBin: () => string; preArgs?: () => string[] }> = {
-  '.py': { language: 'python', getBin: () => resolvePythonCommand() },
+  '.py': {
+    language: 'python',
+    getBin: () => resolvePythonCommandSpec().command,
+    preArgs: () => resolvePythonCommandSpec().prefixArgs,
+  },
   '.js': { language: 'javascript', getBin: () => 'node' },
   '.cjs': { language: 'javascript', getBin: () => 'node' },
   '.mjs': { language: 'javascript', getBin: () => 'node' },
@@ -29,13 +34,16 @@ const SCRIPT_RUNTIME_MAP: Record<string, { language: string; getBin: () => strin
   '.ps1': { language: 'powershell', getBin: () => 'powershell.exe', preArgs: () => ['-NoProfile', '-NonInteractive', '-File'] },
 };
 
-export function resolvePythonCommand(): string {
-  try {
-    execFileSync('python', ['--version'], { stdio: 'ignore', windowsHide: true });
-    return 'python';
-  } catch (_) {
-    return 'python3';
+export function resolvePythonCommandSpec(): { command: string; prefixArgs: string[] } {
+  const inv = resolvePythonInvocation();
+  if (inv) {
+    return { command: inv.command, prefixArgs: inv.prefixArgs };
   }
+  return { command: process.platform === 'win32' ? 'python' : 'python3', prefixArgs: [] };
+}
+
+export function resolvePythonCommand(): string {
+  return resolvePythonCommandSpec().command;
 }
 
 export function validateScriptContent(code: string): { valid: boolean; reason?: string } {
@@ -210,8 +218,9 @@ export class HostJailDriver extends BaseSandboxDriver {
       cmd = process.execPath;
       args = [resolveTsxCliPath(), '-e', code];
     } else if (lang === 'python' || lang === 'py') {
-      cmd = resolvePythonCommand();
-      args = ['-c', code];
+      const pySpec = resolvePythonCommandSpec();
+      cmd = pySpec.command;
+      args = [...pySpec.prefixArgs, '-c', code];
     } else {
       throw new Error(`Unsupported snippet language: ${language}. Supported: javascript, typescript, python`);
     }

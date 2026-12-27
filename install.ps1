@@ -53,22 +53,36 @@ Write-Host " |____/|_|  \__,_|/_|_| |_/_/   \_\__, |\___|_| |_|\__|" -Foreground
 Write-Host "                                  |___/                " -ForegroundColor Cyan
 Write-Host "🚀 Brain Agent Harness ${bannerVersion}Windows Installer`n" -ForegroundColor Green
 
-# 1. Check Node.js (>= 22.12.0)
-Write-Host "🔍 [1/5] Checking Node.js environment..."
+# 1. Check Node.js (minVersion loaded from config/runtime-deps.json when available)
+$minNodeVersion = '22.12.0'
+if ($localPackageRoot) {
+    $depsManifest = Join-Path $localPackageRoot 'config/runtime-deps.json'
+    if (Test-Path -LiteralPath $depsManifest) {
+        try {
+            $depsObj = Get-Content -LiteralPath $depsManifest -Raw | ConvertFrom-Json
+            if ($depsObj.core.node.minVersion) { $minNodeVersion = [string]$depsObj.core.node.minVersion }
+        } catch {}
+    }
+}
+$reqParts = $minNodeVersion.Split('.')
+$reqMajor = [int]$reqParts[0]
+$reqMinor = if ($reqParts.Length -gt 1) { [int]$reqParts[1] } else { 0 }
+
+Write-Host "🔍 [1/5] Checking Node.js environment (>= v$minNodeVersion)..."
 try {
     $nodeVer = (node -v).TrimStart('v')
     $parts = $nodeVer.Split('.')
     $major = [int]$parts[0]
     $minor = [int]$parts[1]
-    if ($major -lt 22 -or ($major -eq 22 -and $minor -lt 12)) {
-        Write-Host "❌ Node.js v$nodeVer detected. Node.js >= 22.12.0 is required." -ForegroundColor Red
-        Write-Host "Please download Node.js 22.12+ from https://nodejs.org/"
+    if ($major -lt $reqMajor -or ($major -eq $reqMajor -and $minor -lt $reqMinor)) {
+        Write-Host "❌ Node.js v$nodeVer detected. Node.js >= $minNodeVersion is required." -ForegroundColor Red
+        Write-Host "Please download Node.js $minNodeVersion+ from https://nodejs.org/"
         exit 1
     }
     Write-Host "  ✅ Node.js v$nodeVer detected." -ForegroundColor Green
 } catch {
     Write-Host "❌ Node.js is not installed or not in PATH." -ForegroundColor Red
-    Write-Host "Please install Node.js 22.12 or higher from https://nodejs.org/"
+    Write-Host "Please install Node.js $minNodeVersion or higher from https://nodejs.org/"
     exit 1
 }
 

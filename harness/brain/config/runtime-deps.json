@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "description": "Single source of truth for Brain core and optional runtime dependency versions, probes, and install hints.",
+  "core": {
+    "node": {
+      "label": "Node.js",
+      "minVersion": "22.12.0",
+      "downloadUrl": "https://nodejs.org/",
+      "usedBy": "Brain CLI, Gateway, Web Cockpit, and Yongyeon server"
+    },
+    "git": {
+      "label": "Git",
+      "minVersion": "2.30.0",
+      "requiredInModes": ["git"],
+      "downloadUrl": "https://git-scm.com/downloads",
+      "usedBy": "Git source install, /update apply, and git-insights plugin"
+    }
+  },
+  "optional": {
+    "python": {
+      "label": "Python 3",
+      "minVersion": "3.9.0",
+      "recommendedVersion": "3.12.0",
+      "commands": {
+        "win32": [["python"], ["py", "-3"], ["python3"]],
+        "default": [["python3"], ["python"]]
+      },
+      "usedBy": "Python sandbox/syntax check, Yongyeon VRM/TTS, and GNM sidecar",
+      "installHint": "https://www.python.org/downloads/ (Windows: winget install Python.Python.3.12 | macOS: brew install python@3.12)"
+    },
+    "pythonPackages": [
+      {
+        "id": "pillow",
+        "label": "Pillow (PIL)",
+        "importName": "PIL",
+        "distName": "pillow",
+        "minVersion": "10.0.0",
+        "pipSpec": "pillow>=10.0.0",
+        "usedBy": "Yongyeon CC0 VRM avatar forge (Aria & 8 AI archetypes)",
+        "installHint": "pip install \"pillow>=10.0.0\""
+      },
+      {
+        "id": "edge-tts",
+        "label": "edge-tts",
+        "importName": "edge_tts",
+        "distName": "edge-tts",
+        "minVersion": "6.1.0",
+        "pipSpec": "edge-tts>=6.1.0",
+        "usedBy": "Yongyeon Neural KO/EN TTS voice",
+        "installHint": "pip install \"edge-tts>=6.1.0\""
+      }
+    ],
+    "cli": [
+      {
+        "id": "uv",
+        "label": "uv",
+        "command": ["uv", "--version"],
+        "minVersion": "0.4.0",
+        "usedBy": "GNM Perception real-webcam sidecar (plugins/gnm-perception)",
+        "installHint": "https://docs.astral.sh/uv/getting-started/installation/"
+      }
+    ]
+  }
+}

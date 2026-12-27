@@ -10,6 +10,7 @@ import PATHS, { isTestEnvironment } from './paths.js';
 import { readJson, writeJsonAtomic, ensureDir, cloneDeep } from './fs-utils.js';
 import { PACKAGE_VERSION } from './version.js';
 import logger from './log/index.js';
+import { inspectRuntimeDependencies, type RuntimeDependencyReport } from './runtime-deps.js';
 
 export interface UpdaterRuntimeHooks {
   reloadRuntime?: () => Promise<void> | void;
@@ -127,6 +128,7 @@ export interface ApplyUpdateResult {
   dryRun: boolean;
   steps: UpdateStep[];
   homeSync?: HomeSyncResult;
+  dependencyReport?: RuntimeDependencyReport;
   gatewayRestarted: boolean;
   restartRequired: boolean;
   error?: string;
@@ -1178,6 +1180,31 @@ export class BrainUpdater {
         }
       }
 
+      let dependencyReport: RuntimeDependencyReport | undefined;
+      if (!this.deps.exec) {
+        try {
+          dependencyReport = inspectRuntimeDependencies({
+            packageRoot: pkgRoot,
+            installMode,
+            userHome: this.resolveUserHome(),
+          });
+          const missingOptCount = dependencyReport.optional.filter(
+            (i) => i.id !== 'local-stt-venv' && i.status !== 'ok'
+          ).length;
+          steps.push({
+            step: 'verify-runtime-deps',
+            status: dependencyReport.hasCoreFailures ? 'failed' : 'ok',
+            detail: dependencyReport.hasCoreFailures
+              ? 'Core runtime requirement mismatch — run brain doctor'
+              : missingOptCount > 0
+              ? `Core OK (${missingOptCount} optional runtime(s) not installed)`
+              : 'Core & optional runtimes OK',
+          });
+        } catch (depErr: any) {
+          logger.debug(`[Updater] Post-update dependency check skipped: ${depErr?.message || depErr}`);
+        }
+      }
+
       return {
         success: true,
         installMode,
@@ -1186,6 +1213,7 @@ export class BrainUpdater {
         dryRun: false,
         steps,
         homeSync,
+        dependencyReport,
         gatewayRestarted,
         restartRequired: true,
       };

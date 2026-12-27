@@ -9,6 +9,7 @@ import brainUpdater, {
 import modelManager from '../models/index.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import { buildUpdatePlan, formatUpdatePlan } from '../infra/build-stamp.js';
+import { formatRuntimeDependenciesLines } from '../infra/runtime-deps.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 function formatCheckResult(res: UpdateCheckResult): string {
@@ -106,6 +107,11 @@ function formatApplyResult(res: ApplyUpdateResult): string {
   if (res.homeSync) {
     lines.push('');
     lines.push(`• ~/.brain Sync: ${res.homeSync.summary}`);
+  }
+  if (res.dependencyReport) {
+    lines.push('');
+    lines.push('• Runtime Dependencies (config/runtime-deps.json):');
+    lines.push(...formatRuntimeDependenciesLines(res.dependencyReport, { compact: true }));
   }
   if (res.error) {
     lines.push(`\n❌ Error: ${res.error}`);

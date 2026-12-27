@@ -10,7 +10,7 @@ import PATHS from '../../infra/paths.js';
 import sandboxManager from '../../core/sandbox/index.js';
 import artifactManager from '../../core/memory/artifact-manager.js';
 import { writeTextAtomic } from '../../infra/fs-utils.js';
-import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
+import { resolvePythonCommandSpec, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
 
 const SKIP_GREP_DIRS = new Set(['node_modules', '.git', 'data', 'dist', '.gemini']);
 const SKIP_GREP_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.zip', '.tar', '.obj', '.exe', '.dll', '.pdf']);
@@ -397,7 +397,8 @@ function verifyJsSyntax(filePath: string): { valid: boolean; error?: string } {
 
 function verifyPythonSyntax(filePath: string): { valid: boolean; error?: string } {
   try {
-    execFileSync(resolvePythonCommand(), ['-m', 'py_compile', filePath], { stdio: 'pipe', windowsHide: true });
+    const py = resolvePythonCommandSpec();
+    execFileSync(py.command, [...py.prefixArgs, '-m', 'py_compile', filePath], { stdio: 'pipe', windowsHide: true });
     return { valid: true };
   } catch (err: any) {
     return { valid: false, error: err.stderr ? err.stderr.toString().trim() : err.message };

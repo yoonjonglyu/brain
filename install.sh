@@ -71,11 +71,21 @@ else
     echo -e "🚀 Brain Agent Harness Global Installer${COLOR_RESET}\n"
 fi
 
-# 1. Check Node.js runtime (>= 22.12.0)
-echo -e "🔍 [1/5] Checking Node.js environment..."
+# 1. Check Node.js runtime (minVersion loaded from config/runtime-deps.json when available)
+MIN_NODE_VERSION="22.12.0"
+if [ -n "$LOCAL_PACKAGE_ROOT" ] && [ -f "$LOCAL_PACKAGE_ROOT/config/runtime-deps.json" ] && command -v node >/dev/null 2>&1; then
+    MANIFEST_NODE_VER="$(node -p 'try { require(process.argv[1]).core.node.minVersion || "" } catch { "" }' "$LOCAL_PACKAGE_ROOT/config/runtime-deps.json" 2>/dev/null || true)"
+    if [ -n "$MANIFEST_NODE_VER" ]; then
+        MIN_NODE_VERSION="$MANIFEST_NODE_VER"
+    fi
+fi
+REQ_NODE_MAJOR=$(echo "$MIN_NODE_VERSION" | cut -d'.' -f1)
+REQ_NODE_MINOR=$(echo "$MIN_NODE_VERSION" | cut -d'.' -f2)
+
+echo -e "🔍 [1/5] Checking Node.js environment (>= v${MIN_NODE_VERSION})..."
 if ! command -v node >/dev/null 2>&1; then
     echo -e "${COLOR_RED}❌ Node.js is not installed.${COLOR_RESET}"
-    echo "Please install Node.js >= 22.12.0 via:"
+    echo "Please install Node.js >= ${MIN_NODE_VERSION} via:"
     echo "  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs"
     echo "  or using nvm: nvm install 22 && nvm use 22"
     exit 1
@@ -85,8 +95,8 @@ NODE_VERSION=$(node -v | cut -d'v' -f2)
 NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d'.' -f1)
 NODE_MINOR=$(echo "$NODE_VERSION" | cut -d'.' -f2)
 
-if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 12 ]; }; then
-    echo -e "${COLOR_RED}❌ Node.js $NODE_VERSION detected. Node.js >= 22.12.0 is required.${COLOR_RESET}"
+if [ "$NODE_MAJOR" -lt "$REQ_NODE_MAJOR" ] || { [ "$NODE_MAJOR" -eq "$REQ_NODE_MAJOR" ] && [ "$NODE_MINOR" -lt "$REQ_NODE_MINOR" ]; }; then
+    echo -e "${COLOR_RED}❌ Node.js $NODE_VERSION detected. Node.js >= ${MIN_NODE_VERSION} is required.${COLOR_RESET}"
     echo "Please upgrade Node.js and run this script again."
     exit 1
 fi
