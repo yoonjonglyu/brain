@@ -1,8 +1,8 @@
-# 용연(龍淵) Mod Platform — 설계 규격 v0.2
+# 용연(龍淵) Mod Platform — 설계 규격 v0.3
 
-> 작성일: 2026-12-27 · 고도화: 2026-12-28 · 상태: 설계 규격 확정 전 검토(RFC v0.2), 미구현
+> 작성일: 2026-12-27 · 고도화: 2026-12-28 · 상태: 설계 규격 확정(RFC v0.3), P0 구현 대기
 > 기준 코드베이스: `apps/yongyeon` (3D 신사 + 2D 협업 오피스 + 8종 AI 치비/VRM 슬롯 + SQLite 메타버스 영속성)
-> 목적: 용연을 AI 동행·버추얼 오피스에 게임성을 더하는 개인 성역으로 발전시키고, 사용자가 직접 제작한 모드와 공식 유료 콘텐츠를 **코드 실행 없는 100% 선언형 데이터 경계**로 안전하게 확장한다.
+> 목적: 용연을 AI 동행·버추얼 오피스에 게임성을 더하는 개인 성역으로 발전시키고, 웹을 넘어 향후 네이티브·게임엔진 등 타 플랫폼 이식까지 견디는 **렌더러·플랫폼 중립 선언형 모드 규격**으로 무료/유료/자유 라이선스 생태계를 연다.
 
 ---
 
@@ -14,6 +14,7 @@ Brain은 무료 오픈소스 하네스로 유지한다. 용연 역시 기본 성
 - **권한·보상 분리**: 작업 성공은 실제 Brain 이벤트로 시각화하되, 게임 진행(수집물·칭호·퀘스트)과 실제 하네스 권한·실패·보상은 완전히 분리한다. 게임 플레이 없이 기존 업무 기능을 그대로 사용할 수 있어야 한다.
 - **다크패턴 금지**: 연속 접속 강요, 감정적 압박, 확률형 구매(가챠)를 사용하지 않는다.
 - **코어 비파괴(Zero Core Corruption)**: 모드를 끄거나 삭제하거나 용연 앱이 종료되어도 Brain CLI, 게이트웨이, DOLL(`dolls.db`) 및 기존 모드 없는 `yongyeon.db` 세이브는 100% 동일하게 동작한다.
+- **플랫폼·렌더러 중립 이식성(Cross-Platform Portability)**: 모든 모드 스키마는 Three.js·HTML·CSS·DOM 전용 속성을 금지한다. 3D 좌표는 표준 오른손 Y-up 미터 좌표계, 모델은 표준 glTF 2.0(`.glb`)/VRM 1.0(`.vrm`), 모션은 `yongyeon.vrma.v1` JSON, 분위기/조명은 추상 토큰(`ambient.sky`, `ambient.particles`)만 사용해 향후 Electron·Tauri·Unity·Godot·모바일 네이티브로 클라이언트를 이식해도 기존 `.yymod` 팩이 100% 재사용되도록 보장한다.
 
 | 모드 그룹 (`kind`) | 콘텐츠 예시 | v1 허용 범위 |
 | :--- | :--- | :--- |
@@ -278,7 +279,7 @@ CREATE TABLE IF NOT EXISTS mod_events (
 | 파일 R/W, 네트워크, 셸, 디바이스, MCP, 코어 프로파일/자격증명, HITL 제어, DOLL 기억/Anchor 수정 | **전면 금지** (`ERR_MOD_CAPABILITY_DENIED`) |
 
 - **신뢰 등급**: `official`(배포 서명) / `signed`(외부 제작자 서명·출처 표시) / `local_unsigned`(경고 배너 + 명시적 Owner 승인 필수). 서명은 출처와 무결성만 보증하며 스키마·자원·권한 검증을 생략하지 않는다.
-- **변경 API CSRF / Owner Session 방어**: 기존 loopback Host/Origin 제한에 더해, 모든 `POST/DELETE /api/mods/*` 변경 요청은 로컬 UI 세션이 발급받은 **`X-Yongyeon-Owner-Token`**(메모리 내 랜덤 32바이트 토큰, HTML 부트스트랩 시 루프백 페이지에만 주입)을 필수로 검증한다.
+- **플랫폼 중립 Owner 인증 계약 (`owner.token` + Bearer/Header)**: HTML DOM 주입에 종속되지 않도록, 서버는 기동 시 `<BRAIN_DATA_DIR>/yongyeon/owner.token`(권한 `0o600`, 32바이트 CSPRNG 토큰 — Brain Web Cockpit의 `server.token`과 동일 패턴)을 관리한다. 모든 `POST/DELETE /api/mods/*` 변경 요청은 `Authorization: Bearer <token>` 또는 `X-Yongyeon-Owner-Token: <token>` 헤더를 필수로 검증한다. 웹 클라이언트는 루프백 부트스트랩에서 이를 받아 메모리 헤더로 전송하고, 향후 네이티브/모바일/게임엔진 클라이언트 및 외부 로컬 도구는 동일한 Bearer 계약(또는 IPC/로컬 토큰 읽기)으로 웹 의존성 없이 통신한다.
 - **정적 에셋 서빙 격리**: `/api/mods/assets/:sha256`는 `Content-Security-Policy: default-src 'none'`, `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=31536000, immutable` 헤더와 매직 바이트 기반 MIME 검증으로만 응답한다.
 - **콘텐츠 등급**: 기본 `general`. 성인(`mature`) 등급은 별도 opt-in·성인 확인·신고/차단·법적 검토 완료 전까지 배포하지 않으며 MVP 성공 조건에서 제외한다.
 
@@ -320,16 +321,16 @@ CREATE TABLE IF NOT EXISTS mod_events (
 
 ---
 
-## 7. 수익 모델 및 라이선스 경계
+## 7. 수익 모델 및 자유 라이선스 생태계
 
-루트 [LICENSE](../LICENSE)의 GPLv3(§7 저작자 표시·출처/상표 조건 포함) 및 [plugin SDK](../plugins/sdk/package.json)의 GPL-3.0-or-later를 준수한다.
+루트 [LICENSE](../LICENSE)의 GPLv3(§7 저작자 표시·출처/상표 조건 포함) 및 [plugin SDK](../plugins/sdk/package.json)의 GPL-3.0-or-later를 준수하면서, **외부 창작자가 무료·유료·자유 라이선스 중 원하는 방식으로 자유롭게 참여**할 수 있는 개방 구조를 채택한다.
 
 | 분류 | 정책 |
 | :--- | :--- |
 | Brain/용연 코어·모드 로더·코어 결합 규칙 | 현 GPL 유지, 소스 제공 및 표시 준수 |
-| 공개 선언 규격·무료 샘플(`moon-garden`) | 현 라이선스 준수; 독립 규격 permissive 전환은 권리 확인 후 결정 |
-| 독립 창작 배경·아바타·소품·시나리오·음향 | 원저작권·이용허락 확인 후 별도 상업 콘텐츠 라이선스 후보 (`LICENSE.txt` + `PROVENANCE.json` 필수) |
-| 향후 마켓·클라우드 서비스 | 선택적 운영/전달·동기화 가치 판매. 무료 로컬 런타임 및 오프라인 사용 보장, GPL 권리 제한 DRM 금지 |
+| 공식 무료 샘플(`moon-garden`) | CC0 프로시저럴 에셋 + 명확한 `PROVENANCE.json`으로 기준 레퍼런스 제공 |
+| 서드파티/창작자 `.yymod` 데이터 팩 | **무료·유료·자유 라이선스 선택 보장** (`CC0`, `CC-BY-4.0`, `MIT`, `Commercial-All-Rights-Reserved` 등 `manifest.license.content`에 명시 + `LICENSE.txt`·`PROVENANCE.json` 첨부). 독립 데이터 팩은 GPL 코드에 강제 결합되지 않음 |
+| 공식 유료 콘텐츠 & 향후 마켓/클라우드 | 선택적 독립 창작 팩·운영/전달·동기화 가치 판매. 무료 로컬 런타임 및 오프라인 사용 보장, GPL 권리 제한 DRM 금지 |
 
 유료 전달 프로토콜(SKU↔digest 분리, 서명된 결제 webhook + 서버 ledger/idempotency, 만료형 download ticket, 환불 시 기존 합법 세이브 비파괴)은 P3 로컬 fixture 검증 이후 P4에서 착수한다. *(이 문서는 제품·아키텍처 설계 규격이며 법률 의견이 아니다.)*
 
@@ -348,8 +349,8 @@ CREATE TABLE IF NOT EXISTS mod_events (
 
 ---
 
-## 9. 구현 착수 전 확정할 핵심 결정 사항
+## 9. 확정된 아키텍처 결정 사항 (v0.3 Locked)
 
-1. **ZIP 구현 방식**: Node.js 무의존성 원칙(`apps/yongyeon` zero-npm-deps)을 유지해 내장 `node:zlib` 기반 최소 순수 JS ZIP 리더/라이터(Store + Deflate만 허용, 중앙 디렉터리/로컬 헤더 이중 검증)를 직접 둘지 여부.
-2. **샘플 3D 에셋**: P0 `moon-garden`의 `assets/lantern.glb`는 기존 `apps/yongyeon`의 CC0 프로시저럴 GLB 생성 패턴(외부 저작권 0)으로 생성해 `PROVENANCE.json`에 명시할지 여부.
-3. **Owner CSRF 토큰**: 로컬 브라우저 UI에서 `/api/mods/*` 호출 시 HTML 부트스트랩 주입 토큰(`X-Yongyeon-Owner-Token`)을 기본 적용하고, CLI는 로컬 프로세스 직접 호출(`registry.js`)로 우회 없이 동작시키는 방식 확정 여부.
+1. **ZIP 구현 방식 (확정)**: `apps/yongyeon` 무의존성 원칙을 유지해 내장 `node:zlib` 기반 순수 JS ZIP 리더/라이터(Store + Deflate만 허용, 중앙 디렉터리·로컬 헤더 이중 검증, ZIP 슬립/폭탄 차단)로 구현한다.
+2. **라이선스 & 에셋 정책 (확정)**: 공식 무료 샘플(`moon-garden`)은 외부 저작권 0인 CC0 프로시저럴 에셋으로 제공한다. 그 외 창작자·서드파티 모드는 `manifest.license` + `LICENSE.txt` + `PROVENANCE.json` 표기 하에 **무료·유료·자유 라이선스를 제한 없이 선택**할 수 있게 열어 사용자 참여를 유도한다.
+3. **플랫폼 중립 Owner 인증 & 이식성 (확정)**: 웹 전용 HTML 주입 대신 `<BRAIN_DATA_DIR>/yongyeon/owner.token` (`0o600`) 기반 **`Authorization: Bearer <token>` / `X-Yongyeon-Owner-Token`** 플랫폼 중립 계약을 채택하고, 모든 모드 스키마에서 웹·Three.js 종속 속성을 배제해 향후 데스크톱/모바일/게임엔진 클라이언트로 그대로 이식할 수 있게 설계한다.
