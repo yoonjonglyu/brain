@@ -3,6 +3,8 @@
 // Yongyeon's East Asian Ink-Wash × Jade aesthetic). Grounded strictly in live `world` state with
 // honest provenance/worldLocal indicators and zero fabricated execution.
 
+import { t } from './i18n.js';
+
 const LOGICAL_W = 1000;
 const LOGICAL_H = 640;
 
@@ -558,15 +560,16 @@ export function createCanvasStage(
       ctx.arc(rect.x + 16, rect.y + 16, 4.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Room title (Company role + Yongyeon name)
+      // Room title (localized KO/EN)
       ctx.font = '700 12px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
       ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(meta.officeName, rect.x + 26, rect.y + 16);
+      const roomTitle = ROOM_META[z.id] ? t(`office.room.${z.id}`) : meta.officeName;
+      ctx.fillText(roomTitle, rect.x + 26, rect.y + 16);
 
       // Trust tier + occupant count badge on right of room header
-      const badgeText = `${meta.badge}${occupants.length > 0 ? ` · ${occupants.length}명` : ''}`;
+      const badgeText = `${meta.badge}${occupants.length > 0 ? ` · ${occupants.length}` : ''}`;
       ctx.font = '600 9.5px "Pretendard", system-ui, sans-serif';
       const badgeW = ctx.measureText(badgeText).width + 12;
       roundRectPath(ctx, rect.x + rect.w - badgeW - 10, rect.y + 8, badgeW, 17, 8);
@@ -594,14 +597,14 @@ export function createCanvasStage(
       ctx.font = '500 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
       ctx.fillStyle = isNight ? 'rgba(163, 198, 194, 0.65)' : 'rgba(56, 88, 86, 0.68)';
       ctx.textAlign = 'left';
-      const footerLeft = relicsHere > 0 ? `${z.name} · 유물 ${relicsHere}` : z.name;
+      const footerLeft = relicsHere > 0 ? `${z.name} · ✦${relicsHere}` : z.name;
       ctx.fillText(footerLeft, rect.x + 12, rect.y + rect.h - 11);
 
       if (isHovered) {
         ctx.textAlign = 'right';
         ctx.fillStyle = accent;
         ctx.font = '600 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-        ctx.fillText('클릭하여 Aria 이동 →', rect.x + rect.w - 12, rect.y + rect.h - 11);
+        ctx.fillText(t('office.clickMove'), rect.x + rect.w - 12, rect.y + rect.h - 11);
       }
 
       ctx.restore();
@@ -970,20 +973,20 @@ export function createCanvasStage(
       ctx.fillStyle = isNight ? '#9cc0bc' : '#3d5e5c';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('방 클릭 Aria 이동 · 팀원 클릭 1:1 대화 · 상단 툴바로 외부 에이전트 연결', 50, 67.5);
+      ctx.fillText(t('office.tickerEmpty'), 50, 67.5);
     }
 
     // Right: Team metrics pills
     const workingCount = bots.filter((b) => b.state?.status === 'working').length;
     const collabCount = bots.filter((b) => b.state?.status === 'collaborating').length;
     const pills = [
-      { text: `팀원 ${1 + bots.length}`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
-      { text: `작업 ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
-      { text: `협업 ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
+      { text: `${t('office.metricTeam')} ${1 + bots.length}`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
+      { text: `${t('office.metricWorking')} ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
+      { text: `${t('office.metricCollab')} ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
     ];
     if (pendingCount > 0) {
       pills.push({
-        text: `승인 ${pendingCount}`,
+        text: `${t('office.metricPending')} ${pendingCount}`,
         bg: 'rgba(239, 68, 68, 0.18)',
         fg: isNight ? '#fca5a5' : '#b91c1c',
       });

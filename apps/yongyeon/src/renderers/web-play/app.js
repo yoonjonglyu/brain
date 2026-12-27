@@ -4,6 +4,7 @@
 import { createCanvasStage } from './canvas-stage.js';
 import { createSanctuarySoundscape } from './soundscape.js';
 import { createLipSyncController } from './lipsync-engine.js';
+import { t, applyI18n, toggleLang } from './i18n.js';
 
 const soundscape = createSanctuarySoundscape();
 const sanctuaryLipSync = createLipSyncController({
@@ -232,8 +233,8 @@ async function ensureStageInitialized() {
       });
     }
 
-    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '산사 뷰' : '오피스 뷰';
-    document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '오피스 뷰' : '산사 뷰';
+    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? t('stage.viewSanctuary') : t('stage.viewOffice');
+    document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? t('stage.viewOffice') : t('stage.viewSanctuary');
     stage.setCameraPreset(activeCamPreset);
     updateCameraHud();
     if (world) stage.update(world);
@@ -260,9 +261,13 @@ function updateCameraHud() {
   const stageContainer = document.getElementById('stage-container');
   const stageChatInput = document.getElementById('stage-chat-input');
   const walkToAriaBtn = document.getElementById('btn-walk-to-aria');
+  const modeBadge = document.getElementById('stage-mode-badge');
+  const toggleBtn = document.getElementById('btn-toggle-render');
   const is3d = stage?.mode === '3d' || preferredRenderer === '3d';
   const isWalk = is3d && activeCamPreset === 'walk';
   if (stageContainer) stageContainer.dataset.stageMode = is3d ? '3d' : '2d';
+  if (modeBadge) modeBadge.textContent = is3d ? t('stage.viewSanctuary') : t('stage.viewOffice');
+  if (toggleBtn) toggleBtn.textContent = is3d ? t('stage.viewOffice') : t('stage.viewSanctuary');
   if (loc) loc.hidden = !isWalk;
   if (pad) pad.classList.toggle('pad-hidden', !isWalk);
   if (camPills) camPills.hidden = !is3d;
@@ -271,15 +276,15 @@ function updateCameraHud() {
   if (is3d && officePopover) officePopover.hidden = true;
   if (stageChatInput) {
     stageChatInput.placeholder = is3d
-      ? 'Aria에게 바로 말을 걸어보세요...'
-      : '오피스에서 Aria에게 말을 걸어보세요...';
+      ? t('stage.chatPlaceholderSanctuary')
+      : t('stage.chatPlaceholderOffice');
   }
   if (hint) {
     hint.textContent = !is3d
-      ? '방 클릭 Aria 이동 · 팀원 클릭 협업 대화'
+      ? t('stage.hintOffice')
       : isWalk
-        ? 'WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭'
-        : '드래그 회전 · 휠 확대 · 정자 클릭 Aria 이동';
+        ? t('stage.hintWalk')
+        : t('stage.hintOrbit');
   }
 }
 
@@ -2270,6 +2275,12 @@ async function boot() {
       if (officePopover && !officePopover.hidden) closeOfficePopover();
       if (drawerBackdrop && !drawerBackdrop.hidden) closeZoneDrawer();
     }
+  });
+  applyI18n(document);
+  updateCameraHud();
+  document.getElementById('btn-lang')?.addEventListener('click', () => {
+    toggleLang();
+    updateCameraHud();
   });
   window.addEventListener('beforeunload', () => soundscape.dispose());
 }

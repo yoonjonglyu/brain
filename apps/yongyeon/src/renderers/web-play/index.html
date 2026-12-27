@@ -22,22 +22,23 @@
         <img class="brand-avatar" id="brand-avatar" src="/api/assets/aria/idle.png" alt="Aria" />
         <div>
           <h1>용연 <span class="hanja">龍淵</span></h1>
-          <p class="subtitle">수묵 산사 · Aria 동행 공간</p>
+          <p class="subtitle" data-i18n="app.subtitle">수묵 산사 · Aria 동행 공간</p>
         </div>
       </div>
 
       <nav class="primary-tabs" aria-label="주 탐색">
-        <button class="nav-tab active" data-tab="feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
-        <button class="nav-tab" data-tab="sanctuary">용연 공간 · 협업</button>
-        <button class="nav-tab" data-tab="live">🎙️ 아리아 라이브</button>
-        <button class="nav-tab" data-tab="make">만들기 · 예측</button>
+        <button class="nav-tab active" data-tab="feed" data-i18n="tab.feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
+        <button class="nav-tab" data-tab="sanctuary" data-i18n="tab.sanctuary">용연 공간 · 협업</button>
+        <button class="nav-tab" data-tab="live" data-i18n="tab.live">🎙️ 아리아 라이브</button>
+        <button class="nav-tab" data-tab="make" data-i18n="tab.make">만들기 · 예측</button>
       </nav>
 
       <div class="hud-actions">
-        <span class="pill" id="pill-bridge">연결 중</span>
-        <button class="btn-icon" id="btn-sound-toggle" title="성역 사운드 켜기/끄기 (기본 꺼짐)" aria-label="성역 사운드" aria-pressed="false">🔇</button>
-        <button class="btn-icon" id="btn-sync" title="Brain 상태 동기화" aria-label="동기화">↻</button>
-        <button class="btn-icon" id="btn-theme" title="월백/밤빛 수묵 전환" aria-label="테마 전환">🌙</button>
+        <span class="pill" id="pill-bridge" data-i18n="hud.connecting">연결 중</span>
+        <button class="btn-icon" id="btn-lang" data-i18n-title="hud.langTitle" title="언어 전환 (한국어 / English)" aria-label="Language">EN</button>
+        <button class="btn-icon" id="btn-sound-toggle" data-i18n-title="hud.soundTitle" title="성역 사운드 켜기/끄기 (기본 꺼짐)" aria-label="성역 사운드" aria-pressed="false">🔇</button>
+        <button class="btn-icon" id="btn-sync" data-i18n-title="hud.syncTitle" title="Brain 상태 동기화" aria-label="동기화">↻</button>
+        <button class="btn-icon" id="btn-theme" data-i18n-title="hud.themeTitle" title="월백/밤빛 수묵 전환" aria-label="테마 전환">🌙</button>
       </div>
     </header>
 
@@ -48,9 +49,9 @@
           <article class="brief-card" id="brief-card">
             <div class="brief-head">
               <div>
-                <p class="eyebrow" id="brief-eyebrow">산사 브리핑</p>
-                <h2 class="brief-greeting" id="brief-greeting">용연에 오신 것을 환영합니다</h2>
-                <p class="brief-headline" id="brief-headline">상태를 불러오는 중...</p>
+                <p class="eyebrow" id="brief-eyebrow" data-i18n="feed.eyebrow">산사 브리핑</p>
+                <h2 class="brief-greeting" id="brief-greeting" data-i18n="feed.welcome">용연에 오신 것을 환영합니다</h2>
+                <p class="brief-headline" id="brief-headline" data-i18n="feed.loading">상태를 불러오는 중...</p>
               </div>
               <img class="brief-aria" id="brief-aria-img" src="/api/assets/aria/idle.png" alt="Aria" />
             </div>
@@ -59,8 +60,8 @@
           </article>
 
           <div class="feed-section-head">
-            <span>활동 · 승인 · 대화 피드</span>
-            <button class="btn btn-ghost btn-sm" id="btn-brief-refresh">브리핑 갱신</button>
+            <span data-i18n="feed.sectionTitle">활동 · 승인 · 대화 피드</span>
+            <button class="btn btn-ghost btn-sm" id="btn-brief-refresh" data-i18n="feed.refresh">브리핑 갱신</button>
           </div>
 
           <div class="feed-stream" id="feed-stream"></div>
@@ -69,15 +70,15 @@
         <!-- Fluid Dual-Input Composer -->
         <form class="composer" id="composer-form">
           <div class="composer-modes" role="radiogroup" aria-label="입력 모드">
-            <button type="button" class="mode-pill active" data-mode="chat">대화</button>
-            <button type="button" class="mode-pill" data-mode="action">행동</button>
-            <button type="button" class="mode-pill" data-mode="sim">예측</button>
+            <button type="button" class="mode-pill active" data-mode="chat" data-i18n="composer.chat">대화</button>
+            <button type="button" class="mode-pill" data-mode="action" data-i18n="composer.action">행동</button>
+            <button type="button" class="mode-pill" data-mode="sim" data-i18n="composer.sim">예측</button>
           </div>
           <div class="composer-row">
-            <input id="composer-input" type="text" autocomplete="off" placeholder="Aria에게 말을 걸거나 성역 행동을 부탁해 보세요..." />
+            <input id="composer-input" type="text" autocomplete="off" data-i18n-placeholder="composer.placeholder" placeholder="Aria에게 말을 걸거나 성역 행동을 부탁해 보세요..." />
             <button type="button" class="btn-icon" id="btn-mic" title="로컬 음성 입력" aria-label="음성 입력">🎙️</button>
             <button type="button" class="btn-icon" id="btn-voice" title="로컬 음성 읽기 (기본 꺼짐)" aria-label="음성 읽기 토글">🔇</button>
-            <button type="submit" class="btn btn-primary" id="btn-send">전송</button>
+            <button type="submit" class="btn btn-primary" id="btn-send" data-i18n="composer.send">전송</button>
           </div>
         </form>
       </section>
@@ -90,16 +91,16 @@
               <canvas id="world-canvas" width="1000" height="640"></canvas>
               <div class="stage-hud-top">
                 <div class="cam-pills" id="cam-pills">
-                  <button class="cam-btn active" data-cam="walk">1인칭 산책</button>
-                  <button class="cam-btn" data-cam="overview">전경</button>
-                  <button class="cam-btn" data-cam="follow">아리아</button>
-                  <button class="cam-btn" data-cam="pond">연못</button>
-                  <button class="cam-btn" data-cam="courtyard">객청</button>
+                  <button class="cam-btn active" data-cam="walk" data-i18n="cam.walk">1인칭 산책</button>
+                  <button class="cam-btn" data-cam="overview" data-i18n="cam.overview">전경</button>
+                  <button class="cam-btn" data-cam="follow" data-i18n="cam.follow">아리아</button>
+                  <button class="cam-btn" data-cam="pond" data-i18n="cam.pond">연못</button>
+                  <button class="cam-btn" data-cam="courtyard" data-i18n="cam.courtyard">객청</button>
                 </div>
                 <div class="office-2d-bar" id="office-2d-bar" hidden>
-                  <button type="button" class="cam-btn" id="btn-2d-peer-connect" title="외부 에이전트(MCP/Webhook) 등록">🤝 에이전트 연결</button>
-                  <button type="button" class="cam-btn" id="btn-2d-dispatch" title="팀원·외부 에이전트에게 작업 할당 또는 협업 지시">📨 작업 할당</button>
-                  <button type="button" class="cam-btn" id="btn-2d-huddle" title="중앙 스탠드업 광장으로 팀원 소집">📣 스탠드업</button>
+                  <button type="button" class="cam-btn" id="btn-2d-peer-connect" data-i18n="office.connectAgent" title="외부 에이전트(MCP/Webhook) 등록">🤝 에이전트 연결</button>
+                  <button type="button" class="cam-btn" id="btn-2d-dispatch" data-i18n="office.assignTask" title="팀원·외부 에이전트에게 작업 할당 또는 협업 지시">📨 작업 할당</button>
+                  <button type="button" class="cam-btn" id="btn-2d-huddle" data-i18n="office.standup" title="중앙 스탠드업 광장으로 팀원 소집">📣 스탠드업</button>
                 </div>
                 <div class="stage-badges">
                   <span class="status-pill" id="stage-mode-badge">산사 뷰</span>
@@ -118,15 +119,15 @@
               <button type="button" class="proximity-prompt" id="proximity-prompt" hidden>[E] 상호작용</button>
               <div class="stage-overlay-bottom">
                 <div class="emote-bar" id="emote-bar" role="group" aria-label="Aria 감정 표현">
-                  <button type="button" class="emote-btn" data-emote="wave" title="인사">👋 인사</button>
-                  <button type="button" class="emote-btn" data-emote="focus" title="집중">✨ 집중</button>
-                  <button type="button" class="emote-btn" data-emote="tea" title="차 권하기">🍵 차</button>
-                  <button type="button" class="emote-btn" data-emote="rest" title="휴식">🌙 휴식</button>
-                  <button type="button" class="emote-btn" data-emote="celebrate" title="축하">🎉 축하</button>
+                  <button type="button" class="emote-btn" data-emote="wave" data-i18n="emote.wave">👋 인사</button>
+                  <button type="button" class="emote-btn" data-emote="focus" data-i18n="emote.focus">✨ 집중</button>
+                  <button type="button" class="emote-btn" data-emote="tea" data-i18n="emote.tea">🍵 차</button>
+                  <button type="button" class="emote-btn" data-emote="rest" data-i18n="emote.rest">🌙 휴식</button>
+                  <button type="button" class="emote-btn" data-emote="celebrate" data-i18n="emote.celebrate">🎉 축하</button>
                 </div>
                 <form class="stage-chat-form" id="stage-chat-form">
-                  <input id="stage-chat-input" type="text" autocomplete="off" placeholder="Aria에게 바로 말을 걸어보세요..." />
-                  <button type="submit" class="btn btn-primary btn-sm">전송</button>
+                  <input id="stage-chat-input" type="text" autocomplete="off" data-i18n-placeholder="stage.chatPlaceholderSanctuary" placeholder="Aria에게 바로 말을 걸어보세요..." />
+                  <button type="submit" class="btn btn-primary btn-sm" data-i18n="composer.send">전송</button>
                 </form>
               </div>
               <div class="walk-location" id="walk-location">용연 연못가 디딤돌</div>
@@ -140,17 +141,17 @@
                   <p id="zone-desc">수면 파동과 날씨로 성역의 건강도를 비추는 연못 중심.</p>
                 </div>
                 <div class="dock-head-actions">
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-open-zone-drawer">🔍 공간 열기</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-open-zone-drawer" data-i18n="dock.openSpace">🔍 공간 열기</button>
                   <span class="status-badge badge-ready" id="zone-trust">commons</span>
                 </div>
               </div>
               <div class="dock-objects" id="zone-objects"></div>
               <div class="dock-controls">
-                <input id="custom-note" type="text" maxlength="100" placeholder="유물 이름 · 방명록 · 메모 (선택)" />
-                <button class="btn btn-sm" id="btn-tick">1틱 진행</button>
-                <button class="btn btn-sm" id="btn-orb-hunt">✨ 여의주 찾기 <span id="orb-hunt-score" hidden>0/5</span></button>
-                <button class="btn btn-sm" id="btn-spawn-spirit">정령 소환</button>
-                <button class="btn btn-sm btn-amber" id="btn-invite-visitor">객청 초대 (승인)</button>
+                <input id="custom-note" type="text" maxlength="100" data-i18n-placeholder="dock.notePlaceholder" placeholder="유물 이름 · 방명록 · 메모 (선택)" />
+                <button class="btn btn-sm" id="btn-tick" data-i18n="dock.tick">1틱 진행</button>
+                <button class="btn btn-sm" id="btn-orb-hunt" data-i18n="dock.orbHunt">✨ 여의주 찾기 <span id="orb-hunt-score" hidden>0/5</span></button>
+                <button class="btn btn-sm" id="btn-spawn-spirit" data-i18n="dock.spawnSpirit">정령 소환</button>
+                <button class="btn btn-sm btn-amber" id="btn-invite-visitor" data-i18n="dock.inviteVisitor">객청 초대 (승인)</button>
               </div>
             </div>
           </div>
@@ -167,43 +168,43 @@
               <div class="doll-intention-pill" id="doll-intention-pill" hidden></div>
               <div class="avatar-dropzone" id="avatar-dropzone">
                 <div class="avatar-dropzone-head">
-                  <span>아바타 설정 (VRM / GLB)</span>
-                  <span class="status-badge badge-ready" id="avatar-status-badge">기본 아리아</span>
+                  <span data-i18n="rail.avatarTitle">아바타 설정 (VRM / GLB)</span>
+                  <span class="status-badge badge-ready" id="avatar-status-badge" data-i18n="rail.avatarDefault">기본 아리아</span>
                 </div>
-                <p class="avatar-hint">VRM·GLB 파일을 끌어다 놓거나, 기본 아리아 아바타로 바로 전환할 수 있습니다.</p>
+                <p class="avatar-hint" data-i18n="rail.avatarHint">VRM·GLB 파일을 끌어다 놓거나, 기본 아리아 아바타로 바로 전환할 수 있습니다.</p>
                 <div class="avatar-actions">
                   <input type="file" id="avatar-file-input" accept=".vrm,.glb" hidden />
-                  <button type="button" class="btn btn-sm btn-primary" id="btn-avatar-preset">🐉 아리아 VRM 적용</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-avatar-reset" hidden>✨ 기본 아바타 복원</button>
-                  <button type="button" class="btn btn-sm" id="btn-avatar-upload">📁 파일 업로드</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-avatar-preset" data-i18n="rail.avatarPreset">🐉 아리아 VRM 적용</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-avatar-reset" data-i18n="rail.avatarReset" hidden>✨ 기본 아바타 복원</button>
+                  <button type="button" class="btn btn-sm" id="btn-avatar-upload" data-i18n="rail.avatarUpload">📁 파일 업로드</button>
                   <button type="button" class="btn btn-sm btn-ghost" id="btn-face-mirror" title="로컬 표정 인식 사이드카와 연결해 실시간 표정 미러링을 켭니다">🎭 표정 미러 OFF</button>
                 </div>
                 <div class="motion-row">
                   <select id="motion-clip-select" class="btn btn-sm motion-select" aria-label="아리아 모션 클립">
-                    <option value="">🎞️ 모션 선택...</option>
+                    <option value="" data-i18n="rail.motionPlaceholder">🎞️ 모션 선택...</option>
                   </select>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-motion-play">▶ 재생</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-motion-play" data-i18n="rail.motionPlay">▶ 재생</button>
                 </div>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-walk-to-aria">Aria 곁으로 다가가기</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-walk-to-aria" data-i18n="rail.walkToAria">Aria 곁으로 다가가기</button>
             </div>
             <div class="rail-head">
-              <h3>이 성역에 함께 있는 존재</h3>
+              <h3 data-i18n="rail.presentTitle">이 성역에 함께 있는 존재</h3>
               <span class="status-badge badge-working" id="spirits-count-badge">0 활성</span>
             </div>
             <div class="hideout-card" id="hideout-card">
               <div class="rail-head">
-                <strong>아지트 팀 · Hideout</strong>
+                <strong data-i18n="rail.hideoutTitle">아지트 팀 · Hideout</strong>
                 <div class="dock-head-actions">
                   <span class="mini-chip" id="hideout-quest-pill">퀘스트 0</span>
                   <span class="status-badge badge-ready" id="hideout-count-badge">0 봇</span>
                 </div>
               </div>
               <div class="avatar-actions">
-                <button type="button" class="btn btn-sm btn-primary" id="btn-hideout-seed">🏢 봇 소환</button>
-                <button type="button" class="btn btn-sm" id="btn-hideout-huddle">🤝 광장 모임</button>
-                <button type="button" class="btn btn-sm" id="btn-hideout-tea">🍵 차 나누기</button>
-                <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-collab">💬 봇 협업</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-hideout-seed" data-i18n="rail.btnSeed">🏢 봇 소환</button>
+                <button type="button" class="btn btn-sm" id="btn-hideout-huddle" data-i18n="rail.btnHuddle">🤝 광장 모임</button>
+                <button type="button" class="btn btn-sm" id="btn-hideout-tea" data-i18n="rail.btnTea">🍵 차 나누기</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-collab" data-i18n="rail.btnCollab">💬 봇 협업</button>
               </div>
               <div class="collab-list" id="hideout-collab-list"></div>
             </div>
@@ -216,10 +217,10 @@
       <section class="view" id="view-live">
         <div class="live-embed-bar">
           <div>
-            <strong>🎙️ 아리아 라이브 스튜디오</strong>
-            <span class="live-embed-sub">실시간 음성·대화 전용 공간 (독립 세션)</span>
+            <strong data-i18n="live.tabTitle">🎙️ 아리아 라이브 스튜디오</strong>
+            <span class="live-embed-sub" data-i18n="live.tabSub">실시간 음성·대화 전용 공간 (독립 세션)</span>
           </div>
-          <a href="/live" target="_blank" rel="noopener" class="btn btn-sm btn-primary">↗ 새 창으로 열기 (/live)</a>
+          <a href="/live" target="_blank" rel="noopener" class="btn btn-sm btn-primary" data-i18n="live.openWindow">↗ 새 창으로 열기 (/live)</a>
         </div>
         <div class="live-embed-frame">
           <iframe id="live-studio-iframe" title="아리아 라이브 스튜디오" src="about:blank" data-src="/live?embed=1" allow="microphone; autoplay"></iframe>
@@ -232,8 +233,8 @@
           <article class="card setup-card">
             <div class="card-head">
               <div>
-                <p class="eyebrow">연결된 하네스</p>
-                <h3>이미 알고 있는 내 환경</h3>
+                <p class="eyebrow" data-i18n="make.setupEyebrow">연결된 하네스</p>
+                <h3 data-i18n="make.setupTitle">이미 알고 있는 내 환경</h3>
               </div>
               <span class="status-badge badge-ready" id="setup-mode-badge">확인 중</span>
             </div>
@@ -243,8 +244,8 @@
           <article class="card">
             <div class="card-head">
               <div>
-                <p class="eyebrow">성역 루틴 · 자동화</p>
-                <h3>용연 루틴</h3>
+                <p class="eyebrow" data-i18n="make.routinesEyebrow">성역 루틴 · 자동화</p>
+                <h3 data-i18n="make.routinesTitle">용연 루틴</h3>
               </div>
             </div>
             <div class="routine-list" id="routine-list"></div>
@@ -253,10 +254,10 @@
           <article class="card make-wide" id="doll-memory-card">
             <div class="card-head">
               <div>
-                <p class="eyebrow">Brain dolls.db 미러 (읽기 전용)</p>
-                <h3>Aria 신념 & 최근 저널</h3>
+                <p class="eyebrow" data-i18n="make.memoryEyebrow">Brain dolls.db 미러 (읽기 전용)</p>
+                <h3 data-i18n="make.memoryTitle">Aria 신념 & 최근 저널</h3>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-doll-heartbeat">하트비트 / 동기화</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-doll-heartbeat" data-i18n="make.heartbeat">하트비트 / 동기화</button>
             </div>
             <div class="doll-memory-grid">
               <div>
