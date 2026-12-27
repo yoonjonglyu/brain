@@ -67,7 +67,7 @@ npm.cmd --prefix apps/yongyeon run avatar:status
 npm.cmd --prefix apps/yongyeon run avatar:reset
 ```
 
-- **UI 원클릭 전환**: `3D 용연 · 작업` 탭 우측 `#avatar-dropzone`에서 **`🐉 아리아 VRM 적용`**(`POST /api/world/avatar/setup`, 로컬 캐시 히트 시 즉시 전환) ↔ **`✨ 기본 3D 복원`**(`DELETE /api/world/avatar`, 귀여운 3.8등신 치비 애니메풍 내장 3D Aria) ↔ **`📁 파일 업로드`**(`.vrm`/`.glb` 드래그 앤 드롭)을 한 번의 클릭으로 전환할 수 있습니다.
+- **UI 원클릭 전환**: 기본 `용연 월드 · 협업` 탭 우측 `#avatar-dropzone`에서 **`🐉 아리아 VRM 적용`**(`POST /api/world/avatar/setup`, 로컬 캐시 히트 시 즉시 전환) ↔ **`✨ 기본 아바타 복원`**(`DELETE /api/world/avatar`, 내장 3D Aria) ↔ **`📁 파일 업로드`**(`.vrm`/`.glb` 드래그 앤 드롭)을 한 번의 클릭으로 전환할 수 있습니다.
 - **내장 기본 3D Aria (`aria-avatar.js`)**: 다운로드·오프라인 없이 즉시 뜨는 **귀여운 3.8등신 치비 애니메풍** 절차적 3D 모델(둥근 볼살·큰 사파이어→아쿠아 별빛 눈동자·7가닥 앞머리·흔들리는 바보털·클리어코트 청옥 용 뿔·`512×512` 비늘 S자 용 꼬리·물결 등지느러미 리본·`orb_cradle` 동적 대기 모션).
 - **드래그 앤 드롭 커스텀 아바타**: VRoid Studio / Booth에서 받은 임의의 `.vrm` (0.x / 1.0) 또는 `.glb` 파일을 끌어다 놓으면 즉시 교체·영구 저장됩니다 (`<dirname(dbPath)>/avatars/aria.vrm`, 대용량 바이너리는 git 외부 보관).
 - **자동 생성 파이프라인 (`scripts/build_aria_vrm.py`)**:
@@ -84,16 +84,19 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 - **실시간 스키마 정규화**: `dolls`(게놈·트레이트·드라이브·자율 예산), `doll_state`(에너지 `0..1 -> 0..100%` 자동 정규화·호기심·애착·자율 실행/토큰 사용량), `doll_beliefs`(신념 목록 및 서고 두루마리 반영), `doll_intentions`(`intention_json` 파싱 후 중복 없는 `진행 중`/`확인 필요` 피드 카드 투영), `doll_journal`(최근 저널 카드 투영).
 - **오프라인 대화 연동**: Brain HTTP API가 꺼져 있어도 로컬 성역 대화가 미러링된 `Aria`의 현재 목표(`currentFocus`), 상위 드라이브, 신념, 저널을 반영해 자연스럽게 응답합니다.
 
-### 2. 동행 UI & 다국어(KO/EN) 온보딩
-- **`동행 피드`**: 시간대별 신사 브리핑 카드, 첫 실행 **빠른 시작 체크리스트**(Brain 연결·팀원 크루 배치·아바타/음성 원클릭 점검), 상태 배지(`진행 중` / `확인 필요` / `완료`), 인라인 HITL 승인 게이트(`승인` / `거절`), 중복 방지된 DOLL 목표·저널 카드, `용연에서 Aria 만나기 →` 즉시 이동, 이중 입력 컴포저(`대화 | 행동 | 예측` + 옵트인 로컬 음성 입력/읽기).
-- **`용연 공간 · 협업`**:
-  - **공간 네임플레이트**: Aria 및 정령·방문객 머리 위에 현재 기분·초점을 비추는 동적 네임플레이트.
-  - **감정 표현(`#emote-bar`)**: `👋 인사`, `✨ 집중`, `🍵 차`, `🌙 휴식`, `🎉 축하` 버튼 및 점프·빛 파동 애니메이션.
-  - **근접 상호작용(`[E]`)**: Aria 또는 구역 오브젝트 가까이 다가가면 `[E]` 프롬프트가 나타나며 키보드나 클릭으로 즉시 상호작용.
-  - **인월드 빠른 채팅(`#stage-chat-form`)**: 화면을 벗어나지 않고 바로 대화.
-  - **Brain DOLL 소울 카드 & 인스턴스 로스터**: 우측 레일에서 Aria의 4대 드라이브 바·자율 예산·진행 목표를 확인하고, 함께 있는 존재마다 **`다가가기`** 버튼으로 시점 이동.
-- **`만들기 · 예측`**: 실행 가능한 5종 루틴, **Aria 신념 & 최근 저널 아카이브**(및 `하트비트 / 동기화` 버튼), What-if 롤아웃 비교·커밋, 읽기 전용 로컬 설정 미러 카드(비밀 제외), 접이식 `<world_observation>` 다이제스트.
-- **테마 & 언어**: 기본 라이트 **`월백 청자` (Moonlit Paper & Celadon Ink)** + **`밤빛 수묵`** 다크 전환, 상단 **`EN` / `한`** KO/EN 다국어 전환(`localStorage` 저장), `prefers-reduced-motion` 존중.
+### 2. 메타버스 월드 · VRChat/버튜버 인터랙션 & 다국어(KO/EN)
+- **`용연 월드 · 협업` (기본 첫 화면)**: 접속하자마자 3D 수묵 신사 / 2D 컴퍼니 협업 오피스로 바로 입장합니다.
+  - **VRChat식 Radial 액션 휠 (`R` 키 또는 `🎡`)**: 8방향 원형 메뉴에서 `인사`, `집중`, `차`, `축하`, `휴식`(감정 + VRM 모션 클립 동시 재생), `거울`, `포토부스`, `라이브`를 즉석 실행합니다.
+  - **인월드 거울 모드 (`🪞`)**: 3D 신사에서 아리아와 정면으로 마주 보는 시점으로 이동해 거울 프레임과 함께 표정·모션·GNM 표정 미러링을 바로 점검합니다.
+  - **인터랙티브 포토부스 (`P` 키 또는 `📷`)**: `원본 / 수묵 / 몽환 / 필름 / 네온`(+ 해금형 `✨ 오로라`) 실시간 필터와 퀵 포즈를 적용한 뒤 셔터 플래시와 함께 필터가 반영된 PNG 스냅샷을 저장합니다.
+  - **공동작업 포모도로 & 청옥 보상 루프 (`⏱️` · `💎`)**: `5m / 25m / 50m` 집중 세션(집중 오라 + 아리아 작업 모션), 완주·협업·촬영 보상 **청옥 포인트(`localStorage` 영속)**, 칭호 성장, 6종 해금 상점(벚꽃 꽃잎·별빛 등불·황금 말차·오로라 필터·축포 스타버스트·수호자 칭호), 버튜버 응원 리액션 파티클 레이어를 제공합니다.
+  - **인월드 공간 화이트보드 (`📋`)**: 3D/2D 어디서나 팀원·외부 에이전트 실시간 작업과 협업 현황을 보고 스티키 노트를 붙일 수 있습니다.
+  - **팀원·외부 에이전트 커스텀 아바타 배지 (`🎨 아바타`)**: 우측 로스터에서 각 봇/피어의 아이콘과 포인트 컬러를 10종 프리셋으로 커스터마이징하면 2D 오피스 캔버스 아바타 메달에도 즉시 반영됩니다.
+  - **공간 네임플레이트 · 근접 상호작용(`[E]`) · 인월드 빠른 채팅**: 화면을 벗어나지 않고 바로 이동·대화·감정 표현.
+- **`아리아 라이브` (`/live` 및 `/live?obs=1`)**: `📺 OBS 오버레이` 모드(`chroma_green` 자동 전환 + 좌상단 `LIVE` 티커 + 하단 자막/립싱크 파형)와 `📋 OBS URL` 원클릭 복사를 지원합니다. 음성 입출력(STT `ko-KR`/`en-US`, 브라우저 로컬 TTS, Windows SAPI, Edge Neural 영어 음성 `en-US-AriaNeural`/`en-US-JennyNeural`, Gemini TTS 연기 프롬프트)이 KO/EN 언어에 맞춰 자동 연동되며 각 음성 엔진의 실시간 사용 가능 여부 배지가 표시됩니다.
+- **`동행 피드`**: 시간대별 신사 브리핑 카드, 첫 실행 **빠른 시작 체크리스트**(Brain 연결·팀원 소환·아바타/음성 점검), 인라인 HITL 승인 게이트, 이중 입력 컴포저.
+- **`만들기 · 예측`**: 실행 가능한 5종 루틴, Aria 신념 & 최근 저널 아카이브, What-if 롤아웃 실험실, 타임머신 리플레이·엔진 제어(`1틱 진행`, `정령 소환`), 읽기 전용 로컬 설정 미러 카드.
+- **테마 & 언어**: **`월백 청자`** 라이트 + **`밤빛 수묵`** 다크 전환, 상단 **`EN` / `한`** KO/EN 다국어 전환(`localStorage` 저장), `prefers-reduced-motion` 존중.
 
 ### 3. Three.js r187 1인칭 흑요석 절벽 & 수묵화 신사 + 2D 컴퍼니 협업 오피스 (`stage-3d.js` + `canvas-stage.js`)
 - **1인칭 산책 기본 시점 (`1인칭 산책`)**: 남쪽 디딤돌 길에서 출발해 `WASD`/방향키(느린 접지 보행, `Shift` 빠른 산책)와 마우스 드래그 시선 전환(포인터 락 없음)으로 성역을 둘러볼 수 있습니다. **모바일/터치 기기**에서는 좌하단 아날로그 **터치 이동 패드(`#mobile-walk-pad`)**와 멀티터치 시선 드래그, `100dvh`/세이프 에어리어 반응형 하단 탭·가로 스크롤 HUD를 지원합니다. 짧은 클릭은 기존처럼 정자 클릭 Aria 이동으로 동작하며, `전경` / `아리아` / `연못` / `객청` 오빗 프리셋과 자유롭게 전환됩니다.
@@ -142,7 +145,11 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 ## 외부 봇 연동 (Hermes · Dot · Muse · MCP)
 
 ```bash
-# 외부 봇용 무의존성 stdio MCP 서버 실행 (9도구: join/observe/inbox/move/emote/feedback/reply/list_quests/update_quest)
+# Claude Desktop / Cursor / Codex에 용연 MCP 원클릭 자동 등록 (.bak 자동 백업, --dry-run 미리보기 지원)
+node apps/yongyeon/src/cli.js mcp-install --client cursor --bot-id hermes --name Hermes --scope hideout --dry-run
+node apps/yongyeon/src/cli.js mcp-install --client cursor --bot-id hermes --name Hermes --scope hideout
+
+# 외부 봇용 무의존성 stdio MCP 서버 직접 실행 (9도구: join/observe/inbox/move/emote/feedback/reply/list_quests/update_quest)
 node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --name Hermes --role assistant --scope hideout
 ```
 
