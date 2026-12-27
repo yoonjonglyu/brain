@@ -4,7 +4,7 @@
 import { createCanvasStage } from './canvas-stage.js';
 import { createSanctuarySoundscape } from './soundscape.js';
 import { createLipSyncController } from './lipsync-engine.js';
-import { t, applyI18n, toggleLang } from './i18n.js';
+import { t, getLang, applyI18n, toggleLang } from './i18n.js';
 
 const soundscape = createSanctuarySoundscape();
 const sanctuaryLipSync = createLipSyncController({
@@ -32,7 +32,7 @@ let setupData = null;
 let routines = [];
 let selectedZoneId = 'pond';
 let composerMode = 'chat';
-let activeTab = 'feed';
+let activeTab = 'sanctuary';
 let lastSim = null;
 let stage = null;
 let stageInitPromise = null;
@@ -259,13 +259,16 @@ function updateCameraHud() {
   const officeBar = document.getElementById('office-2d-bar');
   const officePopover = document.getElementById('office-2d-popover');
   const stageContainer = document.getElementById('stage-container');
+  const sanctuaryGrid = document.getElementById('sanctuary-grid');
   const stageChatInput = document.getElementById('stage-chat-input');
   const walkToAriaBtn = document.getElementById('btn-walk-to-aria');
+  const mirrorBtn = document.getElementById('btn-mirror-mode');
   const modeBadge = document.getElementById('stage-mode-badge');
   const toggleBtn = document.getElementById('btn-toggle-render');
   const is3d = stage?.mode === '3d' || preferredRenderer === '3d';
   const isWalk = is3d && activeCamPreset === 'walk';
   if (stageContainer) stageContainer.dataset.stageMode = is3d ? '3d' : '2d';
+  if (sanctuaryGrid) sanctuaryGrid.dataset.stageMode = is3d ? '3d' : '2d';
   if (modeBadge) modeBadge.textContent = is3d ? t('stage.viewSanctuary') : t('stage.viewOffice');
   if (toggleBtn) toggleBtn.textContent = is3d ? t('stage.viewOffice') : t('stage.viewSanctuary');
   if (loc) loc.hidden = !isWalk;
@@ -273,6 +276,7 @@ function updateCameraHud() {
   if (camPills) camPills.hidden = !is3d;
   if (officeBar) officeBar.hidden = is3d;
   if (walkToAriaBtn) walkToAriaBtn.hidden = !is3d;
+  if (mirrorBtn) mirrorBtn.hidden = !is3d;
   if (is3d && officePopover) officePopover.hidden = true;
   if (stageChatInput) {
     stageChatInput.placeholder = is3d
@@ -341,8 +345,14 @@ function renderTopHud() {
   }
   soundscape.setWeather?.(world.atmosphere?.weather);
 
-  document.getElementById('stage-tick-badge').textContent = `tick #${world.clock.tickSeq} · ${world.atmosphere.lighting}`;
-  document.getElementById('stage-weather-badge').textContent = world.atmosphere.weather;
+  const atmoMapKo = { clear: '맑음', mist: '물안개', rain: '비', dusk: '황혼', night: '밤빛', dawn: '새벽', day: '낮', moonlit: '달빛' };
+  const weatherRaw = String(world.atmosphere?.weather || 'clear');
+  const lightRaw = String(world.atmosphere?.lighting || 'day');
+  const isEn = getLang() === 'en';
+  const weatherLabel = isEn ? weatherRaw : (atmoMapKo[weatherRaw] || weatherRaw);
+  const lightLabel = isEn ? lightRaw : (atmoMapKo[lightRaw] || lightRaw);
+  document.getElementById('stage-tick-badge').textContent = `${weatherLabel} · ${lightLabel}`;
+  document.getElementById('stage-weather-badge').textContent = weatherRaw;
   document.getElementById('btn-theme').textContent = theme === 'night' ? '☀️' : '🌙';
 }
 
@@ -1499,6 +1509,14 @@ async function boot() {
   if (br?.ok) { briefData = br.brief; setupData = br.setup; }
   if (st?.ok) applyWorld(st.world, st.bridge);
   if (briefData) renderBrief();
+  if (activeTab === 'sanctuary') {
+    ensureStageInitialized().then(() => {
+      requestAnimationFrame(() => {
+        stage?.resize?.();
+        stage?.update?.(world);
+      });
+    });
+  }
 
   const es = new EventSource('/api/world/stream');
   es.addEventListener('delta', (ev) => {
@@ -1637,39 +1655,181 @@ async function boot() {
     }
   });
 
-  // ── Photo Mode & VRChat-style Keyboard Shortcuts ──
+  // ── VRChat Radial Action Wheel (R), In-World Mirror Mode & Photo Booth (P) ──
+  const stageBoxEl = document.getElementById('stage-container');
+  const radialWheelEl = document.getElementById('radial-wheel');
+  const mirrorBannerEl = document.getElementById('mirror-banner');
+  const photoBoothEl = document.getElementById('photo-booth-bar');
+  const shutterFlashEl = document.getElementById('shutter-flash');
   const btnPhoto = document.getElementById('btn-photo-mode');
+  const btnMirrorHud = document.getElementById('btn-mirror-mode');
+  let activePhotoFilter = 'clean';
+  let mirrorActive = false;
+
+  const PHOTO_FILTER_CSS = {
+    clean: 'none',
+    ink: 'grayscale(0.55) contrast(1.16) sepia(0.18)',
+    dreamy: 'brightness(1.08) contrast(0.95) saturate(1.24) hue-rotate(-6deg)',
+    film: 'sepia(0.28) contrast(1.06) saturate(1.12) brightness(0.98)',
+    neon: 'contrast(1.22) saturate(1.42) hue-rotate(12deg) brightness(0.94)',
+  };
+
+  const RADIAL_MOTION_MAP = {
+    wave: 'emote_warm_wave',
+    focus: 'emote_keyboard_craft',
+    tea: 'emote_tea_ceremony',
+    celebrate: 'emote_celebrate_twirl',
+    rest: 'idle_pond_sit',
+  };
+
+  const setRadialWheel = (open) => {
+    if (!radialWheelEl) return;
+    radialWheelEl.hidden = !open;
+  };
+
+  const setMirrorMode = async (enabled) => {
+    mirrorActive = Boolean(enabled);
+    if (stageBoxEl) {
+      if (mirrorActive) stageBoxEl.dataset.mirrorMode = 'true';
+      else delete stageBoxEl.dataset.mirrorMode;
+    }
+    if (mirrorBannerEl) mirrorBannerEl.hidden = !mirrorActive;
+    if (btnMirrorHud) btnMirrorHud.classList.toggle('active', mirrorActive);
+    if (mirrorActive) {
+      if (preferredRenderer !== '3d') {
+        preferredRenderer = '3d';
+        await ensureStageInitialized();
+      }
+      activeCamPreset = 'walk';
+      document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));
+      stage?.walkToAria?.();
+      updateCameraHud();
+      soundscape.playChime('jade');
+      showSpeech(getLang() === 'en' ? 'Mirror Mode on — try expressions or poses face-to-face!' : '거울 모드가 켜졌어요 — 아리아와 마주 보고 표정·모션을 맞춰보세요!');
+    }
+  };
+
+  const applyPhotoFilter = (name) => {
+    activePhotoFilter = PHOTO_FILTER_CSS[name] ? name : 'clean';
+    if (stageBoxEl) {
+      if (activePhotoFilter === 'clean') delete stageBoxEl.dataset.photoFilter;
+      else stageBoxEl.dataset.photoFilter = activePhotoFilter;
+    }
+    document.querySelectorAll('[data-photo-filter]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.photoFilter === activePhotoFilter);
+    });
+  };
+
+  const captureFilteredPhoto = () => {
+    const rawUrl = stage?.captureScreenshot?.() || document.getElementById('world-canvas')?.toDataURL?.('image/png');
+    if (!rawUrl || !rawUrl.startsWith('data:image/png')) return;
+    if (shutterFlashEl) {
+      shutterFlashEl.classList.add('flash');
+      requestAnimationFrame(() => setTimeout(() => shutterFlashEl.classList.remove('flash'), 60));
+    }
+    soundscape.playChime('celebrate');
+    const filterCss = PHOTO_FILTER_CSS[activePhotoFilter] || 'none';
+    const downloadUrl = (href) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = `yongyeon-${activePhotoFilter}-${Date.now()}.png`;
+      a.click();
+      showSpeech(getLang() === 'en' ? 'Snapshot saved from Photo Booth!' : '포토부스 스냅샷을 저장했어요!');
+    };
+    if (filterCss === 'none') {
+      downloadUrl(rawUrl);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.filter = filterCss;
+        ctx.drawImage(img, 0, 0);
+        downloadUrl(c.toDataURL('image/png'));
+      } else {
+        downloadUrl(rawUrl);
+      }
+    };
+    img.onerror = () => downloadUrl(rawUrl);
+    img.src = rawUrl;
+  };
+
   const setPhotoMode = (enabled) => {
     if (enabled) {
+      setRadialWheel(false);
       document.body.dataset.photoMode = 'true';
-      if (btnPhoto) btnPhoto.textContent = '📸 저장 · 종료';
-      const dataUrl = stage?.captureScreenshot?.() || document.getElementById('world-canvas')?.toDataURL?.('image/png');
-      if (dataUrl && dataUrl.startsWith('data:image/png')) {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = `yongyeon-${Date.now()}.png`;
-        a.click();
-        showSpeech('용연 스냅샷을 저장했어요! (P 또는 Esc로 종료)');
-      } else {
-        showSpeech('포토 모드 켜짐 (P 또는 Esc로 종료)');
-      }
+      if (photoBoothEl) photoBoothEl.hidden = false;
+      if (btnPhoto) btnPhoto.textContent = '📸';
+      showSpeech(getLang() === 'en' ? 'Photo Booth ready — pick a filter & pose, then Snap!' : '포토부스 열림 — 필터와 포즈를 고르고 촬영해 보세요!');
     } else {
       delete document.body.dataset.photoMode;
+      if (photoBoothEl) photoBoothEl.hidden = true;
       if (btnPhoto) btnPhoto.textContent = '📷';
+      applyPhotoFilter('clean');
     }
     setTimeout(() => stage?.resize?.(), 60);
   };
+
+  document.getElementById('btn-radial-wheel')?.addEventListener('click', () => {
+    setRadialWheel(radialWheelEl?.hidden !== false);
+  });
+  document.getElementById('btn-radial-close')?.addEventListener('click', () => setRadialWheel(false));
+  radialWheelEl?.addEventListener('click', (ev) => {
+    if (ev.target === radialWheelEl) setRadialWheel(false);
+  });
+  document.querySelectorAll('.radial-slice[data-radial]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const act = btn.dataset.radial;
+      setRadialWheel(false);
+      if (act === 'mirror') {
+        await setMirrorMode(!mirrorActive);
+      } else if (act === 'photo') {
+        setPhotoMode(true);
+      } else if (act === 'live') {
+        switchTab('live');
+      } else if (act) {
+        const clip = RADIAL_MOTION_MAP[act];
+        if (clip && stage?.mode === '3d') stage.playMotionClip?.(clip, { once: true });
+        await triggerEmote(act);
+      }
+    });
+  });
+
+  btnMirrorHud?.addEventListener('click', () => setMirrorMode(!mirrorActive));
+  document.getElementById('btn-mirror-exit')?.addEventListener('click', () => setMirrorMode(false));
+  document.getElementById('btn-mirror-face')?.addEventListener('click', () => {
+    document.getElementById('btn-face-mirror')?.click();
+  });
+
   btnPhoto?.addEventListener('click', () => {
     setPhotoMode(document.body.dataset.photoMode !== 'true');
+  });
+  document.getElementById('btn-photo-shutter')?.addEventListener('click', captureFilteredPhoto);
+  document.getElementById('btn-photo-close')?.addEventListener('click', () => setPhotoMode(false));
+  document.querySelectorAll('[data-photo-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => applyPhotoFilter(btn.dataset.photoFilter));
+  });
+  document.querySelectorAll('[data-booth-emote]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const em = btn.dataset.boothEmote;
+      const clip = RADIAL_MOTION_MAP[em];
+      if (clip && stage?.mode === '3d') stage.playMotionClip?.(clip, { once: true });
+      triggerEmote(em);
+    });
   });
 
   const CAM_SHORTCUTS = ['walk', 'overview', 'follow', 'pond', 'courtyard'];
   window.addEventListener('keydown', (ev) => {
     const el = document.activeElement;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
-    if (ev.key === 'Escape' && document.body.dataset.photoMode === 'true') {
-      setPhotoMode(false);
-      return;
+    if (ev.key === 'Escape') {
+      if (radialWheelEl && !radialWheelEl.hidden) { setRadialWheel(false); return; }
+      if (document.body.dataset.photoMode === 'true') { setPhotoMode(false); return; }
+      if (mirrorActive) { setMirrorMode(false); return; }
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key >= '1' && ev.key <= '5' && activeTab === 'sanctuary') {
@@ -1678,6 +1838,8 @@ async function boot() {
       document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === preset));
       stage?.setCameraPreset?.(preset);
       updateCameraHud();
+    } else if ((ev.key === 'r' || ev.key === 'R') && activeTab === 'sanctuary') {
+      if (document.body.dataset.photoMode !== 'true') setRadialWheel(radialWheelEl?.hidden !== false);
     } else if (ev.key === 'p' || ev.key === 'P') {
       if (activeTab === 'sanctuary') setPhotoMode(document.body.dataset.photoMode !== 'true');
     } else if (ev.key === 'h' || ev.key === 'H') {

@@ -1230,3 +1230,149 @@ body[data-photo-mode="true"] .stage-frame {
   align-self: flex-start;
   margin-top: auto;
 }
+
+/* ── 2D Mode Right-Rail Deduplication ────────────────────────── */
+.sanctuary-grid[data-stage-mode="2d"] #hideout-card .avatar-actions {
+  display: none;
+}
+
+/* ── VRChat-Style Radial Action Wheel (R) ────────────────────── */
+.radial-wheel-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(7, 18, 22, 0.42) 0%, rgba(7, 18, 22, 0.16) 62%, transparent 100%);
+  backdrop-filter: blur(3px);
+}
+.radial-wheel-backdrop[hidden] { display: none; }
+
+.radial-wheel-ring {
+  position: relative;
+  width: 244px;
+  height: 244px;
+  border-radius: 50%;
+  background: rgba(11, 24, 30, 0.72);
+  border: 1.5px solid rgba(98, 216, 180, 0.38);
+  box-shadow: 0 18px 46px rgba(4, 12, 16, 0.55), inset 0 0 28px rgba(98, 216, 180, 0.12);
+}
+
+.radial-slice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 36, 44, 0.88);
+  color: #eef8f5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transform: rotate(var(--angle)) translate(86px) rotate(calc(-1 * var(--angle)));
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.radial-slice span { font-size: 18px; line-height: 1; }
+.radial-slice small { font-size: 10px; font-weight: 600; opacity: 0.92; }
+.radial-slice:hover,
+.radial-slice:focus-visible {
+  background: rgba(45, 166, 134, 0.92);
+  border-color: #a6f4dc;
+  box-shadow: 0 0 18px rgba(98, 216, 180, 0.55);
+  transform: rotate(var(--angle)) translate(90px) rotate(calc(-1 * var(--angle))) scale(1.08);
+  outline: none;
+}
+
+.radial-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(10, 20, 26, 0.92);
+  color: #d7eee8;
+  font-size: 15px;
+  cursor: pointer;
+}
+.radial-center:hover { background: rgba(180, 62, 74, 0.85); color: #fff; }
+
+/* ── VRChat In-World Mirror Mode ─────────────────────────────── */
+.stage-frame[data-mirror-mode="true"] {
+  box-shadow: inset 0 0 0 2.5px rgba(154, 240, 224, 0.72), 0 0 28px rgba(98, 216, 180, 0.28);
+}
+.mirror-banner {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(11, 24, 30, 0.78);
+  border: 1px solid rgba(154, 240, 224, 0.48);
+  color: #eafaf6;
+  font-size: 12px;
+  backdrop-filter: blur(10px);
+}
+.mirror-banner[hidden] { display: none; }
+
+/* ── Photo Booth Bar & Canvas Filters ────────────────────────── */
+.photo-booth-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: rgba(10, 22, 27, 0.82);
+  border: 1px solid rgba(154, 240, 224, 0.36);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+.photo-booth-bar[hidden] { display: none; }
+.booth-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stage-frame[data-photo-filter="ink"] #world-canvas { filter: grayscale(0.55) contrast(1.16) sepia(0.18); }
+.stage-frame[data-photo-filter="dreamy"] #world-canvas { filter: brightness(1.08) contrast(0.95) saturate(1.24) hue-rotate(-6deg); }
+.stage-frame[data-photo-filter="film"] #world-canvas { filter: sepia(0.28) contrast(1.06) saturate(1.12) brightness(0.98); }
+.stage-frame[data-photo-filter="neon"] #world-canvas { filter: contrast(1.22) saturate(1.42) hue-rotate(12deg) brightness(0.94); }
+
+.shutter-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease-out;
+}
+.shutter-flash.flash { opacity: 0.78; transition: none; }
+
+body[data-photo-mode="true"] .radial-wheel-backdrop,
+body[data-photo-mode="true"] .mirror-banner,
+body[data-photo-mode="true"] #btn-radial-wheel,
+body[data-photo-mode="true"] #btn-mirror-mode {
+  display: none !important;
+}

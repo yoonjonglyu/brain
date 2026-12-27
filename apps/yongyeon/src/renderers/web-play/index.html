@@ -27,9 +27,9 @@
       </div>
 
       <nav class="primary-tabs" aria-label="주 탐색">
-        <button class="nav-tab active" data-tab="feed" data-i18n="tab.feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
-        <button class="nav-tab" data-tab="sanctuary" data-i18n="tab.sanctuary">용연 공간 · 협업</button>
+        <button class="nav-tab active" data-tab="sanctuary" data-i18n="tab.sanctuary">용연 월드 · 협업</button>
         <button class="nav-tab" data-tab="live" data-i18n="tab.live">🎙️ 아리아 라이브</button>
+        <button class="nav-tab" data-tab="feed" data-i18n="tab.feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
         <button class="nav-tab" data-tab="make" data-i18n="tab.make">만들기 · 예측</button>
       </nav>
 
@@ -43,8 +43,8 @@
     </header>
 
     <main class="main-container">
-      <!-- TAB 1: Claude Duet "Everything" Proactive Feed -->
-      <section class="view active" id="view-feed">
+      <!-- TAB 3: Proactive Companion Feed -->
+      <section class="view" id="view-feed">
         <div class="feed-column">
           <article class="brief-card" id="brief-card">
             <div class="brief-head">
@@ -91,9 +91,9 @@
         </form>
       </section>
 
-      <!-- TAB 2: 3D Ink-Wash Sansa Sanctuary & Live Spirits -->
-      <section class="view" id="view-sanctuary">
-        <div class="sanctuary-grid">
+      <!-- TAB 1 (Primary): Yongyeon Metaverse World (3D Shrine / 2D Company Office) -->
+      <section class="view active" id="view-sanctuary">
+        <div class="sanctuary-grid" id="sanctuary-grid">
           <div class="stage-column">
             <div class="stage-frame" id="stage-container">
               <canvas id="world-canvas" width="1000" height="640"></canvas>
@@ -112,13 +112,53 @@
                 </div>
                 <div class="stage-badges">
                   <span class="status-pill" id="stage-mode-badge">신사 뷰</span>
-                  <span class="status-pill" id="stage-tick-badge">tick #0</span>
-                  <span class="status-pill" id="stage-weather-badge">clear</span>
-                  <button class="cam-btn" id="btn-photo-mode" title="포토 모드 & 스냅샷 저장 (P)">📷</button>
+                  <span class="status-pill" id="stage-tick-badge">맑음</span>
+                  <span class="status-pill" id="stage-weather-badge" hidden>clear</span>
+                  <button class="cam-btn" id="btn-radial-wheel" title="액션 휠 열기 (R)">🎡</button>
+                  <button class="cam-btn" id="btn-mirror-mode" title="인월드 거울 모드">🪞</button>
+                  <button class="cam-btn" id="btn-photo-mode" title="포토부스 열기 (P)">📷</button>
                   <button class="cam-btn" id="btn-toggle-render" title="신사 뷰 / 오피스 뷰 전환">오피스 뷰</button>
                 </div>
               </div>
               <div class="office-2d-popover" id="office-2d-popover" hidden role="dialog" aria-label="2D 컴퍼니 협업 패널"></div>
+              <div class="mirror-banner" id="mirror-banner" hidden>
+                <span data-i18n="mirror.active">🪞 거울 모드 · 아리아와 마주 보는 중</span>
+                <button type="button" class="cam-btn" id="btn-mirror-face" data-i18n="mirror.faceToggle">🎭 표정 미러</button>
+                <button type="button" class="cam-btn" id="btn-mirror-exit" data-i18n="mirror.exit">닫기</button>
+              </div>
+              <div class="radial-wheel-backdrop" id="radial-wheel" hidden role="dialog" aria-label="VRChat 액션 휠">
+                <div class="radial-wheel-ring">
+                  <button type="button" class="radial-slice" data-radial="wave" style="--angle: 0deg;"><span>👋</span><small data-i18n="radial.wave">인사</small></button>
+                  <button type="button" class="radial-slice" data-radial="focus" style="--angle: 45deg;"><span>✨</span><small data-i18n="radial.focus">집중</small></button>
+                  <button type="button" class="radial-slice" data-radial="tea" style="--angle: 90deg;"><span>🍵</span><small data-i18n="radial.tea">차</small></button>
+                  <button type="button" class="radial-slice" data-radial="celebrate" style="--angle: 135deg;"><span>🎉</span><small data-i18n="radial.celebrate">축하</small></button>
+                  <button type="button" class="radial-slice" data-radial="rest" style="--angle: 180deg;"><span>🌙</span><small data-i18n="radial.rest">휴식</small></button>
+                  <button type="button" class="radial-slice" data-radial="mirror" style="--angle: 225deg;"><span>🪞</span><small data-i18n="radial.mirror">거울</small></button>
+                  <button type="button" class="radial-slice" data-radial="photo" style="--angle: 270deg;"><span>📷</span><small data-i18n="radial.photo">포토부스</small></button>
+                  <button type="button" class="radial-slice" data-radial="live" style="--angle: 315deg;"><span>🎙️</span><small data-i18n="radial.live">라이브</small></button>
+                  <button type="button" class="radial-center" id="btn-radial-close" title="닫기 (R / Esc)">✕</button>
+                </div>
+              </div>
+              <div class="photo-booth-bar" id="photo-booth-bar" hidden role="toolbar" aria-label="포토부스">
+                <div class="booth-group" role="group" aria-label="필터">
+                  <button type="button" class="cam-btn active" data-photo-filter="clean" data-i18n="photo.filterClean">원본</button>
+                  <button type="button" class="cam-btn" data-photo-filter="ink" data-i18n="photo.filterInk">수묵</button>
+                  <button type="button" class="cam-btn" data-photo-filter="dreamy" data-i18n="photo.filterDreamy">몽환</button>
+                  <button type="button" class="cam-btn" data-photo-filter="film" data-i18n="photo.filterFilm">필름</button>
+                  <button type="button" class="cam-btn" data-photo-filter="neon" data-i18n="photo.filterNeon">네온</button>
+                </div>
+                <div class="booth-group" role="group" aria-label="포즈">
+                  <button type="button" class="cam-btn" data-booth-emote="wave">👋</button>
+                  <button type="button" class="cam-btn" data-booth-emote="tea">🍵</button>
+                  <button type="button" class="cam-btn" data-booth-emote="celebrate">🎉</button>
+                  <button type="button" class="cam-btn" data-booth-emote="rest">🌙</button>
+                </div>
+                <div class="booth-group">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-photo-shutter" data-i18n="photo.shutter">📸 촬영</button>
+                  <button type="button" class="cam-btn" id="btn-photo-close" data-i18n="photo.exit">닫기 (Esc)</button>
+                </div>
+              </div>
+              <div class="shutter-flash" id="shutter-flash" aria-hidden="true"></div>
               <div class="hover-label" id="hover-label" hidden></div>
               <div class="aria-speech" id="aria-speech" hidden></div>
               <div class="mobile-walk-pad" id="mobile-walk-pad" aria-label="터치 이동 패드">
@@ -150,15 +190,13 @@
                 </div>
                 <div class="dock-head-actions">
                   <button type="button" class="btn btn-sm btn-ghost" id="btn-open-zone-drawer" data-i18n="dock.openSpace">🔍 공간 열기</button>
-                  <span class="status-badge badge-ready" id="zone-trust">commons</span>
+                  <span class="status-badge badge-ready" id="zone-trust" hidden>commons</span>
                 </div>
               </div>
               <div class="dock-objects" id="zone-objects"></div>
               <div class="dock-controls">
                 <input id="custom-note" type="text" maxlength="100" data-i18n-placeholder="dock.notePlaceholder" placeholder="유물 이름 · 방명록 · 메모 (선택)" />
-                <button class="btn btn-sm" id="btn-tick" data-i18n="dock.tick">1틱 진행</button>
                 <button class="btn btn-sm" id="btn-orb-hunt" data-i18n="dock.orbHunt">✨ 여의주 찾기 <span id="orb-hunt-score" hidden>0/5</span></button>
-                <button class="btn btn-sm" id="btn-spawn-spirit" data-i18n="dock.spawnSpirit">정령 소환</button>
                 <button class="btn btn-sm btn-amber" id="btn-invite-visitor" data-i18n="dock.inviteVisitor">객청 초대 (승인)</button>
               </div>
             </div>
@@ -300,6 +338,8 @@
                 <h3>🕰️ 월드 모델 타임머신 & 예측 오차 분석</h3>
               </div>
               <div class="sim-bar">
+                <button type="button" class="btn btn-sm" id="btn-tick" data-i18n="dock.tick">1틱 진행</button>
+                <button type="button" class="btn btn-sm" id="btn-spawn-spirit" data-i18n="dock.spawnSpirit">정령 소환</button>
                 <button type="button" class="btn btn-sm" id="btn-refresh-analytics">분석 새로고침</button>
                 <button type="button" class="btn btn-sm btn-primary" id="btn-export-backup">💾 성역 백업 JSON 저장</button>
               </div>
