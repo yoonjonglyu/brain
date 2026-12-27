@@ -239,11 +239,8 @@ async function ensureStageInitialized() {
     stage.setCameraPreset(activeCamPreset);
     updateCameraHud();
     if (world) stage.update(world);
-    if (stage.mode === '3d' && currentAvatarMeta?.url) {
-      applyAvatarToStage(currentAvatarMeta).catch(() => {});
-    }
     if (stage.mode === '3d') {
-      syncAgentVrmsToStage();
+      applyGameSettingsToStage();
     }
     return stage;
   })();
@@ -258,6 +255,27 @@ async function ensureStageInitialized() {
 let agentVrmMap = {};
 let pendingAgentVrmBotId = null;
 
+const GAME_SETTINGS_KEY = 'yongyeon_game_settings_v1';
+const DEFAULT_GAME_SETTINGS = {
+  quality: 'balanced',
+  shadows: true,
+  particles: true,
+  showFps: false,
+  avatarPolicy: 'all_vrm',
+};
+let gameSettings = (() => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(GAME_SETTINGS_KEY) || 'null');
+    if (parsed && typeof parsed === 'object') return { ...DEFAULT_GAME_SETTINGS, ...parsed };
+  } catch {}
+  return { ...DEFAULT_GAME_SETTINGS };
+})();
+let fpsTimerId = null;
+
+function saveGameSettings() {
+  try { localStorage.setItem(GAME_SETTINGS_KEY, JSON.stringify(gameSettings)); } catch {}
+}
+
 function syncAgentVrmsToStage() {
   if (stage?.mode !== '3d') return;
   try {
@@ -266,11 +284,48 @@ function syncAgentVrmsToStage() {
       if (av?.presetId) stage.setAgentPreset?.(botId, av.presetId);
     }
   } catch {}
+  if (gameSettings.avatarPolicy !== 'all_vrm') {
+    for (const botId of Object.keys(agentVrmMap || {})) {
+      stage.resetAgentAvatar?.(botId);
+    }
+    return;
+  }
   if (typeof stage.loadAgentAvatar !== 'function') return;
   for (const [botId, meta] of Object.entries(agentVrmMap || {})) {
     if (meta?.url) {
       stage.loadAgentAvatar(botId, meta.url, meta.format || 'vrm').catch(() => {});
     }
+  }
+}
+
+function applyGameSettingsToStage() {
+  const fpsPill = document.getElementById('fps-hud-pill');
+  if (fpsTimerId) {
+    clearInterval(fpsTimerId);
+    fpsTimerId = null;
+  }
+  if (fpsPill) {
+    fpsPill.hidden = !(gameSettings.showFps && stage?.mode === '3d');
+  }
+  if (stage?.mode !== '3d') return;
+  stage.applyGraphicsSettings?.({
+    quality: gameSettings.quality,
+    shadows: gameSettings.shadows,
+    particles: gameSettings.particles,
+  });
+  if (gameSettings.avatarPolicy === 'chibi_only') {
+    stage.resetDefaultAvatar?.();
+  } else if (currentAvatarMeta?.url) {
+    applyAvatarToStage(currentAvatarMeta).catch(() => {});
+  }
+  syncAgentVrmsToStage();
+  if (gameSettings.showFps && fpsPill) {
+    const tickFps = () => {
+      const st = stage?.getRenderStats?.();
+      if (st) fpsPill.textContent = `${st.fps} FPS · ${st.calls} draws`;
+    };
+    tickFps();
+    fpsTimerId = setInterval(tickFps, 500);
   }
 }
 
@@ -2455,12 +2510,153 @@ async function boot() {
     }
   }).catch(() => {});
 
+  // ── In-Game Graphics, Avatar Display Policy & 1-Click Crew Wardrobe ──
+  const gameSettingsPanel = document.getElementById('game-settings-panel');
+  const renderGameSettingsPanel = () => {
+    if (!gameSettingsPanel) return;
+    const isEn = getLang() === 'en';
+    const bots = (world?.entities || []).filter((e) => e.kind === 'agent_bot');
+    let savedAv = {};
+    try { savedAv = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
+
+    const qualityBtns = [
+      ['low', t('settings.low')],
+      ['balanced', t('settings.balanced')],
+      ['high', t('settings.high')],
+      ['ultra', t('settings.ultra')],
+    ]
+      .map(([id, label]) => `<button type="button" class="cam-btn${gameSettings.quality === id ? ' active' : ''}" data-gs-quality="${id}">${escapeHtml(label)}</button>`)
+      .join('');
+
+    const policyBtns = [
+      ['all_vrm', t('settings.policyAllVrm')],
+      ['aria_vrm_only', t('settings.policyAriaOnly')],
+      ['chibi_only', t('settings.policyChibi')],
+    ]
+      .map(([id, label]) => `<button type="button" class="cam-btn${gameSettings.avatarPolicy === id ? ' active' : ''}" data-gs-policy="${id}">${escapeHtml(label)}</button>`)
+      .join('');
+
+    const wardrobeHtml = bots.length
+      ? bots.map((b) => {
+          const curArch = resolveAgentArchetype(b, savedAv[b.id]?.presetId);
+          const chips = AGENT_ARCHETYPES.map((a) => {
+            const label = `${a.icon} ${isEn ? a.en.split(' ')[0] : a.ko.split(' ')[0]}`;
+            return `<button type="button" class="wardrobe-chip${curArch.id === a.id ? ' active' : ''}" data-wardrobe-bot="${escapeHtml(b.id)}" data-wardrobe-arch="${a.id}">${escapeHtml(label)}</button>`;
+          }).join('');
+          return `
+            <div class="wardrobe-bot-block">
+              <div class="wardrobe-bot-head">
+                <strong>${escapeHtml(b.name)}</strong>
+                <span class="mini-chip">${escapeHtml(isEn ? curArch.en : curArch.ko)}</span>
+              </div>
+              <div class="wardrobe-chip-grid">${chips}</div>
+            </div>
+          `;
+        }).join('')
+      : `<p class="office-2d-note">${isEn ? 'No crew bots in sanctuary yet.' : '아직 소환된 팀원이 없어요. 우측에서 팀원을 소환해 보세요.'}</p>`;
+
+    gameSettingsPanel.innerHTML = `
+      <div class="office-2d-pop-head">
+        <h4>${escapeHtml(t('settings.title'))}</h4>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-gs-close">✕</button>
+      </div>
+      <div>
+        <div class="settings-section-label">${escapeHtml(t('settings.graphics'))}</div>
+        <div class="settings-pill-row">${qualityBtns}</div>
+      </div>
+      <div class="settings-toggle-list">
+        <label class="settings-toggle-row">
+          <span>${escapeHtml(t('settings.shadows'))}</span>
+          <input type="checkbox" id="gs-toggle-shadows"${gameSettings.shadows ? ' checked' : ''} />
+        </label>
+        <label class="settings-toggle-row">
+          <span>${escapeHtml(t('settings.particles'))}</span>
+          <input type="checkbox" id="gs-toggle-particles"${gameSettings.particles ? ' checked' : ''} />
+        </label>
+        <label class="settings-toggle-row">
+          <span>${escapeHtml(t('settings.fps'))}</span>
+          <input type="checkbox" id="gs-toggle-fps"${gameSettings.showFps ? ' checked' : ''} />
+        </label>
+      </div>
+      <div>
+        <div class="settings-section-label">${escapeHtml(t('settings.avatarPolicy'))}</div>
+        <div class="settings-pill-row">${policyBtns}</div>
+      </div>
+      <div>
+        <div class="settings-section-label">${escapeHtml(t('settings.wardrobe'))}</div>
+        <div class="settings-toggle-list">${wardrobeHtml}</div>
+      </div>
+    `;
+
+    gameSettingsPanel.querySelector('#btn-gs-close')?.addEventListener('click', () => {
+      gameSettingsPanel.hidden = true;
+    });
+    gameSettingsPanel.querySelectorAll('[data-gs-quality]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        gameSettings.quality = btn.dataset.gsQuality;
+        saveGameSettings();
+        applyGameSettingsToStage();
+        renderGameSettingsPanel();
+      });
+    });
+    gameSettingsPanel.querySelectorAll('[data-gs-policy]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        gameSettings.avatarPolicy = btn.dataset.gsPolicy;
+        saveGameSettings();
+        applyGameSettingsToStage();
+        renderGameSettingsPanel();
+        soundscape.playChime('jade');
+      });
+    });
+    gameSettingsPanel.querySelector('#gs-toggle-shadows')?.addEventListener('change', (ev) => {
+      gameSettings.shadows = Boolean(ev.currentTarget.checked);
+      saveGameSettings();
+      applyGameSettingsToStage();
+    });
+    gameSettingsPanel.querySelector('#gs-toggle-particles')?.addEventListener('change', (ev) => {
+      gameSettings.particles = Boolean(ev.currentTarget.checked);
+      saveGameSettings();
+      applyGameSettingsToStage();
+    });
+    gameSettingsPanel.querySelector('#gs-toggle-fps')?.addEventListener('change', (ev) => {
+      gameSettings.showFps = Boolean(ev.currentTarget.checked);
+      saveGameSettings();
+      applyGameSettingsToStage();
+    });
+    gameSettingsPanel.querySelectorAll('[data-wardrobe-bot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const botId = btn.dataset.wardrobeBot;
+        const archId = btn.dataset.wardrobeArch;
+        const arch = AGENT_ARCHETYPES.find((a) => a.id === archId);
+        if (!botId || !arch) return;
+        let curAv = {};
+        try { curAv = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
+        curAv[botId] = { icon: arch.icon, color: arch.color, presetId: arch.id };
+        try { localStorage.setItem('yongyeon_agent_avatars_v1', JSON.stringify(curAv)); } catch {}
+        api('/api/world/metaverse', { method: 'POST', body: JSON.stringify({ agentAvatars: curAv }) }).catch(() => {});
+        stage?.setAgentPreset?.(botId, arch.id);
+        renderSpiritsRail();
+        stage?.update?.(world);
+        renderGameSettingsPanel();
+        soundscape.playChime('jade');
+      });
+    });
+  };
+
+  document.getElementById('btn-game-settings')?.addEventListener('click', () => {
+    if (!gameSettingsPanel) return;
+    const willOpen = gameSettingsPanel.hidden;
+    gameSettingsPanel.hidden = !willOpen;
+    if (willOpen) renderGameSettingsPanel();
+  });
+
   const CAM_SHORTCUTS = ['walk', 'overview', 'follow', 'pond', 'courtyard'];
   window.addEventListener('keydown', (ev) => {
     const el = document.activeElement;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
     if (ev.key === 'Escape') {
       if (radialWheelEl && !radialWheelEl.hidden) { setRadialWheel(false); return; }
+      if (gameSettingsPanel && !gameSettingsPanel.hidden) { gameSettingsPanel.hidden = true; return; }
       if (wbPanel && !wbPanel.hidden) { wbPanel.hidden = true; return; }
       if (rewardsPopover && !rewardsPopover.hidden) { rewardsPopover.hidden = true; return; }
       if (document.body.dataset.photoMode === 'true') { setPhotoMode(false); return; }

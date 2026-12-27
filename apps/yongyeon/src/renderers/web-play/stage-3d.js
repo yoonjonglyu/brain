@@ -2419,6 +2419,7 @@ export async function createStage3D(
       }
     }
 
+    if (dt > 0.001) smoothedFps = smoothedFps * 0.9 + (1 / dt) * 0.1;
     renderer.render(scene, camera);
   });
 
@@ -2462,6 +2463,30 @@ export async function createStage3D(
     zoneId: lastWalkZoneId,
   });
 
+  let smoothedFps = 60;
+  function applyGraphicsSettings(opts = {}) {
+    const quality = opts.quality || 'balanced';
+    const dprCap = quality === 'low' ? 1.0 : quality === 'balanced' ? 1.5 : quality === 'high' ? 2.0 : Math.min(window.devicePixelRatio || 2, 3);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+    if (typeof opts.shadows === 'boolean') {
+      renderer.shadowMap.enabled = opts.shadows;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (typeof opts.particles === 'boolean') {
+      particles.visible = opts.particles;
+      fireflies.visible = opts.particles;
+    }
+    resize();
+  }
+
+  function getRenderStats() {
+    return {
+      fps: Math.round(smoothedFps),
+      calls: renderer.info?.render?.calls || 0,
+      triangles: renderer.info?.render?.triangles || 0,
+    };
+  }
+
   // Expose handle for debugging / Playwright smoke checks
   window.__yongyeon3d = {
     renderer,
@@ -2480,6 +2505,8 @@ export async function createStage3D(
     loadAgentAvatar,
     resetAgentAvatar,
     setAgentPreset,
+    applyGraphicsSettings,
+    getRenderStats,
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
@@ -2504,6 +2531,8 @@ export async function createStage3D(
     loadAgentAvatar,
     resetAgentAvatar,
     setAgentPreset,
+    applyGraphicsSettings,
+    getRenderStats,
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
