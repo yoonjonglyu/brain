@@ -165,7 +165,9 @@ function applyLiveState(next, { speakLatest = false } = {}) {
   const obsTicker = document.getElementById('obs-ticker-text');
   if (obsTicker) {
     const modeLabel = next.config?.mode === 'study_with_me' ? 'Co-Work' : 'Live';
-    obsTicker.textContent = next.config?.topic ? `${modeLabel} · ${next.config.topic}` : `Yongyeon · Aria ${modeLabel}`;
+    const base = next.config?.topic ? `${modeLabel} · ${next.config.topic}` : `Yongyeon · Aria ${modeLabel}`;
+    const mvSuffix = window.__yongyeonObsMeta ? ` · 💎 ${window.__yongyeonObsMeta.jade}` : '';
+    obsTicker.textContent = `${base}${mvSuffix}`;
   }
 
   document.querySelectorAll('.live-pill[data-mode]').forEach((b) => {
@@ -260,7 +262,13 @@ async function updateLiveConfig(patch) {
 }
 
 async function init() {
-  const initial = await api('/api/live/state').catch(() => null);
+  const [initial, mvRes] = await Promise.all([
+    api('/api/live/state').catch(() => null),
+    api('/api/world/metaverse').catch(() => null),
+  ]);
+  if (mvRes?.ok && mvRes.metaverse?.progress) {
+    window.__yongyeonObsMeta = mvRes.metaverse.progress;
+  }
   const avatarMeta = initial?.avatar?.avatar || null;
   const avatarUrl = avatarMeta?.url || initial?.avatar?.url || null;
   const avatarFormat = avatarMeta?.format || 'vrm';

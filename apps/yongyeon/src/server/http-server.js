@@ -1630,6 +1630,54 @@ export function createYongyeonServer({
         }
       }
 
+      if (pathname === '/api/world/metaverse' && method === 'GET') {
+        const raw = kernel.store.getMeta('metaverse_state_v1');
+        let state = { progress: { jade: 35, totalJade: 35, sessions: 0, streak: 0, unlocked: [] }, whiteboardNotes: [], agentAvatars: {} };
+        if (raw) {
+          try { state = { ...state, ...JSON.parse(raw) }; } catch {}
+        }
+        sendJson(res, 200, { ok: true, metaverse: state });
+        return;
+      }
+
+      if (pathname === '/api/world/metaverse' && method === 'POST') {
+        const body = await readJsonBody(req, 64 * 1024);
+        const raw = kernel.store.getMeta('metaverse_state_v1');
+        let cur = { progress: { jade: 35, totalJade: 35, sessions: 0, streak: 0, unlocked: [] }, whiteboardNotes: [], agentAvatars: {} };
+        if (raw) { try { cur = { ...cur, ...JSON.parse(raw) }; } catch {} }
+        if (body?.progress && typeof body.progress === 'object') {
+          const p = body.progress;
+          cur.progress = {
+            jade: Math.max(0, Math.min(1_000_000, Math.floor(Number(p.jade) || 0))),
+            totalJade: Math.max(0, Math.min(1_000_000, Math.floor(Number(p.totalJade) || 0))),
+            sessions: Math.max(0, Math.min(100_000, Math.floor(Number(p.sessions) || 0))),
+            streak: Math.max(0, Math.min(100_000, Math.floor(Number(p.streak) || 0))),
+            unlocked: Array.isArray(p.unlocked) ? p.unlocked.map((s) => String(s).slice(0, 48)).slice(0, 40) : cur.progress.unlocked,
+          };
+        }
+        if (Array.isArray(body?.whiteboardNotes)) {
+          cur.whiteboardNotes = body.whiteboardNotes
+            .map((s) => sanitizePublicText(String(s || ''), 120))
+            .filter(Boolean)
+            .slice(0, 20);
+        }
+        if (body?.agentAvatars && typeof body.agentAvatars === 'object' && !Array.isArray(body.agentAvatars)) {
+          const cleanAv = {};
+          for (const [k, v] of Object.entries(body.agentAvatars).slice(0, 40)) {
+            if (!v || typeof v !== 'object') continue;
+            const id = String(k).slice(0, 64);
+            const icon = String(v.icon || '').slice(0, 8);
+            const color = /^#[0-9a-fA-F]{3,8}$/.test(String(v.color || '')) ? String(v.color) : '#4fd1c5';
+            if (id && icon) cleanAv[id] = { icon, color };
+          }
+          cur.agentAvatars = cleanAv;
+        }
+        kernel.store.setMeta('metaverse_state_v1', JSON.stringify(cur));
+        broadcast('metaverse', cur);
+        sendJson(res, 200, { ok: true, metaverse: cur });
+        return;
+      }
+
       if (pathname === '/api/world/avatar' && method === 'GET') {
         sendJson(res, 200, { ok: true, ...avatarStore.getInfo() });
         return;
@@ -1741,7 +1789,10 @@ export function createYongyeonServer({
         const resolved = path.resolve(WEB_DIR, rel);
         if (resolved.startsWith(WEB_DIR + path.sep) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
           const ext = path.extname(resolved).toLowerCase();
-          const cacheHeader = pathname.startsWith('/motions/') || pathname.startsWith('/models/') ? 'public, max-age=3600' : 'no-cache';
+          const cacheHeader = pathname.startsWith('/motions/') || pathname.startsWith('/models/') || pathname.startsWith('/vendor/') ? 'public, max-age=3600' : 'no-cache';
+          const hasOfflineVendor = ext === '.html'
+            && fs.existsSync(path.join(WEB_DIR, 'vendor', 'three.module.js'))
+            && fs.existsSync(path.join(WEB_DIR, 'vendor', 'three-vrm.module.min.js'));
           res.writeHead(200, {
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
             'Cache-Control': cacheHeader,
@@ -1750,6 +1801,12 @@ export function createYongyeonServer({
           });
           if (method === 'HEAD') {
             res.end();
+          } else if (hasOfflineVendor) {
+            const html = fs.readFileSync(resolved, 'utf8')
+              .replace('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js', '/vendor/three.module.js')
+              .replace('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/', '/vendor/addons/')
+              .replace('https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.7.0/lib/three-vrm.module.min.js', '/vendor/three-vrm.module.min.js');
+            res.end(html);
           } else {
             const stream = fs.createReadStream(resolved);
             stream.on('error', () => {

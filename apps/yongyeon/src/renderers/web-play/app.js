@@ -785,6 +785,7 @@ function renderSpiritsRail() {
           const next = AGENT_AVATAR_PRESETS[(curIdx + 1) % AGENT_AVATAR_PRESETS.length];
           customAgentAvatars[r.id] = next;
           try { localStorage.setItem('yongyeon_agent_avatars_v1', JSON.stringify(customAgentAvatars)); } catch {}
+          api('/api/world/metaverse', { method: 'POST', body: JSON.stringify({ agentAvatars: customAgentAvatars }) }).catch(() => {});
           renderSpiritsRail();
           stage?.update?.(world);
           soundscape.playChime('jade');
@@ -1871,8 +1872,12 @@ async function boot() {
     return { ...DEFAULT_PROG };
   };
   let progress = loadProgress();
+  const pushMetaversePatch = (patch) => {
+    api('/api/world/metaverse', { method: 'POST', body: JSON.stringify(patch) }).catch(() => {});
+  };
   const saveProgress = () => {
     try { localStorage.setItem(PROG_KEY, JSON.stringify(progress)); } catch {}
+    pushMetaversePatch({ progress });
   };
 
   const REWARD_CATALOG = [
@@ -2111,7 +2116,33 @@ async function boot() {
   let wbNotes = loadWbNotes();
   const saveWbNotes = () => {
     try { localStorage.setItem(WB_KEY, JSON.stringify(wbNotes.slice(0, 12))); } catch {}
+    pushMetaversePatch({ whiteboardNotes: wbNotes.slice(0, 12) });
   };
+  api('/api/world/metaverse').then((mv) => {
+    const serverMv = mv?.ok ? mv.metaverse : null;
+    if (!serverMv) return;
+    if (serverMv.progress && (serverMv.progress.totalJade || 0) > (progress.totalJade || 0)) {
+      progress = { ...DEFAULT_PROG, ...serverMv.progress };
+      try { localStorage.setItem(PROG_KEY, JSON.stringify(progress)); } catch {}
+      syncProgressUi();
+    } else if ((progress.totalJade || 0) > (serverMv.progress?.totalJade || 0)) {
+      pushMetaversePatch({ progress });
+    }
+    if (Array.isArray(serverMv.whiteboardNotes) && serverMv.whiteboardNotes.length > 0 && wbNotes.length === 0) {
+      wbNotes = serverMv.whiteboardNotes.slice(0, 12);
+      try { localStorage.setItem(WB_KEY, JSON.stringify(wbNotes)); } catch {}
+    } else if (wbNotes.length > 0 && (!serverMv.whiteboardNotes || serverMv.whiteboardNotes.length === 0)) {
+      pushMetaversePatch({ whiteboardNotes: wbNotes });
+    }
+    if (serverMv.agentAvatars && Object.keys(serverMv.agentAvatars).length > 0) {
+      let localAv = {};
+      try { localAv = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
+      const merged = { ...serverMv.agentAvatars, ...localAv };
+      try { localStorage.setItem('yongyeon_agent_avatars_v1', JSON.stringify(merged)); } catch {}
+      renderSpiritsRail();
+      stage?.update?.(world);
+    }
+  }).catch(() => {});
   const wbPanel = document.getElementById('whiteboard-panel');
   const renderWhiteboard = () => {
     if (!wbPanel) return;
