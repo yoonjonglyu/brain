@@ -114,6 +114,8 @@
                   <span class="status-pill" id="stage-mode-badge">신사 뷰</span>
                   <span class="status-pill" id="stage-tick-badge">맑음</span>
                   <span class="status-pill" id="stage-weather-badge" hidden>clear</span>
+                  <button class="cam-btn" id="btn-cowork-toggle" title="공동작업 포모도로 타이머">⏱️</button>
+                  <button class="cam-btn jade-pill-btn" id="btn-rewards-toggle" title="청옥 포인트 · 해금 · 응원 리액션">💎 <span id="jade-points-badge">0</span></button>
                   <button class="cam-btn" id="btn-radial-wheel" title="액션 휠 열기 (R)">🎡</button>
                   <button class="cam-btn" id="btn-mirror-mode" title="인월드 거울 모드">🪞</button>
                   <button class="cam-btn" id="btn-photo-mode" title="포토부스 열기 (P)">📷</button>
@@ -121,6 +123,20 @@
                 </div>
               </div>
               <div class="office-2d-popover" id="office-2d-popover" hidden role="dialog" aria-label="2D 컴퍼니 협업 패널"></div>
+              <div class="cowork-bar" id="cowork-bar" hidden role="region" aria-label="공동작업 포모도로 타이머">
+                <span class="cowork-label" id="cowork-status-label" data-i18n="cowork.ready">⏱️ 공동작업 집중</span>
+                <strong class="cowork-timer" id="cowork-timer">25:00</strong>
+                <div class="cowork-presets">
+                  <button type="button" class="cam-btn" data-cowork-min="5">5m</button>
+                  <button type="button" class="cam-btn active" data-cowork-min="25">25m</button>
+                  <button type="button" class="cam-btn" data-cowork-min="50">50m</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-cowork-start" data-i18n="cowork.start">시작</button>
+                <button type="button" class="cam-btn" id="btn-cowork-reset" title="초기화">↺</button>
+                <button type="button" class="cam-btn" id="btn-cowork-close" title="닫기">✕</button>
+              </div>
+              <div class="rewards-popover" id="rewards-popover" hidden role="dialog" aria-label="청옥 보상 및 버튜버 리액션"></div>
+              <div class="reaction-layer" id="reaction-layer" aria-hidden="true"></div>
               <div class="mirror-banner" id="mirror-banner" hidden>
                 <span data-i18n="mirror.active">🪞 거울 모드 · 아리아와 마주 보는 중</span>
                 <button type="button" class="cam-btn" id="btn-mirror-face" data-i18n="mirror.faceToggle">🎭 표정 미러</button>
@@ -146,6 +162,7 @@
                   <button type="button" class="cam-btn" data-photo-filter="dreamy" data-i18n="photo.filterDreamy">몽환</button>
                   <button type="button" class="cam-btn" data-photo-filter="film" data-i18n="photo.filterFilm">필름</button>
                   <button type="button" class="cam-btn" data-photo-filter="neon" data-i18n="photo.filterNeon">네온</button>
+                  <button type="button" class="cam-btn" data-photo-filter="aurora" id="btn-filter-aurora" hidden data-i18n="photo.filterAurora">✨ 오로라</button>
                 </div>
                 <div class="booth-group" role="group" aria-label="포즈">
                   <button type="button" class="cam-btn" data-booth-emote="wave">👋</button>

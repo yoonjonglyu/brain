@@ -1672,6 +1672,7 @@ async function boot() {
     dreamy: 'brightness(1.08) contrast(0.95) saturate(1.24) hue-rotate(-6deg)',
     film: 'sepia(0.28) contrast(1.06) saturate(1.12) brightness(0.98)',
     neon: 'contrast(1.22) saturate(1.42) hue-rotate(12deg) brightness(0.94)',
+    aurora: 'saturate(1.38) contrast(1.1) hue-rotate(-22deg) brightness(1.06)',
   };
 
   const RADIAL_MOTION_MAP = {
@@ -1734,7 +1735,8 @@ async function boot() {
       a.href = href;
       a.download = `yongyeon-${activePhotoFilter}-${Date.now()}.png`;
       a.click();
-      showSpeech(getLang() === 'en' ? 'Snapshot saved from Photo Booth!' : '포토부스 스냅샷을 저장했어요!');
+      awardJade(5, getLang() === 'en' ? 'Photo Booth snap' : '포토부스 촬영');
+      showSpeech(getLang() === 'en' ? 'Snapshot saved from Photo Booth! (+5 Jade)' : '포토부스 스냅샷을 저장했어요! (+5 청옥)');
     };
     if (filterCss === 'none') {
       downloadUrl(rawUrl);
@@ -1822,12 +1824,255 @@ async function boot() {
     });
   });
 
+  // ── Phase 2: Co-Work Pomodoro Loop, Jade Points/Unlocks & VTuber Cheer Particles ──
+  const PROG_KEY = 'yongyeon_metaverse_progress_v1';
+  const DEFAULT_PROG = { jade: 35, totalJade: 35, sessions: 0, streak: 0, unlocked: [] };
+  const loadProgress = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(PROG_KEY) || 'null');
+      if (parsed && typeof parsed.jade === 'number') {
+        return { ...DEFAULT_PROG, ...parsed, unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : [] };
+      }
+    } catch {}
+    return { ...DEFAULT_PROG };
+  };
+  let progress = loadProgress();
+  const saveProgress = () => {
+    try { localStorage.setItem(PROG_KEY, JSON.stringify(progress)); } catch {}
+  };
+
+  const REWARD_CATALOG = [
+    { id: 'petals', cost: 30, icon: '🌸', ko: '벚꽃 꽃잎 이펙트', en: 'Sakura Petals Cheer', descKo: '월드 위로 벚꽃잎 리액션 흩뿌리기', descEn: 'Shower sakura petals across the world', particles: ['🌸', '🌺', '✨'], emote: 'celebrate' },
+    { id: 'lanterns', cost: 45, icon: '🏮', ko: '별빛 등불 띄우기', en: 'Starlight Lanterns', descKo: '청옥·금빛 등불을 하늘로 띄우기', descEn: 'Release warm lanterns into the sky', particles: ['🏮', '✨', '🌟'], emote: 'tea' },
+    { id: 'matcha', cost: 60, icon: '🍵', ko: '황금 말차 선물', en: 'Golden Matcha Gift', descKo: '아리아에게 특별한 차 선물 + 감사 모션', descEn: 'Gift premium matcha with special Aria reaction', particles: ['🍵', '💚', '✨'], emote: 'tea', clip: 'emote_tea_ceremony' },
+    { id: 'aurora_filter', cost: 80, icon: '✨', ko: '오로라 포토 필터', en: 'Aurora Photo Filter', descKo: '포토부스 특수 오로라 필터 해금', descEn: 'Unlock special Aurora filter in Photo Booth', particles: ['✨', '🌌', '💎'], emote: 'celebrate' },
+    { id: 'starburst', cost: 100, icon: '🎆', ko: '축포 스타버스트', en: 'Superchat Starburst', descKo: '대형 버튜버 응원 축포 이펙트', descEn: 'Grand VTuber celebration burst', particles: ['🎆', '🎉', '⭐', '💎'], emote: 'celebrate', clip: 'emote_celebrate_twirl' },
+    { id: 'guardian_title', cost: 150, icon: '👑', ko: '용연 수호자 칭호', en: 'Yongyeon Guardian Title', descKo: '스페셜 수호자 배지 활성화', descEn: 'Activate special Guardian badge', particles: ['👑', '🐉', '✨'], emote: 'wave', clip: 'emote_warm_wave' },
+  ];
+
+  const reactionLayer = document.getElementById('reaction-layer');
+  const spawnCheerParticles = (icons = ['✨', '💖'], count = 14) => {
+    if (!reactionLayer) return;
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement('span');
+      el.className = 'reaction-particle';
+      el.textContent = icons[i % icons.length];
+      el.style.left = `${12 + Math.random() * 76}%`;
+      el.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 140)}px`);
+      el.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 42)}deg`);
+      el.style.setProperty('--dur', `${(1.7 + Math.random() * 1.1).toFixed(2)}s`);
+      el.style.animationDelay = `${(i * 0.06).toFixed(2)}s`;
+      reactionLayer.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+  };
+
+  const syncProgressUi = () => {
+    const badge = document.getElementById('jade-points-badge');
+    if (badge) badge.textContent = String(progress.jade);
+    const auroraBtn = document.getElementById('btn-filter-aurora');
+    if (auroraBtn) auroraBtn.hidden = !progress.unlocked.includes('aurora_filter');
+  };
+
+  const awardJade = (amount, reason = '') => {
+    if (!amount || amount <= 0) return;
+    progress.jade += amount;
+    progress.totalJade += amount;
+    saveProgress();
+    syncProgressUi();
+    if (!document.getElementById('rewards-popover')?.hidden) renderRewardsPopover();
+    if (reason) spawnCheerParticles(['💎', '✨'], 8);
+  };
+
+  const rewardsPopover = document.getElementById('rewards-popover');
+  const getPlayerTitle = () => {
+    const isEn = getLang() === 'en';
+    if (progress.unlocked.includes('guardian_title')) return isEn ? '👑 Yongyeon Guardian' : '👑 용연의 수호자';
+    if (progress.totalJade >= 200) return isEn ? '🐉 Sanctuary Master' : '🐉 신사의 장인';
+    if (progress.totalJade >= 80) return isEn ? '💎 Jade Companion' : '💎 청옥의 동행자';
+    return isEn ? '🌿 Shrine Traveler' : '🌿 용연의 여행자';
+  };
+
+  const renderRewardsPopover = () => {
+    if (!rewardsPopover) return;
+    const isEn = getLang() === 'en';
+    const baseCheers = [
+      { label: isEn ? '👏 Clap' : '👏 박수', icons: ['👏', '✨'], emote: 'celebrate', msgKo: '짝짝짝! 응원에 힘이 나요!', msgEn: 'Thank you for the applause!' },
+      { label: isEn ? '🍵 Tea' : '🍵 차 건네기', icons: ['🍵', '🌿', '✨'], emote: 'tea', msgKo: '따뜻한 차 고마워요. 같이 쉬어가요.', msgEn: 'Thanks for the warm tea!' },
+      { label: isEn ? '💖 Cheer' : '💖 응원', icons: ['💖', '⭐', '✨'], emote: 'wave', msgKo: '응원 덕분에 신사가 더 환해졌어요!', msgEn: 'Your cheer brightens the shrine!' },
+    ];
+    rewardsPopover.innerHTML = `
+      <div class="office-2d-pop-head">
+        <h4>${escapeHtml(t('rewards.title'))}</h4>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-rewards-close">✕</button>
+      </div>
+      <div class="rewards-stats">
+        <span class="mini-chip">💎 ${progress.jade}</span>
+        <span class="mini-chip">${escapeHtml(getPlayerTitle())}</span>
+        <span class="mini-chip">${escapeHtml(t('rewards.sessions'))} ${progress.sessions}</span>
+        <span class="mini-chip">${escapeHtml(t('rewards.streak'))} ${progress.streak}</span>
+      </div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('rewards.cheers'))}</div>
+      <div class="rewards-cheers" id="rewards-cheers-row"></div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('rewards.shop'))}</div>
+      <div class="rewards-list" id="rewards-shop-list"></div>
+    `;
+    rewardsPopover.querySelector('#btn-rewards-close')?.addEventListener('click', () => { rewardsPopover.hidden = true; });
+    const cheersRow = rewardsPopover.querySelector('#rewards-cheers-row');
+    for (const ch of baseCheers) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-sm';
+      b.textContent = ch.label;
+      b.addEventListener('click', () => {
+        spawnCheerParticles(ch.icons, 14);
+        soundscape.playChime('greet');
+        triggerEmote(ch.emote, isEn ? ch.msgEn : ch.msgKo);
+      });
+      cheersRow?.appendChild(b);
+    }
+    const shopList = rewardsPopover.querySelector('#rewards-shop-list');
+    for (const item of REWARD_CATALOG) {
+      const owned = progress.unlocked.includes(item.id);
+      const row = document.createElement('div');
+      row.className = `reward-row${owned ? ' unlocked' : ''}`;
+      row.innerHTML = `<div class="reward-meta"><strong>${item.icon} ${escapeHtml(isEn ? item.en : item.ko)}</strong><small>${escapeHtml(isEn ? item.descEn : item.descKo)}</small></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `btn btn-sm ${owned ? 'btn-primary' : ''}`;
+      btn.textContent = owned ? t('rewards.unlocked') : `💎 ${item.cost} ${t('rewards.unlock')}`;
+      btn.disabled = !owned && progress.jade < item.cost;
+      btn.addEventListener('click', () => {
+        if (!owned) {
+          if (progress.jade < item.cost) return;
+          progress.jade -= item.cost;
+          progress.unlocked.push(item.id);
+          saveProgress();
+          syncProgressUi();
+          renderRewardsPopover();
+        }
+        spawnCheerParticles(item.particles, item.id === 'starburst' ? 24 : 16);
+        soundscape.playChime('celebrate');
+        if (item.clip && stage?.mode === '3d') stage.playMotionClip?.(item.clip, { once: true });
+        if (item.id === 'aurora_filter') {
+          setPhotoMode(true);
+          applyPhotoFilter('aurora');
+        } else {
+          triggerEmote(item.emote || 'celebrate', isEn ? `${item.en} activated!` : `${item.ko} 발동!`);
+        }
+      });
+      row.appendChild(btn);
+      shopList?.appendChild(row);
+    }
+  };
+
+  document.getElementById('btn-rewards-toggle')?.addEventListener('click', () => {
+    if (!rewardsPopover) return;
+    const willOpen = rewardsPopover.hidden;
+    rewardsPopover.hidden = !willOpen;
+    if (willOpen) renderRewardsPopover();
+  });
+
+  // Co-Work Pomodoro Timer
+  const coworkBar = document.getElementById('cowork-bar');
+  const coworkTimerEl = document.getElementById('cowork-timer');
+  const coworkStatusEl = document.getElementById('cowork-status-label');
+  const btnCoworkStart = document.getElementById('btn-cowork-start');
+  let coworkMinutes = 25;
+  let coworkRemainingSec = 25 * 60;
+  let coworkInterval = null;
+
+  const formatTimer = (sec) => {
+    const m = Math.floor(Math.max(0, sec) / 60);
+    const s = Math.max(0, sec) % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+  const updateCoworkUi = () => {
+    if (coworkTimerEl) coworkTimerEl.textContent = formatTimer(coworkRemainingSec);
+    if (btnCoworkStart) btnCoworkStart.textContent = coworkInterval ? t('cowork.pause') : t('cowork.start');
+    if (coworkStatusEl) {
+      coworkStatusEl.textContent = coworkInterval
+        ? t('cowork.running')
+        : (coworkRemainingSec < coworkMinutes * 60 ? t('cowork.paused') : t('cowork.ready'));
+    }
+    if (stageBoxEl) {
+      if (coworkInterval) stageBoxEl.dataset.focusSession = 'true';
+      else delete stageBoxEl.dataset.focusSession;
+    }
+  };
+  const stopCoworkInterval = () => {
+    if (coworkInterval) {
+      clearInterval(coworkInterval);
+      coworkInterval = null;
+    }
+    updateCoworkUi();
+  };
+  const completeCoworkSession = () => {
+    stopCoworkInterval();
+    const reward = coworkMinutes >= 50 ? 130 : coworkMinutes >= 25 ? 60 : 15;
+    progress.sessions += 1;
+    progress.streak += 1;
+    awardJade(reward, 'cowork');
+    spawnCheerParticles(['🎉', '💎', '✨', '🌸'], 22);
+    soundscape.playChime('celebrate');
+    if (stage?.mode === '3d') stage.playMotionClip?.('emote_celebrate_twirl', { once: true });
+    triggerEmote('celebrate', getLang() === 'en'
+      ? `Focus session complete! +${reward} Jade earned!`
+      : `공동작업 집중 완료! 청옥 +${reward} 획득했어요!`);
+    coworkRemainingSec = coworkMinutes * 60;
+    updateCoworkUi();
+  };
+
+  document.getElementById('btn-cowork-toggle')?.addEventListener('click', () => {
+    if (!coworkBar) return;
+    coworkBar.hidden = !coworkBar.hidden;
+    updateCoworkUi();
+  });
+  document.getElementById('btn-cowork-close')?.addEventListener('click', () => {
+    if (coworkBar) coworkBar.hidden = true;
+  });
+  document.querySelectorAll('[data-cowork-min]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stopCoworkInterval();
+      coworkMinutes = Number(btn.dataset.coworkMin) || 25;
+      coworkRemainingSec = coworkMinutes * 60;
+      document.querySelectorAll('[data-cowork-min]').forEach((b) => b.classList.toggle('active', b === btn));
+      updateCoworkUi();
+    });
+  });
+  btnCoworkStart?.addEventListener('click', () => {
+    if (coworkInterval) {
+      stopCoworkInterval();
+      return;
+    }
+    if (coworkRemainingSec <= 0) coworkRemainingSec = coworkMinutes * 60;
+    soundscape.playChime('jade');
+    if (stage?.mode === '3d') stage.playMotionClip?.('emote_keyboard_craft', { once: true });
+    triggerEmote('focus', getLang() === 'en' ? 'Starting co-work focus together!' : '아리아와 함께 공동작업 집중을 시작해요!');
+    coworkInterval = setInterval(() => {
+      coworkRemainingSec -= 1;
+      if (coworkRemainingSec <= 0) {
+        completeCoworkSession();
+      } else {
+        updateCoworkUi();
+      }
+    }, 1000);
+    updateCoworkUi();
+  });
+  document.getElementById('btn-cowork-reset')?.addEventListener('click', () => {
+    stopCoworkInterval();
+    coworkRemainingSec = coworkMinutes * 60;
+    updateCoworkUi();
+  });
+  syncProgressUi();
+
   const CAM_SHORTCUTS = ['walk', 'overview', 'follow', 'pond', 'courtyard'];
   window.addEventListener('keydown', (ev) => {
     const el = document.activeElement;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
     if (ev.key === 'Escape') {
       if (radialWheelEl && !radialWheelEl.hidden) { setRadialWheel(false); return; }
+      if (rewardsPopover && !rewardsPopover.hidden) { rewardsPopover.hidden = true; return; }
       if (document.body.dataset.photoMode === 'true') { setPhotoMode(false); return; }
       if (mirrorActive) { setMirrorMode(false); return; }
     }
@@ -1852,6 +2097,7 @@ async function boot() {
     const res = await api('/api/world/hideout/collab', { method: 'POST', body: '{}' });
     if (res?.ok) {
       applyWorld(res.world);
+      awardJade(10, 'collab');
       if (res.collab?.summary) showSpeech(res.collab.summary);
     } else if (res?.error) {
       showSpeech(res.error);
