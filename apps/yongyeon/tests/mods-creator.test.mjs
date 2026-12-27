@@ -140,3 +140,86 @@ test('Creator asset pipeline: custom GLB meshRef resolves to /api/mods/assets/:s
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Mod avatar.preset: equip, unequip & safe fallback when mod is disabled', () => {
+  const root = makeTempDir('yongyeon-avatar-preset-');
+  const modDir = path.join(root, 'silk-hanbok');
+  const dbPath = path.join(root, 'world.db');
+  const kernel = new YongyeonKernel({ dbPath });
+
+  try {
+    scaffoldModProject({
+      targetDir: modDir,
+      modId: 'alice.silk-hanbok',
+      author: 'Alice',
+      titleKo: '청옥 비단 한복',
+      titleEn: 'Jade Silk Hanbok',
+      license: 'cc0',
+    });
+
+    const glbBuf = makeMinimalValidGlb();
+    const glbSha = sha256Hex(glbBuf);
+    fs.mkdirSync(path.join(modDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(modDir, 'assets', 'aria-hanbok.glb'), glbBuf);
+
+    fs.writeFileSync(
+      path.join(modDir, 'content', 'avatars.json'),
+      `${JSON.stringify(
+        {
+          avatars: [
+            {
+              id: 'alice.silk-hanbok:aria-jade',
+              name: { ko: '청옥 한복 아리아', en: 'Jade Hanbok Aria' },
+              vrmRef: 'assets/aria-hanbok.glb',
+              chibiPalette: { primary: '#44ebb5', accent: '#f3c96b' },
+            },
+          ],
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    );
+
+    const manifestPath = path.join(modDir, 'manifest.json');
+    const manifestJson = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    manifestJson.kind.push('avatar');
+    manifestJson.capabilities.push('avatar.preset', 'asset.render');
+    manifestJson.entries.avatars = 'content/avatars.json';
+    fs.writeFileSync(manifestPath, `${JSON.stringify(manifestJson, null, 2)}\n`, 'utf8');
+
+    const archivePath = path.join(root, 'silk-hanbok.yymod');
+    packModDirectory(modDir, archivePath);
+
+    const modStore = new ModStore({ db: kernel.store.db, dbPath });
+    const getWorldContext = () => {
+      const st = kernel.getState();
+      return { worldId: st.worldId || 'default', worldSeq: st.clock?.tickSeq || 0 };
+    };
+    const registry = new ModRegistry({ modStore, getWorldContext });
+    const runtime = new ModGameplayRuntime({ modRegistry: registry, modStore, getWorldContext });
+
+    registry.install({ packPath: archivePath, allowUnsigned: true });
+    registry.enable('alice.silk-hanbok');
+
+    const eq = runtime.equipAvatarPreset({ presetId: 'alice.silk-hanbok:aria-jade' });
+    assert.equal(eq.ok, true);
+    assert.equal(eq.equippedAvatarId, 'alice.silk-hanbok:aria-jade');
+    assert.equal(eq.preset.assetUrl, `/api/mods/assets/${glbSha}`);
+    assert.equal(eq.modOverlay.avatars[0].equipped, true);
+
+    // Disabling mod safely falls back to null equippedAvatarId without crashing
+    registry.disable('alice.silk-hanbok');
+    const afterDisable = runtime.getGameplayProjection();
+    assert.equal(afterDisable.equippedAvatarId, null);
+    assert.equal(afterDisable.avatars.length, 0);
+
+    // Re-enabling restores availability & unequip clears to default Aria
+    registry.enable('alice.silk-hanbok');
+    const uneq = runtime.equipAvatarPreset({ presetId: null });
+    assert.equal(uneq.equippedAvatarId, null);
+  } finally {
+    kernel.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

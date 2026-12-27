@@ -109,7 +109,7 @@ export function createCoopGameHudController({ getLang, onBeaconPulse, onJadeRewa
               }</p>`
         }
       `;
-    } else {
+    } else if (activeTab === 'gomoku') {
       const g = state?.gomoku;
       const winSet = new Set((g?.winLine || []).map(([rr, cc]) => `${rr},${cc}`));
       let boardHtml = '';
@@ -181,6 +181,44 @@ export function createCoopGameHudController({ getLang, onBeaconPulse, onJadeRewa
         </div>
         ${boardHtml}
       `;
+    } else {
+      const f = state?.fishing;
+      const caughtCount = stats.fishingCatches || 0;
+      const speciesCount = (stats.caughtSpecies || []).length;
+      bodyHtml = `
+        <div class="coop-row">
+          <select id="coop-agent-select" class="coop-select">${agentOptions}</select>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-coop-fish-cast">${
+            isEn() ? 'Cast Line' : '낚싯대 드리우기'
+          }</button>
+        </div>
+        ${
+          f
+            ? `
+          <div class="coop-status-line">
+            <strong>${isEn() ? 'Progress' : '끌어올리기'} ${f.progress}%</strong>
+            <span>· ${isEn() ? 'Tension' : '줄 장력'} ${f.tension}% · 🐟 ${caughtCount} (${speciesCount}/6)</span>
+          </div>
+          <p class="coop-commentary">💬 ${escapeHtml(pick(f.partnerName))}: ${escapeHtml(pick(f.lastMessage))}</p>
+          <div class="coop-row">
+            <button type="button" class="cam-btn" data-fish-act="pull" ${f.status !== 'biting' ? 'disabled' : ''}>🎣 ${
+                isEn() ? 'Pull (+34%)' : '당기기 (+34%)'
+              }</button>
+            <button type="button" class="cam-btn" data-fish-act="steady" ${f.status !== 'biting' ? 'disabled' : ''}>🫧 ${
+                isEn() ? 'Steady (-22%)' : '호흡 고르기'
+              }</button>
+            <button type="button" class="cam-btn" data-fish-act="partner_net" ${
+              f.status !== 'biting' || f.partnerNetUsed ? 'disabled' : ''
+            }>🤝 ${isEn() ? 'Spirit Net' : '파트너 뜰채'}</button>
+          </div>
+        `
+            : `<p class="coop-commentary">${
+                isEn()
+                  ? `Cast a line in the Jade Pond with an agent! Caught: ${caughtCount} (${speciesCount}/6 species)`
+                  : `에이전트와 함께 청옥 연못에 낚싯대를 드리워 보세요! 도감 ${speciesCount}/6종 · 누적 ${caughtCount}마리`
+              }</p>`
+        }
+      `;
     }
 
     el.innerHTML = `
@@ -193,10 +231,13 @@ export function createCoopGameHudController({ getLang, onBeaconPulse, onJadeRewa
       </div>
       <div class="coop-tabs">
         <button type="button" class="cam-btn ${activeTab === 'relay' ? 'active' : ''}" id="btn-coop-tab-relay">🏮 ${
-      isEn() ? 'Lantern Relay' : '등불 릴레이'
+      isEn() ? 'Relay' : '등불 릴레이'
     }</button>
         <button type="button" class="cam-btn ${activeTab === 'gomoku' ? 'active' : ''}" id="btn-coop-tab-gomoku">🐉 ${
-      isEn() ? 'Jade Gomoku' : '청옥 오목'
+      isEn() ? 'Gomoku' : '청옥 오목'
+    }</button>
+        <button type="button" class="cam-btn ${activeTab === 'fishing' ? 'active' : ''}" id="btn-coop-tab-fishing">🎣 ${
+      isEn() ? 'Fishing' : '연못 낚시'
     }</button>
       </div>
       <div class="coop-hud-body">${bodyHtml}</div>
@@ -213,6 +254,30 @@ export function createCoopGameHudController({ getLang, onBeaconPulse, onJadeRewa
     document.getElementById('btn-coop-tab-gomoku')?.addEventListener('click', () => {
       activeTab = 'gomoku';
       render();
+    });
+    document.getElementById('btn-coop-tab-fishing')?.addEventListener('click', () => {
+      activeTab = 'fishing';
+      render();
+    });
+    document.getElementById('btn-coop-fish-cast')?.addEventListener('click', async () => {
+      onBeaconPulse?.('jade');
+      const data = await apiJson('/api/world/coop/fishing/cast', { partnerId: selectedAgent });
+      if (data?.ok) {
+        state = data.state;
+        render();
+      }
+    });
+    el.querySelectorAll('[data-fish-act]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const act = btn.dataset.fishAct;
+        onBeaconPulse?.(act === 'partner_net' ? 'gold' : 'ink');
+        const data = await apiJson('/api/world/coop/fishing/reel', { action: act });
+        if (data?.ok) {
+          state = data.state;
+          if (data.jadeReward > 0) onJadeReward?.(data.jadeReward);
+          render();
+        }
+      });
     });
     document.getElementById('coop-agent-select')?.addEventListener('change', (ev) => {
       selectedAgent = ev.target.value;

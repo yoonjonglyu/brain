@@ -188,16 +188,28 @@ const DEFAULT_STATS = Object.freeze({
   gomokuWins: 0,
   gomokuLosses: 0,
   gomokuDraws: 0,
+  fishingCatches: 0,
+  caughtSpecies: [],
   totalJadeEarned: 0,
 });
+
+export const FISHING_CATCHES = Object.freeze([
+  Object.freeze({ id: 'ink-minnow', ko: '먹구름 송사리', en: 'Ink-Wash Minnow', rarity: 'common', jade: 8, emoji: '🐟' }),
+  Object.freeze({ id: 'jade-carp', ko: '청옥 잉어', en: 'Jade Pond Carp', rarity: 'common', jade: 10, emoji: '🐠' }),
+  Object.freeze({ id: 'moon-koi', ko: '달빛 비단잉어', en: 'Moonlit Koi', rarity: 'rare', jade: 16, emoji: '🎏' }),
+  Object.freeze({ id: 'star-lotus', ko: '별빛 연꽃 봉오리', en: 'Starlit Lotus Bud', rarity: 'rare', jade: 18, emoji: '🪷' }),
+  Object.freeze({ id: 'dragon-scale', ko: '고대 용비늘 조각', en: 'Ancient Dragon Scale', rarity: 'mythic', jade: 28, emoji: '🐉' }),
+  Object.freeze({ id: 'wish-pearl', ko: '천년 여의주 진주', en: 'Millennium Wish Pearl', rarity: 'mythic', jade: 32, emoji: '🔮' }),
+]);
 
 export class CoopGamesEngine {
   constructor({ db = null, rng = Math.random } = {}) {
     this.db = db;
     this.rng = typeof rng === 'function' ? rng : Math.random;
-    this.activeGame = null; // 'lantern_relay' | 'jade_gomoku' | null
+    this.activeGame = null; // 'lantern_relay' | 'jade_gomoku' | 'jade_fishing' | null
     this.relay = null;
     this.gomoku = null;
+    this.fishing = null;
     this.stats = this._loadStats();
   }
 
@@ -246,7 +258,8 @@ export class CoopGamesEngine {
             winLine: [...(this.gomoku.winLine || [])],
           }
         : null,
-      stats: { ...this.stats },
+      fishing: this.fishing ? { ...this.fishing } : null,
+      stats: { ...this.stats, caughtSpecies: [...(this.stats.caughtSpecies || [])] },
     };
   }
 
@@ -477,5 +490,103 @@ export class CoopGamesEngine {
       hint: this.gomoku.hint,
       state: this.getState(),
     };
+  }
+
+  // ── 3. Jade Pond Co-Op Fishing (`jade_fishing`) ─────────────────
+  startFishing({ partnerId = 'aria' } = {}) {
+    const partner = this._agent(partnerId);
+    this.activeGame = 'jade_fishing';
+    const roll = this.rng();
+    const pool =
+      roll >= 0.85
+        ? FISHING_CATCHES.filter((c) => c.rarity === 'mythic')
+        : roll >= 0.5
+          ? FISHING_CATCHES.filter((c) => c.rarity === 'rare')
+          : FISHING_CATCHES.filter((c) => c.rarity === 'common');
+    const target = pool[Math.floor(this.rng() * pool.length) % pool.length] || FISHING_CATCHES[0];
+
+    this.fishing = {
+      status: 'biting',
+      partnerId: partner.id,
+      partnerName: { ko: partner.nameKo, en: partner.nameEn },
+      progress: 0,
+      tension: 20,
+      partnerNetUsed: false,
+      targetRarity: target.rarity,
+      _target: target,
+      caught: null,
+      jadeReward: 0,
+      lastMessage: {
+        ko: `${partner.nameKo}와 낚싯대를 드리웠어요! 수면이 흔들립니다 (${target.rarity.toUpperCase()} 입질!)`,
+        en: `Cast a line with ${partner.nameEn}! Something is biting (${target.rarity.toUpperCase()} ripple!)`,
+      },
+    };
+    return { ok: true, state: this.getState() };
+  }
+
+  reelFishing({ action = 'pull' } = {}) {
+    if (!this.fishing || this.fishing.status !== 'biting') {
+      return { ok: false, error: 'No active fishing cast' };
+    }
+    const act = String(action || 'pull').toLowerCase();
+    const partner = this._agent(this.fishing.partnerId);
+
+    if (act === 'pull') {
+      this.fishing.progress = Math.min(100, this.fishing.progress + 34);
+      this.fishing.tension = Math.min(100, this.fishing.tension + 28);
+      this.fishing.lastMessage = {
+        ko: '힘차게 당겼어요! 줄 장력이 올라가고 있어요.',
+        en: 'Strong pull! Line tension is rising.',
+      };
+    } else if (act === 'steady') {
+      this.fishing.progress = Math.min(100, this.fishing.progress + 12);
+      this.fishing.tension = Math.max(0, this.fishing.tension - 22);
+      this.fishing.lastMessage = {
+        ko: '호흡을 고르며 줄 장력을 안정시켰어요.',
+        en: 'Steadied the rod and eased line tension.',
+      };
+    } else if (act === 'partner_net') {
+      if (this.fishing.partnerNetUsed) {
+        return { ok: false, error: 'Partner spirit net already used on this cast' };
+      }
+      this.fishing.partnerNetUsed = true;
+      this.fishing.progress = Math.min(100, this.fishing.progress + 45);
+      this.fishing.tension = Math.max(0, this.fishing.tension - 8);
+      this.fishing.lastMessage = {
+        ko: `${partner.nameKo}가 청옥 뜰채로 도와줬어요! (+45% 진행)`,
+        en: `${partner.nameEn} swept in with a Jade Spirit Net! (+45% progress)`,
+      };
+    } else {
+      return { ok: false, error: `Unknown fishing action '${action}'` };
+    }
+
+    if (this.fishing.tension >= 100 && this.fishing.progress < 100) {
+      this.fishing.status = 'snapped';
+      this.fishing.lastMessage = {
+        ko: '앗, 줄 장력이 넘쳐서 놓쳐버렸어요! 다음엔 호흡 고르기를 섞어 봐요.',
+        en: 'Oh! The line snapped from too much tension—mix in Steady next cast!',
+      };
+      return { ok: true, caught: null, snapped: true, jadeReward: 0, state: this.getState() };
+    }
+
+    if (this.fishing.progress >= 100) {
+      const target = this.fishing._target || FISHING_CATCHES[0];
+      this.fishing.status = 'caught';
+      this.fishing.caught = target;
+      this.fishing.jadeReward = target.jade;
+      this.fishing.lastMessage = {
+        ko: `${target.emoji} ${target.ko} 낚시 성공! 청옥 +${target.jade} 💎 획득!`,
+        en: `${target.emoji} Landed ${target.en}! +${target.jade} 💎 Jade!`,
+      };
+      this.stats.fishingCatches = (this.stats.fishingCatches || 0) + 1;
+      const species = new Set(this.stats.caughtSpecies || []);
+      species.add(target.id);
+      this.stats.caughtSpecies = Array.from(species);
+      this.stats.totalJadeEarned += target.jade;
+      this._saveStats();
+      return { ok: true, caught: target, snapped: false, jadeReward: target.jade, state: this.getState() };
+    }
+
+    return { ok: true, caught: null, snapped: false, jadeReward: 0, state: this.getState() };
   }
 }

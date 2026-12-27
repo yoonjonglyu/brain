@@ -194,6 +194,14 @@ node apps/yongyeon/src/cli.js mod disable ryuislabs.moon-garden
 node apps/yongyeon/src/cli.js mod remove ryuislabs.moon-garden
 ```
 
+## 에이전트 협동 게임 & 3D 신사 연출
+
+- **에이전트 × 사용자 협동 게임 (`🎮`, `/api/world/coop*`)**: 아리아 및 아지트 에이전트(아키텍트·빌더·리서처)와 함께 즐길 수 있는 3종의 로컬 미니게임을 제공합니다.
+  - **🏮 연못 등불 공명 릴레이 (`lantern_relay`)**: 3라운드(3→4→5박자) 등불 신호 기억/리듬 협동 게임 (파트너 도움받기, 3D 연못 컬러 수면 파문 연동).
+  - **🐉 용연 9×9 청옥 오목 (`jade_gomoku`)**: 에이전트 성격별 AI와 두는 9×9 오목 대결 및 동료 에이전트 힌트 받기.
+  - **🎣 청옥 연못 협동 낚시 (`jade_fishing`)**: 줄 장력 조절(당기기/호흡 고르기)과 파트너 청옥 뜰채 협동으로 6종 성역 어종 도감 수집.
+- **3D 신사 환경 & 모드 연동 (`stage-3d.js`)**: 연못 클릭/상호작용 수면 파문, 활성 모드 구역 자동 수묵화 징검다리, 1인칭 워크 모드 `[E]` 모드 근접 상호작용, 커스텀 `.glb` 프롭 및 `avatar.preset` 착용/복귀(`/api/mods/runtime/avatar`), 원클릭 3D 분위기 순환(`🌤️` 낮 · 황혼 · 달밤 · 안개비)을 지원합니다.
+
 ## 테스트
 
 ```bash

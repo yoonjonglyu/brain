@@ -284,6 +284,24 @@ export class ModGameplayRuntime {
       }
     }
 
+    const rawEquippedAvatarId = this._getEquippedAvatarId();
+    const avatars = (overlay.avatars || []).map((av) => {
+      const modId = extractModIdFromNamespaced(av.id);
+      const sha = av.vrmRef ? assetShaByMod.get(modId)?.get(av.vrmRef) || null : null;
+      const format = av.vrmRef && av.vrmRef.toLowerCase().endsWith('.vrm') ? 'vrm' : 'glb';
+      return {
+        id: av.id,
+        modId,
+        name: pickText(av.name, 80),
+        vrmRef: av.vrmRef || null,
+        assetUrl: sha ? `/api/mods/assets/${sha}` : null,
+        format,
+        chibiPalette: av.chibiPalette || null,
+        equipped: av.id === rawEquippedAvatarId,
+      };
+    });
+    const equippedAvatarId = avatars.some((a) => a.equipped) ? rawEquippedAvatarId : null;
+
     return {
       worldId,
       worldSeq,
@@ -292,6 +310,8 @@ export class ModGameplayRuntime {
       objects,
       npcs,
       quests,
+      avatars,
+      equippedAvatarId,
       inventory,
       disabledPlaceholders: this.getDisabledPlaceholders(),
     };
@@ -466,6 +486,48 @@ export class ModGameplayRuntime {
       questUpdates: updates,
       rewardsGranted,
       modOverlay: this.getGameplayProjection(),
+    };
+  }
+
+  _getEquippedAvatarId() {
+    try {
+      const row = this.modStore.db.prepare('SELECT value FROM world_meta WHERE key = ?').get('equipped_mod_avatar');
+      return row?.value ? String(row.value) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  _setEquippedAvatarId(presetId) {
+    const val = presetId ? String(presetId) : '';
+    this.modStore.db
+      .prepare('INSERT INTO world_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run('equipped_mod_avatar', val);
+  }
+
+  equipAvatarPreset({ presetId = null } = {}) {
+    if (!presetId) {
+      this._setEquippedAvatarId(null);
+      return {
+        ok: true,
+        equippedAvatarId: null,
+        preset: null,
+        modOverlay: this.getGameplayProjection(),
+      };
+    }
+    const overlay = this.modRegistry.getResolvedActiveOverlay();
+    const found = (overlay.avatars || []).find((a) => a.id === presetId);
+    if (!found) {
+      throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `Active mod avatar preset '${presetId}' not found`);
+    }
+    this._setEquippedAvatarId(found.id);
+    const proj = this.getGameplayProjection();
+    const projected = proj.avatars.find((a) => a.id === found.id) || null;
+    return {
+      ok: true,
+      equippedAvatarId: found.id,
+      preset: projected,
+      modOverlay: proj,
     };
   }
 }

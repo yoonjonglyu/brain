@@ -5,7 +5,7 @@
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function createModPlayHudController({ getLang, onOverlayChange, onRewardToast }) {
+export function createModPlayHudController({ getLang, onOverlayChange, onRewardToast, onAvatarEquip }) {
   let overlay = null;
   let activeDialogue = null; // { modId, npcName, dialogueId, node }
   let collapsed = false;
@@ -69,6 +69,18 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
       })
       .join('');
 
+    const avatarsHtml =
+      (overlay.avatars || []).length > 0
+        ? `<div class="mod-hud-row">${(overlay.avatars || [])
+            .map(
+              (av) =>
+                `<button type="button" class="cam-btn ${av.equipped ? 'active' : ''}" data-mod-avatar="${escapeHtml(
+                  av.equipped ? '' : av.id
+                )}">👘 ${escapeHtml(pick(av.name))}${av.equipped ? ' ✓' : ''}</button>`
+            )
+            .join('')}</div>`
+        : '';
+
     const rewardsHtml =
       (overlay.inventory || []).length > 0
         ? `<div class="mod-hud-rewards">${(overlay.inventory || [])
@@ -123,6 +135,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
               ${questsHtml}
               ${zonesHtml ? `<div class="mod-hud-row">${zonesHtml}</div>` : ''}
               ${targetsHtml ? `<div class="mod-hud-row">${targetsHtml}</div>` : ''}
+              ${avatarsHtml}
               ${rewardsHtml}
               ${dialogueHtml}
               ${placeholderHtml}
@@ -147,6 +160,9 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
     });
     el.querySelectorAll('[data-mod-choice]').forEach((btn) => {
       btn.addEventListener('click', () => chooseDialogue(Number(btn.dataset.modChoice)));
+    });
+    el.querySelectorAll('[data-mod-avatar]').forEach((btn) => {
+      btn.addEventListener('click', () => equipAvatar(btn.dataset.modAvatar || null));
     });
   }
 
@@ -213,10 +229,21 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
     }
   }
 
+  async function equipAvatar(presetId) {
+    const data = await postJson('/api/mods/runtime/avatar', { presetId: presetId || null });
+    if (data?.ok) {
+      applyOverlay(data.modOverlay);
+      onOverlayChange?.(data.modOverlay);
+      onAvatarEquip?.(data.preset || null);
+    }
+    return data;
+  }
+
   return {
     applyOverlay,
     refresh,
     visitZone,
     interactTarget,
+    equipAvatar,
   };
 }

@@ -153,6 +153,40 @@ test('Co-Op HTTP: /api/world/coop relay & gomoku endpoints work end-to-end', asy
     const moveJson = await moveRes.json();
     assert.equal(moveJson.ok, true);
     assert.equal(moveJson.state.gomoku.moveCount, 2);
+
+    // Jade Pond Co-Op Fishing HTTP flow
+    const castRes = await fetch(`${base}/api/world/coop/fishing/cast`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ partnerId: 'aria' }),
+    });
+    assert.equal(castRes.status, 200);
+    const castJson = await castRes.json();
+    assert.equal(castJson.state.fishing.status, 'biting');
+
+    const netRes = await fetch(`${base}/api/world/coop/fishing/reel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'partner_net' }),
+    });
+    assert.equal(netRes.status, 200);
+    const pull1 = await fetch(`${base}/api/world/coop/fishing/reel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'pull' }),
+    });
+    assert.equal(pull1.status, 200);
+    const pull2 = await fetch(`${base}/api/world/coop/fishing/reel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'pull' }),
+    });
+    assert.equal(pull2.status, 200);
+    const pull2Json = await pull2.json();
+    assert.equal(pull2Json.state.fishing.status, 'caught');
+    assert.ok(pull2Json.caught);
+    assert.ok(pull2Json.jadeReward >= 8);
+    assert.equal(pull2Json.state.stats.fishingCatches, 1);
   } finally {
     await srv.close();
     fs.rmSync(dir, { recursive: true, force: true });

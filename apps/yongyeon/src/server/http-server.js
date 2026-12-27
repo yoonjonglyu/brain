@@ -776,6 +776,19 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/mods/runtime/avatar' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        try {
+          const body = await readJsonBody(req);
+          const result = modRuntime.equipAvatarPreset({ presetId: body?.presetId || null });
+          broadcast('mod_runtime', { event: 'avatar_preset', equippedAvatarId: result.equippedAvatarId, modOverlay: result.modOverlay });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), { ok: false, code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA, error: err?.message || 'Mod avatar equip failed' });
+        }
+        return;
+      }
+
       // ── Mod Catalog & Entitlement API (P3 · RFC v0.3 §7 & §8) ──
       if (pathname === '/api/mods/catalog' && method === 'GET') {
         sendJson(res, 200, modCatalog.listCatalog());
@@ -1565,6 +1578,29 @@ export function createYongyeonServer({
           return;
         }
         broadcast('coop_game', { event: 'gomoku_hint', state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/fishing/cast' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const result = coopGames.startFishing({ partnerId: body?.partnerId || 'aria' });
+        broadcast('coop_game', { event: 'fishing_cast', beaconId: 'jade', state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/fishing/reel' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const result = coopGames.reelFishing({ action: body?.action || 'pull' });
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        if (result.caught) {
+          broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+        }
+        broadcast('coop_game', { event: 'fishing_reel', beaconId: result.caught ? 'gold' : 'ink', state: result.state });
         sendJson(res, 200, result);
         return;
       }

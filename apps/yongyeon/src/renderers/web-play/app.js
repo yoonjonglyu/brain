@@ -36,6 +36,18 @@ const modPlayHud = createModPlayHudController({
     showSpeech(`✨ 모드 보상 획득: ${title}`);
     soundscape.playChime?.('celebrate');
   },
+  onAvatarEquip: (preset) => {
+    if (preset?.assetUrl) {
+      stage?.loadCustomAvatar?.(preset.assetUrl, preset.format || 'glb');
+      showSpeech(`👘 모드 아바타 착용: ${preset.name?.ko || preset.id}`);
+    } else if (preset) {
+      showSpeech(`👘 모드 아바타 프리셋 적용: ${preset.name?.ko || preset.id}`);
+    } else {
+      stage?.resetDefaultAvatar?.();
+      showSpeech('👘 기본 아리아 아바타로 복귀했습니다.');
+    }
+    soundscape.playChime?.('jade');
+  },
 });
 const sanctuaryLipSync = createLipSyncController({
   onWeights: (w) => {
