@@ -180,21 +180,59 @@ async function ensureStageInitialized() {
       } catch (err) {
         const reason = err?.message || String(err);
         console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', reason);
+        const handleBotClick2D = async (bot) => {
+          if (!bot?.id) return;
+          stage?.triggerCollabBeam?.('aria', bot.id, bot.state?.accentColor || '#f59e0b', '대화');
+          const res = await api('/api/world/hideout/chat', {
+            method: 'POST',
+            body: JSON.stringify({ botId: bot.id, message: '지금 어떤 작업 중이야?' }),
+          });
+          if (res?.ok) {
+            applyWorld(res.world);
+            soundscape.playChime('greet');
+            showSpeech(res.reply);
+          }
+        };
         const canvas2d = replaceWorldCanvas();
-        stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, theme });
+        stage = createCanvasStage(canvas2d, {
+          onZoneClick: handleClick,
+          onOrbClick: collectOrb,
+          onBotClick: handleBotClick2D,
+          onZoneHover: handleHover,
+          theme,
+        });
         preferredRenderer = '2d';
         if (reason === 'WEBGL_UNAVAILABLE') {
-          showSpeech('이 브라우저/기기에서 WebGL이 비활성화되어 2D 수묵 모드로 표시됩니다.');
+          showSpeech('이 브라우저/기기에서 WebGL이 비활성화되어 2D 컴퍼니 오피스 모드로 표시됩니다.');
         } else {
-          showSpeech(`3D 로드 오류: ${reason.slice(0, 120)} (2D 수묵 모드로 전환됨)`);
+          showSpeech(`3D 로드 오류: ${reason.slice(0, 120)} (2D 컴퍼니 오피스 모드로 전환됨)`);
         }
       }
     } else {
+      const handleBotClick2D = async (bot) => {
+        if (!bot?.id) return;
+        stage?.triggerCollabBeam?.('aria', bot.id, bot.state?.accentColor || '#f59e0b', '대화');
+        const res = await api('/api/world/hideout/chat', {
+          method: 'POST',
+          body: JSON.stringify({ botId: bot.id, message: '지금 어떤 작업 중이야?' }),
+        });
+        if (res?.ok) {
+          applyWorld(res.world);
+          soundscape.playChime('greet');
+          showSpeech(res.reply);
+        }
+      };
       const canvas2d = replaceWorldCanvas();
-      stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, onOrbClick: collectOrb, theme });
+      stage = createCanvasStage(canvas2d, {
+        onZoneClick: handleClick,
+        onOrbClick: collectOrb,
+        onBotClick: handleBotClick2D,
+        onZoneHover: handleHover,
+        theme,
+      });
     }
 
-    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 수묵';
+    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 컴퍼니';
     document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '2D 전환' : '3D 전환';
     stage.setCameraPreset(activeCamPreset);
     updateCameraHud();
@@ -222,7 +260,7 @@ function updateCameraHud() {
   if (pad) pad.classList.toggle('pad-hidden', !isWalk);
   if (hint) {
     hint.textContent = !is3d
-      ? '구역 클릭 Aria 이동 (2D 수묵 폴백)'
+      ? '방 클릭 Aria 이동 · 팀원 클릭 협업 대화 (2D 컴퍼니 오피스)'
       : isWalk
         ? 'WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭'
         : '드래그 회전 · 휠 확대 · 정자 클릭 Aria 이동';

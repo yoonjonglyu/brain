@@ -1,23 +1,149 @@
 // apps/yongyeon/src/renderers/web-play/canvas-stage.js
-// Clean 2D East Asian ink-wash fallback renderer aligned with the obsidian cliff & jade pond vision
-// when WebGL or Three.js CDN is unavailable.
+// 2D Company Collaboration Office renderer (Gather-style architectural floorplan harmonized with
+// Yongyeon's East Asian Ink-Wash × Jade aesthetic). Grounded strictly in live `world` state with
+// honest provenance/worldLocal indicators and zero fabricated execution.
 
-export function createCanvasStage(canvas, { onZoneClick, onOrbClick, theme = 'light' } = {}) {
+const LOGICAL_W = 1000;
+const LOGICAL_H = 640;
+
+const ROOM_META = {
+  nest: {
+    officeName: '휴게 라운지',
+    enTag: 'REST LOUNGE',
+    rect: { x: 42, y: 68, w: 286, h: 198 },
+    badge: 'PRIVATE',
+    accentLight: '#2b6cb0',
+    accentNight: '#63b3ed',
+  },
+  archive: {
+    officeName: '리서치·문서 서고',
+    enTag: 'RESEARCH ARCHIVE',
+    rect: { x: 672, y: 68, w: 286, h: 198 },
+    badge: 'PRIVATE',
+    accentLight: '#5b46a6',
+    accentNight: '#b794f4',
+  },
+  pond: {
+    officeName: '중앙 스탠드업 광장',
+    enTag: 'STANDUP ATRIUM',
+    rect: { x: 356, y: 122, w: 288, h: 310 },
+    badge: 'COMMONS',
+    accentLight: '#0f6b64',
+    accentNight: '#4fd1c5',
+  },
+  craft: {
+    officeName: '개발·제작 스튜디오',
+    enTag: 'DEV STUDIO',
+    rect: { x: 42, y: 336, w: 286, h: 220 },
+    badge: 'PRIVATE',
+    accentLight: '#b7791f',
+    accentNight: '#f6ad55',
+  },
+  observatory: {
+    officeName: '전략·관제 데스크',
+    enTag: 'OPS & STRATEGY',
+    rect: { x: 672, y: 336, w: 286, h: 220 },
+    badge: 'PRIVATE',
+    accentLight: '#2c7a7b',
+    accentNight: '#81e6d9',
+  },
+  courtyard: {
+    officeName: '외부 게스트 객청',
+    enTag: 'GUEST RECEPTION',
+    rect: { x: 368, y: 462, w: 264, h: 118 },
+    badge: 'PUBLIC · 격리',
+    accentLight: '#2f855a',
+    accentNight: '#68d391',
+  },
+};
+
+const ROLE_ICON = {
+  builder: '⚒',
+  researcher: '📜',
+  architect: '🧭',
+  visitor: '🎐',
+  companion: '🐉',
+};
+
+const STATUS_STYLE = {
+  working: { color: '#10b981', label: '작업중' },
+  collaborating: { color: '#f59e0b', label: '협업중' },
+  waiting: { color: '#fb923c', label: '대기' },
+  idle: { color: '#94a3b8', label: '휴식' },
+};
+
+const COLLAB_KIND_LABEL = {
+  chat: '대화',
+  huddle: '모임',
+  delegate: '할당',
+  share: '공유',
+  report: '보고',
+  emote: '이모트',
+};
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+function truncateText(text, maxLen) {
+  if (!text) return '';
+  const str = String(text).replace(/\s+/g, ' ').trim();
+  return str.length > maxLen ? `${str.slice(0, maxLen - 1)}…` : str;
+}
+
+function provenanceTag(prov) {
+  if (prov === 'brain-session') return { text: 'LIVE', bg: '#059669' };
+  if (prov === 'brain-profile') return { text: 'BRAIN', bg: '#2563eb' };
+  if (prov === 'external-peer') return { text: 'PEER', bg: '#d97706' };
+  return { text: 'LOCAL', bg: '#64748b' };
+}
+
+function getRoomRect(zone) {
+  const meta = ROOM_META[zone?.id];
+  if (meta?.rect) return meta.rect;
+  const cx = zone?.layout?.x ?? 500;
+  const cy = zone?.layout?.y ?? 315;
+  const r = zone?.layout?.radius ?? 76;
+  return { x: cx - r * 1.4, y: cy - r * 1.1, w: r * 2.8, h: r * 2.2 };
+}
+
+function clampToRoom(x, y, zone) {
+  const rect = getRoomRect(zone);
+  const padX = 34;
+  const padTop = 54;
+  const padBottom = 30;
+  return {
+    x: Math.max(rect.x + padX, Math.min(rect.x + rect.w - padX, x)),
+    y: Math.max(rect.y + padTop, Math.min(rect.y + rect.h - padBottom, y)),
+  };
+}
+
+export function createCanvasStage(
+  canvas,
+  { onZoneClick, onOrbClick, onBotClick, onZoneHover, theme = 'light' } = {},
+) {
   const ctx = canvas.getContext('2d');
   let world = null;
   let curTheme = theme === 'night' ? 'night' : 'light';
-  let ariaPos = { x: 500, y: 315 };
   let rafId = null;
   let destroyed = false;
-  const stickerCache = new Map();
-  const collabBeams = [];
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-  const lanternMotes = Array.from({ length: 14 }, (_, i) => ({
-    x: 80 + ((i * 73) % 840),
-    y: 90 + ((i * 119) % 460),
-    r: 2.5 + (i % 3) * 1.1,
-    phase: i * 0.9,
-  }));
+  const stickerCache = new Map();
+  const entityPosMap = new Map();
+  const collabBeams = [];
+  let hoveredZoneId = null;
+  let hoveredBotId = null;
+  let hoveredOrbId = null;
 
   const getSticker = (expr) => {
     const key = expr || 'idle';
@@ -29,8 +155,6 @@ export function createCanvasStage(canvas, { onZoneClick, onOrbClick, theme = 'li
     return stickerCache.get(key);
   };
 
-  const LOGICAL_W = 1000;
-  const LOGICAL_H = 640;
   let cssW = LOGICAL_W;
   let cssH = LOGICAL_H;
   let fitScale = 1;
@@ -54,6 +178,261 @@ export function createCanvasStage(canvas, { onZoneClick, onOrbClick, theme = 'li
   if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
   resize();
 
+  const toLogical = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - fitOffsetX) / Math.max(0.01, fitScale),
+      y: (clientY - rect.top - fitOffsetY) / Math.max(0.01, fitScale),
+    };
+  };
+
+  const getEntityRenderPos = (entity) => {
+    if (!entity) return { x: 500, y: 295 };
+    const cached = entityPosMap.get(entity.id);
+    if (cached) return cached;
+    const zone = world?.zones?.find((z) => z.id === entity.zoneId);
+    const rawX = entity.pos?.x ?? zone?.layout?.x ?? 500;
+    const rawY = entity.pos?.y ?? zone?.layout?.y ?? 295;
+    return zone ? clampToRoom(rawX, rawY, zone) : { x: rawX, y: rawY };
+  };
+
+  // --- Room furniture painters (clean architectural top-down silhouettes) ---
+  const drawRoomFurniture = (zoneId, rect, isNight, t) => {
+    const { x, y, w, h } = rect;
+    const wood = isNight ? 'rgba(148, 125, 96, 0.22)' : 'rgba(138, 108, 72, 0.22)';
+    const desk = isNight ? 'rgba(30, 48, 56, 0.85)' : 'rgba(229, 237, 234, 0.92)';
+    const deskStroke = isNight ? 'rgba(116, 178, 172, 0.3)' : 'rgba(42, 74, 72, 0.24)';
+    const screenGlow = isNight ? 'rgba(94, 234, 212, 0.72)' : 'rgba(15, 118, 110, 0.65)';
+
+    ctx.save();
+    if (zoneId === 'pond') {
+      // Central Jade Standup Conference Table + water-mirror centerpiece
+      const cx = x + w / 2;
+      const cy = y + h / 2 + 12;
+
+      // Subtle conference stools around the round table
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * Math.PI) / 3 + Math.PI / 6;
+        const sx = cx + Math.cos(ang) * 76;
+        const sy = cy + Math.sin(ang) * 76;
+        ctx.fillStyle = desk;
+        ctx.strokeStyle = deskStroke;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Jade-glass conference table
+      const pondGrad = ctx.createRadialGradient(cx, cy - 8, 8, cx, cy, 58);
+      if (isNight) {
+        pondGrad.addColorStop(0, 'rgba(56, 178, 172, 0.45)');
+        pondGrad.addColorStop(0.65, 'rgba(18, 74, 72, 0.78)');
+        pondGrad.addColorStop(1, 'rgba(12, 34, 38, 0.92)');
+      } else {
+        pondGrad.addColorStop(0, 'rgba(94, 234, 212, 0.35)');
+        pondGrad.addColorStop(0.65, 'rgba(45, 140, 134, 0.34)');
+        pondGrad.addColorStop(1, 'rgba(20, 82, 80, 0.22)');
+      }
+      ctx.fillStyle = pondGrad;
+      ctx.strokeStyle = isNight ? 'rgba(94, 234, 212, 0.45)' : 'rgba(15, 118, 110, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gentle concentric water ripple inside the glass table
+      const rip = reducedMotion ? 26 : 16 + ((t * 14) % 34);
+      ctx.strokeStyle = isNight
+        ? `rgba(129, 230, 217, ${(1 - rip / 52) * 0.4})`
+        : `rgba(15, 118, 110, ${(1 - rip / 52) * 0.32})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rip, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (zoneId === 'craft') {
+      // Dev & Build Studio: 2 workstation desks with dual monitors + blueprint board
+      for (const [dx, dy] of [
+        [x + 22, y + 60],
+        [x + 158, y + 60],
+      ]) {
+        roundRectPath(ctx, dx, dy, 106, 44, 6);
+        ctx.fillStyle = desk;
+        ctx.fill();
+        ctx.strokeStyle = deskStroke;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // Dual monitors
+        ctx.fillStyle = screenGlow;
+        ctx.fillRect(dx + 14, dy + 7, 34, 7);
+        ctx.fillRect(dx + 56, dy + 7, 34, 7);
+        // Keyboard bar
+        ctx.fillStyle = wood;
+        ctx.fillRect(dx + 32, dy + 24, 42, 8);
+      }
+      // Left wall whiteboard strip
+      roundRectPath(ctx, x + 12, y + 126, 8, 66, 3);
+      ctx.fillStyle = isNight ? 'rgba(246, 173, 85, 0.45)' : 'rgba(183, 121, 31, 0.35)';
+      ctx.fill();
+    } else if (zoneId === 'archive') {
+      // Research Archive: 3 bookshelf/scroll racks along north wall + reading desk
+      for (let i = 0; i < 3; i++) {
+        const bx = x + 24 + i * 84;
+        roundRectPath(ctx, bx, y + 52, 70, 20, 4);
+        ctx.fillStyle = wood;
+        ctx.fill();
+        ctx.strokeStyle = deskStroke;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      // Central research table
+      roundRectPath(ctx, x + 68, y + 114, 150, 46, 8);
+      ctx.fillStyle = desk;
+      ctx.fill();
+      ctx.strokeStyle = deskStroke;
+      ctx.stroke();
+      // Open manuscript pages
+      ctx.fillStyle = isNight ? 'rgba(226, 232, 240, 0.35)' : 'rgba(255, 255, 255, 0.85)';
+      ctx.fillRect(x + 92, y + 125, 34, 24);
+      ctx.fillRect(x + 156, y + 127, 40, 20);
+    } else if (zoneId === 'observatory') {
+      // Strategy & Ops Desk: wide mission-control console with 3 telemetry screens
+      roundRectPath(ctx, x + 36, y + 56, 214, 46, 10);
+      ctx.fillStyle = desk;
+      ctx.fill();
+      ctx.strokeStyle = deskStroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const mx = x + 52 + i * 64;
+        ctx.fillStyle = isNight ? 'rgba(129, 230, 217, 0.22)' : 'rgba(44, 122, 123, 0.18)';
+        ctx.fillRect(mx, y + 63, 52, 16);
+        // Mini sparkline
+        ctx.strokeStyle = screenGlow;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(mx + 4, y + 75);
+        ctx.lineTo(mx + 18, y + 68);
+        ctx.lineTo(mx + 32, y + 73);
+        ctx.lineTo(mx + 48, y + 65);
+        ctx.stroke();
+      }
+    } else if (zoneId === 'nest') {
+      // Rest Lounge: warm carpet + low tea table + 2 cushions
+      roundRectPath(ctx, x + 46, y + 64, 194, 102, 18);
+      ctx.fillStyle = isNight ? 'rgba(43, 108, 176, 0.14)' : 'rgba(43, 108, 176, 0.08)';
+      ctx.fill();
+      // Low tea table
+      roundRectPath(ctx, x + 104, y + 96, 78, 40, 10);
+      ctx.fillStyle = wood;
+      ctx.fill();
+      ctx.strokeStyle = deskStroke;
+      ctx.stroke();
+      // Tea cups
+      ctx.fillStyle = screenGlow;
+      ctx.beginPath();
+      ctx.arc(x + 126, y + 116, 4.5, 0, Math.PI * 2);
+      ctx.arc(x + 160, y + 116, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (zoneId === 'courtyard') {
+      // Guest Reception: reception counter + dashed isolation line
+      roundRectPath(ctx, x + 64, y + 52, 136, 26, 6);
+      ctx.fillStyle = desk;
+      ctx.fill();
+      ctx.strokeStyle = deskStroke;
+      ctx.stroke();
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = isNight ? 'rgba(104, 211, 145, 0.45)' : 'rgba(47, 133, 90, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y + 42);
+      ctx.lineTo(x + w - 18, y + 42);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  };
+
+  // --- Corridor walkways between adjacent rooms ---
+  const drawCorridors = (zones, isNight) => {
+    const drawn = new Set();
+    ctx.save();
+    for (const z of zones) {
+      const r1 = getRoomRect(z);
+      const c1 = { x: r1.x + r1.w / 2, y: r1.y + r1.h / 2 };
+      for (const adjId of z.adjacent || []) {
+        const key = [z.id, adjId].sort().join(':');
+        if (drawn.has(key)) continue;
+        drawn.add(key);
+        const adj = zones.find((zz) => zz.id === adjId);
+        if (!adj) continue;
+        const r2 = getRoomRect(adj);
+        const c2 = { x: r2.x + r2.w / 2, y: r2.y + r2.h / 2 };
+
+        // Wide architectural walkway
+        ctx.strokeStyle = isNight ? 'rgba(30, 56, 62, 0.72)' : 'rgba(210, 224, 220, 0.85)';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(c1.x, c1.y);
+        ctx.lineTo(c2.x, c2.y);
+        ctx.stroke();
+
+        // Center guide line
+        ctx.setLineDash([6, 8]);
+        ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.24)' : 'rgba(45, 92, 88, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(c1.x, c1.y);
+        ctx.lineTo(c2.x, c2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  };
+
+  // --- Speech / Task bubble helper ---
+  const drawBubble = (x, y, text, accentColor, isNight) => {
+    const label = truncateText(text, 22);
+    if (!label) return;
+    ctx.save();
+    ctx.font = '600 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+    const textW = ctx.measureText(label).width;
+    const bw = Math.max(54, textW + 18);
+    const bh = 22;
+    const bx = Math.max(16, Math.min(LOGICAL_W - bw - 16, x - bw / 2));
+    const by = Math.max(54, y - bh);
+
+    // Shadow + card
+    ctx.fillStyle = isNight ? 'rgba(11, 20, 26, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+    ctx.strokeStyle = accentColor || (isNight ? '#5eead4' : '#0f766e');
+    ctx.lineWidth = 1.4;
+    roundRectPath(ctx, bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointer tail
+    const tailX = Math.max(bx + 10, Math.min(bx + bw - 10, x));
+    ctx.beginPath();
+    ctx.moveTo(tailX - 4, by + bh);
+    ctx.lineTo(tailX + 4, by + bh);
+    ctx.lineTo(tailX, by + bh + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Text
+    ctx.fillStyle = isNight ? '#e6f7f4' : '#132426';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 0.5);
+    ctx.restore();
+  };
+
+  // --- Main render loop ---
   const draw = (nowMs) => {
     if (destroyed) return;
     if (typeof document !== 'undefined' && document.hidden) {
@@ -66,352 +445,717 @@ export function createCanvasStage(canvas, { onZoneClick, onOrbClick, theme = 'li
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    // Fill outer letterbox seamlessly with obsidian/mist backdrop
-    ctx.fillStyle = isNight ? '#060b0f' : '#263136';
+    // Seamless outer letterbox
+    ctx.fillStyle = isNight ? '#081016' : '#dfe8e5';
     ctx.fillRect(0, 0, cssW, cssH);
 
     ctx.save();
     ctx.translate(fitOffsetX, fitOffsetY);
     ctx.scale(fitScale, fitScale);
 
-    // Misty ink-wash sky & obsidian basin backdrop
-    const bg = ctx.createRadialGradient(500, 315, 36, 500, 315, 620);
+    // Architectural studio floor background
+    const bg = ctx.createLinearGradient(0, 0, LOGICAL_W, LOGICAL_H);
     if (isNight) {
-      bg.addColorStop(0, '#134d47');
-      bg.addColorStop(0.45, '#091f22');
-      bg.addColorStop(1, '#060b0f');
+      bg.addColorStop(0, '#0a151c');
+      bg.addColorStop(0.5, '#0d1d24');
+      bg.addColorStop(1, '#081117');
     } else {
-      bg.addColorStop(0, '#d8ece6');
-      bg.addColorStop(0.55, '#c5d4d0');
-      bg.addColorStop(1, '#263136');
+      bg.addColorStop(0, '#eef4f1');
+      bg.addColorStop(0.5, '#e6efec');
+      bg.addColorStop(1, '#dce7e3');
     }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-    // Black obsidian cliff silhouettes enclosing the pond
-    ctx.fillStyle = isNight ? 'rgba(8, 13, 18, 0.92)' : 'rgba(28, 36, 41, 0.72)';
-    ctx.beginPath();
-    ctx.moveTo(0, 210);
-    ctx.lineTo(110, 62);
-    ctx.lineTo(220, 128);
-    ctx.lineTo(350, 48);
-    ctx.lineTo(485, 132);
-    ctx.lineTo(620, 36);
-    ctx.lineTo(765, 118);
-    ctx.lineTo(890, 54);
-    ctx.lineTo(1000, 190);
-    ctx.lineTo(1000, 0);
-    ctx.lineTo(0, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle gnarled pine ink strokes on left & right banks
+    // Subtle architectural floorplan grid (24px module)
     ctx.save();
-    ctx.strokeStyle = isNight ? '#111b1e' : '#1b2629';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(76, 560);
-    ctx.quadraticCurveTo(105, 440, 168, 412);
-    ctx.moveTo(920, 548);
-    ctx.quadraticCurveTo(885, 430, 818, 405);
-    ctx.stroke();
-    ctx.fillStyle = isNight ? 'rgba(20, 43, 39, 0.85)' : 'rgba(33, 61, 55, 0.72)';
-    for (const [px, py, rx, ry] of [[168, 405, 58, 18], [130, 438, 46, 15], [818, 398, 56, 18], [855, 432, 42, 14]]) {
+    ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.045)' : 'rgba(15, 76, 92, 0.055)';
+    ctx.lineWidth = 1;
+    for (let gx = 24; gx < LOGICAL_W; gx += 24) {
       ctx.beginPath();
-      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(gx, 52);
+      ctx.lineTo(gx, 590);
+      ctx.stroke();
+    }
+    for (let gy = 56; gy < 590; gy += 24) {
+      ctx.beginPath();
+      ctx.moveTo(20, gy);
+      ctx.lineTo(LOGICAL_W - 20, gy);
+      ctx.stroke();
     }
     ctx.restore();
 
     if (!world) {
+      ctx.fillStyle = isNight ? '#94b8b4' : '#3b5755';
+      ctx.font = '600 15px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('용연 2D 컴퍼니 오피스를 불러오는 중…', LOGICAL_W / 2, LOGICAL_H / 2);
+      ctx.restore();
       rafId = requestAnimationFrame(draw);
       return;
     }
 
-    // Soft glowing jade-green heart beneath the pond
-    const pond = world.zones.find((z) => z.id === 'pond');
-    if (pond) {
-      const jadeGlow = ctx.createRadialGradient(
-        pond.layout.x,
-        pond.layout.y,
-        12,
-        pond.layout.x,
-        pond.layout.y,
-        190
-      );
-      jadeGlow.addColorStop(0, isNight ? 'rgba(63, 224, 173, 0.34)' : 'rgba(98, 216, 180, 0.42)');
-      jadeGlow.addColorStop(1, 'rgba(98, 216, 180, 0)');
-      ctx.fillStyle = jadeGlow;
-      ctx.beginPath();
-      ctx.arc(pond.layout.x, pond.layout.y, 190, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const zones = world.zones || [];
+    const entities = world.entities || [];
+    const bots = entities.filter((e) => e.kind === 'agent_bot');
+    const aria = entities.find((e) => e.id === 'aria');
+    const visitors = entities.filter((e) => e.id !== 'aria' && e.kind !== 'agent_bot');
+    const pendingCount = (world.pendingApprovals || []).filter((a) => a.status === 'needs_input').length;
 
-    // Stone stepping path dots connecting zones
-    const drawn = new Set();
-    for (const z of world.zones) {
-      for (const adjId of z.adjacent) {
-        const key = [z.id, adjId].sort().join('|');
-        if (drawn.has(key)) continue;
-        drawn.add(key);
-        const o = world.zones.find((x) => x.id === adjId);
-        if (!o) continue;
-        const steps = 7;
-        for (let s = 1; s < steps; s++) {
-          const frac = s / steps;
-          const sx = z.layout.x + (o.layout.x - z.layout.x) * frac;
-          const sy = z.layout.y + (o.layout.y - z.layout.y) * frac;
-          ctx.save();
-          ctx.fillStyle = isNight ? 'rgba(84, 108, 108, 0.68)' : 'rgba(138, 152, 146, 0.85)';
-          ctx.strokeStyle = isNight ? 'rgba(98, 216, 180, 0.25)' : 'rgba(22, 30, 34, 0.4)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy, 8, 5.5, frac * 1.4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-    }
+    // 1. Corridors connecting rooms
+    drawCorridors(zones, isNight);
 
-    // Calm concentric pond ripples
-    if (pond) {
-      for (let i = 0; i < 3; i++) {
-        const p = (t * 0.18 + i * 0.33) % 1;
-        ctx.strokeStyle = isNight
-          ? `rgba(98, 216, 180, ${(1 - p) * 0.24})`
-          : `rgba(29, 108, 100, ${(1 - p) * 0.22})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(pond.layout.x, pond.layout.y, 40 + p * 155, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
+    // 2. Architectural Office Rooms
+    for (const z of zones) {
+      const meta = ROOM_META[z.id] || {
+        officeName: z.name,
+        enTag: z.enName || z.id.toUpperCase(),
+        badge: (z.trustTier || 'private').toUpperCase(),
+        accentLight: '#0f6b64',
+        accentNight: '#4fd1c5',
+      };
+      const rect = getRoomRect(z);
+      const accent = isNight ? meta.accentNight : meta.accentLight;
+      const isHovered = hoveredZoneId === z.id;
+      const isAriaHere = aria?.zoneId === z.id;
+      const occupants = entities.filter((e) => e.zoneId === z.id);
+      const relicsHere = (world.objects || []).filter((o) => o.zoneId === z.id && o.kind === 'relic').length;
 
-    const aria = world.entities.find((e) => e.id === 'aria');
-    for (const z of world.zones) {
-      const sel = aria?.zoneId === z.id;
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(z.layout.x, z.layout.y, z.layout.radius, 0, Math.PI * 2);
-      ctx.fillStyle = z.id === 'pond'
-        ? (isNight ? 'rgba(15, 77, 71, 0.62)' : 'rgba(29, 108, 100, 0.28)')
-        : (isNight ? 'rgba(16, 26, 31, 0.86)' : 'rgba(244, 248, 245, 0.88)');
+      // Room floor surface
+      roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, 16);
+      ctx.fillStyle = isNight
+        ? isHovered
+          ? 'rgba(20, 40, 48, 0.94)'
+          : 'rgba(14, 27, 34, 0.88)'
+        : isHovered
+          ? 'rgba(255, 255, 255, 0.97)'
+          : 'rgba(249, 252, 250, 0.92)';
       ctx.fill();
-      ctx.lineWidth = sel ? 3 : 1.5;
-      ctx.strokeStyle = sel ? '#f3c96b' : (isNight ? '#62d8b4' : '#26353a');
+
+      // Room architectural walls / border
+      ctx.lineWidth = isHovered ? 2.6 : isAriaHere ? 2.2 : 1.5;
+      ctx.strokeStyle = isHovered
+        ? accent
+        : isAriaHere
+          ? accent
+          : isNight
+            ? 'rgba(129, 230, 217, 0.22)'
+            : 'rgba(30, 74, 72, 0.2)';
       ctx.stroke();
 
-      ctx.fillStyle = isNight ? '#edf7f4' : '#132229';
-      ctx.font = '600 14px "Malgun Gothic", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(z.name, z.layout.x, z.layout.y + z.layout.radius + 20);
-      ctx.restore();
-    }
-
-    for (const e of world.entities) {
-      if (e.id === 'aria') continue;
+      // Room header bar
       ctx.save();
-      const floatY = e.pos.y + Math.sin(t * 2.2 + e.pos.x) * 3;
-      if (e.kind === 'agent_bot') {
-        const accent = e.state?.accentColor || '#7dd3fc';
-        const provTag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
-        const halo = ctx.createRadialGradient(e.pos.x, floatY, 3, e.pos.x, floatY, 22);
-        halo.addColorStop(0, `${accent}88`);
-        halo.addColorStop(1, `${accent}00`);
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(e.pos.x, floatY, 22, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.beginPath();
+      roundRectPath(ctx, rect.x, rect.y, rect.w, 32, 16);
+      ctx.fillStyle = isNight ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 76, 92, 0.05)';
+      ctx.fill();
+      ctx.restore();
 
-        ctx.fillStyle = '#16252f';
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(e.pos.x, floatY, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+      // Left accent pill dot in room header
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(rect.x + 16, rect.y + 16, 4.5, 0, Math.PI * 2);
+      ctx.fill();
 
+      // Room title (Company role + Yongyeon name)
+      ctx.font = '700 12px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(meta.officeName, rect.x + 26, rect.y + 16);
+
+      // Trust tier + occupant count badge on right of room header
+      const badgeText = `${meta.badge}${occupants.length > 0 ? ` · ${occupants.length}명` : ''}`;
+      ctx.font = '600 9.5px "Pretendard", system-ui, sans-serif';
+      const badgeW = ctx.measureText(badgeText).width + 12;
+      roundRectPath(ctx, rect.x + rect.w - badgeW - 10, rect.y + 8, badgeW, 17, 8);
+      ctx.fillStyle =
+        z.trustTier === 'public'
+          ? isNight
+            ? 'rgba(104, 211, 145, 0.2)'
+            : 'rgba(47, 133, 90, 0.14)'
+          : isNight
+            ? 'rgba(148, 163, 184, 0.16)'
+            : 'rgba(15, 76, 92, 0.09)';
+      ctx.fill();
+      ctx.fillStyle =
+        z.trustTier === 'public'
+          ? isNight
+            ? '#68d391'
+            : '#22543d'
+          : isNight
+            ? '#a3c6c2'
+            : '#385856';
+      ctx.textAlign = 'center';
+      ctx.fillText(badgeText, rect.x + rect.w - badgeW / 2 - 10, rect.y + 16.5);
+
+      // Subtle original sanctuary subtitle + relics tag at bottom-left of room
+      ctx.font = '500 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? 'rgba(163, 198, 194, 0.65)' : 'rgba(56, 88, 86, 0.68)';
+      ctx.textAlign = 'left';
+      const footerLeft = relicsHere > 0 ? `${z.name} · 유물 ${relicsHere}` : z.name;
+      ctx.fillText(footerLeft, rect.x + 12, rect.y + rect.h - 11);
+
+      if (isHovered) {
+        ctx.textAlign = 'right';
         ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.arc(e.pos.x, floatY, 4, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = isNight ? '#eefaf6' : '#132229';
-        ctx.font = '600 11px "Malgun Gothic", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`${e.name} · ${provTag}`, e.pos.x, floatY - 16);
-      } else {
-        ctx.fillStyle = e.kind === 'spirit' ? '#f3c96b' : (e.state?.pendingApproval ? '#e5a13b' : '#2d9374');
-        ctx.beginPath();
-        ctx.arc(e.pos.x, floatY, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = isNight ? '#fff' : '#132229';
-        ctx.font = '11px "Malgun Gothic", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(e.name, e.pos.x, floatY - 14);
+        ctx.font = '600 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+        ctx.fillText('클릭하여 Aria 이동 →', rect.x + rect.w - 12, rect.y + rect.h - 11);
       }
+
+      ctx.restore();
+
+      // Architectural furniture inside each room
+      drawRoomFurniture(z.id, rect, isNight, t);
+    }
+
+    // 3. Smoothly interpolate all entity positions (Aria + bots + visitors)
+    for (const e of entities) {
+      const zone = zones.find((z) => z.id === e.zoneId);
+      const rawX = e.pos?.x ?? zone?.layout?.x ?? 500;
+      const rawY = e.pos?.y ?? zone?.layout?.y ?? 295;
+      const target = zone ? clampToRoom(rawX, rawY, zone) : { x: rawX, y: rawY };
+      const prev = entityPosMap.get(e.id);
+      if (!prev) {
+        entityPosMap.set(e.id, { x: target.x, y: target.y });
+      } else {
+        const lerp = reducedMotion ? 1 : 0.14;
+        prev.x += (target.x - prev.x) * lerp;
+        prev.y += (target.y - prev.y) * lerp;
+      }
+    }
+
+    // 4. Ambient recent collaboration arcs (from live world.collabLog within last 15s)
+    const recentLogs = (world.collabLog || []).slice(0, 3);
+    const nowWall = Date.now();
+    for (const log of recentLogs) {
+      const logTime = log.at ? Date.parse(log.at) : 0;
+      if (!logTime || nowWall - logTime > 15000) continue;
+      if (!log.fromId || !log.toId || log.fromId === log.toId) continue;
+      const fromE = entities.find((e) => e.id === log.fromId);
+      const toE = entities.find((e) => e.id === log.toId);
+      if (!fromE || !toE) continue;
+      const p1 = getEntityRenderPos(fromE);
+      const p2 = getEntityRenderPos(toE);
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2 - 28;
+      ctx.save();
+      ctx.setLineDash([4, 6]);
+      ctx.lineDashOffset = reducedMotion ? 0 : -t * 18;
+      ctx.strokeStyle = isNight ? 'rgba(246, 200, 108, 0.35)' : 'rgba(183, 121, 31, 0.32)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(mx, my, p2.x, p2.y);
+      ctx.stroke();
       ctx.restore();
     }
 
-    // Collaboration beams parity with 3D stage
+    // 5. Active triggered Collaboration Beams (packets traveling across rooms)
+    const nowBeam = performance.now();
     for (let i = collabBeams.length - 1; i >= 0; i--) {
       const b = collabBeams[i];
-      const age = (nowMs - b.startMs) / 1000;
-      const frac = age / b.duration;
-      if (frac >= 1) {
+      const elapsed = (nowBeam - b.createdAt) / 1000;
+      if (elapsed > 3.2) {
         collabBeams.splice(i, 1);
         continue;
       }
-      const p0 = b.fromPos;
-      const p2 = b.toPos;
-      const cx = (p0.x + p2.x) * 0.5;
-      const cy = Math.min(p0.y, p2.y) - 65;
+      const fromE = entities.find((e) => e.id === b.fromId);
+      const toE = entities.find((e) => e.id === b.toId);
+      if (!fromE || !toE) continue;
+      const p1 = getEntityRenderPos(fromE);
+      const p2 = getEntityRenderPos(toE);
+      const fade = elapsed < 2.2 ? 1 : Math.max(0, 1 - (elapsed - 2.2));
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2 - 42;
+
       ctx.save();
-      ctx.strokeStyle = b.color;
-      ctx.globalAlpha = (1 - frac) * 0.9;
-      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = b.color || '#f59e0b';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = reducedMotion ? 0 : -t * 38;
       ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.quadraticCurveTo(cx, cy, p2.x, p2.y);
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(mx, my, p2.x, p2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Traveling luminous data packet
+      const u = (elapsed * 0.85) % 1;
+      const inv = 1 - u;
+      const px = inv * inv * p1.x + 2 * inv * u * mx + u * u * p2.x;
+      const py = inv * inv * p1.y + 2 * inv * u * my + u * u * p2.y;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = b.color || '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
 
-      const inv = 1 - frac;
-      const ox = inv * inv * p0.x + 2 * inv * frac * cx + frac * frac * p2.x;
-      const oy = inv * inv * p0.y + 2 * inv * frac * cy + frac * frac * p2.y;
-      ctx.fillStyle = b.color;
-      ctx.beginPath();
-      ctx.arc(ox, oy, 5, 0, Math.PI * 2);
+      // Floating beam label pill
+      const tag = b.label || '협업';
+      ctx.font = '700 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      const tw = ctx.measureText(tag).width + 12;
+      roundRectPath(ctx, mx - tw / 2, my - 9, tw, 18, 9);
+      ctx.fillStyle = b.color || '#d97706';
       ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tag, mx, my);
       ctx.restore();
     }
 
-    // Collectible Jade Orbs (Orb Hunt mini-game)
+    // 6. Mini-game: Collectible Jade Orbs (preserved 100%)
     if (world.miniGame?.kind === 'orb_hunt' && world.miniGame.active) {
       for (const orb of world.miniGame.orbs || []) {
         if (orb.collected) continue;
-        const z = world.zones.find((x) => x.id === orb.zoneId);
+        const z = zones.find((zz) => zz.id === orb.zoneId);
         if (!z) continue;
-        const ox = z.layout.x + Math.cos(t * 1.4 + z.layout.y) * 28;
-        const oy = z.layout.y - 34 + Math.sin(t * 2.6 + z.layout.x) * 8;
-        const og = ctx.createRadialGradient(ox, oy, 2, ox, oy, 22);
-        og.addColorStop(0, 'rgba(167, 255, 229, 0.95)');
-        og.addColorStop(1, 'rgba(66, 232, 200, 0)');
+        const rect = getRoomRect(z);
+        const ox = rect.x + rect.w - 30;
+        const oy = rect.y + 52 + (reducedMotion ? 0 : Math.sin(t * 2.6 + ox) * 4);
+        const isOrbHover = hoveredOrbId === orb.id;
+        ctx.save();
+        const og = ctx.createRadialGradient(ox, oy, 2, ox, oy, isOrbHover ? 20 : 16);
+        og.addColorStop(0, '#fff7d6');
+        og.addColorStop(0.55, '#56cfe1');
+        og.addColorStop(1, 'rgba(86,207,225,0)');
         ctx.fillStyle = og;
         ctx.beginPath();
-        ctx.arc(ox, oy, 22, 0, Math.PI * 2);
+        ctx.arc(ox, oy, isOrbHover ? 20 : 16, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#d9fff6';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(ox, oy, 7, 0, Math.PI * 2);
+        ctx.arc(ox, oy, 5.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
     }
 
-    // Drifting golden parchment lantern motes
-    for (const m of lanternMotes) {
-      const mx = m.x + Math.sin(t * 0.45 + m.phase) * 14;
-      const my = ((m.y - t * 6) % 520 + 520) % 520 + 40;
-      const glow = ctx.createRadialGradient(mx, my, 1, mx, my, m.r * 5.2);
-      glow.addColorStop(0, 'rgba(255, 212, 118, 0.85)');
-      glow.addColorStop(1, 'rgba(243, 194, 88, 0)');
-      ctx.fillStyle = glow;
+    // 7. Visitors / Spirits (e.g., Courtyard guests)
+    for (const e of visitors) {
+      const pos = getEntityRenderPos(e);
+      const bob = reducedMotion ? 0 : Math.sin(t * 2.2 + pos.x) * 2.5;
+      const ex = pos.x;
+      const ey = pos.y + bob;
+      ctx.save();
+      ctx.fillStyle = e.state?.pendingApproval ? '#f59e0b' : '#38b2ac';
       ctx.beginPath();
-      ctx.arc(mx, my, m.r * 5.2, 0, Math.PI * 2);
+      ctx.arc(ex, ey, 14, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.font = '13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ROLE_ICON.visitor, ex, ey + 1);
+
+      ctx.font = '600 10px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
+      ctx.fillText(e.name, ex, ey + 24);
+      ctx.restore();
     }
 
-    if (aria) {
-      ariaPos.x += (aria.pos.x - ariaPos.x) * 0.12;
-      ariaPos.y += (aria.pos.y - ariaPos.y) * 0.12;
-      const img = getSticker(aria.state?.expression);
-      if (img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, ariaPos.x - 42, ariaPos.y - 52 + Math.sin(t * 2) * 3, 84, 84);
+    // 8. Company Agent Bots (Gather-style team avatars with status, provenance & bubbles)
+    for (const bot of bots) {
+      const pos = getEntityRenderPos(bot);
+      const bob = reducedMotion ? 0 : Math.sin(t * 2.1 + pos.x * 0.05) * 2;
+      const bx = pos.x;
+      const by = pos.y + bob;
+      const accent = bot.state?.accentColor || '#4fd1c5';
+      const statusKey = bot.state?.status || 'idle';
+      const statusInfo = STATUS_STYLE[statusKey] || STATUS_STYLE.idle;
+      const isHovered = hoveredBotId === bot.id;
+      const prov = provenanceTag(bot.provenance);
+      const roleIcon = ROLE_ICON[bot.state?.role] || '✦';
+
+      ctx.save();
+      // Active working/collaborating pulse ring
+      if (statusKey === 'working' || statusKey === 'collaborating') {
+        const pulse = reducedMotion ? 24 : 21 + Math.sin(t * 4) * 3.5;
+        ctx.strokeStyle = statusInfo.color;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bx, by, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
+
+      // Hover focus ring
+      if (isHovered) {
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(bx, by, 24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Avatar circular medallion
+      ctx.fillStyle = isNight ? '#13262e' : '#ffffff';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(bx, by, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Role emblem inside avatar
+      ctx.font = '15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(roleIcon, bx, by + 1);
+
+      // Live status indicator dot (bottom-right of avatar)
+      ctx.fillStyle = statusInfo.color;
+      ctx.strokeStyle = isNight ? '#0d1d24' : '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx + 12, by + 12, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Nameplate pill below avatar
+      const nameText = bot.name || bot.id;
+      ctx.font = '700 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      const nw = ctx.measureText(nameText).width + 38;
+      const nx = bx - nw / 2;
+      const ny = by + 20;
+      roundRectPath(ctx, nx, ny, nw, 17, 8);
+      ctx.fillStyle = isNight ? 'rgba(9, 18, 24, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.25)' : 'rgba(15, 76, 92, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Provenance mini pill inside nameplate
+      roundRectPath(ctx, nx + 3, ny + 3, 28, 11, 5);
+      ctx.fillStyle = prov.bg;
+      ctx.fill();
+      ctx.font = '700 7.5px system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(prov.text, nx + 17, ny + 9);
+
+      ctx.font = '700 10px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
+      ctx.textAlign = 'left';
+      ctx.fillText(nameText, nx + 34, ny + 9);
+
+      // Floating task/speech bubble when hovered, active, or recently spoke
+      const bubbleText =
+        bot.state?.lastSpeech ||
+        bot.state?.currentTask ||
+        (isHovered ? `${statusInfo.label} · 클릭해서 대화` : '');
+      if (bubbleText && (isHovered || statusKey === 'working' || statusKey === 'collaborating' || bot.state?.lastSpeech)) {
+        drawBubble(bx, by - 24, bubbleText, accent, isNight);
+      }
+
+      ctx.restore();
     }
+
+    // 9. Aria (Lead Companion Avatar)
+    if (aria) {
+      const pos = getEntityRenderPos(aria);
+      const bob = reducedMotion ? 0 : Math.sin(t * 2.4) * 2.5;
+      const ax = pos.x;
+      const ay = pos.y + bob;
+
+      ctx.save();
+      // Jade aura halo
+      const halo = ctx.createRadialGradient(ax, ay, 8, ax, ay, 34);
+      halo.addColorStop(0, isNight ? 'rgba(94, 234, 212, 0.36)' : 'rgba(15, 118, 110, 0.22)');
+      halo.addColorStop(1, 'rgba(94, 234, 212, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(ax, ay, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sticker avatar (circular clip with jade ring)
+      const img = getSticker(aria.state?.expression);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ax, ay, 22, 0, Math.PI * 2);
+      ctx.fillStyle = isNight ? '#102a30' : '#ffffff';
+      ctx.fill();
+      ctx.clip();
+      if (img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, ax - 24, ay - 24, 48, 48);
+      } else {
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🐉', ax, ay + 1);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = isNight ? '#5eead4' : '#0f766e';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(ax, ay, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Online emerald dot
+      ctx.fillStyle = '#10b981';
+      ctx.strokeStyle = isNight ? '#0d1d24' : '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ax + 16, ay + 15, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Aria nameplate
+      const ariaTag = `Aria · ${aria.state?.mood || '평온'}`;
+      ctx.font = '700 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      const aw = ctx.measureText(ariaTag).width + 16;
+      roundRectPath(ctx, ax - aw / 2, ay + 25, aw, 18, 9);
+      ctx.fillStyle = isNight ? 'rgba(15, 118, 110, 0.92)' : 'rgba(15, 107, 100, 0.92)';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ariaTag, ax, ay + 34.5);
+
+      if (aria.state?.activity && aria.state.activity !== 'idle') {
+        drawBubble(ax, ay - 28, aria.state.activity, '#0f766e', isNight);
+      }
+      ctx.restore();
+    }
+
+    // 10. Top Company Collaboration Status Bar
+    ctx.save();
+    roundRectPath(ctx, 24, 14, LOGICAL_W - 48, 36, 12);
+    ctx.fillStyle = isNight ? 'rgba(12, 24, 31, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.24)' : 'rgba(15, 76, 92, 0.16)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Live indicator dot + title
+    ctx.fillStyle = '#10b981';
+    ctx.beginPath();
+    ctx.arc(42, 32, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '700 12.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+    ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('용연 2D 컴퍼니 협업 오피스', 54, 32);
+
+    // Team metrics pills on right side of top bar
+    const workingCount = bots.filter((b) => b.state?.status === 'working').length;
+    const collabCount = bots.filter((b) => b.state?.status === 'collaborating').length;
+    const pills = [
+      { text: `팀원 ${1 + bots.length}명`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
+      { text: `작업중 ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
+      { text: `협업중 ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
+    ];
+    if (pendingCount > 0) {
+      pills.push({
+        text: `승인 대기 ${pendingCount}`,
+        bg: 'rgba(239, 68, 68, 0.18)',
+        fg: isNight ? '#fca5a5' : '#b91c1c',
+      });
+    }
+
+    let rx = LOGICAL_W - 36;
+    ctx.font = '600 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+    for (let i = pills.length - 1; i >= 0; i--) {
+      const p = pills[i];
+      const pw = ctx.measureText(p.text).width + 16;
+      rx -= pw;
+      roundRectPath(ctx, rx, 22, pw, 20, 10);
+      ctx.fillStyle = p.bg;
+      ctx.fill();
+      ctx.fillStyle = p.fg;
+      ctx.textAlign = 'center';
+      ctx.fillText(p.text, rx + pw / 2, 32.5);
+      rx -= 8;
+    }
+    ctx.restore();
+
+    // 11. Bottom Live Collaboration Feed Ticker
+    ctx.save();
+    roundRectPath(ctx, 24, 594, LOGICAL_W - 48, 32, 10);
+    ctx.fillStyle = isNight ? 'rgba(12, 24, 31, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.22)' : 'rgba(15, 76, 92, 0.15)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    const latestLog = (world.collabLog || [])[0];
+    if (latestLog) {
+      const kindText = COLLAB_KIND_LABEL[latestLog.kind] || latestLog.kind || '협업';
+      const isLocal = latestLog.worldLocal !== false;
+      roundRectPath(ctx, 34, 601, 46, 18, 6);
+      ctx.fillStyle = isLocal ? '#64748b' : '#059669';
+      ctx.fill();
+      ctx.font = '700 9px system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isLocal ? 'LOCAL' : 'LIVE', 57, 610.5);
+
+      const fromName = entities.find((e) => e.id === latestLog.fromId)?.name || latestLog.fromId || '팀원';
+      const toName = latestLog.toId
+        ? entities.find((e) => e.id === latestLog.toId)?.name || latestLog.toId
+        : '';
+      const route = toName ? `[${kindText}] ${fromName} → ${toName}: ` : `[${kindText}] ${fromName}: `;
+      const summary = truncateText(latestLog.summary || '협업 활동이 기록되었습니다.', 68);
+      ctx.font = '600 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? '#d9f0ec' : '#1b3436';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${route}${summary}`, 90, 610.5);
+    } else {
+      ctx.font = '500 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? '#8fb3af' : '#4a6866';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        '협업 피드 대기 중 · 방을 클릭해 Aria를 이동하거나 팀원 아바타를 클릭해 바로 대화해 보세요.',
+        38,
+        610.5,
+      );
+    }
+    ctx.restore();
 
     ctx.restore();
     rafId = requestAnimationFrame(draw);
   };
 
-  const onClick = (ev) => {
-    if (!world) return;
-    const rect = canvas.getBoundingClientRect();
-    const cssX = ev.clientX - rect.left;
-    const cssY = ev.clientY - rect.top;
-    const x = (cssX - fitOffsetX) / Math.max(0.01, fitScale);
-    const y = (cssY - fitOffsetY) / Math.max(0.01, fitScale);
-    if (world.miniGame?.kind === 'orb_hunt' && world.miniGame.active && onOrbClick) {
-      const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+  // --- Hit testing (Orbs -> Bots -> Rooms) ---
+  const hitTest = (x, y) => {
+    if (!world) return { kind: null };
+
+    // 1. Orbs
+    if (world.miniGame?.kind === 'orb_hunt' && world.miniGame.active) {
       for (const orb of world.miniGame.orbs || []) {
         if (orb.collected) continue;
-        const z = world.zones.find((zn) => zn.id === orb.zoneId);
+        const z = (world.zones || []).find((zz) => zz.id === orb.zoneId);
         if (!z) continue;
-        const ox = z.layout.x + Math.cos(t * 1.4 + z.layout.y) * 28;
-        const oy = z.layout.y - 34 + Math.sin(t * 2.6 + z.layout.x) * 8;
-        if (Math.hypot(x - ox, y - oy) <= 24) {
-          onOrbClick(orb.id);
-          return;
+        const rect = getRoomRect(z);
+        const ox = rect.x + rect.w - 30;
+        const oy = rect.y + 52;
+        if (Math.hypot(x - ox, y - oy) <= 22) {
+          return { kind: 'orb', orbId: orb.id };
         }
       }
     }
-    for (const z of world.zones) {
-      if (Math.hypot(x - z.layout.x, y - z.layout.y) <= z.layout.radius + 10) {
-        onZoneClick?.(z.id);
-        return;
+
+    // 2. Agent bots
+    const bots = (world.entities || []).filter((e) => e.kind === 'agent_bot');
+    for (let i = bots.length - 1; i >= 0; i--) {
+      const bot = bots[i];
+      const pos = getEntityRenderPos(bot);
+      if (Math.hypot(x - pos.x, y - pos.y) <= 22) {
+        return { kind: 'bot', bot };
       }
     }
-  };
-  const resolvePos2d = (id) => {
-    if (!world) return { x: 500, y: 315 };
-    if (!id || id === 'aria') return { x: ariaPos.x, y: ariaPos.y };
-    const ent = world.entities.find((e) => e.id === id);
-    return ent ? { x: ent.pos.x, y: ent.pos.y } : { x: ariaPos.x, y: ariaPos.y };
+
+    // 3. Rooms
+    for (const z of world.zones || []) {
+      const r = getRoomRect(z);
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+        return { kind: 'zone', zoneId: z.id };
+      }
+    }
+
+    return { kind: null };
   };
 
-  const triggerCollabBeam = (fromId, toId, colorHex = 0x62d8b4) => {
-    if (!world) return;
-    const color = typeof colorHex === 'number' ? `#${colorHex.toString(16).padStart(6, '0')}` : String(colorHex || '#62d8b4');
-    const targets = toId === 'all'
-      ? world.entities.filter((e) => e.kind === 'agent_bot').map((e) => e.id)
-      : [toId];
-    const fromPos = resolvePos2d(fromId);
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    for (const tid of targets.slice(0, 4)) {
-      const toPos = resolvePos2d(tid);
-      if (Math.hypot(fromPos.x - toPos.x, fromPos.y - toPos.y) < 8) continue;
-      collabBeams.push({ fromPos, toPos, color, startMs: now, duration: 2.8 });
+  const handleMouseMove = (ev) => {
+    const { x, y } = toLogical(ev.clientX, ev.clientY);
+    const hit = hitTest(x, y);
+    const prevZone = hoveredZoneId;
+    hoveredOrbId = hit.kind === 'orb' ? hit.orbId : null;
+    hoveredBotId = hit.kind === 'bot' ? hit.bot.id : null;
+    hoveredZoneId = hit.kind === 'zone' ? hit.zoneId : null;
+    canvas.style.cursor = hit.kind ? 'pointer' : 'default';
+    if (hoveredZoneId !== prevZone) {
+      onZoneHover?.(hoveredZoneId);
     }
   };
 
-  const onVisibilityChange = () => {
-    if (destroyed) return;
-    if (!document.hidden && !rafId) {
+  const handleMouseLeave = () => {
+    const prevZone = hoveredZoneId;
+    hoveredOrbId = null;
+    hoveredBotId = null;
+    hoveredZoneId = null;
+    canvas.style.cursor = 'default';
+    if (prevZone) onZoneHover?.(null);
+  };
+
+  const handleClick = (ev) => {
+    if (!world) return;
+    const { x, y } = toLogical(ev.clientX, ev.clientY);
+    const hit = hitTest(x, y);
+    if (hit.kind === 'orb') {
+      onOrbClick?.(hit.orbId);
+      return;
+    }
+    if (hit.kind === 'bot') {
+      if (onBotClick) {
+        onBotClick(hit.bot);
+      } else if (hit.bot.zoneId) {
+        onZoneClick?.(hit.bot.zoneId);
+      }
+      return;
+    }
+    if (hit.kind === 'zone') {
+      onZoneClick?.(hit.zoneId);
+    }
+  };
+
+  canvas.addEventListener('mousemove', handleMouseMove);
+  canvas.addEventListener('mouseleave', handleMouseLeave);
+  canvas.addEventListener('click', handleClick);
+
+  const onVisChange = () => {
+    if (!document.hidden && !destroyed && rafId == null) {
       rafId = requestAnimationFrame(draw);
     }
   };
   if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('visibilitychange', onVisChange);
   }
-
-  canvas.addEventListener('click', onClick);
   rafId = requestAnimationFrame(draw);
 
   return {
     mode: '2d',
-    update(w) { world = w; },
+    update(w) {
+      world = w;
+    },
     resize,
-    setTheme(next) { curTheme = next === 'night' ? 'night' : 'light'; },
+    setTheme(next) {
+      curTheme = next === 'night' ? 'night' : 'light';
+    },
     setCameraPreset() {},
-    triggerCollabBeam,
+    triggerCollabBeam(fromId, toId, colorHex, label) {
+      collabBeams.push({
+        fromId,
+        toId,
+        color: colorHex || '#f59e0b',
+        label: label || '협업',
+        createdAt: performance.now(),
+      });
+    },
     destroy() {
       destroyed = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      ro?.disconnect();
+      if (rafId != null) cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      canvas.removeEventListener('mousemove', handleMouseMove);
+      canvas.removeEventListener('mouseleave', handleMouseLeave);
+      canvas.removeEventListener('click', handleClick);
       if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibilityChange);
+        document.removeEventListener('visibilitychange', onVisChange);
       }
-      canvas.removeEventListener('click', onClick);
     },
   };
 }
