@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAriaAvatar } from './aria-avatar.js';
+import { createAgentChibiAvatar, resolveAgentArchetype } from './agent-avatars.js';
 import { loadExternalAvatar } from './vrm-avatar.js';
 
 const glbTemplateCache = new Map();
@@ -1407,11 +1408,37 @@ export async function createStage3D(
     if (oldMesh && ent?.kind === 'agent_bot') {
       const pos = oldMesh.position.clone();
       const rotY = oldMesh.rotation.y;
+      try { oldMesh.userData?.chibiAvatar?.dispose?.(); } catch {}
       entityGroup.remove(oldMesh);
       const fresh = createAgentBotMesh(ent);
       fresh.position.copy(pos);
       fresh.rotation.y = rotY;
-      fresh.userData = { entity: ent, zoneId: ent.zoneId };
+      fresh.userData = { ...fresh.userData, entity: ent, zoneId: ent.zoneId };
+      entityMeshes.set(botId, fresh);
+      entityGroup.add(fresh);
+    }
+  }
+
+  const agentPresetOverrides = new Map();
+
+  function setAgentPreset(botId, presetId) {
+    if (!botId) return;
+    if (presetId) agentPresetOverrides.set(botId, presetId);
+    else agentPresetOverrides.delete(botId);
+    // If the bot currently has a custom VRM uploaded, keep the VRM active until reset;
+    // otherwise swap its built-in chibi archetype immediately.
+    if (agentCustomAvatars.has(botId)) return;
+    const oldMesh = entityMeshes.get(botId);
+    const ent = oldMesh?.userData?.entity;
+    if (oldMesh && ent?.kind === 'agent_bot') {
+      const pos = oldMesh.position.clone();
+      const rotY = oldMesh.rotation.y;
+      try { oldMesh.userData?.chibiAvatar?.dispose?.(); } catch {}
+      entityGroup.remove(oldMesh);
+      const fresh = createAgentBotMesh(ent);
+      fresh.position.copy(pos);
+      fresh.rotation.y = rotY;
+      fresh.userData = { ...fresh.userData, entity: ent, zoneId: ent.zoneId };
       entityMeshes.set(botId, fresh);
       entityGroup.add(fresh);
     }
@@ -1467,64 +1494,17 @@ export async function createStage3D(
 
   function createAgentBotMesh(ent) {
     const g = new THREE.Group();
-    const colorStr = ent.state?.accentColor || '#7dd3fc';
-    const accent = new THREE.Color(colorStr);
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x1c2c38,
-      emissive: accent,
-      emissiveIntensity: 0.22,
-      roughness: 0.52,
-      metalness: 0.22,
-    });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.44, 6, 14), bodyMat);
-    body.position.y = 0.55;
-    body.castShadow = true;
-    g.add(body);
-
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 16, 14),
-      new THREE.MeshStandardMaterial({ color: 0xf4f7f9, roughness: 0.35 })
-    );
-    head.position.y = 1.08;
-    head.castShadow = true;
-    g.add(head);
-
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.1, 0.08),
-      new THREE.MeshBasicMaterial({ color: accent })
-    );
-    visor.position.set(0, 1.1, 0.2);
-    g.add(visor);
-
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.2, 0.025, 8, 24),
-      new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.85 })
-    );
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 1.44;
-    g.add(halo);
-
-    const armGeo = new THREE.CapsuleGeometry(0.065, 0.2, 4, 8);
-    const armMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.45 });
-    const lArm = new THREE.Mesh(armGeo, armMat);
-    lArm.position.set(-0.34, 0.62, 0);
-    lArm.rotation.z = 0.28;
-    g.add(lArm);
-    const rArm = new THREE.Mesh(armGeo, armMat);
-    rArm.position.set(0.34, 0.62, 0);
-    rArm.rotation.z = -0.28;
-    g.add(rArm);
+    const archetype = resolveAgentArchetype(ent, agentPresetOverrides.get(ent.id));
+    const colorStr = archetype?.color || ent.state?.accentColor || '#7dd3fc';
+    const chibi = createAgentChibiAvatar(archetype, { theme: curTheme });
+    g.add(chibi.group);
+    g.userData.chibiAvatar = chibi;
+    g.userData.archetypeId = archetype.id;
 
     const tag = ent.provenance === 'brain-profile' ? 'brain' : ent.provenance === 'brain-session' ? 'live' : ent.provenance === 'external-peer' ? 'peer' : 'local';
     const plate = createNameplateSprite(ent.name, `${ent.state?.role || 'bot'} · ${tag}`, colorStr, 2.15, 0.56);
     plate.position.y = 1.92;
     g.add(plate);
-    upgradeGroupWithGlb(g, '/models/hideout_bot.glb', {
-      scale: 1.0,
-      tintColor: colorStr,
-      tintNames: ['BotVisor', 'BotHalo'],
-      keepChildren: [plate],
-    });
 
     const zp = ZONE_POS_3D[ent.zoneId] || ZONE_POS_3D.pond;
     g.position.set(zp.x + 1.4, (ent.zoneId === 'pond' ? 0.24 : zp.y + 0.08), zp.z + 0.8);
@@ -2372,6 +2352,10 @@ export async function createStage3D(
           try {
             mesh.userData.customAvatar.update(dt, { elapsed, expression: 'idle', mood: 'calm', isMoving: false });
           } catch {}
+        } else if (mesh.userData?.chibiAvatar?.update) {
+          try {
+            mesh.userData.chibiAvatar.update(dt, { elapsed });
+          } catch {}
         }
       } else {
         // Place courtyard visitors gracefully beside the tea table so they never block the Iljumun gate
@@ -2495,6 +2479,7 @@ export async function createStage3D(
     resetDefaultAvatar,
     loadAgentAvatar,
     resetAgentAvatar,
+    setAgentPreset,
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
@@ -2518,6 +2503,7 @@ export async function createStage3D(
     resetDefaultAvatar,
     loadAgentAvatar,
     resetAgentAvatar,
+    setAgentPreset,
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
@@ -2547,6 +2533,11 @@ export async function createStage3D(
         }
       }
       agentCustomAvatars.clear();
+      for (const mesh of entityMeshes.values()) {
+        if (mesh?.userData?.chibiAvatar) {
+          try { mesh.userData.chibiAvatar.dispose?.(); } catch {}
+        }
+      }
       for (const tex of nameplateTextures) tex.dispose();
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();

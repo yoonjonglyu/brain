@@ -4,6 +4,7 @@
 import { createCanvasStage } from './canvas-stage.js';
 import { createSanctuarySoundscape } from './soundscape.js';
 import { createLipSyncController } from './lipsync-engine.js';
+import { AGENT_ARCHETYPES, resolveAgentArchetype } from './agent-avatars.js';
 import { t, getLang, applyI18n, toggleLang } from './i18n.js';
 
 const soundscape = createSanctuarySoundscape();
@@ -258,7 +259,14 @@ let agentVrmMap = {};
 let pendingAgentVrmBotId = null;
 
 function syncAgentVrmsToStage() {
-  if (stage?.mode !== '3d' || typeof stage.loadAgentAvatar !== 'function') return;
+  if (stage?.mode !== '3d') return;
+  try {
+    const savedAv = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {};
+    for (const [botId, av] of Object.entries(savedAv)) {
+      if (av?.presetId) stage.setAgentPreset?.(botId, av.presetId);
+    }
+  } catch {}
+  if (typeof stage.loadAgentAvatar !== 'function') return;
   for (const [botId, meta] of Object.entries(agentVrmMap || {})) {
     if (meta?.url) {
       stage.loadAgentAvatar(botId, meta.url, meta.format || 'vrm').catch(() => {});
@@ -744,28 +752,21 @@ function renderSpiritsRail() {
         desc: isBot ? (e.state?.currentTask || e.state?.bio || '') : (e.state?.summary || e.state?.mood || ''),
         canWalk: true,
         isBot,
+        rawEntity: e,
       };
     }),
   ];
 
   let customAgentAvatars = {};
   try { customAgentAvatars = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
-  const AGENT_AVATAR_PRESETS = [
-    { icon: '🤖', color: '#4fd1c5' },
-    { icon: '🐉', color: '#38b2ac' },
-    { icon: '🦊', color: '#f59e0b' },
-    { icon: '🦉', color: '#818cf8' },
-    { icon: '⚡', color: '#facc15' },
-    { icon: '🎨', color: '#f472b6' },
-    { icon: '🔍', color: '#38bdf8' },
-    { icon: '🛡️', color: '#34d399' },
-    { icon: '🌸', color: '#fb7185' },
-    { icon: '🚀', color: '#a78bfa' },
-  ];
 
   for (const r of rosterRows) {
     const customAv = r.isBot && r.id ? customAgentAvatars[r.id] : null;
-    const avatarPrefix = customAv?.icon ? `${customAv.icon} ` : '';
+    const activeArchetype = r.isBot ? resolveAgentArchetype(r.rawEntity, customAv?.presetId) : null;
+    const avatarPrefix = r.isBot
+      ? `${customAv?.icon || activeArchetype?.icon || '🤖'} `
+      : '';
+    const archetypeLabel = activeArchetype ? (getLang() === 'en' ? activeArchetype.en : activeArchetype.ko) : '';
     const card = document.createElement('div');
     card.className = 'spirit-card';
     card.innerHTML = `
@@ -773,7 +774,7 @@ function renderSpiritsRail() {
         <strong>${escapeHtml(avatarPrefix + r.name)}</strong>
         <span class="status-badge ${r.badgeClass}">${escapeHtml(r.badge)}</span>
       </div>
-      <div class="feed-card-meta">구역: ${escapeHtml(r.zoneId)}${r.desc ? ` · ${escapeHtml(r.desc.slice(0, 48))}` : ''}</div>
+      <div class="feed-card-meta">구역: ${escapeHtml(r.zoneId)}${archetypeLabel ? ` · ${escapeHtml(archetypeLabel)}` : ''}${r.desc ? ` · ${escapeHtml(r.desc.slice(0, 42))}` : ''}</div>
     `;
     if (r.canWalk) {
       const rowActions = document.createElement('div');
@@ -798,17 +799,53 @@ function renderSpiritsRail() {
         cust.className = 'btn btn-sm btn-ghost';
         cust.textContent = t('agent.customize');
         cust.onclick = () => {
-          const curIdx = AGENT_AVATAR_PRESETS.findIndex((p) => p.icon === customAv?.icon);
-          const next = AGENT_AVATAR_PRESETS[(curIdx + 1) % AGENT_AVATAR_PRESETS.length];
-          customAgentAvatars[r.id] = next;
+          const curIdx = AGENT_ARCHETYPES.findIndex((p) => p.id === activeArchetype?.id);
+          const next = AGENT_ARCHETYPES[(curIdx + 1) % AGENT_ARCHETYPES.length];
+          customAgentAvatars[r.id] = { icon: next.icon, color: next.color, presetId: next.id };
           try { localStorage.setItem('yongyeon_agent_avatars_v1', JSON.stringify(customAgentAvatars)); } catch {}
           api('/api/world/metaverse', { method: 'POST', body: JSON.stringify({ agentAvatars: customAgentAvatars }) }).catch(() => {});
+          stage?.setAgentPreset?.(r.id, next.id);
           renderSpiritsRail();
           stage?.update?.(world);
           soundscape.playChime('jade');
-          showSpeech(`${next.icon} ${r.name} 아바타 배지를 변경했어요!`);
+          const nextName = getLang() === 'en' ? next.en : next.ko;
+          showSpeech(getLang() === 'en'
+            ? `${next.icon} Switched ${r.name} to ${nextName}!`
+            : `${next.icon} ${r.name} 아바타를 ${nextName} 아키타입으로 바꿨어요!`);
         };
         rowActions.appendChild(cust);
+
+        const forgeBtn = document.createElement('button');
+        forgeBtn.type = 'button';
+        forgeBtn.className = 'btn btn-sm btn-ghost';
+        forgeBtn.textContent = t('agent.presetVrm');
+        forgeBtn.title = getLang() === 'en'
+          ? 'Apply CC0 VRM preset for this archetype (cached or forged via Python + Pillow)'
+          : '현재 아키타입의 CC0 VRM 프리셋을 생성·적용합니다 (Python + Pillow)';
+        forgeBtn.onclick = async () => {
+          const archId = activeArchetype?.id || 'claude';
+          forgeBtn.disabled = true;
+          try {
+            const res = await api(`/api/world/agents/${encodeURIComponent(r.id)}/avatar/preset`, {
+              method: 'POST',
+              body: JSON.stringify({ archetype: archId }),
+            });
+            if (res?.ok && res.avatar?.url) {
+              agentVrmMap[r.id] = res.avatar;
+              if (stage?.mode === '3d') await stage.loadAgentAvatar?.(r.id, res.avatar.url, res.avatar.format || 'vrm');
+              renderSpiritsRail();
+              soundscape.playChime('celebrate');
+              showSpeech(getLang() === 'en'
+                ? `Applied CC0 VRM preset (${archId}) to ${r.name}!`
+                : `${r.name}에게 ${archId} CC0 VRM 프리셋을 적용했어요!`);
+            } else {
+              showSpeech(res?.error || 'VRM 프리셋 생성에 실패했어요.');
+            }
+          } finally {
+            forgeBtn.disabled = false;
+          }
+        };
+        rowActions.appendChild(forgeBtn);
 
         const vrmBtn = document.createElement('button');
         vrmBtn.type = 'button';
@@ -837,7 +874,7 @@ function renderSpiritsRail() {
               stage?.resetAgentAvatar?.(r.id);
               renderSpiritsRail();
               soundscape.playChime('jade');
-              showSpeech(getLang() === 'en' ? `Restored default 3D avatar for ${r.name}.` : `${r.name}의 기본 3D 아바타로 되돌렸어요.`);
+              showSpeech(getLang() === 'en' ? `Restored built-in chibi avatar for ${r.name}.` : `${r.name}의 기본 3D 치비 아바타로 되돌렸어요.`);
             }
           };
           rowActions.appendChild(resetVrmBtn);

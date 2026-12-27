@@ -72,6 +72,47 @@ async function runAriaForgeToCache(cachePath) {
   });
 }
 
+const VALID_AGENT_ARCHETYPES = new Set([
+  'claude', 'codex', 'gemini', 'deepseek', 'llama', 'qwen', 'mistral', 'gemma',
+]);
+
+async function runAgentVrmForgeToCache(archetype, cachePath) {
+  if (!VALID_AGENT_ARCHETYPES.has(archetype)) {
+    const err = new Error(`Unknown archetype: ${archetype}`);
+    err.statusCode = 400;
+    throw err;
+  }
+  const forgeScript = path.resolve(MODULE_DIR, '..', '..', 'scripts', 'build_agent_vrms.py');
+  if (!fs.existsSync(forgeScript)) {
+    throw new Error('Agent VRM forge script not found.');
+  }
+  const candidates = process.platform === 'win32'
+    ? [['python'], ['py', '-3'], ['python3']]
+    : [['python3'], ['python']];
+  let pyCmd = null;
+  for (const cand of candidates) {
+    const probe = spawnSync(cand[0], [...cand.slice(1), '-c', 'from PIL import Image; print("ok")'], { encoding: 'utf8' });
+    if (probe.status === 0 && (probe.stdout || '').includes('ok')) {
+      pyCmd = cand;
+      break;
+    }
+  }
+  if (!pyCmd) {
+    const err = new Error('Python 3 + Pillow가 필요합니다 (pip install pillow). 기본 3D 치비 프리셋은 설치 없이 바로 사용할 수 있습니다.');
+    err.statusCode = 422;
+    throw err;
+  }
+  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+  await new Promise((resolve, reject) => {
+    const child = spawn(pyCmd[0], [...pyCmd.slice(1), forgeScript, '--archetype', archetype, '--output', cachePath], { stdio: 'ignore' });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0 && isValidGlbFile(cachePath)) resolve();
+      else reject(new Error(`Agent VRM build failed for ${archetype} (exit ${code}).`));
+    });
+  });
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -1803,7 +1844,8 @@ export function createYongyeonServer({
             const id = String(k).slice(0, 64);
             const icon = String(v.icon || '').slice(0, 8);
             const color = /^#[0-9a-fA-F]{3,8}$/.test(String(v.color || '')) ? String(v.color) : '#4fd1c5';
-            if (id && icon) cleanAv[id] = { icon, color };
+            const presetId = typeof v.presetId === 'string' && VALID_AGENT_ARCHETYPES.has(v.presetId) ? v.presetId : undefined;
+            if (id && icon) cleanAv[id] = presetId ? { icon, color, presetId } : { icon, color };
           }
           cur.agentAvatars = cleanAv;
         }
@@ -1916,6 +1958,32 @@ export function createYongyeonServer({
         agentAvatarStore.clear(botId);
         broadcast('agent_avatar', { botId, avatar: null });
         sendJson(res, 200, { ok: true, botId, avatar: null });
+        return;
+      }
+
+      const agentAvatarPresetRoute = pathname.match(/^\/api\/world\/agents\/([^/]+)\/avatar\/preset$/);
+      if (agentAvatarPresetRoute && method === 'POST') {
+        const botId = decodeURIComponent(agentAvatarPresetRoute[1]);
+        try {
+          const body = await readJsonBody(req);
+          const archetype = String(body?.archetype || 'claude').trim().toLowerCase();
+          if (!VALID_AGENT_ARCHETYPES.has(archetype)) {
+            sendJson(res, 400, { ok: false, error: `Unknown archetype: ${archetype}` });
+            return;
+          }
+          const cachePath = path.join(os.homedir(), '.cache', 'yongyeon', 'agents', `${archetype}.vrm`);
+          let cached = true;
+          if (!isValidGlbFile(cachePath)) {
+            cached = false;
+            await runAgentVrmForgeToCache(archetype, cachePath);
+          }
+          const buf = fs.readFileSync(cachePath);
+          const avatar = agentAvatarStore.save(botId, buf, `yongyeon-${archetype}.vrm`);
+          broadcast('agent_avatar', { botId, avatar });
+          sendJson(res, 200, { ok: true, botId, archetype, cached, avatar });
+        } catch (err) {
+          sendJson(res, err?.statusCode || 500, { ok: false, error: err?.message || 'Agent VRM preset build failed' });
+        }
         return;
       }
 
