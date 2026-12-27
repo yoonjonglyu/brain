@@ -95,13 +95,13 @@ if (fs.existsSync(path.join(workspaceYongyeon, 'src', 'cli.js'))) {
     }
   }
   yyFiles += copyDir(path.join(workspaceYongyeon, 'src'), path.join(bundledYongyeon, 'src'));
-  const scriptNames = ['build_aria_vrm.py', 'retarget_gnm_motion.py', 'optimize_vrm.py'];
-  for (const scriptName of scriptNames) {
-    const srcScript = path.join(workspaceYongyeon, 'scripts', scriptName);
-    if (fs.existsSync(srcScript)) {
-      const dstScript = path.join(bundledYongyeon, 'scripts', scriptName);
-      fs.mkdirSync(path.dirname(dstScript), { recursive: true });
-      fs.copyFileSync(srcScript, dstScript);
+  const srcScriptsDir = path.join(workspaceYongyeon, 'scripts');
+  if (fs.existsSync(srcScriptsDir)) {
+    const dstScriptsDir = path.join(bundledYongyeon, 'scripts');
+    fs.mkdirSync(dstScriptsDir, { recursive: true });
+    for (const entry of fs.readdirSync(srcScriptsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || entry.name.startsWith('.') || !/\.(py|mjs|js)$/i.test(entry.name)) continue;
+      fs.copyFileSync(path.join(srcScriptsDir, entry.name), path.join(dstScriptsDir, entry.name));
       yyFiles++;
     }
   }
