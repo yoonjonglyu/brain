@@ -34,6 +34,7 @@ import {
 } from '../../infra/config/self-registry.js';
 import { inspectSelfAsync } from '../../agent-tools/self/index.js';
 import { apiResponseCache } from '../../infra/cache/index.js';
+import proprioceptionMonitor from '../../infra/telemetry/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { handleSystemModelRoutes } from './system-models-routes.js';
 import { handleSystemExtensionRoutes } from './system-extensions-routes.js';
@@ -48,6 +49,16 @@ export async function handleSystemRoutes(
   // GET /v1/health
   if (pathname === '/v1/health' && method === 'GET') {
     const envStatus = config.getEnvStatus(true);
+    let telemetry: any = undefined;
+    try {
+      const host = proprioceptionMonitor.sample();
+      telemetry = {
+        pressureLevel: host.pressureLevel,
+        ramUsedPct: Math.round(host.memory.usedRatio * 100),
+        walMb: Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10,
+        recommendedParallelism: host.recommendedParallelism,
+      };
+    } catch {}
     sendJson(res, 200, {
       status: 'healthy',
       locale: configuredLocale(),
@@ -59,6 +70,7 @@ export async function handleSystemRoutes(
       agentBackend: 'ready',
       needsOnboarding: envStatus.needsOnboarding,
       hasAnyApiKey: envStatus.hasAnyApiKey,
+      telemetry,
     });
     return true;
   }

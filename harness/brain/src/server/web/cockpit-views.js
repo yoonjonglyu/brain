@@ -113,6 +113,23 @@
       const dollChipText = ov.doll?.mounted
         ? `🐉 ${ov.doll.name} (${uiEnumLabel('mood', ov.doll.mood)}/${uiEnumLabel('activity', ov.doll.activity)})`
         : `🐉 ${tr('ovDollUnmounted')}`;
+      const hostT = ov.telemetry?.host;
+      const fatigueT = ov.telemetry?.fatigue;
+      const hostLevel = hostT?.pressureLevel || 'nominal';
+      const hostChipClass = hostLevel === 'nominal' ? 'chip-ok' : 'chip-warn';
+      const hostChipHtml = hostT
+        ? `<div class="pulse-chip ${hostChipClass} tabular-nums" title="${esc(`Host pressure: ${hostLevel}${hostT.preferCompactContext ? ' (compact-prefer)' : ''}`)}">
+            <span>⚡ ${esc(hostLevel)} · RAM ${esc(hostT.ramUsedPct)}% · WAL ${esc(hostT.walMb)}MB · P${esc(hostT.recommendedParallelism)}</span>
+          </div>`
+        : '';
+      const fatigueLevel = fatigueT?.level || 'fresh';
+      const fatigueScore = Number(fatigueT?.score || 0);
+      const fatigueChipClass = fatigueLevel === 'fresh' ? 'chip-muted' : 'chip-warn';
+      const fatigueChipHtml = fatigueT
+        ? `<div class="pulse-chip ${fatigueChipClass} tabular-nums" title="${esc(`Session fatigue: ${fatigueLevel} (${fatigueScore}/100, action=${fatigueT.recommendation || 'continue'})`)}">
+            <span>🩺 ${esc(fatigueLevel)} (${esc(fatigueScore)}/100)</span>
+          </div>`
+        : '';
       pulseStrip.innerHTML = `
         <div class="pulse-chip ${gwOn ? 'chip-ok' : 'chip-warn'}">
           <span class="pulse-led ${gwOn ? 'led-ok' : 'led-warn'}"></span>
@@ -124,11 +141,13 @@
         <button type="button" class="pulse-chip pulse-chip-btn ${ov.doll?.mounted ? 'chip-ok' : 'chip-muted'}" data-action="goto-view" data-view="dolls">
           <span>${esc(dollChipText)}</span>
         </button>
+        ${hostChipHtml}
+        ${fatigueChipHtml}
         <div class="pulse-chip chip-muted tabular-nums">
           <span>${esc(tr('ovUptime'))}: ${esc(formatDuration(ov.runtime?.uptimeSec || 0))}</span>
         </div>
         <div class="pulse-chip chip-muted">
-          <span>v${esc(ov.runtime?.version || '2.0.6')} · ${esc(installMode)}</span>
+          <span>v${esc(ov.runtime?.version || '2.1.0')} · ${esc(installMode)}</span>
         </div>
         <div class="pulse-chip chip-muted tabular-nums">
           <span>${esc(tr('ovSkillsLabel'))}: ${esc(ov.runtime?.skillsCount || 0)}</span>

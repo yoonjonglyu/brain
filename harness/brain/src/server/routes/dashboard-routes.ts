@@ -22,6 +22,7 @@ import pathGuard from '../../guards/path-guard.js';
 import selfBoundaryGuard from '../../guards/rsi-boundary.js';
 import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
 import dollManager from '../../modules/dolls/index.js';
+import proprioceptionMonitor from '../../infra/telemetry/index.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import { parseJsonBody, sendJson } from '../middleware/http-utils.js';
 
@@ -178,12 +179,25 @@ export function buildDashboardOverview() {
     logger.debug(`[DashboardRoutes] Failed reading budget summary: ${err?.message || err}`);
   }
 
+  let peakFatigue: any = null;
   const sessions = stateManager
     .viewSessions()
     .slice(0, 12)
     .map((sid) => {
       try {
         const s = stateManager.loadSession(sid);
+        const fatigue = (s.context?.runtime as any)?.fatigue;
+        if (fatigue && typeof fatigue.score === 'number') {
+          if (!peakFatigue || fatigue.score > peakFatigue.score) {
+            peakFatigue = {
+              sessionId: s.sessionId || sid,
+              score: fatigue.score,
+              level: fatigue.level || 'fresh',
+              recommendation: fatigue.recommendation || 'continue',
+              dominantPainSource: fatigue.dominantPainSource || null,
+            };
+          }
+        }
         return {
           sessionId: s.sessionId || sid,
           channel: inferSessionChannel(sid),
@@ -192,6 +206,8 @@ export function buildDashboardOverview() {
           totalTokensUsed: s.metadata?.totalTokensUsed || 0,
           updatedAt: s.lastUpdated || (s as any).updatedAt || null,
           hasInterrupt: Boolean(s.interrupted?.interruptId),
+          fatigueLevel: fatigue?.level || 'fresh',
+          fatigueScore: typeof fatigue?.score === 'number' ? fatigue.score : 0,
         };
       } catch {
         return {
@@ -201,6 +217,8 @@ export function buildDashboardOverview() {
           turnCount: 0,
           updatedAt: null,
           hasInterrupt: false,
+          fatigueLevel: 'fresh',
+          fatigueScore: 0,
         };
       }
     });
@@ -252,6 +270,22 @@ export function buildDashboardOverview() {
     logger.debug(`[DashboardRoutes] Failed reading Doll summary: ${err?.message || err}`);
   }
 
+  let hostTelemetry: any = null;
+  try {
+    const snap = proprioceptionMonitor.sample();
+    hostTelemetry = {
+      pressureLevel: snap.pressureLevel,
+      recommendedParallelism: snap.recommendedParallelism,
+      preferCompactContext: snap.preferCompactContext,
+      ramUsedPct: Math.round(snap.memory.usedRatio * 100),
+      walFiles: snap.storage.walFiles,
+      walMb: Math.round((snap.storage.walTotalBytes / (1024 * 1024)) * 10) / 10,
+      reasons: snap.reasons,
+    };
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed sampling proprioception telemetry: ${err?.message || err}`);
+  }
+
   return {
     timestamp: new Date(nowMs).toISOString(),
     runtime: {
@@ -263,6 +297,10 @@ export function buildDashboardOverview() {
       platform: process.platform,
       workspaceRoot: pathGuard.getWorkspaceRoot(),
       skillsCount: runner.listSkills().length,
+    },
+    telemetry: {
+      host: hostTelemetry,
+      fatigue: peakFatigue || { sessionId: null, score: 0, level: 'fresh', recommendation: 'continue', dominantPainSource: null },
     },
     gateway: readGatewayStatusSnapshot(),
     models: {

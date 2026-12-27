@@ -15,6 +15,7 @@ import { PACKAGE_VERSION } from '../infra/version.js';
 import brainUpdater from '../infra/updater.js';
 import { getBuildStamp, inspectRunningGatewayStamp } from '../infra/build-stamp.js';
 import { cleanStaleGatewayPid, reapScratchDirectory } from '../infra/scratch-reaper.js';
+import proprioceptionMonitor from '../infra/telemetry/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const doctorHandler: SlashCommandHandler = {
@@ -78,6 +79,18 @@ export const doctorHandler: SlashCommandHandler = {
       isHomeWritable = true;
     } catch (_) {}
     lines.push(`  ${isHomeWritable ? '✅' : '⚠️'} Home directory writable: ${isHomeWritable ? 'OK' : 'Check permissions'}`);
+    try {
+      const host = proprioceptionMonitor.sample();
+      const walMb = Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10;
+      const ramPct = Math.round(host.memory.usedRatio * 100);
+      const pressureIcon = host.pressureLevel === 'nominal' ? '✅' : host.pressureLevel === 'moderate' ? 'ℹ️' : '⚠️';
+      lines.push(
+        `  ${pressureIcon} Host Telemetry: ${host.pressureLevel} (RAM ${ramPct}%, SQLite WAL ${walMb} MB across ${host.storage.walFiles} file(s), maxParallel=${host.recommendedParallelism})`
+      );
+      if (walMb >= 32) {
+        lines.push(`     👉 Tip: Restart active server/gateway ('brain gateway restart') to run WAL TRUNCATE checkpoint.`);
+      }
+    } catch (_) {}
 
     // 3. AI Providers & API Keys
     lines.push(`\n• AI Providers & API Keys:`);
