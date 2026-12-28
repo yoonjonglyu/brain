@@ -1,19 +1,19 @@
 <div align="center">
-  <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
+  <img src="../../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
 # Brain System Architecture Specification (v2.0.11)
 
-> **Document Version**: 2.0.11 (historical subsystem overview). For Brain v2.1.0, use [Core Architecture](CORE_ARCHITECTURE.md), [Architecture Atlas](CORE_ARCHITECTURE_ATLAS.md), and the [release changelog](../CHANGELOG.md) for the updated boundaries, fatigue and host telemetry, and provider policy. The [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md) is a planned specification.
+> **Document Version**: 2.0.11 (historical subsystem overview). For Brain v2.1.0, use [Core Architecture](../CORE_ARCHITECTURE.md), [Architecture Atlas](../CORE_ARCHITECTURE_ATLAS.md), and the [release changelog](../../CHANGELOG.md) for the updated boundaries, fatigue and host telemetry, and provider policy. The [Live Scenario Harness](../LIVE_SCENARIO_HARNESS.md) is a planned specification.
 > **Protocol Specification**: Brain Agent XML Protocol v2.3.0  
 > **Target Layers**: All Subsystems (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
-> **Cross-Reference**: [`README.md`](../README.md), [`docs/README.md`](./README.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
+> **Cross-Reference**: [`README.md`](../../README.md), [`docs/README.md`](../README.md), [`docs/DOLLS_ARCHITECTURE.md`](../DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](../AGENT_BACKEND.md)
 
 ---
 
 ## 1. Executive Summary & Core Philosophy
 
-**Brain** is an enterprise-grade autonomous AI agent harness and recursive execution operating system, optionally extensible with a single mounted autonomous Doll identity (**Aria · Azure Dragon**, [`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)) under strict Zero Core Coupling (`0` extra tokens and `0` DB writes when unmounted). Rather than acting as a simple prompt wrapper around Large Language Models (LLMs), Brain provides an execution engine designed for determinism, hermetic isolation, safety guardrails, and autonomous task completion.
+**Brain** is an enterprise-grade autonomous AI agent harness and recursive execution operating system, optionally extensible with a single mounted autonomous Doll identity (**Aria · Azure Dragon**, [`DOLLS_ARCHITECTURE.md`](../DOLLS_ARCHITECTURE.md)) under strict Zero Core Coupling (`0` extra tokens and `0` DB writes when unmounted). Rather than acting as a simple prompt wrapper around Large Language Models (LLMs), Brain provides an execution engine designed for determinism, hermetic isolation, safety guardrails, and autonomous task completion.
 
 ```mermaid
 graph TD
@@ -151,7 +151,7 @@ flowchart TD
 - **Middleware Pipeline (`pipeline.ts`)**: Onion-style pipeline executing `beforeExecute` and `afterExecute` hooks.
 - **Redirect Middleware (`redirect-middleware.ts`)**: Auto-corrects tool naming hallucinations common in small language models (e.g., `task.getTaskStatusAsync` $\rightarrow$ `shell.getTaskStatusAsync`).
 - **Normalize Middleware (`normalize-middleware.ts`)**: Auto-corrects argument naming variations (e.g., `path`, `target`, `file` $\rightarrow$ `filePath`).
-- **13 Atomic Tools**: Co-located schema and implementation for `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`, `self`, and `voice`. [MCP](MCP.md) and plugin tools register dynamically.
+- **13 Atomic Tools**: Co-located schema and implementation for `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`, `self`, and `voice`. [MCP](../MCP.md) and plugin tools register dynamically.
 
 ### 3.7 Model Mesh & Infrastructure SSOT (`src/models/`, `src/infra/`)
 - **Declarative Configuration (`config/models.json`)**: Externalizes provider endpoints, model costs, specialized pipeline presets (`planner`, `fast`, `pro`), and safety fallback mesh.
@@ -219,32 +219,32 @@ sequenceDiagram
 
 | Directory | Core Responsibility | Key Modules |
 |:---|:---|:---|
-| [`src/agent-tools/`](../src/agent-tools) | 13 Atomic tool implementations with co-located schemas | `file`, `shell`, `editor`, `git`, `cron`, `web`, `clarify` |
-| [`src/cli/`](../src/cli) | Interactive terminal shell, progress spinners, onboarding wizard | `main.ts`, `env-wizard.ts`, `ui.ts` |
-| [`src/commands/`](../src/commands) | Domain-driven CLI command registry | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
-| [`src/core/context/`](../src/core/context) | Elastic context tiering, budget management & token estimators | `budget.ts`, `context-router.ts` |
-| [`src/core/engine/`](../src/core/engine) | Decomposed autonomous agent loop, engine facade, plan coordinator & runner | `engine.ts`, `runner.ts`, `agent-loop.ts`, `plan-coordinator.ts` |
-| [`src/core/memory/`](../src/core/memory) | Daily chronicles, artifact system, profile episodic & LTM | `agent-chronicle.ts`, `profile-memory.ts`, `long-term-memory.ts` |
-| [`src/core/middleware/`](../src/core/middleware) | Tool alias redirection and argument normalization pipeline | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
-| [`src/core/sandbox/`](../src/core/sandbox) | Sandbox drivers (Host Jail, Docker, Cloud) & env sanitization | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |
-| [`src/core/skills/`](../src/core/skills) | Persona profile orchestrator & SKILL.md package loader | `orchestrator.ts`, `skill-loader.ts`, `skill-installer.ts` |
-| [`src/modules/tasks/`](../src/modules/tasks) | 24/7 autonomous secretary, cron scheduler & proactive sensors | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
-| [`src/gateway/`](../src/gateway) | Ingress multi-channel daemon (Telegram bot gateway) | `gateway.ts`, `providers/telegram.ts` |
-| [`src/guards/`](../src/guards) | XML protocol Zod validator, path traversal & shell mutation guards | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
-| [`src/infra/`](../src/infra) | Version, paths, atomic I/O, i18n, logging, and SQLite state | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |
-| [`src/kernel/`](../src/kernel) | IoC service container, event bus, and extension contracts | `container.ts`, `event-bus.ts`, `registry.ts` |
-| [`src/models/`](../src/models) | Multi-vendor model adapters, circuit breaker, fallback router, vendor sync | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts`, `vendor-sync.ts` |
-| [`src/protocol/`](../src/protocol) | XML protocol parser, builder, and schema validators | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
-| [`src/server/agent-backend/`](../src/server/agent-backend) | Production backend (job queue, workers, multi-tenant auth, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
-| [`src/server/web/`](../src/server/web) | Dark-glassmorphic SPA web dashboard | `index.html`, `app.js`, `style.css` |
-| [`src/composition/`](../src/composition) | Layer-5 composition root, runtime lifecycle & DI wiring | `container.ts`, `brain-runtime.ts`, `bootstrap.ts` |
-| [`src/core/session/`](../src/core/session) | Self-contained session runtime & typed ephemeral `TurnScope` (`WeakMap`) | `turn-scope.ts`, `session-runtime.ts` |
+| [`src/agent-tools/`](../../src/agent-tools) | 13 Atomic tool implementations with co-located schemas | `file`, `shell`, `editor`, `git`, `cron`, `web`, `clarify` |
+| [`src/cli/`](../../src/cli) | Interactive terminal shell, progress spinners, onboarding wizard | `main.ts`, `env-wizard.ts`, `ui.ts` |
+| [`src/commands/`](../../src/commands) | Domain-driven CLI command registry | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
+| [`src/core/context/`](../../src/core/context) | Elastic context tiering, budget management & token estimators | `budget.ts`, `context-router.ts` |
+| [`src/core/engine/`](../../src/core/engine) | Decomposed autonomous agent loop, engine facade, plan coordinator & runner | `engine.ts`, `runner.ts`, `agent-loop.ts`, `plan-coordinator.ts` |
+| [`src/core/memory/`](../../src/core/memory) | Daily chronicles, artifact system, profile episodic & LTM | `agent-chronicle.ts`, `profile-memory.ts`, `long-term-memory.ts` |
+| [`src/core/middleware/`](../../src/core/middleware) | Tool alias redirection and argument normalization pipeline | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
+| [`src/core/sandbox/`](../../src/core/sandbox) | Sandbox drivers (Host Jail, Docker, Cloud) & env sanitization | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |
+| [`src/core/skills/`](../../src/core/skills) | Persona profile orchestrator & SKILL.md package loader | `orchestrator.ts`, `skill-loader.ts`, `skill-installer.ts` |
+| [`src/modules/tasks/`](../../src/modules/tasks) | 24/7 autonomous secretary, cron scheduler & proactive sensors | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
+| [`src/gateway/`](../../src/gateway) | Ingress multi-channel daemon (Telegram bot gateway) | `gateway.ts`, `providers/telegram.ts` |
+| [`src/guards/`](../../src/guards) | XML protocol Zod validator, path traversal & shell mutation guards | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
+| [`src/infra/`](../../src/infra) | Version, paths, atomic I/O, i18n, logging, and SQLite state | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |
+| [`src/kernel/`](../../src/kernel) | IoC service container, event bus, and extension contracts | `container.ts`, `event-bus.ts`, `registry.ts` |
+| [`src/models/`](../../src/models) | Multi-vendor model adapters, circuit breaker, fallback router, vendor sync | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts`, `vendor-sync.ts` |
+| [`src/protocol/`](../../src/protocol) | XML protocol parser, builder, and schema validators | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
+| [`src/server/agent-backend/`](../../src/server/agent-backend) | Production backend (job queue, workers, multi-tenant auth, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
+| [`src/server/web/`](../../src/server/web) | Dark-glassmorphic SPA web dashboard | `index.html`, `app.js`, `style.css` |
+| [`src/composition/`](../../src/composition) | Layer-5 composition root, runtime lifecycle & DI wiring | `container.ts`, `brain-runtime.ts`, `bootstrap.ts` |
+| [`src/core/session/`](../../src/core/session) | Self-contained session runtime & typed ephemeral `TurnScope` (`WeakMap`) | `turn-scope.ts`, `session-runtime.ts` |
 
 ---
 
 ## 6. 6-Layer Modular Monolith & Ratcheted Fitness Guard
 
-As of the modular refactoring on `v2.0.10`, Brain enforces strict downward dependency boundaries via [`tests/core/architecture-fitness.test.ts`](../tests/core/architecture-fitness.test.ts) (see [`docs/ARCHITECTURE_REFACTOR_PLAN.md`](./ARCHITECTURE_REFACTOR_PLAN.md)):
+As of the modular refactoring on `v2.0.10`, Brain enforces strict downward dependency boundaries via [`tests/core/architecture-fitness.test.ts`](../../tests/core/architecture-fitness.test.ts) (see [`docs/ARCHITECTURE_REFACTOR_PLAN.md`](./ARCHITECTURE_REFACTOR_PLAN.md)):
 
 - **Layer 0 (`src/kernel/`, `src/types/`)**: Pure contracts (`command`, `middleware`, `lifecycle`, `gateway`, `runner`), `constants.ts`, `presets.ts`, `event-bus.ts`, and `container.ts` (`kernelUp = 0`).
 - **Layer 1 (`src/infra/`, `src/protocol/`)**: Pure infrastructure, `flag-parser.ts`, `xml-utils.ts`, and inverted config/updater hooks (`infraUp = 0`).

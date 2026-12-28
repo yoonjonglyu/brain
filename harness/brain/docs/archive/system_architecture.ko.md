@@ -1,19 +1,19 @@
 <div align="center">
-  <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
+  <img src="../../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
 # Brain 시스템 아키텍처 명세서 (v2.0.11)
 
-> **문서 버전**: 2.0.11 (기존 서브시스템 개요). Brain v2.1.0의 갱신된 경계·피로 및 호스트 텔레메트리·프로바이더 정책은 [코어 아키텍처](CORE_ARCHITECTURE.md), [아키텍처 아틀라스](CORE_ARCHITECTURE_ATLAS.md), [변경 이력](../CHANGELOG.md)을 참고하세요. [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md)는 설계 단계입니다.
+> **문서 버전**: 2.0.11 (기존 서브시스템 개요). Brain v2.1.0의 갱신된 경계·피로 및 호스트 텔레메트리·프로바이더 정책은 [코어 아키텍처](../CORE_ARCHITECTURE.md), [아키텍처 아틀라스](../CORE_ARCHITECTURE_ATLAS.md), [변경 이력](../../CHANGELOG.md)을 참고하세요. [Live Scenario Harness](../LIVE_SCENARIO_HARNESS.md)는 설계 단계입니다.
 > **프로토콜 규격**: Brain Agent XML Protocol v2.3.0  
 > **대상 레이어**: 전체 서브시스템 (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
-> **상위 연계**: [`README.ko.md`](../README.ko.md), [`docs/README.ko.md`](./README.ko.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
+> **상위 연계**: [`README.ko.md`](../../README.ko.md), [`docs/README.ko.md`](../README.ko.md), [`docs/DOLLS_ARCHITECTURE.md`](../DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](../AGENT_BACKEND.md)
 
 ---
 
 ## 1. 개요 및 핵심 철학
 
-**Brain**은 대형 언어 모델(LLM)을 자율적이고 안정적으로 구동하기 위한 **독립형 퍼스널 AGI 에이전트 OS 및 하네스(Harness) 프레임워크**이며, Zero Core Coupling 원칙 아래 단일 장착 자율 정체성 **Dolls (`Aria · 청룡`, [`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md))**를 선택적으로 결합할 수 있습니다(미장착 시 토큰·DB 비용 0). 단순한 프롬프트 래퍼가 아닌, 비결정적 모델 출력을 안전하고 결정론적인 실행 환경과 연결하는 포괄적인 시스템입니다.
+**Brain**은 대형 언어 모델(LLM)을 자율적이고 안정적으로 구동하기 위한 **독립형 퍼스널 AGI 에이전트 OS 및 하네스(Harness) 프레임워크**이며, Zero Core Coupling 원칙 아래 단일 장착 자율 정체성 **Dolls (`Aria · 청룡`, [`DOLLS_ARCHITECTURE.md`](../DOLLS_ARCHITECTURE.md))**를 선택적으로 결합할 수 있습니다(미장착 시 토큰·DB 비용 0). 단순한 프롬프트 래퍼가 아닌, 비결정적 모델 출력을 안전하고 결정론적인 실행 환경과 연결하는 포괄적인 시스템입니다.
 
 ```mermaid
 graph TD
@@ -151,7 +151,7 @@ flowchart TD
 - **미들웨어 파이프라인 (`pipeline.ts`)**: 도구 호출 전후(`beforeExecute`, `afterExecute`) 훅을 처리하는 양파 껍질 구조 파이프라인.
 - **리다이렉트 미들웨어 (`redirect-middleware.ts`)**: 소형 모델의 도구 명칭 오타 자동 교정(예: `task.getTaskStatusAsync` $\rightarrow$ `shell.getTaskStatusAsync`).
 - **정규화 미들웨어 (`normalize-middleware.ts`)**: 파라미터 유사어 및 오타 자동 교정(예: `path`, `target`, `file` $\rightarrow$ `filePath`).
-- **13대 아토믹 도구군**: `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`, `self`, `voice`. [MCP](MCP.md) 및 플러그인은 동적으로 등록됩니다.
+- **13대 아토믹 도구군**: `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`, `self`, `voice`. [MCP](../MCP.md) 및 플러그인은 동적으로 등록됩니다.
 
 ### 3.7 모델 메시 & 인프라 SSOT (`src/models/`, `src/infra/`)
 - **선언적 모델 설정 (`config/models.json`)**: 엔드포인트, 단가, 파이프라인 프리셋(`planner`, `fast`, `pro`), 안전 폴백 체인 중앙 관리.
@@ -219,32 +219,32 @@ sequenceDiagram
 
 | 디렉터리 | 주요 책임 및 역할 | 핵심 모듈 |
 |:---|:---|:---|
-| [`src/agent-tools/`](../src/agent-tools) | 스키마가 동봉된 13대 아토믹 도구 구현체 | `file`, `shell`, `editor`, `git`, `cron`, `web`, `clarify` |
-| [`src/cli/`](../src/cli) | 대화형 터미널 셸, 진행 스피너, 설정 마법사 | `main.ts`, `env-wizard.ts`, `ui.ts` |
-| [`src/commands/`](../src/commands) | 도메인 주도 CLI 명령어 레지스트리 | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
-| [`src/core/context/`](../src/core/context) | 엘라스틱 컨텍스트 티어링, 버짓 관리 및 토큰 견적기 | `budget.ts`, `context-router.ts` |
-| [`src/core/engine/`](../src/core/engine) | 자율 에이전트 루프, 엔진 파사드, 플랜 코디네이터 및 Runner | `engine.ts`, `runner.ts`, `agent-loop.ts`, `plan-coordinator.ts` |
-| [`src/core/memory/`](../src/core/memory) | 일일 연대기, 아티팩트 시스템, 프로파일 에피소딕 및 LTM | `agent-chronicle.ts`, `profile-memory.ts`, `long-term-memory.ts` |
-| [`src/core/middleware/`](../src/core/middleware) | 도구 별칭 리다이렉션 및 인자 정규화 파이프라인 | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
-| [`src/core/sandbox/`](../src/core/sandbox) | 샌드박스 드라이버 (Host Jail, Docker, Cloud) 및 환경변수 정화 | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |
-| [`src/core/skills/`](../src/core/skills) | 페르소나 프로파일 오케스트레이터 및 SKILL.md 패키지 로더 | `orchestrator.ts`, `skill-loader.ts`, `skill-installer.ts` |
-| [`src/modules/tasks/`](../src/modules/tasks) | 24/7 자율 비서 엔진, 크론 스케줄러 및 능동 감지 센서 | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
-| [`src/gateway/`](../src/gateway) | 인그레스 다채널 데몬 (텔레그램 봇 게이트웨이) | `gateway.ts`, `providers/telegram.ts` |
-| [`src/guards/`](../src/guards) | XML Zod 스키마, 경로 트래버설 및 파괴적 쉘 가드 | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
-| [`src/infra/`](../src/infra) | 버전, 경로, 원자적 I/O, i18n, 로깅 및 SQLite 세션 상태 | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |
-| [`src/kernel/`](../src/kernel) | 커널 IoC 컨테이너, 이벤트 버스 및 확장 계약(Contracts) | `container.ts`, `event-bus.ts`, `registry.ts` |
-| [`src/models/`](../src/models) | 다중 벤더 모델 어댑터, 서킷 브레이커, 폴백 라우터, 벤더 동기화 | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts`, `vendor-sync.ts` |
-| [`src/protocol/`](../src/protocol) | XML 프로토콜 파서, 빌더 및 스키마 검증기 | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
-| [`src/server/agent-backend/`](../src/server/agent-backend) | 상용 백엔드 (잡 큐, 워커 풀, 멀티테넌트 인증, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
-| [`src/server/web/`](../src/server/web) | 다크-글래스모피즘 SPA 웹 대시보드 에셋 | `index.html`, `app.js`, `style.css` |
-| [`src/composition/`](../src/composition) | Layer-5 통합 루트, 런타임 생명주기 및 DI 연결 | `container.ts`, `brain-runtime.ts`, `bootstrap.ts` |
-| [`src/core/session/`](../src/core/session) | 완결형 세션 런타임 및 타입 `TurnScope` (`WeakMap`) | `turn-scope.ts`, `session-runtime.ts` |
+| [`src/agent-tools/`](../../src/agent-tools) | 스키마가 동봉된 13대 아토믹 도구 구현체 | `file`, `shell`, `editor`, `git`, `cron`, `web`, `clarify` |
+| [`src/cli/`](../../src/cli) | 대화형 터미널 셸, 진행 스피너, 설정 마법사 | `main.ts`, `env-wizard.ts`, `ui.ts` |
+| [`src/commands/`](../../src/commands) | 도메인 주도 CLI 명령어 레지스트리 | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
+| [`src/core/context/`](../../src/core/context) | 엘라스틱 컨텍스트 티어링, 버짓 관리 및 토큰 견적기 | `budget.ts`, `context-router.ts` |
+| [`src/core/engine/`](../../src/core/engine) | 자율 에이전트 루프, 엔진 파사드, 플랜 코디네이터 및 Runner | `engine.ts`, `runner.ts`, `agent-loop.ts`, `plan-coordinator.ts` |
+| [`src/core/memory/`](../../src/core/memory) | 일일 연대기, 아티팩트 시스템, 프로파일 에피소딕 및 LTM | `agent-chronicle.ts`, `profile-memory.ts`, `long-term-memory.ts` |
+| [`src/core/middleware/`](../../src/core/middleware) | 도구 별칭 리다이렉션 및 인자 정규화 파이프라인 | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
+| [`src/core/sandbox/`](../../src/core/sandbox) | 샌드박스 드라이버 (Host Jail, Docker, Cloud) 및 환경변수 정화 | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |
+| [`src/core/skills/`](../../src/core/skills) | 페르소나 프로파일 오케스트레이터 및 SKILL.md 패키지 로더 | `orchestrator.ts`, `skill-loader.ts`, `skill-installer.ts` |
+| [`src/modules/tasks/`](../../src/modules/tasks) | 24/7 자율 비서 엔진, 크론 스케줄러 및 능동 감지 센서 | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
+| [`src/gateway/`](../../src/gateway) | 인그레스 다채널 데몬 (텔레그램 봇 게이트웨이) | `gateway.ts`, `providers/telegram.ts` |
+| [`src/guards/`](../../src/guards) | XML Zod 스키마, 경로 트래버설 및 파괴적 쉘 가드 | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
+| [`src/infra/`](../../src/infra) | 버전, 경로, 원자적 I/O, i18n, 로깅 및 SQLite 세션 상태 | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |
+| [`src/kernel/`](../../src/kernel) | 커널 IoC 컨테이너, 이벤트 버스 및 확장 계약(Contracts) | `container.ts`, `event-bus.ts`, `registry.ts` |
+| [`src/models/`](../../src/models) | 다중 벤더 모델 어댑터, 서킷 브레이커, 폴백 라우터, 벤더 동기화 | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts`, `vendor-sync.ts` |
+| [`src/protocol/`](../../src/protocol) | XML 프로토콜 파서, 빌더 및 스키마 검증기 | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
+| [`src/server/agent-backend/`](../../src/server/agent-backend) | 상용 백엔드 (잡 큐, 워커 풀, 멀티테넌트 인증, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
+| [`src/server/web/`](../../src/server/web) | 다크-글래스모피즘 SPA 웹 대시보드 에셋 | `index.html`, `app.js`, `style.css` |
+| [`src/composition/`](../../src/composition) | Layer-5 통합 루트, 런타임 생명주기 및 DI 연결 | `container.ts`, `brain-runtime.ts`, `bootstrap.ts` |
+| [`src/core/session/`](../../src/core/session) | 완결형 세션 런타임 및 타입 `TurnScope` (`WeakMap`) | `turn-scope.ts`, `session-runtime.ts` |
 
 ---
 
 ## 6. 6계층 모듈러 모놀리스 & 자동 아키텍처 피트니스 가드
 
-`v2.0.10` 모듈러 리팩터링 이후 Brain은 [`tests/core/architecture-fitness.test.ts`](../tests/core/architecture-fitness.test.ts) 래칫 가드를 통해 단방향 의존 경계를 강제합니다(상세: [`docs/ARCHITECTURE_REFACTOR_PLAN.md`](./ARCHITECTURE_REFACTOR_PLAN.md)):
+`v2.0.10` 모듈러 리팩터링 이후 Brain은 [`tests/core/architecture-fitness.test.ts`](../../tests/core/architecture-fitness.test.ts) 래칫 가드를 통해 단방향 의존 경계를 강제합니다(상세: [`docs/ARCHITECTURE_REFACTOR_PLAN.md`](./ARCHITECTURE_REFACTOR_PLAN.md)):
 
 - **Layer 0 (`src/kernel/`, `src/types/`)**: 순수 계약(`command`, `middleware`, `lifecycle`, `gateway`, `runner`), `constants.ts`, `presets.ts`, `event-bus.ts`, `container.ts` (`kernelUp = 0`).
 - **Layer 1 (`src/infra/`, `src/protocol/`)**: 순수 인프라, `flag-parser.ts`, `xml-utils.ts` 및 역전된 설정/업데이터 훅 (`infraUp = 0`).

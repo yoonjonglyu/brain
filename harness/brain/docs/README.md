@@ -33,7 +33,6 @@ The architecture and technical specifications across all subsystems are cataloge
 
 | Document | Layer / Domain | Core Focus |
 | :--- | :--- | :--- |
-| **[`system_architecture.md`](./system_architecture.md)** | **System Architecture** | Full 7-layer architecture, subsystem breakdown, end-to-end sequence flow, and directory map |
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **Core engineering rules** | Author's 6 core engineering rules & philosophy (Precision over speed, Two-Zone boundaries, Membrane-first integrity, Verified causality, Planned slots, Local sovereignty) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **Core design specification** | Biomimetic mapping, typed internal contracts, boundary membranes, Zone A/B complexity policy; planned slots are not implemented features |
 | **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **Cognitive methodology spec (Planned)** | L0–L5 source & action precedence ladder (local, memory, skills, web, clarify), 6 task-archetype playbooks, deterministic Completion Gate, and fatigue-driven closed-loop pivots |
@@ -57,13 +56,11 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`LOGGING.md`](./LOGGING.md)** | **Observability** | Distributed tracing, security audit logging, real-time performance metrics |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | Multi-channel ingress daemon, SSE/WebSocket normalization, Telegram bot integration |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 background worker, persistent task queue (`tasks.db`), autonomous briefing ledger |
-| **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² Architecture** | 8 mutable components (c1..c8), PPC (Propose–Probe–Compose), domain library spec |
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI Self-Improvement** | Tier 0–3 mutability boundary, 5 RSI-native tools (`self.inspect`/`proposePatch`/`promote`), Watchdog rollback & roadmap |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls Autonomous Identity** | Single-harness mounted identity (`dolls.db`), deterministic `IdentityCompiler`, pluggable drives, persistent intentions, event-aware heartbeat, bounded evolution & switchable channels |
 | **[DOLL_EMBODIMENT.md](./DOLL_EMBODIMENT.md)** | **Doll Web Embodiment** | Opt-in state-driven motion and local-only foreground speech |
 | **[`YONGYEON_ARCHITECTURE.md`](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)** | **Yongyeon Sanctuary & World Model** | Headless 6-zone world model (`apps/yongyeon`), 1st-person 3D ink-wash sanctuary, `dolls.db` mirror, `brain yongyeon` CLI & `yongyeon-bridge` plugin |
 | **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **Voice & Live Control** | Phase 1 local voice/kill-switch tool & skill and Phase 2 Gemini Live real-time desktop control prototype |
-| **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness² analysis and deep comparison with Brain |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Pull-First catalogs, model-aware dynamic budgets, observation decay & user-input-preserving L1–L4 compaction |
 | **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Precision Code Engine** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |
 
@@ -74,6 +71,7 @@ The architecture and technical specifications across all subsystems are cataloge
 Historical implementation roadmaps kept for design traceability:
 - [`archive/ASSISTANT_ARCHITECTURE.md`](./archive/ASSISTANT_ARCHITECTURE.md) — Early 24/7 Autonomous Secretary & Cron Architecture blueprint
 - [`archive/CLI_MODERNIZATION_PLAN.md`](./archive/CLI_MODERNIZATION_PLAN.md) — Phase 1–4 CLI & `/setup` modernization plan
+- [Archive index and historical architecture documents](./archive/README.md)
 
 ---
 

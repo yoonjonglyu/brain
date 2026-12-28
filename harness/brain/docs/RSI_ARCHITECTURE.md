@@ -2,13 +2,13 @@
 
 > **Status**: Architecture Specification (Target Baseline: v2.1.0, built on v2.0.5)  
 > **Scope**: Safe Closed-Loop Self-Diagnosis, Isolated Patching, Non-Regression Verification, and HITL-Gated Promotion  
-> **Related Docs**: [`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md) · [`GUARDS.md`](./GUARDS.md) · [`HARNESS.md`](./HARNESS.md) · [`SECRETARY.md`](./SECRETARY.md)
+> **Related Docs**: [`HARNESS2_IMPLEMENTATION.md`](./archive/HARNESS2_IMPLEMENTATION.md) · [`GUARDS.md`](./GUARDS.md) · [`HARNESS.md`](./HARNESS.md) · [`SECRETARY.md`](./SECRETARY.md)
 
 ---
 
 ## 1. 개요 및 핵심 철학 (Overview & Core Philosophy)
 
-기존 Brain v2.0.5는 Google Research **Harness²**([`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md))를 통해 프롬프트·가드·스킬 조합(`c1..c8`)과 도메인 교훈(`DomainLibrary`)을 태스크 단위에서 재귀적으로 최적화할 수 있다. 그러나 실제 운영 중 발생한 장애(예: 절전/종료 복귀 후 `catchUpPolicy=skip`으로 인한 크론 누락, 워커 에러 상태 잔존 등)는 **프롬프트나 스킬 계층이 아니라 하네스/모듈 타입스크립트 코드와 런타임 DB 상태 자체**를 진단·수정해야만 해결된다.
+기존 Brain v2.0.5는 Google Research **Harness²**([`HARNESS2_IMPLEMENTATION.md`](./archive/HARNESS2_IMPLEMENTATION.md))를 통해 프롬프트·가드·스킬 조합(`c1..c8`)과 도메인 교훈(`DomainLibrary`)을 태스크 단위에서 재귀적으로 최적화할 수 있다. 그러나 실제 운영 중 발생한 장애(예: 절전/종료 복귀 후 `catchUpPolicy=skip`으로 인한 크론 누락, 워커 에러 상태 잔존 등)는 **프롬프트나 스킬 계층이 아니라 하네스/모듈 타입스크립트 코드와 런타임 DB 상태 자체**를 진단·수정해야만 해결된다.
 
 무제한 자가 수정(Unconstrained Self-Modification)은 두 가지 치명적 실패 모드를 유발한다:
 1. **보상 해킹(Reward Hacking)**: 에이전트가 자신의 버그를 고치는 대신, 평가 기준(`evals/golden-tasks.json`)이나 회귀 테스트를 느슨하게 수정하거나 보안 가드(`src/guards/`)를 우회하여 통과시키는 현상.

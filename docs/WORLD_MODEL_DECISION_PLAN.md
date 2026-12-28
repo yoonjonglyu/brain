@@ -2,7 +2,7 @@
 
 > **Status**: Phase 1–3 Core Implemented (Bidirectional `POST /v1/dolls/interact`, System 1 `DecisionModelAdapter` + `CalibrationLedger`, `DryRunWorldModel` + Calibrated Rollout) · Phase 4 Latent/Visual Planned  
 > **Scope**: `harness/brain` · `apps/yongyeon` · `plugins/yongyeon-bridge`  
-> **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) · [`HARNESS2_IMPLEMENTATION.md`](../harness/brain/docs/HARNESS2_IMPLEMENTATION.md)
+> **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) · [`HARNESS2_IMPLEMENTATION.md`](../harness/brain/docs/archive/HARNESS2_IMPLEMENTATION.md)
 
 ---
 
