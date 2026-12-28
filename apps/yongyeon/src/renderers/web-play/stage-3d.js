@@ -1492,10 +1492,133 @@ export async function createStage3D(
   const orbGroup = new THREE.Group();
   scene.add(orbGroup);
 
-  // Luminous 3D collaboration arcs between bots / Aria
+  // Luminous 3D collaboration arcs & per-bot reactions / speech bubbles
   const collabBeams = [];
   const beamGroup = new THREE.Group();
   scene.add(beamGroup);
+  const botReactions = new Map();
+
+  const REACTION_COLORS = {
+    thinking: 0x38bdf8,
+    working: 0xfbbf24,
+    speak: 0x62d8b4,
+    wave: 0x5eead4,
+    celebrate: 0xf3c96b,
+    error: 0xfb7185,
+  };
+
+  function createBotSpeechBubble(text, accentHex = 0x62d8b4) {
+    const clean = String(text || '').trim().slice(0, 96);
+    if (!clean) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    const accent = '#' + (accentHex & 0xffffff).toString(16).padStart(6, '0');
+
+    // Wrap into max 2 lines
+    const lines = [];
+    let cur = '';
+    for (const ch of clean) {
+      cur += ch;
+      if (ctx.measureText(cur).width > 140 && cur.length >= 16) {
+        lines.push(cur);
+        cur = '';
+        if (lines.length === 1) break;
+      }
+    }
+    const rest = lines.length ? clean.slice(lines[0].length) : clean;
+    if (rest) lines.push(rest.length > 26 ? rest.slice(0, 25) + '…' : rest);
+
+    ctx.fillStyle = 'rgba(11, 22, 32, 0.9)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    const bw = 480;
+    const bh = lines.length > 1 ? 116 : 82;
+    const bx = 16;
+    const by = 18;
+    const r = 20;
+    ctx.beginPath();
+    ctx.moveTo(bx + r, by);
+    ctx.lineTo(bx + bw - r, by);
+    ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + r);
+    ctx.lineTo(bx + bw, by + bh - r);
+    ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
+    ctx.lineTo(276, by + bh);
+    ctx.lineTo(256, by + bh + 20);
+    ctx.lineTo(236, by + bh);
+    ctx.lineTo(bx + r, by + bh);
+    ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - r);
+    ctx.lineTo(bx, by + r);
+    ctx.quadraticCurveTo(bx, by, bx + r, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 28px "Pretendard", "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], 256, by + bh / 2);
+    } else {
+      ctx.fillText(lines[0], 256, by + bh * 0.34);
+      ctx.fillText(lines[1], 256, by + bh * 0.69);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(2.85, 0.9, 1);
+    sprite.position.set(0, 2.75, 0);
+    sprite.renderOrder = 12;
+    return sprite;
+  }
+
+  function clearBotReaction(botId) {
+    const prev = botReactions.get(botId);
+    if (!prev) return;
+    if (prev.bubbleSprite) {
+      prev.bubbleSprite.parent?.remove(prev.bubbleSprite);
+      prev.bubbleSprite.material?.map?.dispose?.();
+      prev.bubbleSprite.material?.dispose?.();
+    }
+    if (prev.ringMesh) {
+      prev.ringMesh.parent?.remove(prev.ringMesh);
+      prev.ringMesh.geometry?.dispose?.();
+      prev.ringMesh.material?.dispose?.();
+    }
+    botReactions.delete(botId);
+  }
+
+  function reactBot(botId, { reaction = 'speak', bubbleText = '', lookAtId = 'user', durationMs = 5500 } = {}) {
+    const mesh = entityMeshes.get(botId);
+    if (!mesh) return false;
+    clearBotReaction(botId);
+    const colorHex = REACTION_COLORS[reaction] || REACTION_COLORS.speak;
+    const now = performance.now();
+    const bubbleSprite = bubbleText ? createBotSpeechBubble(bubbleText, colorHex) : null;
+    if (bubbleSprite) mesh.add(bubbleSprite);
+    let ringMesh = null;
+    if (!REDUCED_MOTION) {
+      const rGeo = new THREE.RingGeometry(0.55, 0.72, 24);
+      const rMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.75 });
+      ringMesh = new THREE.Mesh(rGeo, rMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = 0.04;
+      mesh.add(ringMesh);
+    }
+    botReactions.set(botId, {
+      reaction,
+      lookAtId: lookAtId || 'user',
+      startedAt: now,
+      expiresAt: now + Math.max(1500, Math.min(12000, Number(durationMs) || 5500)),
+      bubbleSprite,
+      ringMesh,
+    });
+    return true;
+  }
 
   function getEntityWorldPos(id) {
     if (!id || id === 'aria') {
@@ -2930,25 +3053,72 @@ export async function createStage3D(
           zp.z + Math.sin(orbitAng) * (ent.zoneId === 'pond' ? 3.2 : 2.3)
         );
       } else if (ent?.kind === 'agent_bot') {
+        const nowMs = performance.now();
+        let activeRx = botReactions.get(ent.id);
+        if (activeRx && nowMs >= activeRx.expiresAt) {
+          clearBotReaction(ent.id);
+          activeRx = null;
+        }
+        const rxType = activeRx?.reaction || null;
+        const isWorkingReal = ent.state?.status === 'working';
         const angle = idx * 2.094;
         const spread = ent.zoneId === 'pond' ? 2.45 : 1.75;
         const tx = zp.x + Math.cos(angle) * spread;
         const tz = zp.z + Math.sin(angle) * spread;
-        const bounce = !REDUCED_MOTION ? Math.sin(elapsed * 2.4 + idx) * 0.04 : 0;
+        const bounce = !REDUCED_MOTION ? Math.sin(elapsed * (isWorkingReal ? 3.2 : 2.2) + idx) * (isWorkingReal ? 0.055 : 0.032) : 0;
         const emoteAge = ent.state?.lastEmoteAt ? (Date.now() - Date.parse(ent.state.lastEmoteAt)) / 1000 : 999;
-        const jump = !REDUCED_MOTION && emoteAge >= 0 && emoteAge < 1.6
-          ? Math.abs(Math.sin(emoteAge * Math.PI * 2.5)) * 0.32 * (1 - emoteAge / 1.6)
+        const rxAge = activeRx ? (nowMs - activeRx.startedAt) / 1000 : 999;
+        const rxJump = !REDUCED_MOTION && rxType === 'celebrate' && rxAge < 1.4
+          ? Math.abs(Math.sin(rxAge * Math.PI * 3.0)) * 0.34 * (1 - rxAge / 1.4)
+          : !REDUCED_MOTION && rxType === 'speak' && rxAge < 0.65
+          ? Math.sin(rxAge * Math.PI / 0.65) * 0.12
           : 0;
+        const jump = (!REDUCED_MOTION && emoteAge >= 0 && emoteAge < 1.6
+          ? Math.abs(Math.sin(emoteAge * Math.PI * 2.5)) * 0.32 * (1 - emoteAge / 1.6)
+          : 0) + rxJump;
         mesh.position.x = THREE.MathUtils.lerp(mesh.position.x, tx, alphaEnt);
         mesh.position.z = THREE.MathUtils.lerp(mesh.position.z, tz, alphaEnt);
         mesh.position.y = THREE.MathUtils.lerp(mesh.position.y, baseH + bounce + jump, alphaEnt);
-        const lookToX = camera.position.x - mesh.position.x;
-        const lookToZ = camera.position.z - mesh.position.z;
-        const targetYawBot = Math.atan2(lookToX, lookToZ);
-        mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawBot) * smoothFactor(3.5, dt);
+
+        // Turn head/body toward lookAt target (camera/user, aria, or collaborating bot)
+        let lookTargetPos = camera.position;
+        if (activeRx?.lookAtId && activeRx.lookAtId !== 'user') {
+          if (activeRx.lookAtId === 'aria') lookTargetPos = activeAvatar.group.position;
+          else if (entityMeshes.has(activeRx.lookAtId)) lookTargetPos = entityMeshes.get(activeRx.lookAtId).position;
+        }
+        const lookToX = lookTargetPos.x - mesh.position.x;
+        const lookToZ = lookTargetPos.z - mesh.position.z;
+        const swayOffset = !REDUCED_MOTION && rxType === 'thinking'
+          ? Math.sin(elapsed * 2.4) * 0.16
+          : !REDUCED_MOTION && rxType === 'wave' && rxAge < 2.2
+          ? Math.sin(elapsed * 8.0) * 0.2
+          : !REDUCED_MOTION && rxType === 'error' && rxAge < 1.2
+          ? Math.sin(elapsed * 18.0) * 0.22
+          : 0;
+        const targetYawBot = Math.atan2(lookToX, lookToZ) + swayOffset;
+        mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawBot) * smoothFactor(5.0, dt);
+
+        if (activeRx?.ringMesh) {
+          const pulse = 1 + Math.sin(elapsed * 4.5) * 0.12;
+          activeRx.ringMesh.scale.setScalar(pulse);
+        }
+        if (activeRx?.bubbleSprite) {
+          const remain = (activeRx.expiresAt - nowMs) / 1000;
+          activeRx.bubbleSprite.material.opacity = remain < 0.8 ? Math.max(0, remain / 0.8) : 1;
+        }
+
+        const realExpr = rxType === 'thinking'
+          ? 'observing'
+          : rxType === 'celebrate'
+          ? 'success'
+          : rxType === 'error'
+          ? 'sweating'
+          : rxType === 'working' || isWorkingReal
+          ? 'working'
+          : 'idle';
         if (mesh.userData?.customAvatar?.update) {
           try {
-            updateAgentAvatarFrame(mesh.userData.customAvatar, dt, elapsed, { expression: 'idle', reducedMotion: REDUCED_MOTION });
+            updateAgentAvatarFrame(mesh.userData.customAvatar, dt, elapsed, { expression: realExpr, reducedMotion: REDUCED_MOTION });
           } catch {}
         } else if (mesh.userData?.chibiAvatar?.update) {
           try {
@@ -3178,6 +3348,7 @@ export async function createStage3D(
     walkToAria,
     walkToEntity,
     triggerCollabBeam,
+    reactBot,
     pulseCoopBeacon,
     setAtmospherePreset,
     setVirtualMove,
@@ -3206,6 +3377,7 @@ export async function createStage3D(
     walkToAria,
     walkToEntity,
     triggerCollabBeam,
+    reactBot,
     pulseCoopBeacon,
     setAtmospherePreset,
     setVirtualMove,

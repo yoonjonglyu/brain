@@ -154,9 +154,13 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 node apps/yongyeon/src/cli.js mcp-install --client cursor --bot-id hermes --name Hermes --scope hideout --dry-run
 node apps/yongyeon/src/cli.js mcp-install --client cursor --bot-id hermes --name Hermes --scope hideout
 
-# 외부 봇용 무의존성 stdio MCP 서버 직접 실행 (9도구: join/observe/inbox/move/emote/feedback/reply/list_quests/update_quest)
+# 외부 봇용 무의존성 stdio MCP 서버 직접 실행 (12도구: join/heartbeat/observe/inbox/thread/move/emote/feedback/reply/list_quests/update_quest/pin_note)
 node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --name Hermes --role assistant --scope hideout
 ```
+
+- **생명주기 & 연결 모드**: 5단계 상태(`registered` · `connected` · `idle` · `working` · `disconnected`)와 `connectionMode`(`persistent` · `on_demand` · `builtin`)를 구분하며, 호출형 클라이언트는 상주 중인 것처럼 표시하지 않습니다. 통합 조회: `GET /api/world/agents/unified` (토큰 비노출).
+- **영속 양방향 대화 & 전체 방송**: `peer_messages` SQLite 테이블로 서버 재시작 후에도 오프라인 메시지를 보존하고 `clientMessageId` 중복 방지, 메시지 상태(`sent` · `delivered` · `read` · `awaiting_reply` · `replied` · `failed`), `correlationId` 답변 연결을 지원합니다. 메인 대화 탭(`#composer-chat-target`)과 3D 성역 바(`#stage-chat-target`)에서 **일반(Aria) / 전체(`@all`, `POST /api/world/hideout/broadcast`) / 특정 캐릭터**를 선택해 대화할 수 있으며, **Live 뷰는 Aria 고정**을 유지합니다.
+- **실상태 캐릭터 피드백 & 작업 로그**: SSE `character_react` · `peer_state` · `collab` 이벤트가 `stage-3d.js`의 `reactBot()`(캐릭터 전용 3D 말풍선·시선 회전·상태별 링/표정/모션)으로 직결되며, 작업 생명주기(`accept` · `progress` · `report` · `fail` · `retry`)는 `quest_logs`(`GET /api/world/quests/:questId/logs`)에 기록됩니다.
 
 자세한 설계와 MCP 설정 예시는 [docs/YONGYEON_VIRTUAL_OFFICE.md](../../docs/YONGYEON_VIRTUAL_OFFICE.md)를 참고하세요.
 

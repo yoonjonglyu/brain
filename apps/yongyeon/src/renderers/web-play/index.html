@@ -84,6 +84,9 @@
             <button type="button" class="mode-pill" data-mode="sim" data-i18n="composer.sim">예측</button>
           </div>
           <div class="composer-row">
+            <select id="composer-chat-target" class="cam-btn" aria-label="대화 대상 선택" style="max-width:170px;flex-shrink:0">
+              <option value="">💬 일반 (Aria)</option>
+            </select>
             <input id="composer-input" type="text" autocomplete="off" data-i18n-placeholder="composer.placeholder" placeholder="Aria에게 말을 걸거나 성역 행동을 부탁해 보세요..." />
             <button type="button" class="btn-icon" id="btn-mic" title="로컬 음성 입력" aria-label="음성 입력">🎙️</button>
             <button type="button" class="btn-icon" id="btn-voice" title="로컬 음성 읽기 (기본 꺼짐)" aria-label="음성 읽기 토글">🔇</button>
@@ -220,6 +223,9 @@
                   <button type="button" class="emote-btn" data-emote="celebrate" data-i18n="emote.celebrate">🎉 축하</button>
                 </div>
                 <form class="stage-chat-form" id="stage-chat-form">
+                  <select id="stage-chat-target" class="cam-btn" aria-label="대화 대상 선택" style="max-width:170px;flex-shrink:0">
+                    <option value="">💬 일반 (Aria)</option>
+                  </select>
                   <input id="stage-chat-input" type="text" autocomplete="off" data-i18n-placeholder="stage.chatPlaceholderSanctuary" placeholder="Aria에게 바로 말을 걸어보세요..." />
                   <button type="submit" class="btn btn-primary btn-sm" data-i18n="composer.send">전송</button>
                 </form>

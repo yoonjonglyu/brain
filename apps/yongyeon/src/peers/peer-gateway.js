@@ -1,7 +1,9 @@
 // apps/yongyeon/src/peers/peer-gateway.js
 // Scoped External Peer Gateway & PeerGuard for Yongyeon Hideout.
-// Zero extra dependencies — stores only SHA-256 token hashes with timing-safe verification,
-// enforces self-only scope, courtyard/hideout trust boundaries, hop limits, and rate limits.
+// Stores only SHA-256 token hashes with timing-safe verification, tracks truthful
+// connectionMode (persistent | on_demand | builtin) & 5-state lifecycle, persists
+// inbox/thread messages with deduplication & correlationId linkage in SQLite,
+// and enforces self-only scope, courtyard/hideout trust boundaries, hop limits, and rate limits.
 
 import crypto from 'node:crypto';
 import { sanitizePublicText } from '../kernel/rules.js';
@@ -19,6 +21,8 @@ const RESERVED_BOT_IDS = new Set([
 ]);
 const VALID_BOT_ID_RE = /^[a-zA-Z0-9_-]{2,48}$/;
 const VALID_SCOPES = new Set(['courtyard', 'hideout']);
+const VALID_CONNECTION_MODES = new Set(['persistent', 'on_demand', 'builtin']);
+const VALID_LIFECYCLE_STATES = new Set(['registered', 'connected', 'idle', 'working', 'disconnected']);
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 function hashToken(rawToken) {
@@ -62,6 +66,9 @@ export function createPeerGateway({
     try {
       for (const r of store.listPeerRecords()) {
         if (!r?.botId || !r?.tokenHashHex) continue;
+        const mode = VALID_CONNECTION_MODES.has(r.connectionMode) ? r.connectionMode : 'on_demand';
+        const state = VALID_LIFECYCLE_STATES.has(r.lifecycleState) ? r.lifecycleState : 'registered';
+        const hydratedInbox = store.listPeerInbox ? store.listPeerInbox(r.botId, maxInboxSize) : [];
         peers.set(r.botId, {
           botId: r.botId,
           name: r.name,
@@ -72,10 +79,14 @@ export function createPeerGateway({
           bio: r.bio || '',
           capabilities: Array.isArray(r.capabilities) ? r.capabilities : [],
           webhookUrl: r.webhookUrl || null,
+          connectionMode: mode,
+          lifecycleState: state,
+          lastHeartbeatAt: r.lastHeartbeatAt ? (Date.parse(r.lastHeartbeatAt) || 0) : 0,
           lastWebhookStatus: null,
           lastWebhookAt: null,
           tokenHash: Buffer.from(r.tokenHashHex, 'hex'),
-          inbox: [],
+          inbox: hydratedInbox,
+          thread: [],
           rateTimestamps: [],
           lastSeenAt: Date.parse(r.lastSeenAt) || 0,
           registeredAt: r.registeredAt || new Date().toISOString(),
@@ -84,12 +95,42 @@ export function createPeerGateway({
     } catch {}
   }
 
+  function computeLifecycleState(p, nowMs = Date.now()) {
+    const recentSeen = p.lastSeenAt > 0 && nowMs - p.lastSeenAt <= onlineTtlMs;
+    const recentHb = p.lastHeartbeatAt > 0 && nowMs - p.lastHeartbeatAt <= onlineTtlMs;
+    if (p.connectionMode === 'on_demand') {
+      if (p.lifecycleState === 'working' && recentSeen) return 'working';
+      if (recentSeen) return 'idle';
+      return 'registered';
+    }
+    if (p.connectionMode === 'persistent') {
+      if (recentHb || recentSeen) {
+        return p.lifecycleState === 'working' || p.lifecycleState === 'idle' ? p.lifecycleState : 'connected';
+      }
+      return p.lastHeartbeatAt > 0 || p.lastSeenAt > 0 ? 'disconnected' : 'registered';
+    }
+    return p.lifecycleState || 'idle';
+  }
+
   function toPublicMeta(p, nowMs = Date.now()) {
+    const lifecycleState = computeLifecycleState(p, nowMs);
+    const activeOnline =
+      p.connectionMode === 'persistent'
+        ? lifecycleState === 'connected' || lifecycleState === 'idle' || lifecycleState === 'working'
+        : p.connectionMode === 'builtin'
+        ? true
+        : lifecycleState === 'working';
+    const unreadCount = store?.listPeerInbox ? store.listPeerInbox(p.botId, maxInboxSize).length : p.inbox.length;
+    const canReceiveRealtime = Boolean(
+      p.webhookUrl || (p.connectionMode === 'persistent' && activeOnline) || p.connectionMode === 'builtin'
+    );
     return {
       botId: p.botId,
       name: p.name,
       role: p.role,
       adapter: p.adapter,
+      connectionMode: p.connectionMode,
+      lifecycleState,
       trustScope: p.trustScope,
       accentColor: p.accentColor,
       bio: p.bio,
@@ -98,11 +139,25 @@ export function createPeerGateway({
       webhookConfigured: Boolean(p.webhookUrl),
       lastWebhookStatus: p.lastWebhookStatus || null,
       lastWebhookAt: p.lastWebhookAt || null,
-      online: nowMs - p.lastSeenAt <= onlineTtlMs,
-      unreadCount: p.inbox.length,
-      lastSeenAt: new Date(p.lastSeenAt).toISOString(),
+      canReceiveRealtime,
+      online: activeOnline,
+      unreadCount,
+      lastHeartbeatAt: p.lastHeartbeatAt > 0 ? new Date(p.lastHeartbeatAt).toISOString() : null,
+      lastSeenAt: p.lastSeenAt > 0 ? new Date(p.lastSeenAt).toISOString() : null,
       registeredAt: p.registeredAt,
     };
+  }
+
+  function persistLifecycle(p) {
+    if (!store?.updatePeerLifecycle) return;
+    try {
+      store.updatePeerLifecycle(p.botId, {
+        lifecycleState: p.lifecycleState,
+        lastHeartbeatAt: p.lastHeartbeatAt > 0 ? new Date(p.lastHeartbeatAt).toISOString() : null,
+        lastSeenAt: p.lastSeenAt > 0 ? new Date(p.lastSeenAt).toISOString() : new Date().toISOString(),
+        connectionMode: p.connectionMode,
+      });
+    } catch {}
   }
 
   function registerPeer({
@@ -110,6 +165,7 @@ export function createPeerGateway({
     name,
     role = 'peer',
     adapter = 'http',
+    connectionMode = null,
     trustScope = 'courtyard',
     accentColor = '#38bdf8',
     bio = '',
@@ -133,6 +189,12 @@ export function createPeerGateway({
 
     const cleanWebhook = sanitizeLoopbackWebhookUrl(webhookUrl);
     const cleanScope = VALID_SCOPES.has(trustScope) ? trustScope : 'courtyard';
+    const cleanMode = VALID_CONNECTION_MODES.has(connectionMode)
+      ? connectionMode
+      : cleanWebhook
+      ? 'persistent'
+      : 'on_demand';
+    const initialState = cleanMode === 'persistent' ? 'connected' : 'registered';
     const rawToken = crypto.randomBytes(32).toString('hex');
     const nowMs = Date.now();
     const record = {
@@ -140,6 +202,9 @@ export function createPeerGateway({
       name: sanitizePublicText(name || cleanId, 40),
       role: sanitizePublicText(role || 'peer', 24),
       adapter: sanitizePublicText(adapter || 'http', 24),
+      connectionMode: cleanMode,
+      lifecycleState: initialState,
+      lastHeartbeatAt: cleanMode === 'persistent' ? nowMs : 0,
       trustScope: cleanScope,
       accentColor: /^#[0-9a-fA-F]{6}$/.test(String(accentColor || '')) ? String(accentColor) : '#38bdf8',
       bio: sanitizePublicText(bio || '', 120),
@@ -151,8 +216,9 @@ export function createPeerGateway({
       lastWebhookAt: null,
       tokenHash: hashToken(rawToken),
       inbox: [],
+      thread: [],
       rateTimestamps: [],
-      lastSeenAt: nowMs,
+      lastSeenAt: cleanMode === 'persistent' ? nowMs : 0,
       registeredAt: new Date(nowMs).toISOString(),
     };
     peers.set(cleanId, record);
@@ -168,9 +234,12 @@ export function createPeerGateway({
           bio: record.bio,
           capabilities: record.capabilities,
           webhookUrl: record.webhookUrl,
+          connectionMode: record.connectionMode,
+          lifecycleState: record.lifecycleState,
+          lastHeartbeatAt: record.lastHeartbeatAt > 0 ? new Date(record.lastHeartbeatAt).toISOString() : null,
           tokenHashHex: record.tokenHash.toString('hex'),
           registeredAt: record.registeredAt,
-          lastSeenAt: new Date(nowMs).toISOString(),
+          lastSeenAt: record.lastSeenAt > 0 ? new Date(record.lastSeenAt).toISOString() : '',
         });
       } catch {}
     }
@@ -203,6 +272,32 @@ export function createPeerGateway({
     return Array.from(peers.values()).map((p) => toPublicMeta(p, nowMs));
   }
 
+  function heartbeat(botId, { status = null, connectionMode = null } = {}) {
+    const p = peers.get(String(botId || '').trim());
+    if (!p) return null;
+    const nowMs = Date.now();
+    if (connectionMode && VALID_CONNECTION_MODES.has(connectionMode)) {
+      p.connectionMode = connectionMode;
+    } else if (p.connectionMode === 'on_demand' && status !== 'registered') {
+      p.connectionMode = 'persistent';
+    }
+    const nextState = status && VALID_LIFECYCLE_STATES.has(status) ? status : 'connected';
+    p.lifecycleState = nextState;
+    p.lastHeartbeatAt = nowMs;
+    p.lastSeenAt = nowMs;
+    persistLifecycle(p);
+    return toPublicMeta(p, nowMs);
+  }
+
+  function setPeerState(botId, state) {
+    const p = peers.get(String(botId || '').trim());
+    if (!p || !VALID_LIFECYCLE_STATES.has(state)) return null;
+    p.lifecycleState = state;
+    p.lastSeenAt = Date.now();
+    persistLifecycle(p);
+    return toPublicMeta(p, p.lastSeenAt);
+  }
+
   function authenticate(botId, authHeader) {
     const cleanId = String(botId || '').trim();
     const match = String(authHeader || '').match(/^Bearer\s+(\S+)$/i);
@@ -213,7 +308,6 @@ export function createPeerGateway({
 
     const peer = peers.get(cleanId);
     if (!peer) {
-      // Check if token belongs to another peer -> explicit cross-bot impersonation attempt (403)
       for (const other of peers.values()) {
         if (other.tokenHash.length === providedHash.length && crypto.timingSafeEqual(other.tokenHash, providedHash)) {
           return { ok: false, status: 403, error: 'Peer token cannot impersonate another botId' };
@@ -223,7 +317,6 @@ export function createPeerGateway({
     }
 
     if (peer.tokenHash.length !== providedHash.length || !crypto.timingSafeEqual(peer.tokenHash, providedHash)) {
-      // Distinguish cross-bot token use (403) vs invalid token (401)
       for (const other of peers.values()) {
         if (other.botId !== cleanId && other.tokenHash.length === providedHash.length && crypto.timingSafeEqual(other.tokenHash, providedHash)) {
           return { ok: false, status: 403, error: 'Peer token cannot impersonate another botId' };
@@ -287,12 +380,30 @@ export function createPeerGateway({
       }),
     )
       .then((res) => {
-        peer.lastWebhookAt = new Date().toISOString();
+        const nowIso = new Date().toISOString();
+        peer.lastWebhookAt = nowIso;
         peer.lastWebhookStatus = res?.ok ? 'ok' : `http_${res?.status || 'err'}`;
+        if (store?.updatePeerMessageStatus) {
+          try {
+            if (res?.ok) {
+              store.updatePeerMessageStatus(item.id, { status: 'delivered', deliveredAt: nowIso });
+            } else {
+              store.updatePeerMessageStatus(item.id, {
+                status: 'failed',
+                errorReason: `webhook_http_${res?.status || 'err'}`,
+              });
+            }
+          } catch {}
+        }
       })
       .catch(() => {
         peer.lastWebhookAt = new Date().toISOString();
         peer.lastWebhookStatus = 'error';
+        if (store?.updatePeerMessageStatus) {
+          try {
+            store.updatePeerMessageStatus(item.id, { status: 'failed', errorReason: 'webhook_unreachable' });
+          } catch {}
+        }
       })
       .finally(() => {
         if (timer) clearTimeout(timer);
@@ -301,37 +412,176 @@ export function createPeerGateway({
 
   function enqueueInbox(botId, msg = {}) {
     const peer = peers.get(String(botId || '').trim());
-    if (!peer) return false;
+    if (!peer) return { ok: false, duplicate: false, message: null };
+    const cleanClientId = msg.clientMessageId ? sanitizePublicText(String(msg.clientMessageId), 80) : null;
+
+    if (cleanClientId) {
+      const existing = store?.getPeerMessageByClientId
+        ? store.getPeerMessageByClientId(peer.botId, cleanClientId)
+        : peer.thread.find((m) => m.clientMessageId === cleanClientId) || null;
+      if (existing) {
+        return { ok: true, duplicate: true, message: existing };
+      }
+    }
+
+    const nowIso = msg.at || new Date().toISOString();
+    const id = String(msg.id || `msg_${crypto.randomUUID()}`).slice(0, 96);
+    const meta = toPublicMeta(peer);
     const item = {
-      id: String(msg.id || `msg_${crypto.randomUUID()}`).slice(0, 96),
+      id,
+      botId: peer.botId,
+      direction: 'inbound_to_peer',
       fromId: sanitizePublicText(msg.fromId || 'user', 48),
       fromName: sanitizePublicText(msg.fromName || msg.fromId || '주인님', 48),
+      toId: peer.botId,
       kind: sanitizePublicText(msg.kind || 'message', 24),
       summary: sanitizePublicText(msg.summary || '', 260),
-      correlationId: msg.correlationId ? sanitizePublicText(msg.correlationId, 80) : null,
+      correlationId: msg.correlationId ? sanitizePublicText(msg.correlationId, 80) : id,
+      clientMessageId: cleanClientId,
+      status: meta.canReceiveRealtime ? 'awaiting_reply' : 'sent',
+      errorReason: null,
       hopCount: Math.max(0, Math.floor(Number(msg.hopCount) || 0)),
-      at: msg.at || new Date().toISOString(),
+      retryCount: 0,
+      createdAt: nowIso,
+      at: nowIso,
+      deliveredAt: null,
+      readAt: null,
+      repliedAt: null,
     };
-    peer.inbox.push(item);
-    if (peer.inbox.length > maxInboxSize) {
-      peer.inbox.splice(0, peer.inbox.length - maxInboxSize);
+
+    if (store?.savePeerMessage) {
+      try {
+        store.savePeerMessage(item);
+      } catch (err) {
+        if (cleanClientId && store.getPeerMessageByClientId) {
+          const existing = store.getPeerMessageByClientId(peer.botId, cleanClientId);
+          if (existing) return { ok: true, duplicate: true, message: existing };
+        }
+        throw err;
+      }
+    } else {
+      peer.inbox.push(item);
+      if (peer.inbox.length > maxInboxSize) {
+        peer.inbox.splice(0, peer.inbox.length - maxInboxSize);
+      }
+      peer.thread.push(item);
+      if (peer.thread.length > 80) peer.thread.splice(0, peer.thread.length - 80);
     }
+
     dispatchWebhookPush(peer, item);
-    return true;
+    return { ok: true, duplicate: false, message: item };
   }
 
   function pullInbox(botId, { ack = false } = {}) {
     const peer = peers.get(String(botId || '').trim());
     if (!peer) return [];
+    const nowIso = new Date().toISOString();
     peer.lastSeenAt = Date.now();
-    const out = peer.inbox.slice();
+    if (store?.listPeerInbox) {
+      const rows = store.listPeerInbox(peer.botId, maxInboxSize);
+      for (const r of rows) {
+        if (ack) {
+          store.updatePeerMessageStatus(r.id, {
+            status: 'read',
+            deliveredAt: r.deliveredAt || nowIso,
+            readAt: nowIso,
+          });
+          r.status = 'read';
+          r.deliveredAt = r.deliveredAt || nowIso;
+          r.readAt = nowIso;
+        } else if (r.status === 'sent' || r.status === 'awaiting_reply') {
+          store.updatePeerMessageStatus(r.id, { status: 'delivered', deliveredAt: nowIso });
+          r.status = 'delivered';
+          r.deliveredAt = nowIso;
+        }
+      }
+      return rows;
+    }
+    const out = peer.inbox.map((m) => ({
+      ...m,
+      status: ack ? 'read' : 'delivered',
+      deliveredAt: m.deliveredAt || nowIso,
+      readAt: ack ? nowIso : m.readAt,
+    }));
     if (ack) peer.inbox = [];
     return out;
   }
 
+  function markMessageRead(botId, msgId) {
+    const peer = peers.get(String(botId || '').trim());
+    if (!peer) return null;
+    const nowIso = new Date().toISOString();
+    if (store?.updatePeerMessageStatus) {
+      return store.updatePeerMessageStatus(msgId, { status: 'read', deliveredAt: nowIso, readAt: nowIso });
+    }
+    const found = peer.inbox.find((m) => m.id === msgId) || peer.thread.find((m) => m.id === msgId);
+    if (found) {
+      found.status = 'read';
+      found.readAt = nowIso;
+    }
+    return found || null;
+  }
+
+  function recordReply(botId, { toId = 'user', kind = 'message', summary = '', correlationId = null, clientMessageId = null, hopCount = 0 } = {}) {
+    const peer = peers.get(String(botId || '').trim());
+    if (!peer) return null;
+    const cleanClientId = clientMessageId ? sanitizePublicText(String(clientMessageId), 80) : null;
+    if (cleanClientId && store?.getPeerMessageByClientId) {
+      const existing = store.getPeerMessageByClientId(peer.botId, cleanClientId);
+      if (existing) return { duplicate: true, message: existing };
+    }
+    const nowIso = new Date().toISOString();
+    const cleanCorr = correlationId ? sanitizePublicText(String(correlationId), 80) : null;
+    const item = {
+      id: `msg_${crypto.randomUUID()}`,
+      botId: peer.botId,
+      direction: 'outbound_from_peer',
+      fromId: peer.botId,
+      fromName: peer.name,
+      toId: sanitizePublicText(toId, 48),
+      kind: sanitizePublicText(kind, 24),
+      summary: sanitizePublicText(summary, 260),
+      correlationId: cleanCorr,
+      clientMessageId: cleanClientId,
+      status: 'delivered',
+      errorReason: null,
+      hopCount: Math.max(0, Math.floor(Number(hopCount) || 0)),
+      retryCount: 0,
+      createdAt: nowIso,
+      at: nowIso,
+      deliveredAt: nowIso,
+      readAt: null,
+      repliedAt: null,
+    };
+    if (store?.savePeerMessage) {
+      store.savePeerMessage(item);
+      if (cleanCorr) store.markPeerRepliesByCorrelation(peer.botId, cleanCorr, nowIso);
+    } else {
+      peer.thread.push(item);
+      if (peer.thread.length > 80) peer.thread.splice(0, peer.thread.length - 80);
+      if (cleanCorr) {
+        for (const m of peer.thread) {
+          if (m.direction === 'inbound_to_peer' && (m.id === cleanCorr || m.correlationId === cleanCorr)) {
+            m.status = 'replied';
+            m.repliedAt = nowIso;
+          }
+        }
+      }
+    }
+    return { duplicate: false, message: item };
+  }
+
+  function getThread(botId, limit = 60) {
+    const peer = peers.get(String(botId || '').trim());
+    if (!peer) return [];
+    if (store?.listPeerThread) return store.listPeerThread(peer.botId, limit);
+    return peer.thread.slice(-limit);
+  }
+
   function isPeerOnline(botId, nowMs = Date.now()) {
     const peer = peers.get(String(botId || '').trim());
-    return Boolean(peer && nowMs - peer.lastSeenAt <= onlineTtlMs);
+    if (!peer) return false;
+    return toPublicMeta(peer, nowMs).online;
   }
 
   return {
@@ -340,12 +590,17 @@ export function createPeerGateway({
     hasPeer,
     getPeer,
     listPeers,
+    heartbeat,
+    setPeerState,
     authenticate,
     checkRateLimit,
     checkHopLimit,
     isZoneAllowed,
     enqueueInbox,
     pullInbox,
+    markMessageRead,
+    recordReply,
+    getThread,
     isPeerOnline,
   };
 }

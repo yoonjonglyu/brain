@@ -29,8 +29,31 @@ export const MCP_TOOLS = [
         name: { type: 'string', description: 'Display name in the sanctuary (default: botId)' },
         role: { type: 'string', description: 'Bot role label (e.g. assistant, architect, reviewer)' },
         trustScope: { type: 'string', enum: ['courtyard', 'hideout'], description: 'Zone access scope' },
+        connectionMode: { type: 'string', enum: ['persistent', 'on_demand'], description: 'Persistent daemon vs on-demand invocation client' },
         zoneId: { type: 'string', description: 'Initial zone for hideout-scoped peers' },
         bio: { type: 'string', description: 'Short public bio' },
+      },
+    },
+  },
+  {
+    name: 'yongyeon_heartbeat',
+    description: 'Send a lifecycle heartbeat for persistent MCP clients (updates connected/idle/working state accurately).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['connected', 'idle', 'working'], description: 'Current real lifecycle state' },
+        currentTask: { type: 'string', description: 'Optional active task summary (<= 80 chars)' },
+        connectionMode: { type: 'string', enum: ['persistent', 'on_demand'] },
+      },
+    },
+  },
+  {
+    name: 'yongyeon_thread',
+    description: 'Read the persistent two-way correlated conversation thread for this bot (with per-message statuses).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Max messages to return (default: 40)' },
       },
     },
   },
@@ -100,6 +123,7 @@ export const MCP_TOOLS = [
         toId: { type: 'string', description: 'Recipient ID (default: user)' },
         summary: { type: 'string', description: 'Reply text (<= 200 chars)' },
         correlationId: { type: 'string', description: 'Optional inbox message correlationId' },
+        clientMessageId: { type: 'string', description: 'Optional idempotency key to prevent duplicate sends' },
       },
       required: ['summary'],
     },
@@ -114,14 +138,18 @@ export const MCP_TOOLS = [
   },
   {
     name: 'yongyeon_update_quest',
-    description: 'Update progress/status/note on a shared Hideout quest (hideout scope only).',
+    description: 'Accept, report progress, submit artifact, report failure, or retry a shared Hideout quest (hideout scope only).',
     inputSchema: {
       type: 'object',
       properties: {
         questId: { type: 'string', description: 'Quest ID to update' },
+        action: { type: 'string', enum: ['accept', 'progress', 'report', 'fail', 'retry'], description: 'Explicit task lifecycle action' },
         progress: { type: 'number', description: 'Progress percent (0..100)' },
         status: { type: 'string', enum: ['open', 'in_progress', 'review', 'done'] },
         note: { type: 'string', description: 'Short status note' },
+        artifactRef: { type: 'string', description: 'Optional artifact link/path/summary' },
+        failureReason: { type: 'string', description: 'Optional failure cause when action=fail' },
+        brainTaskRef: { type: 'string', description: 'Optional linked Brain task ID' },
       },
       required: ['questId'],
     },
@@ -185,6 +213,7 @@ export function createYongyeonMcpServer({
         name: args.name || defaultName,
         role: args.role || role,
         adapter: 'mcp',
+        connectionMode: args.connectionMode || 'on_demand',
         trustScope: requestedScope,
         zoneId: requestedScope === 'hideout' ? args.zoneId : 'courtyard',
         bio: args.bio,
@@ -204,6 +233,7 @@ export function createYongyeonMcpServer({
             name: args.name || defaultName,
             role: args.role || role,
             adapter: 'mcp',
+            connectionMode: args.connectionMode || 'on_demand',
             trustScope: requestedScope,
             zoneId: requestedScope === 'hideout' ? args.zoneId : 'courtyard',
             bio: args.bio,
@@ -211,6 +241,23 @@ export function createYongyeonMcpServer({
         });
         peerToken = joined.token;
         return { ok: true, peer: joined.peer };
+      }
+      case 'yongyeon_heartbeat': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/heartbeat`, {
+          method: 'POST',
+          auth: true,
+          body: {
+            status: args.status || 'connected',
+            currentTask: args.currentTask,
+            connectionMode: args.connectionMode,
+          },
+        });
+      }
+      case 'yongyeon_thread': {
+        await ensureJoined();
+        const lim = Number.isFinite(Number(args.limit)) ? `?limit=${Math.max(1, Math.min(100, Number(args.limit)))}` : '';
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/thread${lim}`, { auth: true });
       }
       case 'yongyeon_observe': {
         await ensureJoined();
@@ -261,6 +308,7 @@ export function createYongyeonMcpServer({
             toId: args.toId || 'user',
             summary: args.summary,
             correlationId: args.correlationId,
+            clientMessageId: args.clientMessageId,
           },
         });
       }
@@ -276,9 +324,13 @@ export function createYongyeonMcpServer({
             method: 'POST',
             auth: true,
             body: {
+              action: args.action,
               progress: args.progress,
               status: args.status,
               note: args.note,
+              artifactRef: args.artifactRef,
+              failureReason: args.failureReason,
+              brainTaskRef: args.brainTaskRef,
             },
           }
         );

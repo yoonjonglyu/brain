@@ -1070,16 +1070,14 @@ function renderSpiritsRail() {
         talk.type = 'button';
         talk.className = 'btn btn-sm roster-go-btn';
         talk.textContent = '말 걸기';
-        talk.onclick = async () => {
-          const res = await api('/api/world/hideout/chat', {
-            method: 'POST',
-            body: JSON.stringify({ botId: r.id, message: '지금 어떤 작업을 진행 중인가요?' }),
-          });
-          if (res?.ok) {
-            applyWorld(res.world);
-            soundscape.playChime('greet');
-            showSpeech(res.reply);
+        talk.onclick = () => {
+          setChatTarget(r.id);
+          const inp = document.getElementById('stage-chat-input') || document.getElementById('composer-input');
+          if (inp) {
+            inp.focus();
+            inp.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
           }
+          showSpeech(`@${r.name}에게 직접 대화 모드로 전환했어요.`);
         };
         rowActions.appendChild(talk);
       }
@@ -1102,6 +1100,26 @@ function renderHideoutPanel() {
   }
   const collabList = document.getElementById('hideout-collab-list');
   if (!collabList) return;
+  if (selectedChatTargetId && selectedBotThread.length > 0) {
+    collabList.innerHTML = selectedBotThread
+      .slice(-8)
+      .reverse()
+      .map((m) => {
+        const stLabel = MSG_STATUS_LABELS[m.status] || m.status || '발신';
+        const corr = m.correlationId && m.direction === 'outbound_from_peer' ? ' · ↩' : '';
+        return `
+          <div class="collab-item">
+            <div class="collab-head">
+              <span>${escapeHtml(m.fromName || m.fromId)} → ${escapeHtml(m.toId === 'user' ? '나' : m.toId)}</span>
+              <span class="mini-chip">${escapeHtml(stLabel)}${corr}</span>
+            </div>
+            <p>${escapeHtml(m.summary)}</p>
+          </div>
+        `;
+      })
+      .join('');
+    return;
+  }
   const logs = Array.isArray(world.collabLog) ? world.collabLog.slice(0, 6) : [];
   if (logs.length === 0) {
     collabList.innerHTML = '<div class="collab-empty">봇을 소환하고 광장 모임·협업을 시작해 보세요.</div>';
@@ -1452,7 +1470,135 @@ document.getElementById('btn-doll-heartbeat')?.addEventListener('click', async (
 });
 
 let sanctuaryChatRevision = 0;
+const LIFECYCLE_LABELS = {
+  registered: '등록됨',
+  connected: '연결됨',
+  idle: '대기 중',
+  working: '작업 중',
+  disconnected: '연결 끊김',
+};
+const MODE_LABELS = {
+  builtin: '내장',
+  persistent: '상주',
+  on_demand: '호출형',
+};
+const MSG_STATUS_LABELS = {
+  sent: '발신',
+  delivered: '전달됨',
+  read: '읽음',
+  awaiting_reply: '응답 대기',
+  replied: '답변 완료',
+  failed: '실패',
+};
+let unifiedAgents = [];
+let selectedChatTargetId = '';
+let selectedBotThread = [];
+
+async function refreshUnifiedAgents() {
+  try {
+    const res = await api('/api/world/agents/unified');
+    if (res?.ok && Array.isArray(res.agents)) {
+      unifiedAgents = res.agents;
+      renderChatTargetSelect();
+    }
+  } catch {}
+}
+
+function renderChatTargetSelect() {
+  const selects = [
+    document.getElementById('stage-chat-target'),
+    document.getElementById('composer-chat-target'),
+  ].filter(Boolean);
+  if (selects.length === 0) return;
+  const opts = [
+    '<option value="">💬 일반 (Aria)</option>',
+    '<option value="__all__">📢 전체 (@all)</option>',
+  ];
+  for (const a of unifiedAgents) {
+    const st = LIFECYCLE_LABELS[a.lifecycleState] || a.lifecycleState || '등록됨';
+    const mode = MODE_LABELS[a.connectionMode] || a.connectionMode || '';
+    const unread = a.unreadCount > 0 ? ` · 미읽음 ${a.unreadCount}` : '';
+    opts.push(`<option value="${escapeHtml(a.id)}">@${escapeHtml(a.name)} [${escapeHtml(mode)}·${escapeHtml(st)}${unread}]</option>`);
+  }
+  const html = opts.join('');
+  for (const sel of selects) {
+    const prev = selectedChatTargetId || sel.value || '';
+    sel.innerHTML = html;
+    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  }
+  selectedChatTargetId = selects[0].value;
+  const target = unifiedAgents.find((a) => a.id === selectedChatTargetId);
+  const ph = selectedChatTargetId === '__all__'
+    ? '전체 캐릭터에게 동시에 메시지 보내기 (@all)...'
+    : target
+    ? `@${target.name}에게 직접 메시지 보내기 (${target.canReceiveRealtime ? '실시간 가능' : '수신함 보관'})...`
+    : 'Aria에게 바로 말을 걸어보세요...';
+  for (const inp of [document.getElementById('stage-chat-input'), document.getElementById('composer-input')]) {
+    if (inp) inp.placeholder = ph;
+  }
+}
+
+function setChatTarget(botId) {
+  selectedChatTargetId = String(botId || '');
+  renderChatTargetSelect();
+  void refreshSelectedBotThread(selectedChatTargetId);
+}
+
+async function refreshSelectedBotThread(botId) {
+  if (!botId || botId === '__all__') {
+    selectedBotThread = [];
+    renderHideoutPanel();
+    return;
+  }
+  try {
+    const res = await api(`/api/world/hideout/threads/${encodeURIComponent(botId)}?limit=12`);
+    if (res?.ok && Array.isArray(res.messages)) {
+      selectedBotThread = res.messages;
+      renderHideoutPanel();
+    }
+  } catch {}
+}
+
 async function sendSanctuaryChat(text) {
+  const targetId = selectedChatTargetId || document.getElementById('stage-chat-target')?.value || document.getElementById('composer-chat-target')?.value || '';
+  if (targetId === '__all__') {
+    const clientMessageId = `all_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const res = await api('/api/world/hideout/broadcast', {
+      method: 'POST',
+      body: JSON.stringify({ message: text, clientMessageId }),
+    });
+    if (!res?.ok) {
+      showSpeech(`⚠️ 전체 메시지 전송 실패: ${res?.error || 'unknown error'}`);
+      return;
+    }
+    if (res.world) applyWorld(res.world);
+    showSpeech(`📢 ${res.reply}`);
+    await refreshUnifiedAgents();
+    return;
+  }
+  if (targetId) {
+    const clientMessageId = `ui_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const res = await api('/api/world/hideout/chat', {
+      method: 'POST',
+      body: JSON.stringify({ botId: targetId, message: text, clientMessageId }),
+    });
+    if (!res?.ok) {
+      showSpeech(`⚠️ 메시지 전송 실패: ${res?.error || 'unknown error'}`);
+      return;
+    }
+    if (res.world) applyWorld(res.world);
+    const stLabel = MSG_STATUS_LABELS[res.message?.status] || '발신';
+    showSpeech(`[@${res.botName} · ${stLabel}] ${res.reply}`);
+    if (stage?.mode === '3d') {
+      stage.reactBot?.(targetId, {
+        reaction: res.pendingPeerReply ? 'thinking' : 'speak',
+        bubbleText: res.pendingPeerReply ? '확인 중...' : res.reply,
+        lookAtId: 'user',
+      });
+    }
+    await Promise.all([refreshUnifiedAgents(), refreshSelectedBotThread(targetId)]);
+    return;
+  }
   const revision = ++sanctuaryChatRevision;
   const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
   if (!res?.ok) return;
@@ -1464,6 +1610,12 @@ async function sendSanctuaryChat(text) {
   }
   void refreshBrief().catch(() => {});
 }
+document.getElementById('stage-chat-target')?.addEventListener('change', (ev) => {
+  setChatTarget(ev.target.value);
+});
+document.getElementById('composer-chat-target')?.addEventListener('change', (ev) => {
+  setChatTarget(ev.target.value);
+});
 document.getElementById('stage-chat-form')?.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   if (voiceReplyEnabled) void sanctuaryLipSync.unlockAudio();
@@ -1880,11 +2032,44 @@ async function boot() {
       }
     } catch {}
   });
+  es.addEventListener('peer_state', () => {
+    void refreshUnifiedAgents();
+  });
+  es.addEventListener('character_react', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (!data?.botId) return;
+      if (stage?.mode === '3d') {
+        stage.reactBot?.(data.botId, {
+          reaction: data.reaction || 'speak',
+          bubbleText: data.bubbleText || '',
+          lookAtId: data.lookAtId || 'user',
+          durationMs: data.durationMs || 6000,
+        });
+      }
+      if (data.reaction === 'speak' || data.reaction === 'celebrate') {
+        soundscape.playChime?.(data.reaction === 'celebrate' ? 'celebrate' : 'greet');
+      }
+      if (selectedChatTargetId && selectedChatTargetId === data.botId) {
+        void refreshSelectedBotThread(selectedChatTargetId);
+      }
+      void refreshUnifiedAgents();
+    } catch {}
+  });
+  void refreshUnifiedAgents();
   es.addEventListener('collab', (ev) => {
     try {
       const data = JSON.parse(ev.data);
       if (data?.fromId && data?.toId) {
         stage?.triggerCollabBeam?.(data.fromId, data.toId, data.kind === 'task_assigned' ? 0xfbbf24 : 0x62d8b4);
+        if (stage?.mode === '3d' && data.fromId !== 'user' && data.fromId !== 'aria') {
+          stage.reactBot?.(data.fromId, {
+            reaction: data.kind === 'result_reported' ? 'celebrate' : data.kind === 'task_assigned' ? 'working' : 'speak',
+            bubbleText: data.summary || '',
+            lookAtId: data.toId,
+            durationMs: 5500,
+          });
+        }
       }
       soundscape.playChime('jade');
     } catch {}

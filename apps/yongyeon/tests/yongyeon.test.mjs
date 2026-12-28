@@ -1326,7 +1326,7 @@ test('Peer Gateway enforces scoped tokens, anti-impersonation, courtyard lock, h
     const regHermes = await (await fetch(`${baseUrl}/api/world/peers/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ botId: 'hermes', name: 'Hermes', trustScope: 'hideout', adapter: 'mcp' }),
+      body: JSON.stringify({ botId: 'hermes', name: 'Hermes', trustScope: 'hideout', adapter: 'mcp', connectionMode: 'persistent' }),
     })).json();
     assert.equal(regHermes.ok, true);
     assert.ok(regHermes.token);
@@ -1451,7 +1451,7 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
     assert.equal(init.result.serverInfo.name, 'yongyeon-hideout-mcp');
 
     const tools = await send(2, 'tools/list');
-    assert.equal(tools.result.tools.length, 10);
+    assert.equal(tools.result.tools.length, 12);
 
     const join = await send(3, 'tools/call', { name: 'yongyeon_join', arguments: { role: 'assistant' } });
     assert.equal(join.result.isError, false);

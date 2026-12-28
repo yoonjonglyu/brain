@@ -1988,6 +1988,99 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/hideout/broadcast' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const message = String(body?.message || '').trim();
+        if (!message) {
+          sendJson(res, 400, { ok: false, error: 'message is required' });
+          return;
+        }
+        const baseClientId = body?.clientMessageId ? String(body.clientMessageId).trim().slice(0, 56) : null;
+        const bots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
+        kernel.act({ type: 'speak', actorId: 'user', text: `@전체 ${message}` });
+        kernel.act({
+          type: 'collab_event',
+          actorId: 'user',
+          envelopeId: baseClientId ? `bcast_${baseClientId}` : `bcast_${Date.now()}`,
+          kind: 'message',
+          fromId: 'user',
+          toId: 'all',
+          summary: message,
+          worldLocal: true,
+        });
+        const results = [];
+        let realtimeCount = 0;
+        let queuedOfflineCount = 0;
+        for (const bot of bots) {
+          if (peerGateway.hasPeer(bot.id)) {
+            const enq = peerGateway.enqueueInbox(bot.id, {
+              fromId: 'user',
+              fromName: '주인님',
+              kind: 'message',
+              summary: message,
+              clientMessageId: baseClientId ? `${baseClientId}:${bot.id}` : null,
+              hopCount: 0,
+            });
+            const meta = peerGateway.getPeer(bot.id);
+            if (meta?.canReceiveRealtime) realtimeCount += 1;
+            else queuedOfflineCount += 1;
+            results.push({
+              botId: bot.id,
+              name: bot.name,
+              external: true,
+              duplicate: Boolean(enq.duplicate),
+              status: enq.message?.status || 'sent',
+              connectionMode: meta?.connectionMode || 'on_demand',
+              lifecycleState: meta?.lifecycleState || 'registered',
+            });
+            broadcast('character_react', {
+              botId: bot.id,
+              lookAtId: 'user',
+              reaction: meta?.canReceiveRealtime ? 'thinking' : 'wave',
+              bubbleText: meta?.canReceiveRealtime ? '전체 메시지 확인 중...' : '수신함에 보관됨',
+              correlationId: enq.message?.correlationId || enq.message?.id || null,
+              lifecycleState: meta?.lifecycleState || 'registered',
+            });
+          } else {
+            realtimeCount += 1;
+            results.push({
+              botId: bot.id,
+              name: bot.name,
+              external: false,
+              duplicate: false,
+              status: 'delivered',
+              connectionMode: 'builtin',
+              lifecycleState: bot.state?.status === 'working' ? 'working' : 'idle',
+            });
+            broadcast('character_react', {
+              botId: bot.id,
+              lookAtId: 'user',
+              reaction: 'wave',
+              bubbleText: '네, 들었어요!',
+              lifecycleState: bot.state?.status === 'working' ? 'working' : 'idle',
+            });
+          }
+        }
+        broadcast('collab', {
+          fromId: 'user',
+          toId: 'all',
+          kind: 'message',
+          summary: sanitizePublicText(message, 200),
+          worldLocal: true,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          deliveredCount: results.length,
+          realtimeCount,
+          queuedOfflineCount,
+          bots: results,
+          reply: `전체 메시지 전달 완료 (${results.length}명: 실시간 ${realtimeCount} · 수신함 보관 ${queuedOfflineCount})`,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
       if (pathname === '/api/world/hideout/chat' && method === 'POST') {
         lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
@@ -2000,24 +2093,41 @@ export function createYongyeonServer({
         }
         kernel.act({ type: 'speak', actorId: 'user', text: `@${bot.name} ${message}` });
         if (peerGateway.hasPeer(bot.id)) {
-          peerGateway.enqueueInbox(bot.id, {
+          const enq = peerGateway.enqueueInbox(bot.id, {
             fromId: 'user',
             fromName: '주인님',
             kind: 'message',
             summary: message,
+            correlationId: body?.correlationId || null,
+            clientMessageId: body?.clientMessageId || null,
             hopCount: 0,
           });
-          const online = peerGateway.isPeerOnline(bot.id);
-          const reply = online
+          const meta = peerGateway.getPeer(bot.id);
+          const online = Boolean(meta?.online);
+          const msg = enq.message;
+          const reply = enq.duplicate
+            ? `${bot.name}에게 이미 전달된 메시지예요 (중복 방지됨).`
+            : meta?.canReceiveRealtime
             ? `${bot.name} 수신함에 메시지를 전달했어요. 실시간 응답을 기다리고 있어요.`
-            : `${bot.name}은(는) 현재 오프라인이에요. 메시지는 수신함에 보관해 두었어요.`;
+            : `${bot.name}은(는) 현재 호출형/오프라인 상태예요. 메시지는 안전하게 보관해 두었어요.`;
+          broadcast('character_react', {
+            botId: bot.id,
+            lookAtId: 'user',
+            reaction: meta?.canReceiveRealtime ? 'thinking' : 'wave',
+            bubbleText: meta?.canReceiveRealtime ? '메시지를 읽는 중...' : '수신함에 보관됨',
+            correlationId: msg?.correlationId || msg?.id || null,
+            lifecycleState: meta?.lifecycleState || 'registered',
+          });
           sendJson(res, 200, {
             ok: true,
             botId: bot.id,
             botName: bot.name,
             deliveredToPeerInbox: true,
+            duplicate: Boolean(enq.duplicate),
+            message: msg,
+            peerState: meta,
             peerOnline: online,
-            pendingPeerReply: online,
+            pendingPeerReply: Boolean(meta?.canReceiveRealtime),
             reply,
             world: kernel.getViewModel(),
           });
@@ -2041,12 +2151,26 @@ export function createYongyeonServer({
           summary: replyInfo.reply,
           worldLocal: bot.provenance !== 'brain-session',
         });
+        broadcast('character_react', {
+          botId: bot.id,
+          lookAtId: 'user',
+          reaction: 'speak',
+          bubbleText: sanitizePublicText(replyInfo.reply, 100),
+          lifecycleState: 'idle',
+        });
         sendJson(res, 200, {
           ok: true,
           botId: bot.id,
           botName: bot.name,
           reply: replyInfo.reply,
           emote: replyInfo.emote,
+          message: {
+            id: `local_${Date.now()}`,
+            status: 'replied',
+            summary: message,
+            reply: replyInfo.reply,
+            correlationId: body?.correlationId || null,
+          },
           world: kernel.getViewModel(),
         });
         return;
@@ -2110,6 +2234,75 @@ export function createYongyeonServer({
           passportId,
           passports: passportAuthority.listPassports(),
         });
+        return;
+      }
+
+      if (pathname === '/api/world/agents/unified' && method === 'GET') {
+        const bots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
+        const peerMap = new Map(peerGateway.listPeers().map((p) => [p.botId, p]));
+        const agents = bots.map((b) => {
+          const peer = peerMap.get(b.id);
+          if (peer) {
+            return {
+              id: b.id,
+              name: b.name,
+              role: peer.role,
+              adapter: peer.adapter,
+              connectionMode: peer.connectionMode,
+              lifecycleState: peer.lifecycleState,
+              canReceiveRealtime: peer.canReceiveRealtime,
+              online: peer.online,
+              unreadCount: peer.unreadCount,
+              lastSeenAt: peer.lastSeenAt,
+              lastHeartbeatAt: peer.lastHeartbeatAt,
+              trustScope: peer.trustScope,
+              zoneId: b.zoneId,
+              currentTask: b.state?.currentTask || null,
+              capabilities: peer.capabilities,
+              webhookConfigured: peer.webhookConfigured,
+              provenance: 'external-peer',
+            };
+          }
+          const isWorking = b.state?.status === 'working';
+          return {
+            id: b.id,
+            name: b.name,
+            role: b.state?.role || 'assistant',
+            adapter: b.provenance === 'brain-session' ? 'brain-session' : 'builtin',
+            connectionMode: 'builtin',
+            lifecycleState: isWorking ? 'working' : 'idle',
+            canReceiveRealtime: true,
+            online: true,
+            unreadCount: 0,
+            lastSeenAt: new Date().toISOString(),
+            lastHeartbeatAt: null,
+            trustScope: 'hideout',
+            zoneId: b.zoneId,
+            currentTask: b.state?.currentTask || null,
+            capabilities: ['chat', 'emote', 'move', 'quests'],
+            webhookConfigured: false,
+            provenance: b.provenance || 'world-local',
+          };
+        });
+        sendJson(res, 200, { ok: true, agents });
+        return;
+      }
+
+      const hideoutThreadMatch = pathname.match(/^\/api\/world\/hideout\/threads\/([^/]+)$/);
+      if (hideoutThreadMatch && method === 'GET') {
+        const botId = decodeURIComponent(hideoutThreadMatch[1]);
+        const limit = Math.max(1, Math.min(100, Number(parsedUrl.searchParams.get('limit')) || 50));
+        const messages = peerGateway.hasPeer(botId) ? peerGateway.getThread(botId, limit) : [];
+        const peer = peerGateway.getPeer(botId);
+        sendJson(res, 200, { ok: true, botId, peer, messages });
+        return;
+      }
+
+      const questLogsMatch = pathname.match(/^\/api\/world\/quests\/([^/]+)\/logs$/);
+      if (questLogsMatch && method === 'GET') {
+        const questId = decodeURIComponent(questLogsMatch[1]);
+        const logs = kernel.store.listQuestLogs ? kernel.store.listQuestLogs(questId, 50) : [];
+        sendJson(res, 200, { ok: true, questId, logs });
         return;
       }
 
@@ -2369,22 +2562,88 @@ export function createYongyeonServer({
           }
           lastUserActivityAt = Date.now();
           const body = await readJsonBody(req);
-          const isComplete = body?.status === 'done';
+          const action = String(body?.action || '').toLowerCase();
+          let nextStatus = body?.status;
+          let nextProgress = body?.progress;
+          let claimAssignee = body?.claim ? botId : undefined;
+          let eventType = action || 'update';
+          if (action === 'accept') {
+            nextStatus = 'in_progress';
+            claimAssignee = botId;
+            if (nextProgress === undefined) nextProgress = 5;
+          } else if (action === 'report') {
+            nextStatus = body?.status === 'done' ? 'done' : 'review';
+            if (nextProgress === undefined) nextProgress = 100;
+          } else if (action === 'fail') {
+            nextStatus = 'open';
+          } else if (action === 'retry') {
+            nextStatus = 'in_progress';
+            claimAssignee = botId;
+          }
+          const isComplete = nextStatus === 'done';
+          const noteText = body?.note || body?.failureReason || (body?.artifactRef ? `artifact: ${body.artifactRef}` : undefined);
           const resAct = kernel.act(
             isComplete
-              ? { type: 'complete_quest', actorId: botId, questId, note: body?.note }
-              : { type: 'update_quest', actorId: botId, questId, progress: body?.progress, status: body?.status, note: body?.note, assigneeId: body?.claim ? botId : undefined }
+              ? { type: 'complete_quest', actorId: botId, questId, note: noteText }
+              : { type: 'update_quest', actorId: botId, questId, progress: nextProgress, status: nextStatus, note: noteText, assigneeId: claimAssignee }
           );
           if (!resAct.ok) {
             sendJson(res, 400, { ok: false, error: resAct.violations.join('; ') });
             return;
           }
-          sendJson(res, 200, { ok: true, botId, quests: kernel.getState().quests || [], world: kernel.getViewModel() });
+          let logEntry = null;
+          if (kernel.store.appendQuestLog) {
+            logEntry = kernel.store.appendQuestLog({
+              questId,
+              actorId: botId,
+              eventType,
+              status: nextStatus || null,
+              progress: Number.isFinite(Number(nextProgress)) ? Number(nextProgress) : null,
+              note: body?.note ? sanitizePublicText(body.note, 200) : null,
+              artifactRef: body?.artifactRef ? sanitizePublicText(body.artifactRef, 200) : null,
+              failureReason: body?.failureReason ? sanitizePublicText(body.failureReason, 200) : null,
+              brainTaskRef: body?.brainTaskRef ? sanitizePublicText(body.brainTaskRef, 80) : null,
+            });
+          }
+          if (action === 'accept' || action === 'retry' || action === 'progress') {
+            peerGateway.setPeerState(botId, 'working');
+          } else if (action === 'report' || isComplete || action === 'fail') {
+            peerGateway.setPeerState(botId, 'idle');
+          }
+          broadcast('character_react', {
+            botId,
+            lookAtId: 'user',
+            reaction: action === 'fail' ? 'error' : action === 'report' || isComplete ? 'celebrate' : 'working',
+            bubbleText: sanitizePublicText(
+              body?.note || (action === 'accept' ? '작업을 수락했어요!' : action === 'report' ? '결과를 보고했어요!' : action === 'fail' ? '작업 중 문제가 생겼어요.' : '작업 진행 중'),
+              80
+            ),
+            lifecycleState: peerGateway.getPeer(botId)?.lifecycleState || 'idle',
+          });
+          sendJson(res, 200, { ok: true, botId, log: logEntry, quests: kernel.getState().quests || [], world: kernel.getViewModel() });
           return;
         }
       }
 
-      const peerActionMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/(observe|inbox|act|feedback|reply)$/);
+      const peerReadMsgMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/messages\/([^/]+)\/read$/);
+      if (peerReadMsgMatch && method === 'POST') {
+        const botId = decodeURIComponent(peerReadMsgMatch[1]);
+        const msgId = decodeURIComponent(peerReadMsgMatch[2]);
+        const auth = peerGateway.authenticate(botId, req.headers.authorization);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { ok: false, error: auth.error });
+          return;
+        }
+        const updated = peerGateway.markMessageRead(botId, msgId);
+        if (!updated) {
+          sendJson(res, 404, { ok: false, error: `Message '${msgId}' not found` });
+          return;
+        }
+        sendJson(res, 200, { ok: true, botId, message: updated });
+        return;
+      }
+
+      const peerActionMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/(observe|inbox|thread|heartbeat|act|feedback|reply)$/);
       if (peerActionMatch) {
         const botId = decodeURIComponent(peerActionMatch[1]);
         const sub = peerActionMatch[2];
@@ -2420,7 +2679,43 @@ export function createYongyeonServer({
         if (sub === 'inbox' && method === 'GET') {
           const ack = parsedUrl.searchParams.get('ack') === 'true';
           const messages = peerGateway.pullInbox(botId, { ack });
-          sendJson(res, 200, { ok: true, botId, messages });
+          sendJson(res, 200, { ok: true, botId, peer: peerGateway.getPeer(botId), messages });
+          return;
+        }
+
+        if (sub === 'thread' && method === 'GET') {
+          const limit = Math.max(1, Math.min(100, Number(parsedUrl.searchParams.get('limit')) || 40));
+          const messages = peerGateway.getThread(botId, limit);
+          sendJson(res, 200, { ok: true, botId, peer: peerGateway.getPeer(botId), messages });
+          return;
+        }
+
+        if (sub === 'heartbeat' && method === 'POST') {
+          const body = await readJsonBody(req);
+          const updated = peerGateway.heartbeat(botId, {
+            status: body?.status || 'connected',
+            connectionMode: body?.connectionMode || null,
+          });
+          const cur = kernel.getState().entities.find((e) => e.id === botId);
+          if (cur && (body?.currentTask !== undefined || body?.status)) {
+            const worldStatus = updated?.lifecycleState === 'working' ? 'working' : 'idle';
+            kernel.act({
+              type: 'register_bot',
+              actorId: botId,
+              botId,
+              name: cur.name,
+              zoneId: cur.zoneId,
+              role: cur.state?.role || peer.role,
+              accentColor: cur.state?.accentColor || peer.accentColor,
+              bio: cur.state?.bio || peer.bio,
+              provenance: 'external-peer',
+              status: worldStatus,
+              mood: worldStatus === 'working' ? '집중' : '대기',
+              currentTask: body?.currentTask !== undefined ? body.currentTask : cur.state?.currentTask ?? null,
+            });
+          }
+          broadcast('peer_state', { botId, peer: updated });
+          sendJson(res, 200, { ok: true, botId, peer: updated });
           return;
         }
 
@@ -2527,12 +2822,29 @@ export function createYongyeonServer({
               hopCount: hop.hopCount + 1,
             });
           }
+          const recorded = peerGateway.recordReply(botId, {
+            toId,
+            kind,
+            summary,
+            correlationId: body?.correlationId || null,
+            clientMessageId: body?.clientMessageId || null,
+            hopCount: hop.hopCount,
+          });
           broadcast('collab', {
             fromId: botId,
             toId,
             kind,
             summary: sanitizePublicText(summary, 200),
+            correlationId: body?.correlationId || null,
             worldLocal: false,
+          });
+          broadcast('character_react', {
+            botId,
+            lookAtId: toId,
+            reaction: kind === 'result_reported' ? 'celebrate' : kind === 'help_requested' ? 'thinking' : 'speak',
+            bubbleText: sanitizePublicText(summary, 100),
+            correlationId: body?.correlationId || null,
+            lifecycleState: peerGateway.getPeer(botId)?.lifecycleState || 'idle',
           });
           sendJson(res, 200, {
             ok: true,
@@ -2540,6 +2852,8 @@ export function createYongyeonServer({
             kind,
             toId,
             hopCount: hop.hopCount,
+            duplicate: Boolean(recorded?.duplicate),
+            message: recorded?.message || null,
             world: kernel.getViewModel(),
           });
           return;

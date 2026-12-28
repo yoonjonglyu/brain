@@ -77,11 +77,50 @@ export class SqliteWorldStore {
       getTrace: this.db.prepare('SELECT * FROM rollout_traces WHERE id = ?'),
       listTraces: this.db.prepare('SELECT * FROM rollout_traces ORDER BY created_at DESC LIMIT ?'),
       upsertPeer: this.db.prepare(
-        'INSERT INTO registered_peers (bot_id, name, role, adapter, trust_scope, accent_color, bio, capabilities_json, token_hash_hex, registered_at, last_seen_at, webhook_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET name = excluded.name, role = excluded.role, adapter = excluded.adapter, trust_scope = excluded.trust_scope, accent_color = excluded.accent_color, bio = excluded.bio, capabilities_json = excluded.capabilities_json, token_hash_hex = excluded.token_hash_hex, last_seen_at = excluded.last_seen_at, webhook_url = excluded.webhook_url'
+        'INSERT INTO registered_peers (bot_id, name, role, adapter, trust_scope, accent_color, bio, capabilities_json, token_hash_hex, registered_at, last_seen_at, webhook_url, connection_mode, lifecycle_state, last_heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET name = excluded.name, role = excluded.role, adapter = excluded.adapter, trust_scope = excluded.trust_scope, accent_color = excluded.accent_color, bio = excluded.bio, capabilities_json = excluded.capabilities_json, token_hash_hex = excluded.token_hash_hex, last_seen_at = excluded.last_seen_at, webhook_url = excluded.webhook_url, connection_mode = excluded.connection_mode, lifecycle_state = excluded.lifecycle_state, last_heartbeat_at = excluded.last_heartbeat_at'
       ),
       deletePeer: this.db.prepare('DELETE FROM registered_peers WHERE bot_id = ?'),
       listPeers: this.db.prepare('SELECT * FROM registered_peers ORDER BY registered_at ASC'),
       touchPeer: this.db.prepare('UPDATE registered_peers SET last_seen_at = ? WHERE bot_id = ?'),
+      updatePeerLifecycle: this.db.prepare(
+        'UPDATE registered_peers SET lifecycle_state = ?, last_heartbeat_at = ?, last_seen_at = ?, connection_mode = ? WHERE bot_id = ?'
+      ),
+      insertPeerMessage: this.db.prepare(
+        `INSERT INTO peer_messages (
+          id, bot_id, direction, from_id, from_name, to_id, kind, summary,
+          correlation_id, client_message_id, status, error_reason,
+          hop_count, retry_count, created_at, delivered_at, read_at, replied_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ),
+      getPeerMessageById: this.db.prepare('SELECT * FROM peer_messages WHERE id = ?'),
+      getPeerMessageByClientId: this.db.prepare(
+        'SELECT * FROM peer_messages WHERE bot_id = ? AND client_message_id = ?'
+      ),
+      listPeerInbox: this.db.prepare(
+        `SELECT * FROM peer_messages
+         WHERE bot_id = ? AND direction = 'inbound_to_peer' AND status IN ('sent', 'delivered', 'awaiting_reply')
+         ORDER BY created_at ASC LIMIT ?`
+      ),
+      listPeerThread: this.db.prepare(
+        `SELECT * FROM peer_messages WHERE bot_id = ? ORDER BY created_at DESC LIMIT ?`
+      ),
+      updatePeerMessageStatus: this.db.prepare(
+        `UPDATE peer_messages SET status = ?, error_reason = COALESCE(?, error_reason),
+         delivered_at = COALESCE(?, delivered_at), read_at = COALESCE(?, read_at),
+         replied_at = COALESCE(?, replied_at), retry_count = COALESCE(?, retry_count)
+         WHERE id = ?`
+      ),
+      markPeerRepliesByCorrelation: this.db.prepare(
+        `UPDATE peer_messages SET status = 'replied', replied_at = COALESCE(replied_at, ?)
+         WHERE bot_id = ? AND direction = 'inbound_to_peer' AND (id = ? OR correlation_id = ?)`
+      ),
+      insertQuestLog: this.db.prepare(
+        `INSERT INTO quest_logs (id, quest_id, actor_id, event_type, status, progress, note, artifact_ref, failure_reason, brain_task_ref, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ),
+      listQuestLogs: this.db.prepare(
+        'SELECT * FROM quest_logs WHERE quest_id = ? ORDER BY created_at DESC LIMIT ?'
+      ),
       upsertPassport: this.db.prepare(
         'INSERT INTO visitor_passports (passport_id, issuer_pubkey, capsule_json, expires_at, revoked, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(passport_id) DO UPDATE SET revoked = excluded.revoked'
       ),
@@ -424,6 +463,60 @@ export class SqliteWorldStore {
     try {
       this.db.exec('ALTER TABLE registered_peers ADD COLUMN webhook_url TEXT;');
     } catch {}
+    try {
+      this.db.exec("ALTER TABLE registered_peers ADD COLUMN connection_mode TEXT NOT NULL DEFAULT 'on_demand';");
+    } catch {}
+    try {
+      this.db.exec("ALTER TABLE registered_peers ADD COLUMN lifecycle_state TEXT NOT NULL DEFAULT 'registered';");
+    } catch {}
+    try {
+      this.db.exec('ALTER TABLE registered_peers ADD COLUMN last_heartbeat_at TEXT;');
+    } catch {}
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS peer_messages (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        from_id TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        to_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        correlation_id TEXT,
+        client_message_id TEXT,
+        status TEXT NOT NULL,
+        error_reason TEXT,
+        hop_count INTEGER NOT NULL DEFAULT 0,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        delivered_at TEXT,
+        read_at TEXT,
+        replied_at TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_peer_messages_dedup
+        ON peer_messages (bot_id, client_message_id)
+        WHERE client_message_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_peer_messages_bot_created
+        ON peer_messages (bot_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_peer_messages_corr
+        ON peer_messages (bot_id, correlation_id);
+
+      CREATE TABLE IF NOT EXISTS quest_logs (
+        id TEXT PRIMARY KEY,
+        quest_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        status TEXT,
+        progress INTEGER,
+        note TEXT,
+        artifact_ref TEXT,
+        failure_reason TEXT,
+        brain_task_ref TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_quest_logs_quest
+        ON quest_logs (quest_id, created_at DESC);
+    `);
   }
 
   loadOrInit(seedOptions = {}) {
@@ -597,7 +690,10 @@ export class SqliteWorldStore {
       record.tokenHashHex,
       record.registeredAt,
       record.lastSeenAt,
-      record.webhookUrl || null
+      record.webhookUrl || null,
+      record.connectionMode || 'on_demand',
+      record.lifecycleState || 'registered',
+      record.lastHeartbeatAt || null
     );
   }
 
@@ -619,11 +715,135 @@ export class SqliteWorldStore {
       registeredAt: r.registered_at,
       lastSeenAt: r.last_seen_at,
       webhookUrl: r.webhook_url || null,
+      connectionMode: r.connection_mode || 'on_demand',
+      lifecycleState: r.lifecycle_state || 'registered',
+      lastHeartbeatAt: r.last_heartbeat_at || null,
     }));
   }
 
   touchPeerLastSeen(botId, iso) {
     this._stmts.touchPeer.run(iso, botId);
+  }
+
+  updatePeerLifecycle(botId, { lifecycleState, lastHeartbeatAt, lastSeenAt, connectionMode }) {
+    this._stmts.updatePeerLifecycle.run(
+      lifecycleState || 'registered',
+      lastHeartbeatAt || null,
+      lastSeenAt || new Date().toISOString(),
+      connectionMode || 'on_demand',
+      botId
+    );
+  }
+
+  _mapPeerMessageRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      botId: r.bot_id,
+      direction: r.direction,
+      fromId: r.from_id,
+      fromName: r.from_name,
+      toId: r.to_id,
+      kind: r.kind,
+      summary: r.summary,
+      correlationId: r.correlation_id || null,
+      clientMessageId: r.client_message_id || null,
+      status: r.status,
+      errorReason: r.error_reason || null,
+      hopCount: r.hop_count || 0,
+      retryCount: r.retry_count || 0,
+      createdAt: r.created_at,
+      at: r.created_at,
+      deliveredAt: r.delivered_at || null,
+      readAt: r.read_at || null,
+      repliedAt: r.replied_at || null,
+    };
+  }
+
+  savePeerMessage(msg) {
+    this._stmts.insertPeerMessage.run(
+      msg.id,
+      msg.botId,
+      msg.direction,
+      msg.fromId,
+      msg.fromName,
+      msg.toId,
+      msg.kind,
+      msg.summary,
+      msg.correlationId || null,
+      msg.clientMessageId || null,
+      msg.status || 'sent',
+      msg.errorReason || null,
+      msg.hopCount || 0,
+      msg.retryCount || 0,
+      msg.createdAt,
+      msg.deliveredAt || null,
+      msg.readAt || null,
+      msg.repliedAt || null
+    );
+    return msg;
+  }
+
+  getPeerMessageById(id) {
+    return this._mapPeerMessageRow(this._stmts.getPeerMessageById.get(id));
+  }
+
+  getPeerMessageByClientId(botId, clientMessageId) {
+    if (!clientMessageId) return null;
+    return this._mapPeerMessageRow(this._stmts.getPeerMessageByClientId.get(botId, clientMessageId));
+  }
+
+  listPeerInbox(botId, limit = 40) {
+    return this._stmts.listPeerInbox.all(botId, limit).map((r) => this._mapPeerMessageRow(r));
+  }
+
+  listPeerThread(botId, limit = 60) {
+    return this._stmts.listPeerThread.all(botId, limit).map((r) => this._mapPeerMessageRow(r)).reverse();
+  }
+
+  updatePeerMessageStatus(id, { status, errorReason = null, deliveredAt = null, readAt = null, repliedAt = null, retryCount = null }) {
+    this._stmts.updatePeerMessageStatus.run(status, errorReason, deliveredAt, readAt, repliedAt, retryCount, id);
+    return this.getPeerMessageById(id);
+  }
+
+  markPeerRepliesByCorrelation(botId, correlationId, iso = new Date().toISOString()) {
+    if (!correlationId) return;
+    this._stmts.markPeerRepliesByCorrelation.run(iso, botId, correlationId, correlationId);
+  }
+
+  appendQuestLog(entry) {
+    const id = entry.id || `qlog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const createdAt = entry.createdAt || new Date().toISOString();
+    this._stmts.insertQuestLog.run(
+      id,
+      entry.questId,
+      entry.actorId || 'system',
+      entry.eventType || 'update',
+      entry.status || null,
+      Number.isFinite(entry.progress) ? entry.progress : null,
+      entry.note || null,
+      entry.artifactRef || null,
+      entry.failureReason || null,
+      entry.brainTaskRef || null,
+      createdAt
+    );
+    return { ...entry, id, createdAt };
+  }
+
+  listQuestLogs(questId, limit = 40) {
+    return this._stmts.listQuestLogs.all(questId, limit).map((r) => ({
+      id: r.id,
+      questId: r.quest_id,
+      actorId: r.actor_id,
+      eventType: r.event_type,
+      status: r.status || null,
+      progress: r.progress ?? null,
+      note: r.note || null,
+      artifactRef: r.artifact_ref || null,
+      failureReason: r.failure_reason || null,
+      brainTaskRef: r.brain_task_ref || null,
+      createdAt: r.created_at,
+    }));
   }
 
   savePassport({ passportId, issuerPubKey, capsule, expiresAt, revoked = false, usedAt = null }) {
