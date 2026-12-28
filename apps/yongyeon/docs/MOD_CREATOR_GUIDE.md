@@ -34,7 +34,8 @@ my-tea-house/
 └── content/
     ├── world.json         # 추가 구역(zones), 오브젝트(objects), NPC(npcs)
     ├── quests.json        # 정적 상태 머신(FSM) 퀘스트 및 보상
-    └── dialogues.json     # 정적 대화 트리(nodes & choices)
+    ├── dialogues.json     # 정적 대화 트리(nodes & choices)
+    └── avatars.json       # (선택) 커스텀 아바타 프리셋(Aria / AI 에이전트 슬롯)
 ```
 
 ## 3. 커스텀 3D `.glb` 프롭 연결 (`meshRef`)
@@ -44,7 +45,16 @@ my-tea-house/
 3. `content/world.json`의 오브젝트에 `"meshRef": "assets/lantern.glb"`를 지정합니다.
 4. `yongyeon mod pack`으로 패키징하면 `files[]` 해시가 자동 계산되며, 런타임은 격리된 `/api/mods/assets/:sha256` 엔드포인트(`CSP: default-src 'none'`)로 3D 스테이지에 로드합니다. 로드 실패 시 자동으로 프로시저럴 폴백 메시로 표시됩니다.
 
-## 4. 플랫폼 중립성 및 보안 규칙
+## 4. 커스텀 아바타 프리셋 (`avatar.preset`)
+
+1. `assets/gemini.vrm` 등 VRM/GLB 파일(25 MiB 이하, 외부 URI 없음)을 추가하고 `capabilities`에 `"asset.render"`, `"avatar.preset"`을 선언합니다.
+2. `manifest.json`의 `entries`에 `"avatars": "content/avatars.json"`을 지정합니다.
+3. `content/avatars.json`에 항목을 추가합니다.
+   - `"archetype"` **생략**: 좌측 모드 HUD에서 착용 시 메인(Aria) 아바타를 교체합니다.
+   - `"archetype"` **지정** (예: `"gemini"`, `"claude"`, `"codex"`): Aria를 건드리지 않고 해당 AI 에이전트 슬롯을 교체합니다. (`all_vrm` 정책 기준 우선순위: `개별 업로드 > 활성 모드 archetype > 기본 VRoid 프리셋`)
+4. 공식 무료 아바타 팩 예시: `apps/yongyeon/examples/mods/ai-companions` (`ryuislabs.ai-companions.free`, CC0-1.0, `Gemini 02` 포함).
+
+## 5. 플랫폼 중립성 및 보안 규칙
 
 - **네임스페이스 필수**: 모든 구역·오브젝트·NPC·퀘스트·대화·보상 ID는 반드시 `<modId>:<localId>` 형식이어야 하며, 코어 예약 ID(`nest`, `pond`, `study` 등)는 덮어쓸 수 없습니다.
 - **엔진 종속 키 금지**: `threeJs`, `threeMaterial`, `domHtml`, `customCss`, `webglShader`, `jsEval` 등 특정 렌더러/웹 전용 키는 검증 단계에서 거부됩니다(`ERR_MOD_SCHEMA`).

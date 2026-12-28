@@ -188,7 +188,8 @@ test('P3 HTTP: /api/mods/catalog unlock, install, offline & refund with Owner Be
     assert.equal(catRes.status, 200);
     const catJson = await catRes.json();
     assert.equal(catJson.ok, true);
-    assert.equal(catJson.items.length, 2);
+    assert.equal(catJson.items.length, 3);
+    assert.ok(catJson.items.some((i) => i.sku === 'ryuislabs.ai-companions.free' && i.pricingTier === 'free'));
 
     // Missing owner token rejected (401); wrong token rejected (403).
     const unauthRes = await fetch(`${base}/api/mods/catalog/ryuislabs.jade-academy.premium/unlock`, {

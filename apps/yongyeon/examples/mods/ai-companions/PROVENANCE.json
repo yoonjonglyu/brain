@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "modId": "ryuislabs.ai-companions",
+  "version": "1.0.0",
+  "creator": "RyuisLabs",
+  "distribution": "custom-addon-pack",
+  "contentLicense": "CC0-1.0",
+  "assets": [
+    {
+      "path": "content/avatars.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "assets/gemini.vrm",
+      "origin": "original-procedural-blender",
+      "source": "Jimin_Reference_02/Gemini.vrm",
+      "author": "RyuisLabs",
+      "license": "CC0-1.0",
+      "notes": "Self-authored procedural VRM 1.0 model. No external meshes or textures included."
+    }
+  ]
+}

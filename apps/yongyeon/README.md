@@ -175,7 +175,7 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 
 ## 모드 플랫폼 (P0–P3 · 선언형 `.yymod` 실플레이 · 무료/유료 카탈로그 Mock)
 
-용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 5테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`, `mod_entitlements`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD), 그리고 **P3 로컬 카탈로그·권한 엔진**(`catalog.js`, `/api/mods/catalog*`, SKU↔digest 분리 HMAC-SHA256 만료형 티켓, 멱등 잠금 해제/환불, 비파괴 환불 세이브 보존, 오프라인 시뮬레이션)을 제공합니다. 공식 무료 샘플(`examples/mods/moon-garden`, CC0-1.0)과 공식 프리미엄 Mock 픽스처(`examples/mods/jade-academy`, `Commercial-All-Rights-Reserved`)가 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
+용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 5테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`, `mod_entitlements`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD), 그리고 **P3 로컬 카탈로그·권한 엔진**(`catalog.js`, `/api/mods/catalog*`, SKU↔digest 분리 HMAC-SHA256 만료형 티켓, 멱등 잠금 해제/환불, 비파괴 환불 세이브 보존, 오프라인 시뮬레이션)을 제공합니다. 공식 무료 샘플(`examples/mods/moon-garden`, CC0-1.0), 공식 무료 아바타 팩(`examples/mods/ai-companions`, `ryuislabs.ai-companions.free`, CC0-1.0 · Gemini 02 포함), 그리고 공식 프리미엄 Mock 픽스처(`examples/mods/jade-academy`, `Commercial-All-Rights-Reserved`)가 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
 
 ```bash
 # 새 크리에이터 모드 스캐폴딩 (가이드: apps/yongyeon/docs/MOD_CREATOR_GUIDE.md)
@@ -203,7 +203,7 @@ node apps/yongyeon/src/cli.js mod remove ryuislabs.moon-garden
   - **🏮 연못 등불 공명 릴레이 (`lantern_relay`)**: 3라운드(3→4→5박자) 등불 신호 기억/리듬 협동 게임 (파트너 도움받기, 3D 연못 컬러 수면 파문 연동).
   - **🐉 용연 9×9 청옥 오목 (`jade_gomoku`)**: 에이전트 성격별 AI와 두는 9×9 오목 대결 및 동료 에이전트 힌트 받기.
   - **🎣 청옥 연못 협동 낚시 (`jade_fishing`)**: 줄 장력 조절(당기기/호흡 고르기)과 파트너 청옥 뜰채 협동으로 6종 성역 어종 도감 수집.
-- **3D 신사 환경 & 모드 연동 (`stage-3d.js`)**: 연못 클릭/상호작용 수면 파문, 활성 모드 구역 자동 수묵화 징검다리, 1인칭 워크 모드 `[E]` 모드 근접 상호작용, 커스텀 `.glb` 프롭 및 `avatar.preset` 착용/복귀(`/api/mods/runtime/avatar`), 원클릭 3D 분위기 순환(`🌤️` 낮 · 황혼 · 달밤 · 안개비)을 지원합니다.
+- **3D 신사 환경 & 모드 연동 (`stage-3d.js`)**: 연못 클릭/상호작용 수면 파문, 활성 모드 구역 자동 수묵화 징검다리, 1인칭 워크 모드 `[E]` 모드 근접 상호작용, 커스텀 `.glb` 프롭 및 `avatar.preset` 착용/복귀(`/api/mods/runtime/avatar`, 선택적 `archetype` 지정 시 Aria 대신 해당 AI 에이전트 슬롯 자동 교체), 원클릭 3D 분위기 순환(`🌤️` 낮 · 황혼 · 달밤 · 안개비)을 지원합니다.
 
 ## 테스트
 

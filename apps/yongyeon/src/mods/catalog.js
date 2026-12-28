@@ -49,6 +49,22 @@ export const DEFAULT_CATALOG_ENTRIES = Object.freeze([
     trustTier: 'official',
     packPath: path.join(EXAMPLES_MODS_DIR, 'jade-academy'),
   }),
+  Object.freeze({
+    sku: 'ryuislabs.ai-companions.free',
+    modId: 'ryuislabs.ai-companions',
+    version: '1.0.0',
+    pricingTier: 'free',
+    priceLabel: { ko: '무료', en: 'Free' },
+    title: { ko: 'AI 컴패니언 모델 팩', en: 'AI Companions Model Pack' },
+    summary: {
+      ko: '자체 제작 VRM 1.0 아바타 팩 (현재: 지미니 02 / 향후 클로드·GPT 추가 예정)',
+      en: 'Custom VRM 1.0 avatar pack (currently: Gemini 02; Claude and GPT planned)',
+    },
+    author: 'RyuisLabs',
+    license: 'CC0-1.0',
+    trustTier: 'official',
+    packPath: path.join(EXAMPLES_MODS_DIR, 'ai-companions'),
+  }),
 ]);
 
 function safeEqualHex(a, b) {

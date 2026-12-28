@@ -24,12 +24,14 @@ const coopGameHud = createCoopGameHudController({
     showSpeech(`💎 협동 게임 보상 +${pts} 청옥!`);
   },
 });
+let lastEquippedAriaMod = false;
 const modPlayHud = createModPlayHudController({
   getLang,
   onOverlayChange: (nextOverlay) => {
     if (world) {
       world = { ...world, modOverlay: nextOverlay };
       stage?.update?.(world);
+      syncAgentVrmsToStage();
     }
   },
   onRewardToast: (rewards) => {
@@ -38,14 +40,24 @@ const modPlayHud = createModPlayHudController({
     soundscape.playChime?.('celebrate');
   },
   onAvatarEquip: (preset) => {
-    if (preset?.assetUrl) {
+    if (preset?.archetype) {
+      syncAgentVrmsToStage();
+      showSpeech(`🤖 ${preset.archetype} 모드 아바타 적용: ${preset.name?.ko || preset.id}`);
+    } else if (preset?.assetUrl) {
+      lastEquippedAriaMod = true;
       stage?.loadCustomAvatar?.(preset.assetUrl, preset.format || 'glb');
       showSpeech(`👘 모드 아바타 착용: ${preset.name?.ko || preset.id}`);
     } else if (preset) {
       showSpeech(`👘 모드 아바타 프리셋 적용: ${preset.name?.ko || preset.id}`);
     } else {
-      stage?.resetDefaultAvatar?.();
-      showSpeech('👘 기본 아리아 아바타로 복귀했습니다.');
+      syncAgentVrmsToStage();
+      if (lastEquippedAriaMod) {
+        lastEquippedAriaMod = false;
+        stage?.resetDefaultAvatar?.();
+        showSpeech('👘 기본 아리아 아바타로 복귀했습니다.');
+      } else {
+        showSpeech('🤖 모드 아바타 선택을 해제했습니다.');
+      }
     }
     soundscape.playChime?.('jade');
   },
@@ -373,6 +385,17 @@ function saveGameSettings() {
   try { localStorage.setItem(GAME_SETTINGS_KEY, JSON.stringify(gameSettings)); } catch {}
 }
 
+function getModAgentAvatarOverrides() {
+  const map = {};
+  for (const av of world?.modOverlay?.avatars || []) {
+    if (!av?.archetype || !av?.assetUrl) continue;
+    if (!map[av.archetype] || av.equipped) {
+      map[av.archetype] = { url: av.assetUrl, format: av.format || 'vrm', source: 'mod', modId: av.modId, presetId: av.id };
+    }
+  }
+  return map;
+}
+
 function syncAgentVrmsToStage() {
   if (stage?.mode !== '3d') return;
   try {
@@ -383,11 +406,12 @@ function syncAgentVrmsToStage() {
   } catch {}
   const nextIds = new Set();
   if (gameSettings.avatarPolicy === 'all_vrm' && typeof stage.loadAgentAvatar === 'function') {
+    const modOverrides = getModAgentAvatarOverrides();
     let savedAv = {};
     try { savedAv = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
     for (const bot of (world?.entities || []).filter((e) => e.kind === 'agent_bot')) {
       const archetype = resolveAgentArchetype(bot, savedAv[bot.id]?.presetId);
-      const meta = agentVrmMap[bot.id] || agentPresetVrmMap[archetype?.id];
+      const meta = agentVrmMap[bot.id] || modOverrides[archetype?.id] || agentPresetVrmMap[archetype?.id];
       if (!meta?.url) continue;
       nextIds.add(bot.id);
       stage.loadAgentAvatar(bot.id, meta.url, meta.format || 'vrm').catch(() => {});
@@ -1877,6 +1901,7 @@ async function boot() {
         if (world) {
           world = { ...world, modOverlay: data.modOverlay };
           stage?.update?.(world);
+          syncAgentVrmsToStage();
         }
       }
     } catch {}

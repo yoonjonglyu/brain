@@ -296,6 +296,7 @@ export class ModGameplayRuntime {
         vrmRef: av.vrmRef || null,
         assetUrl: sha ? `/api/mods/assets/${sha}` : null,
         format,
+        archetype: av.archetype || null,
         chibiPalette: av.chibiPalette || null,
         equipped: av.id === rawEquippedAvatarId,
       };

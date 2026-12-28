@@ -185,6 +185,12 @@ test('Mod avatar.preset: equip, unequip & safe fallback when mod is disabled', (
               vrmRef: 'assets/aria-hanbok.glb',
               chibiPalette: { primary: '#44ebb5', accent: '#f3c96b' },
             },
+            {
+              id: 'alice.silk-hanbok:gemini-custom',
+              archetype: 'gemini',
+              name: { ko: '커스텀 지미니', en: 'Custom Gemini' },
+              vrmRef: 'assets/aria-hanbok.glb',
+            },
           ],
         },
         null,
@@ -218,7 +224,9 @@ test('Mod avatar.preset: equip, unequip & safe fallback when mod is disabled', (
     assert.equal(eq.ok, true);
     assert.equal(eq.equippedAvatarId, 'alice.silk-hanbok:aria-jade');
     assert.equal(eq.preset.assetUrl, `/api/mods/assets/${glbSha}`);
+    assert.equal(eq.preset.archetype, null);
     assert.equal(eq.modOverlay.avatars[0].equipped, true);
+    assert.equal(eq.modOverlay.avatars[1].archetype, 'gemini');
 
     // Disabling mod safely falls back to null equippedAvatarId without crashing
     registry.disable('alice.silk-hanbok');

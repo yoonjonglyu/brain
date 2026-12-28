@@ -39,6 +39,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
       overlay &&
         ((overlay.zones?.length || 0) > 0 ||
           (overlay.quests?.length || 0) > 0 ||
+          (overlay.avatars?.length || 0) > 0 ||
           (overlay.disabledPlaceholders?.length || 0) > 0)
     );
     if (!hasActive) {
@@ -85,7 +86,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
               (av) =>
                 `<button type="button" class="cam-btn ${av.equipped ? 'active' : ''}" data-mod-avatar="${escapeHtml(
                   av.equipped ? '' : av.id
-                )}">👘 ${escapeHtml(pick(av.name))}${av.equipped ? ' ✓' : ''}</button>`
+                )}">${av.archetype ? '🤖' : '👘'} ${escapeHtml(pick(av.name))}${av.equipped ? ' ✓' : ''}</button>`
             )
             .join('')}</div>`
         : '';

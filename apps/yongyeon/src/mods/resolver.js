@@ -395,7 +395,14 @@ export function validateAvatarsContent(modId, avatarsJson, filePathSet) {
         throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `avatar(${id}).vrmRef '${vrmRef}' not in manifest.files`);
       }
     }
-    normalized.push({ id, name, vrmRef, chibiPalette: av.chibiPalette || null });
+    let archetype = null;
+    if (av.archetype !== undefined && av.archetype !== null && av.archetype !== '') {
+      if (typeof av.archetype !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(av.archetype.trim())) {
+        throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `avatar(${id}).archetype must be a simple identifier`);
+      }
+      archetype = av.archetype.trim().toLowerCase();
+    }
+    normalized.push({ id, name, vrmRef, archetype, chibiPalette: av.chibiPalette || null });
   }
   return normalized;
 }

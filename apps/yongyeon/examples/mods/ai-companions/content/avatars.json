@@ -1,0 +1,13 @@
+{
+  "avatars": [
+    {
+      "id": "ryuislabs.ai-companions:gemini-02",
+      "archetype": "gemini",
+      "name": {
+        "ko": "지미니 02 (트윈 리본)",
+        "en": "Gemini 02 (Twin Ribbons)"
+      },
+      "vrmRef": "assets/gemini.vrm"
+    }
+  ]
+}

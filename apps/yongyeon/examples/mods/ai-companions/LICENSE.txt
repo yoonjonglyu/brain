@@ -1,0 +1,7 @@
+CC0 1.0 Universal (Public Domain Dedication)
+
+All original declarative metadata and procedural 3D model assets in this mod pack
+(ryuislabs.ai-companions) were authored directly by RyuisLabs without copying any
+third-party meshes, textures, or proprietary character assets.
+
+Full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode

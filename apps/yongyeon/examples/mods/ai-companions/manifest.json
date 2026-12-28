@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "ryuislabs.ai-companions",
+  "version": "1.0.0",
+  "title": {
+    "ko": "AI 컴패니언 모델 팩",
+    "en": "AI Companions Model Pack"
+  },
+  "summary": {
+    "ko": "자체 제작 VRM 1.0 아바타 팩 (현재: 지미니 02 / 향후 클로드·GPT 추가 예정)",
+    "en": "Custom VRM 1.0 avatar pack (currently: Gemini 02; Claude and GPT planned)"
+  },
+  "kind": [
+    "avatar"
+  ],
+  "engineApi": "1",
+  "requires": [],
+  "author": "RyuisLabs",
+  "license": {
+    "content": "CC0-1.0",
+    "notice": "LICENSE.txt",
+    "provenance": "PROVENANCE.json"
+  },
+  "rating": "general",
+  "capabilities": [
+    "asset.render",
+    "avatar.preset"
+  ],
+  "entries": {
+    "avatars": "content/avatars.json"
+  },
+  "files": [
+    {
+      "path": "assets/gemini.vrm",
+      "sha256": "af2c9950f96460c38c63af30914bc79743ea470e0451d3a00cf933570685148e",
+      "bytes": 3712924
+    },
+    {
+      "path": "content/avatars.json",
+      "sha256": "301fcffa74c4599e5acf73d7055bb9c9695afe33872cc1b45f40971f12fc05a9",
+      "bytes": 261
+    },
+    {
+      "path": "LICENSE.txt",
+      "sha256": "3102e50771941cab886a00cca57f0c964e61ddd96154ef88c8be00b693f72f34",
+      "bytes": 345
+    },
+    {
+      "path": "PROVENANCE.json",
+      "sha256": "1b0cd207e7ef6501985c28874c5cc43b591b3da0bcb1a77f93bc84f5ffec55e6",
+      "bytes": 645
+    },
+    {
+      "path": "README.md",
+      "sha256": "af7dcbb0826a848db56472132e720e04b3ca374a35406ff7b52ee35018c86de3",
+      "bytes": 1653
+    }
+  ]
+}

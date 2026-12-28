@@ -160,14 +160,22 @@ async function main() {
           console.log(`✅ Valid mod: ${inspected.manifest.id}@${inspected.manifest.version} (${inspected.packDigest.slice(0, 12)}…)`);
           console.log(`   License: ${inspected.manifest.license.content} | Files: ${inspected.manifest.files.length}`);
         } else {
+          const m = inspected.manifest;
           const p = inspected.preview;
-          console.log(`📦 ${p.title.ko} / ${p.title.en} (${p.modId}@${p.version})`);
-          console.log(`   Author: ${p.author} | License: ${p.license} | Trust: ${p.trustTier}`);
+          const add = p.additions || {};
+          console.log(`📦 ${m.title.ko} / ${m.title.en} (${m.id}@${m.version})`);
+          console.log(`   Author: ${m.author} | License: ${p.license} | Trust: ${p.trustTier}`);
           console.log(`   Digest: ${inspected.packDigest}`);
-          console.log(`   Summary: zones=${p.summary.zones}, objects=${p.summary.objects}, npcs=${p.summary.npcs}, quests=${p.summary.quests}, dialogues=${p.summary.dialogues}, avatars=${p.summary.avatars}`);
+          console.log(`   Summary: zones=${add.zones || 0}, objects=${add.objects || 0}, npcs=${add.npcs || 0}, quests=${add.quests || 0}, dialogues=${add.dialogues || 0}, avatars=${add.avatars || 0}`);
           console.log('   Capabilities:');
           for (const c of p.capabilities) {
-            console.log(`     • [${c.risk}] ${c.id} — ${c.labelKo}`);
+            console.log(`     • [${c.risk}] ${c.id} — ${c.label?.ko || c.label?.en || c.id}`);
+          }
+          if (p.warnings?.length) {
+            console.log('   Warnings:');
+            for (const w of p.warnings) {
+              console.log(`     • [${w.code}] ${w.ko || w.en || w.code}`);
+            }
           }
         }
         return;
