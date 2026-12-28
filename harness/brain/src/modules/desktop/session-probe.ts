@@ -40,7 +40,9 @@ export function evaluateWindowsSessionState(
   const isSystemAccount =
     SYSTEM_ACCOUNT_REGEX.test(userName) || SYSTEM_PROFILE_REGEX.test(userProfile);
   const isSessionZero = snapshot.sessionId === 0;
-  const interactive = Boolean(snapshot.userInteractive) && !isSessionZero && !isSystemAccount;
+  const verifiedSession = typeof snapshot.sessionId === 'number' && Number.isInteger(snapshot.sessionId) && snapshot.sessionId > 0;
+  // An ordinary username is not evidence of access to an interactive desktop.
+  const interactive = snapshot.userInteractive === true && verifiedSession && !isSystemAccount;
 
   if (interactive) {
     return {
@@ -64,7 +66,9 @@ export function evaluateWindowsSessionState(
     sessionId: snapshot.sessionId,
     userName: userName || 'SYSTEM',
     isSystemAccount,
-    reason: `Gateway is running in isolated ${reasons.join(', ') || 'non-interactive Windows Session 0'} with no access to the logged-in user's desktop.`,
+    reason: !verifiedSession && !isSessionZero && !isSystemAccount
+      ? "Windows session probe could not verify access to the logged-in user's desktop."
+      : `Gateway is running in isolated ${reasons.join(', ') || 'non-interactive Windows Session 0'} with no access to the logged-in user's desktop.`,
     remediation:
       "Switch gateway to interactive user logon mode: run 'brain gateway shutdown' then 'brain gateway startup' (uses Interactive Task Scheduler by default).",
     checkedAt,
@@ -88,7 +92,7 @@ function queryWindowsSessionSnapshot(): Promise<WindowsSessionSnapshot> {
           const isSys = SYSTEM_ACCOUNT_REGEX.test(envUser) || SYSTEM_PROFILE_REGEX.test(userProfile);
           resolve({
             sessionId: isSys ? 0 : null,
-            userInteractive: !isSys,
+            userInteractive: false,
             userName: envUser,
             userProfile,
           });
@@ -98,7 +102,7 @@ function queryWindowsSessionSnapshot(): Promise<WindowsSessionSnapshot> {
           const parsed = JSON.parse(String(stdout).trim());
           resolve({
             sessionId: typeof parsed.sessionId === 'number' ? parsed.sessionId : null,
-            userInteractive: Boolean(parsed.userInteractive),
+            userInteractive: parsed.userInteractive === true,
             userName: String(parsed.userName || envUser),
             userProfile,
           });
@@ -106,7 +110,7 @@ function queryWindowsSessionSnapshot(): Promise<WindowsSessionSnapshot> {
           const isSys = SYSTEM_ACCOUNT_REGEX.test(envUser) || SYSTEM_PROFILE_REGEX.test(userProfile);
           resolve({
             sessionId: isSys ? 0 : null,
-            userInteractive: !isSys,
+            userInteractive: false,
             userName: envUser,
             userProfile,
           });

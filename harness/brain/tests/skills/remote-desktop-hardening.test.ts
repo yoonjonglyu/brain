@@ -64,6 +64,19 @@ async function runHardeningTests() {
     assert.strictEqual(s1.interactive, true);
     assert.strictEqual(s1.isSystemAccount, false);
 
+    // Probe timeout/malformed output may leave a normal username but no
+    // verified session ID. Never treat that as permission to access the GUI.
+    for (const sessionId of [null, -1, NaN]) {
+      const unknown = evaluateWindowsSessionState({
+        sessionId,
+        userInteractive: true,
+        userName: 'demo',
+        userProfile: 'C:\\Users\\demo',
+      });
+      assert.strictEqual(unknown.interactive, false);
+      assert.match(unknown.reason || '', /could not verify/);
+    }
+
     desktopDriver.setCustomExecutor(null);
     desktopSessionProbe.setCustomProbeForTests(async () => s0);
     try {

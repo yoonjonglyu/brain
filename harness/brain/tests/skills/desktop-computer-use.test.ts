@@ -7,6 +7,8 @@ import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
+import { WindowsBridgeExecutor } from '../../src/modules/desktop/windows-bridge-executor.js';
 import modelManager from '../../src/models/index.js';
 import { resolveModelCapabilities } from '../../src/models/capabilities.js';
 import { OpenAICompatibleProvider } from '../../src/models/providers/base.js';
@@ -626,20 +628,72 @@ async function runDesktopComputerUseSuite() {
       }
     }
 
-    // 7E. On Windows desktop hosts with an interactive session, verify live PowerShell -File bridge startup & getScreenInfo without hang
+    // 7E. Exercise the real RPC worker lifecycle without Win32/UIA or
+    // any physical input: a synthetic child with the same JSON line protocol.
+    {
+      const children: ChildProcessWithoutNullStreams[] = [];
+      const exitPromises: Promise<void>[] = [];
+      const readyScript = [
+        "console.log(JSON.stringify({ready:true}));",
+        "require('node:readline').createInterface({input:process.stdin}).on('line',line=>{",
+        "const req=JSON.parse(line);",
+        `console.log(JSON.stringify({id:req.id,ok:true,data:${JSON.stringify(virtualScreen)}}));`,
+        "});",
+      ].join('\n');
+      const executor = new WindowsBridgeExecutor({
+        bootTimeoutMs: 2000,
+        spawnWorker: () => {
+          const script = children.length === 0 ? 'setInterval(() => {}, 1000)' : readyScript;
+          const child = spawn(process.execPath, ['-e', script], { windowsHide: true, stdio: 'pipe' });
+          children.push(child);
+          exitPromises.push(new Promise<void>((resolve, reject) => {
+            child.once('exit', () => resolve());
+            child.once('error', reject);
+          }));
+          return child;
+        },
+      });
+      let exitTimer: NodeJS.Timeout | undefined;
+      try {
+        await assert.rejects(executor.getScreenInfo(), /startup timed out/);
+        assert.deepStrictEqual(await executor.getScreenInfo(), virtualScreen, 'Timed-out worker must not block a new handshake/RPC');
+        assert.deepStrictEqual(await executor.getScreenInfo(), virtualScreen, 'Ready worker must be reusable');
+        assert.strictEqual(children.length, 2);
+        executor.dispose();
+        await Promise.race([
+          Promise.all(exitPromises),
+          new Promise<never>((_, reject) => { exitTimer = setTimeout(() => reject(new Error('Synthetic bridge children did not exit')), 5000); }),
+        ]);
+      } finally {
+        if (exitTimer) clearTimeout(exitTimer);
+        executor.dispose();
+        // Emergency test cleanup only for the exact synthetic child handles.
+        for (const child of children) {
+          if (child.exitCode === null && child.signalCode === null) child.kill();
+        }
+      }
+    }
+
+    // 7F. Real Windows bridge smoke is explicit opt-in: hosted runners cannot
+    // guarantee a physical interactive desktop. Mock lifecycle/guard checks
+    // above remain mandatory on every platform.
     if (process.platform === 'win32') {
-      desktopDriver.setCustomExecutor(null);
-      const health = await desktopDriver.getSessionHealth(true);
-      if (health.interactive) {
-        const tStart = Date.now();
-        const liveScreen = await desktopDriver.getScreenInfo(true);
-        const elapsed = Date.now() - tStart;
-        assert.ok(liveScreen.virtualWidth > 0 && liveScreen.virtualHeight > 0, 'Live Windows bridge must return virtual screen bounds');
-        const maxMs = process.env.CI ? 20000 : 8000;
-        assert.ok(elapsed < maxMs, `Live Windows bridge took too long: ${elapsed}ms`);
-        await desktopDriver.dispose();
+      if (process.env.BRAIN_TEST_LIVE_DESKTOP === '1') {
+        desktopDriver.setCustomExecutor(null);
+        const health = await desktopDriver.getSessionHealth(true);
+        assert.ok(health.interactive, `Live Windows bridge requires a verified interactive desktop: ${health.reason || 'headless'}`);
+        try {
+          const tStart = Date.now();
+          const liveScreen = await desktopDriver.getScreenInfo(true);
+          const elapsed = Date.now() - tStart;
+          assert.ok(liveScreen.virtualWidth > 0 && liveScreen.virtualHeight > 0, 'Live Windows bridge must return virtual screen bounds');
+          const maxMs = process.env.CI ? 20000 : 8000;
+          assert.ok(elapsed < maxMs, `Live Windows bridge took too long: ${elapsed}ms`);
+        } finally {
+          await desktopDriver.dispose();
+        }
       } else {
-        console.log(`    ℹ️ Skipping live Windows bridge check (non-interactive session: ${health.reason || 'headless'})`);
+        console.log('    Skipping optional live Windows bridge check (set BRAIN_TEST_LIVE_DESKTOP=1 on an interactive desktop).');
       }
     }
     console.log('    ✅ Profile isolation, computer-use routing, XML unwrap, duplicate loop breaker & live bridge verified');

@@ -75,6 +75,8 @@ test('bridge manages background start, status, idempotent restart, observe, and 
   const prevHome = process.env.BRAIN_HOME;
   const prevData = process.env.BRAIN_DATA_DIR;
   const prevCli = process.env.YONGYEON_CLI_PATH;
+  const prevBrainUrl = process.env.BRAIN_API_URL;
+  const startedPids = [];
 
   const freePort = await new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -87,6 +89,8 @@ test('bridge manages background start, status, idempotent restart, observe, and 
 
   process.env.BRAIN_HOME = tmpHome;
   delete process.env.BRAIN_DATA_DIR;
+  // Never connect the synthetic sanctuary to an operator's live gateway.
+  process.env.BRAIN_API_URL = 'http://127.0.0.1:1';
   process.env.YONGYEON_CLI_PATH = path.resolve(import.meta.dirname, '../../apps/yongyeon/src/cli.js');
 
   const tool = plugin.tools[0];
@@ -101,6 +105,7 @@ test('bridge manages background start, status, idempotent restart, observe, and 
       assert.equal(started.online, true);
       assert.equal(started.started, true);
       assert.ok(started.pid > 0);
+      startedPids.push(started.pid);
 
       const pidFile = path.join(tmpHome, 'data', 'yongyeon', 'yongyeon.pid');
       assert.equal(fs.existsSync(pidFile), true);
@@ -113,9 +118,21 @@ test('bridge manages background start, status, idempotent restart, observe, and 
       assert.equal(obs.success, true);
       assert.equal(obs.online, true);
 
-      const stopped = await tool.execute.stopAsync();
-      assert.equal(stopped.success, true);
+      // The plugin owns this child handle, so stopping must not depend on
+      // PowerShell/CIM or ps being accessible in PATH (e.g. slow CI startup).
+      const prevPath = process.env.PATH;
+      let stopped;
+      try {
+        process.env.PATH = tmpHome;
+        stopped = await tool.execute.stopAsync();
+      } finally {
+        if (prevPath === undefined) delete process.env.PATH;
+        else process.env.PATH = prevPath;
+      }
+      assert.equal(stopped.success, true, stopped.error);
       assert.equal(stopped.stopped, true);
+      assert.equal(stopped.online, false);
+      assert.throws(() => process.kill(started.pid, 0), { code: 'ESRCH' });
       assert.equal(fs.existsSync(pidFile), false);
 
       const stAfter = await tool.execute.statusAsync();
@@ -129,20 +146,35 @@ test('bridge manages background start, status, idempotent restart, observe, and 
         const startedFallback = await tool.execute.startAsync({ openBrowser: false });
         assert.equal(startedFallback.success, true);
         assert.equal(startedFallback.online, true);
-        await tool.execute.stopAsync();
+        assert.ok(startedFallback.pid > 0);
+        startedPids.push(startedFallback.pid);
+        const stoppedFallback = await tool.execute.stopAsync();
+        assert.equal(stoppedFallback.success, true, stoppedFallback.error);
+        assert.equal(stoppedFallback.stopped, true);
+        assert.equal(stoppedFallback.online, false);
+        assert.throws(() => process.kill(startedFallback.pid, 0), { code: 'ESRCH' });
+        assert.equal(fs.existsSync(pidFile), false);
       } finally {
         if (prevInstallDir === undefined) delete process.env.BRAIN_INSTALL_DIR;
         else process.env.BRAIN_INSTALL_DIR = prevInstallDir;
       }
     });
   } finally {
-    await tool.execute.stopAsync().catch(() => {});
-    if (prevHome === undefined) delete process.env.BRAIN_HOME;
-    else process.env.BRAIN_HOME = prevHome;
-    if (prevData === undefined) delete process.env.BRAIN_DATA_DIR;
-    else process.env.BRAIN_DATA_DIR = prevData;
-    if (prevCli === undefined) delete process.env.YONGYEON_CLI_PATH;
-    else process.env.YONGYEON_CLI_PATH = prevCli;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    try {
+      const cleanup = await withUrl(`http://127.0.0.1:${freePort}`, () => tool.execute.stopAsync());
+      assert.equal(cleanup.success, true, cleanup.error);
+      for (const pid of startedPids) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+      // Only remove our isolated directory after managed children have exited.
+      fs.rmSync(tmpHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } finally {
+      if (prevHome === undefined) delete process.env.BRAIN_HOME;
+      else process.env.BRAIN_HOME = prevHome;
+      if (prevData === undefined) delete process.env.BRAIN_DATA_DIR;
+      else process.env.BRAIN_DATA_DIR = prevData;
+      if (prevCli === undefined) delete process.env.YONGYEON_CLI_PATH;
+      else process.env.YONGYEON_CLI_PATH = prevCli;
+      if (prevBrainUrl === undefined) delete process.env.BRAIN_API_URL;
+      else process.env.BRAIN_API_URL = prevBrainUrl;
+    }
   }
 });

@@ -56,6 +56,21 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
   private pending = new Map<string, { resolve: (val: any) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>();
   private reqCounter = 0;
 
+  constructor(private readonly testOptions: {
+    spawnWorker?: () => ChildProcessWithoutNullStreams;
+    bootTimeoutMs?: number;
+  } = {}) {}
+
+  private spawnWorker(): ChildProcessWithoutNullStreams {
+    if (this.testOptions.spawnWorker) return this.testOptions.spawnWorker();
+    const scriptPath = ensureBridgeScriptFile();
+    return spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      { windowsHide: true, env: envSanitizer.sanitize(), stdio: ['pipe', 'pipe', 'pipe'] }
+    );
+  }
+
   private syncWorkerRef(): void {
     const child = this.proc;
     if (!child) return;
@@ -84,33 +99,30 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
 
     this.isStarting = true;
     this.readyPromise = new Promise<void>((resolveReady, rejectReady) => {
-      const scriptPath = ensureBridgeScriptFile();
-      const child = spawn(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
-        { windowsHide: true, env: envSanitizer.sanitize(), stdio: ['pipe', 'pipe', 'pipe'] }
-      );
+      const child = this.spawnWorker();
       this.proc = child;
       this.syncWorkerRef();
       child.stdin.on('error', () => {});
 
       let readyResolved = false;
+      const bootTimeoutMs = this.testOptions.bootTimeoutMs ?? 15_000;
       const bootTimer = setTimeout(() => {
         if (!readyResolved) {
           readyResolved = true;
-          this.isStarting = false;
+          if (this.proc === child) this.isStarting = false;
           try {
             child.kill();
           } catch (err: any) {
             logger.debug(`[WindowsBridge] kill on boot timeout skipped: ${err?.message || err}`);
           }
-          this.cleanupProcess();
-          rejectReady(new Error('Windows desktop bridge startup timed out (15s)'));
+          this.cleanupProcess(child);
+          rejectReady(new Error(`Windows desktop bridge startup timed out (${bootTimeoutMs / 1000}s)`));
         }
-      }, 15_000);
+      }, bootTimeoutMs);
 
       const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
       rl.on('line', (rawLine: string) => {
+        if (this.proc !== child) return;
         const line = rawLine.trim();
         if (!line) return;
         try {
@@ -148,30 +160,34 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
       });
 
       child.on('exit', (code) => {
-        this.isStarting = false;
+        if (this.proc === child) this.isStarting = false;
+        rl.close();
         if (!readyResolved) {
           readyResolved = true;
           clearTimeout(bootTimer);
           rejectReady(new Error(`Windows desktop bridge exited early (${code}): ${stderrBuf}`));
         }
-        this.cleanupProcess();
+        this.cleanupProcess(child);
       });
 
       child.on('error', (err) => {
-        this.isStarting = false;
+        if (this.proc === child) this.isStarting = false;
+        rl.close();
         if (!readyResolved) {
           readyResolved = true;
           clearTimeout(bootTimer);
           rejectReady(err);
         }
-        this.cleanupProcess();
+        this.cleanupProcess(child);
       });
     });
 
     return this.readyPromise;
   }
 
-  private cleanupProcess(): void {
+  private cleanupProcess(child?: ChildProcessWithoutNullStreams): void {
+    // A late exit/error from a timed-out worker must not clear a replacement.
+    if (child && this.proc !== child) return;
     this.isStarting = false;
     for (const [id, entry] of this.pending.entries()) {
       clearTimeout(entry.timer);

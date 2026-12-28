@@ -63,3 +63,7 @@ Docker Compose runs the web server and gateway as separate containers from the s
 - Existing marked custom profiles are preserved; built-in seed profiles and bundled skills are refreshed.
 - HTTP API and Web Cockpit are independently disabled by default; explicitly enable the corresponding `BRAIN_GATEWAY_API` / `BRAIN_GATEWAY_COCKPIT` setting if needed.
 - If Windows npm 8 invokes a native SQLite rebuild despite the supplied prebuild, upgrade npm or use `npm install -g --ignore-scripts ryuis-brain@2.1.0` for the compiled npm distribution and verify with `brain doctor` before restarting the gateway.
+
+### Windows desktop bridge verification
+
+The hermetic suite verifies the bridge JSON-RPC readiness handshake, startup timeout, restart, and worker teardown using an isolated synthetic process. CI does not verify physical desktop interaction or the PowerShell/Win32 bridge in an interactive Windows session. For a manual read-only bridge smoke test, set `BRAIN_TEST_LIVE_DESKTOP=1` in a verified interactive Windows session and run `pnpm exec tsx scripts/run_all_tests.ts --filter=desktop-computer-use` from `harness/brain`. The live check reads screen geometry only; it is never enabled by default in CI.

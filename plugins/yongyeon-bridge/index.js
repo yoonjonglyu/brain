@@ -9,6 +9,10 @@ import { execFileSync, spawn } from 'node:child_process';
 
 const { definePlugin } = await import('@ryuislabs/brain-plugin-sdk').catch(() => import('../sdk/index.js'));
 
+// A process we just spawned is identified by its ChildProcess handle, not by a
+// potentially slow or unavailable shell/CIM lookup of a numeric PID.
+const managedChildren = new Map();
+
 function resolveBaseUrl() {
   const url = new URL(process.env.YONGYEON_URL || 'http://127.0.0.1:3299');
   // Only the operator's configuration may choose a local endpoint. No model-provided routing.
@@ -45,11 +49,41 @@ function writeManagedPid(pid) {
   fs.writeFileSync(pidFile, `${pid}\n`, 'utf8');
 }
 
-function removeManagedPid() {
+function removeManagedPid(expectedPid) {
   try {
     const pidFile = getManagedPidPath();
+    if (expectedPid !== undefined && readManagedPid() !== expectedPid) return;
     if (fs.existsSync(pidFile)) fs.rmSync(pidFile, { force: true });
   } catch {}
+}
+
+function trackManagedChild(child) {
+  const pidFile = getManagedPidPath();
+  managedChildren.set(pidFile, child);
+  const forget = () => {
+    if (managedChildren.get(pidFile) === child) managedChildren.delete(pidFile);
+  };
+  child.once('exit', forget);
+  child.once('error', forget);
+}
+
+function managedChildFor(pid) {
+  const child = managedChildren.get(getManagedPidPath());
+  return child?.pid === pid ? child : null;
+}
+
+function managedProcessAlive(pid, child) {
+  return child
+    ? child.exitCode === null && child.signalCode === null
+    : isProcessAlive(pid);
+}
+
+async function waitForManagedExit(pid, child, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (managedProcessAlive(pid, child) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return !managedProcessAlive(pid, child);
 }
 
 function isProcessAlive(pid) {
@@ -322,8 +356,10 @@ export default definePlugin({
             }
           );
           if (!child.pid) {
+            child.once('error', () => {});
             return { success: false, online: false, error: 'Failed to spawn Yongyeon background process.' };
           }
+          trackManagedChild(child);
           child.unref();
           writeManagedPid(child.pid);
 
@@ -371,8 +407,9 @@ export default definePlugin({
           try { endpoint = resolveBaseUrl(); } catch (err) { return { success: false, online: false, error: err.message }; }
 
           const managedPid = readManagedPid();
-          if (!managedPid || !isProcessAlive(managedPid) || !isYongyeonProcess(managedPid)) {
-            removeManagedPid();
+          const child = managedChildFor(managedPid);
+          if (!managedPid || !managedProcessAlive(managedPid, child)) {
+            removeManagedPid(managedPid);
             const probe = await callYongyeon(endpoint.origin, '/api/world/state', { timeoutMs: 1000 });
             return {
               success: true,
@@ -385,21 +422,32 @@ export default definePlugin({
             };
           }
 
-          try {
-            process.kill(managedPid);
-          } catch (err) {
-            removeManagedPid();
-            return { success: false, stopped: false, pid: managedPid, error: err?.message || String(err) };
+          // For a process started in an earlier plugin instance, fail closed if
+          // its identity cannot be verified. Keep the PID file for a safe retry.
+          if (!child && !isYongyeonProcess(managedPid)) {
+            return { success: false, stopped: false, pid: managedPid, error: 'Unable to verify the managed Yongyeon process; PID retained.' };
           }
 
-          const deadline = Date.now() + 4000;
-          while (Date.now() < deadline && isProcessAlive(managedPid)) {
-            await new Promise((r) => setTimeout(r, 150));
+          const signal = (name) => child ? child.kill(name) : process.kill(managedPid, name);
+          try {
+            signal('SIGTERM');
+          } catch (err) {
+            if (managedProcessAlive(managedPid, child)) {
+              return { success: false, stopped: false, pid: managedPid, error: err?.message || String(err) };
+            }
           }
-          if (isProcessAlive(managedPid)) {
-            try { process.kill(managedPid, 'SIGKILL'); } catch {}
+
+          if (!await waitForManagedExit(managedPid, child, 4000)) {
+            // A persisted numeric PID must still match before escalation.
+            if (!child && !isYongyeonProcess(managedPid)) {
+              return { success: false, stopped: false, pid: managedPid, error: 'Unable to re-verify Yongyeon before forced stop; PID retained.' };
+            }
+            try { signal('SIGKILL'); } catch {}
+            if (!await waitForManagedExit(managedPid, child, 4000)) {
+              return { success: false, stopped: false, pid: managedPid, error: 'Yongyeon did not exit after stop; PID retained.' };
+            }
           }
-          removeManagedPid();
+          removeManagedPid(managedPid);
 
           const probe = await callYongyeon(endpoint.origin, '/api/world/state', { timeoutMs: 800 });
           return {
