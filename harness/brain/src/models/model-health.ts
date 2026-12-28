@@ -6,6 +6,11 @@ import path from 'path';
 import PATHS, { isTestEnvironment } from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
+import {
+  computeAimdTpmOn429,
+  computeAimdTpmOnSuccess,
+  type ObservedRateLimits,
+} from './rate-limit-observer.js';
 
 export type RuntimeModelStatus =
   | 'unverified'
@@ -38,6 +43,7 @@ export interface ModelHealthRecord {
   runtimeStatus?: RuntimeModelStatus;
   breaker?: ModelBreakerSnapshot;
   toolCompliance?: ModelToolCompliance;
+  rateLimits?: ObservedRateLimits;
   lastVerifiedAt?: string;
   lastErrorAt?: string;
   lastErrorSummary?: string;
@@ -374,6 +380,49 @@ export class ModelHealthStore {
     }
     this._scheduleSave(becameIncompatible);
     return { streak: nextStreak, becameIncompatible };
+  }
+
+  getObservedRateLimits(modelId: string): ObservedRateLimits | null {
+    const rec = this.getRecord(modelId);
+    return rec?.rateLimits || null;
+  }
+
+  recordObservedRateLimits(modelId: string, observed: ObservedRateLimits | null | undefined): void {
+    if (!modelId || !observed) return;
+    const rec = this._getOrCreate(modelId);
+    const prev = rec.rateLimits;
+    // Preserve explicit manual limits over header/AIMD observations, and header limits over AIMD
+    if (prev?.source === 'manual' && observed.source !== 'manual') return;
+    if (prev?.source === 'header' && observed.source === 'aimd') return;
+    rec.rateLimits = {
+      ...(prev || {}),
+      ...observed,
+    };
+    rec.updatedAt = observed.updatedAt || new Date().toISOString();
+    this._scheduleSave(false);
+  }
+
+  recordAimdRateLimit(modelId: string, recentConsumedTokens: number): ObservedRateLimits | null {
+    if (!modelId) return null;
+    const rec = this._getOrCreate(modelId);
+    const next = computeAimdTpmOn429(recentConsumedTokens, rec.rateLimits);
+    if (!next) return null;
+    rec.rateLimits = next;
+    rec.updatedAt = next.updatedAt;
+    this._scheduleSave(false);
+    return next;
+  }
+
+  recordAimdSuccess(modelId: string): void {
+    if (!modelId) return;
+    const rec = this.getRecord(modelId);
+    if (!rec?.rateLimits || rec.rateLimits.source !== 'aimd') return;
+    const next = computeAimdTpmOnSuccess(rec.rateLimits);
+    if (next && next !== rec.rateLimits) {
+      rec.rateLimits = next;
+      rec.updatedAt = next.updatedAt;
+      this._scheduleSave(false);
+    }
   }
 
   resetModel(modelId?: string): number {

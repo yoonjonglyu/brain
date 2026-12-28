@@ -112,21 +112,29 @@ export const doctorHandler: SlashCommandHandler = {
       }
     } catch (_) {}
 
-    // 3. AI Providers & API Keys
+    // 3. AI Providers & API Keys (dynamically derived from ENV_DEFINITIONS)
     lines.push(`\n• AI Providers & API Keys:`);
-    const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini');
-    const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
-    const openrouterKey = process.env.OPENROUTER_API_KEY || config.get('keys.openrouter');
-    const anthropicKey = process.env.ANTHROPIC_API_KEY || config.get('keys.anthropic');
-    const nvidiaKey = process.env.NVIDIA_API_KEY || config.get('nvidiaModel.apiKey');
+    const aiProviders = config.getKeyRegistryEntries('ai');
+    const configuredProviders: string[] = [];
+    const unsetProviders: string[] = [];
+    for (const p of aiProviders) {
+      const rawKey = process.env[p.env] || config.get(p.configPath);
+      const keyStr = typeof rawKey === 'string' ? rawKey.trim() : '';
+      if (keyStr) {
+        configuredProviders.push(p.id);
+        lines.push(`  ✅ ${p.name}: Configured (${keyStr.slice(0, 6)}...) [${p.env}]`);
+      } else {
+        unsetProviders.push(`${p.id} (${p.env})`);
+      }
+    }
+    if (configuredProviders.length === 0) {
+      lines.push(`  ⚪ No cloud API keys configured yet.`);
+    }
+    if (unsetProviders.length > 0) {
+      lines.push(`  ⚪ Unset (${unsetProviders.length}): ${unsetProviders.join(', ')}`);
+    }
 
-    lines.push(`  ${openrouterKey ? '✅' : '⚪'} OpenRouter API: ${openrouterKey ? 'Configured (' + openrouterKey.slice(0, 6) + '...)' : 'Unset (OPENROUTER_API_KEY)'}`);
-    lines.push(`  ${openaiKey ? '✅' : '⚪'} OpenAI API: ${openaiKey ? 'Configured (' + openaiKey.slice(0, 6) + '...)' : 'Unset (OPENAI_API_KEY)'}`);
-    lines.push(`  ${anthropicKey ? '✅' : '⚪'} Anthropic API: ${anthropicKey ? 'Configured (' + anthropicKey.slice(0, 6) + '...)' : 'Unset (ANTHROPIC_API_KEY)'}`);
-    lines.push(`  ${geminiKey ? '✅' : '⚪'} Google Gemini API: ${geminiKey ? 'Configured (' + geminiKey.slice(0, 6) + '...)' : 'Unset (GEMINI_API_KEY)'}`);
-    lines.push(`  ${nvidiaKey ? '✅' : '⚪'} NVIDIA NIM API: ${nvidiaKey ? 'Configured (' + nvidiaKey.slice(0, 6) + '...)' : 'Unset (NVIDIA_API_KEY)'}`);
-
-    const hasAnyKey = !!(geminiKey || openaiKey || openrouterKey || anthropicKey || nvidiaKey);
+    const hasAnyKey = configuredProviders.length > 0;
 
     // 4. Model & Pipeline
     lines.push(`\n• Models & Pipeline:`);

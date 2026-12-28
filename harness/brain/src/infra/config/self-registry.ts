@@ -78,7 +78,7 @@ export interface SettingApplyContext {
 
 export interface SettingDescriptor {
   key: string;
-  category: 'system' | 'default' | 'harness' | 'models' | 'budget' | 'sandbox' | 'doll' | 'approval';
+  category: 'system' | 'default' | 'harness' | 'models' | 'budget' | 'sandbox' | 'doll' | 'approval' | 'voice';
   description: string;
   valueType: string;
   allowedValues?: string[];
@@ -482,6 +482,222 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     },
     apply: async (v, ctx) => {
       requireAdapter('approvals').setMode(v, ctx.session, ctx.persist);
+    },
+  },
+  {
+    key: 'media.sttProvider',
+    category: 'voice',
+    description: 'Inbound audio/voice note STT provider (auto | local | gemini | google | openai | groq | disabled).',
+    valueType: 'enum',
+    allowedValues: ['auto', 'local', 'gemini', 'google', 'openai', 'groq', 'disabled'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['auto', 'local', 'gemini', 'google', 'openai', 'groq', 'disabled']),
+    get: async () => ({ value: config.get('media.sttProvider', 'auto'), source: config.getValueSource('media.sttProvider') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) {
+        config.setPersistent('media.sttProvider', v);
+        config.setPersistent('voice.stt.provider', v);
+      } else {
+        config.set('media.sttProvider', v);
+        config.set('voice.stt.provider', v);
+      }
+    },
+  },
+  {
+    key: 'media.videoProvider',
+    category: 'voice',
+    description: 'Inbound video analysis provider (auto | gemini | google | disabled).',
+    valueType: 'enum',
+    allowedValues: ['auto', 'gemini', 'google', 'disabled'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['auto', 'gemini', 'google', 'disabled']),
+    get: async () => ({ value: config.get('media.videoProvider', 'auto'), source: config.getValueSource('media.videoProvider') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('media.videoProvider', v);
+      else config.set('media.videoProvider', v);
+    },
+  },
+  {
+    key: 'voice.enabled',
+    category: 'voice',
+    description: 'Master toggle for voice features (explicit opt-in; default false).',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: Boolean(config.get('voice.enabled', false)), source: config.getValueSource('voice.enabled') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.enabled', Boolean(v));
+      else config.set('voice.enabled', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.language',
+    category: 'voice',
+    description: 'Default BCP-47 language tag for voice STT/TTS (e.g. ko-KR, en-US).',
+    valueType: 'string',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.string().min(2).max(16).regex(/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/),
+    get: async () => ({ value: config.get('voice.language', 'ko-KR'), source: config.getValueSource('voice.language') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) {
+        config.setPersistent('voice.language', v);
+        config.setPersistent('voice.stt.language', v);
+        config.setPersistent('media.sttLanguage', v);
+      } else {
+        config.set('voice.language', v);
+        config.set('voice.stt.language', v);
+        config.set('media.sttLanguage', v);
+      }
+    },
+  },
+  {
+    key: 'voice.tts.provider',
+    category: 'voice',
+    description: 'Primary Brain TTS provider (os:local | browser:local | edge-tts | custom | gemini | openai | disabled).',
+    valueType: 'enum',
+    allowedValues: ['os:local', 'browser:local', 'edge-tts', 'custom', 'gemini', 'openai', 'disabled'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['os:local', 'browser:local', 'edge-tts', 'custom', 'gemini', 'openai', 'disabled']),
+    get: async () => ({ value: config.get('voice.tts.provider', 'os:local'), source: config.getValueSource('voice.tts.provider') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.tts.provider', v);
+      else config.set('voice.tts.provider', v);
+    },
+  },
+  {
+    key: 'voice.tts.voice',
+    category: 'voice',
+    description: 'Default voice name for Brain local/cloud TTS.',
+    valueType: 'string',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.string().min(1).max(64),
+    get: async () => ({ value: config.get('voice.tts.voice', 'default'), source: config.getValueSource('voice.tts.voice') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.tts.voice', v);
+      else config.set('voice.tts.voice', v);
+    },
+  },
+  {
+    key: 'voice.tts.rate',
+    category: 'voice',
+    description: 'Speech rate adjustment for local OS TTS (-10 to 10; 0 = normal).',
+    valueType: 'number',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.number().min(-10).max(10),
+    get: async () => ({ value: Number(config.get('voice.tts.rate', 0)), source: config.getValueSource('voice.tts.rate') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.tts.rate', Number(v));
+      else config.set('voice.tts.rate', Number(v));
+    },
+  },
+  {
+    key: 'voice.channels.telegram.outboundVoiceReply',
+    category: 'voice',
+    description: 'Telegram outbound voice reply policy (disabled | on-request | mirror-voice).',
+    valueType: 'enum',
+    allowedValues: ['disabled', 'on-request', 'mirror-voice'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['disabled', 'on-request', 'mirror-voice']),
+    get: async () => ({ value: config.get('voice.channels.telegram.outboundVoiceReply', 'disabled'), source: config.getValueSource('voice.channels.telegram.outboundVoiceReply') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.telegram.outboundVoiceReply', v);
+      else config.set('voice.channels.telegram.outboundVoiceReply', v);
+    },
+  },
+  {
+    key: 'voice.channels.slack.outboundVoiceReply',
+    category: 'voice',
+    description: 'Slack outbound voice reply policy (disabled | on-request | mirror-voice).',
+    valueType: 'enum',
+    allowedValues: ['disabled', 'on-request', 'mirror-voice'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['disabled', 'on-request', 'mirror-voice']),
+    get: async () => ({ value: config.get('voice.channels.slack.outboundVoiceReply', 'disabled'), source: config.getValueSource('voice.channels.slack.outboundVoiceReply') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.slack.outboundVoiceReply', v);
+      else config.set('voice.channels.slack.outboundVoiceReply', v);
+    },
+  },
+  {
+    key: 'voice.channels.discord.outboundVoiceReply',
+    category: 'voice',
+    description: 'Discord outbound voice reply policy (disabled | on-request | mirror-voice).',
+    valueType: 'enum',
+    allowedValues: ['disabled', 'on-request', 'mirror-voice'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['disabled', 'on-request', 'mirror-voice']),
+    get: async () => ({ value: config.get('voice.channels.discord.outboundVoiceReply', 'disabled'), source: config.getValueSource('voice.channels.discord.outboundVoiceReply') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.discord.outboundVoiceReply', v);
+      else config.set('voice.channels.discord.outboundVoiceReply', v);
+    },
+  },
+  {
+    key: 'voice.channels.yongyeon.voiceEnabled',
+    category: 'voice',
+    description: 'Enable spoken TTS output in Yongyeon 3D Sanctuary using the shared voice.tts provider.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: Boolean(config.get('voice.channels.yongyeon.voiceEnabled', false)), source: config.getValueSource('voice.channels.yongyeon.voiceEnabled') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.yongyeon.voiceEnabled', Boolean(v));
+      else config.set('voice.channels.yongyeon.voiceEnabled', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.channels.telegram.blockLocalSpeakerFallback',
+    category: 'voice',
+    description: 'Prevent Telegram sessions from falling back to the local Windows/macOS speaker when voice reply is requested.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('voice.channels.telegram.blockLocalSpeakerFallback', true) !== false, source: config.getValueSource('voice.channels.telegram.blockLocalSpeakerFallback') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.telegram.blockLocalSpeakerFallback', Boolean(v));
+      else config.set('voice.channels.telegram.blockLocalSpeakerFallback', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.channels.webCockpit.mode',
+    category: 'voice',
+    description: 'Web Cockpit Live Studio voice capture mode (ptt | vad).',
+    valueType: 'enum',
+    allowedValues: ['ptt', 'vad'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['ptt', 'vad']),
+    get: async () => ({ value: config.get('voice.channels.webCockpit.mode', 'ptt'), source: config.getValueSource('voice.channels.webCockpit.mode') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.webCockpit.mode', v);
+      else config.set('voice.channels.webCockpit.mode', v);
+    },
+  },
+  {
+    key: 'voice.safety.allowSilentCloudFallback',
+    category: 'voice',
+    description: 'Per-Feature Provider Policy: disallow silent fallback to external cloud TTS/STT providers (true requires Tier 4 HITL).',
+    valueType: 'boolean',
+    riskTier: 4,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    resolveRiskTier: (val) => (Boolean(val) ? 4 : 2),
+    get: async () => ({ value: Boolean(config.get('voice.safety.allowSilentCloudFallback', false)), source: config.getValueSource('voice.safety.allowSilentCloudFallback') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.safety.allowSilentCloudFallback', Boolean(v));
+      else config.set('voice.safety.allowSilentCloudFallback', Boolean(v));
     },
   },
 ];

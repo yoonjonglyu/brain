@@ -1,4 +1,4 @@
-// src/cli/env-wizard.ts
+// src/wizards/init-wizard.ts
 // Bilingual Interactive CLI Onboarding & .env Setup Wizard (brain init / brain setup / brain env wizard)
 
 import fs from 'fs';
@@ -19,7 +19,15 @@ export interface EnvWizardOptions {
   verifyPlatform?: (platform: GatewayPlatform) => Promise<{ ok: boolean; detail: string }>;
 }
 
-type WizardLocale = 'ko' | 'en';
+export type WizardLocale = 'ko' | 'en';
+
+export interface InitWizardResult {
+  locale: WizardLocale;
+  configuredProviders: string[];
+  approvalMode?: ApprovalMode;
+  verifiedPlatforms: GatewayPlatform[];
+  envPath: string;
+}
 
 function detectDefaultLocale(): WizardLocale {
   const configured = String(config.get('system.locale', '') || process.env.BRAIN_LOCALE || '').trim().toLowerCase();
@@ -61,13 +69,7 @@ function detectLocalSttScript(): string | null {
 
 export async function runInteractiveEnvWizard(
   existingRlOrOptions?: readline.Interface | EnvWizardOptions
-): Promise<{
-  locale: WizardLocale;
-  configuredProviders: string[];
-  approvalMode?: ApprovalMode;
-  verifiedPlatforms: GatewayPlatform[];
-  envPath: string;
-}> {
+): Promise<InitWizardResult> {
   const isOpts =
     existingRlOrOptions &&
     typeof existingRlOrOptions === 'object' &&
@@ -116,65 +118,104 @@ export async function runInteractiveEnvWizard(
     const t = (ko: string, en: string) => (locale === 'ko' ? ko : en);
     const bin = process.platform === 'win32' ? 'brain.cmd' : 'brain';
 
-    // ── Step 1/5: AI Provider API Keys (multi-provider loop) ────────────────
+    // ── Step 1/5: AI Provider API Keys (dynamically derived, multi-provider loop) ──
+    const aiEntries = config.getKeyRegistryEntries('ai');
     const providerItems = [
-      { no: '1', id: 'openrouter', endpoint: 'openrouter', env: 'OPENROUTER_API_KEY', name: 'OpenRouter (Claude, DeepSeek, GPT, Llama)' },
-      { no: '2', id: 'openai', endpoint: 'openai', env: 'OPENAI_API_KEY', name: 'OpenAI Official API (GPT)' },
-      { no: '3', id: 'anthropic', endpoint: 'anthropic', env: 'ANTHROPIC_API_KEY', name: 'Anthropic Claude Official API' },
-      { no: '4', id: 'gemini', endpoint: 'google', env: 'GEMINI_API_KEY', name: 'Google Gemini / Gemma 4 (AI Studio)' },
-      { no: '5', id: 'nvidia', endpoint: 'nvidia', env: 'NVIDIA_API_KEY', name: 'NVIDIA NIM (Fast open models)' },
-      { no: '6', id: 'ollama', endpoint: 'ollama', env: '', name: 'Ollama Local Offline (Zero API key)' },
+      ...aiEntries.map((entry, idx) => ({
+        no: String(idx + 1),
+        id: entry.id,
+        aliases: entry.aliases,
+        endpoint: entry.endpoint || entry.id,
+        env: entry.env,
+        name: entry.name,
+      })),
+      {
+        no: String(aiEntries.length + 1),
+        id: 'ollama',
+        aliases: ['local'],
+        endpoint: 'ollama',
+        env: '',
+        name: 'Ollama Local Offline (Zero API key)',
+      },
     ];
 
+    const primaryCloudIds = new Set(['gemini', 'openrouter', 'openai', 'anthropic', 'nvidia']);
     let chosenEndpoint = '';
     let addingProvider = true;
     while (addingProvider) {
       const envStatus = config.getEnvStatus(true);
-      say(`\n[Step 1/5] ${t('AI 모델 프로바이더 설정 (폴백용 복수 등록 가능)', 'Configure AI Model Providers (multi-key fallback supported)')}`);
-      for (const p of providerItems) {
+      say(`\n[Step 1/5] ${t('AI 모델 프로바이더 설정 (폴백용 복수 등록·쉼표 일괄 선택 가능)', 'Configure AI Model Providers (multi-key fallback & comma batch supported)')}`);
+      const renderProviderRow = (p: (typeof providerItems)[number]) => {
         if (!p.env) {
-          say(`  [${p.no}] ${p.name.padEnd(43)} : ${t('로컬 엔드포인트', 'Local endpoint')}`);
-          continue;
+          say(`  [${p.no.padStart(2, ' ')}] ⚪ ${p.id.padEnd(11)} ${p.name.padEnd(32)} : ${t('로컬 엔드포인트', 'Local endpoint')}`);
+          return;
         }
         const found = envStatus.variables.find((v) => v.key === p.env);
+        const icon = found?.isSet ? '✅' : '⚪';
         const badge = found?.isSet
           ? t(`설정됨 (${found.value})`, `Configured (${found.value})`)
           : t('미설정', 'Not set');
-        say(`  [${p.no}] ${p.name.padEnd(43)} : ${badge}`);
+        say(`  [${p.no.padStart(2, ' ')}] ${icon} ${p.id.padEnd(11)} ${p.name.padEnd(32)} : ${badge}`);
+      };
+
+      const primaryGroup = providerItems.filter((p) => p.env && primaryCloudIds.has(p.id));
+      const extraCloudGroup = providerItems.filter((p) => p.env && !primaryCloudIds.has(p.id));
+      const localGroup = providerItems.filter((p) => !p.env);
+
+      say(`  ${t('── 주요 클라우드 ──', '── Primary Cloud ──')}`);
+      for (const p of primaryGroup) renderProviderRow(p);
+      if (extraCloudGroup.length > 0) {
+        say(`  ${t('── 고속·오픈웨이트 클라우드 ──', '── Fast & Open-Weight Cloud ──')}`);
+        for (const p of extraCloudGroup) renderProviderRow(p);
+      }
+      if (localGroup.length > 0) {
+        say(`  ${t('── 로컬 오프라인 ──', '── Local Offline ──')}`);
+        for (const p of localGroup) renderProviderRow(p);
       }
       say(`  [s] ${t('건너뛰기 / 다음 단계로 (Enter)', 'Skip / Continue (Enter)')}`);
 
+      const maxNo = providerItems.length;
       const providerChoice = await askQuestion(
         rl,
-        t('\n설정할 프로바이더 번호 (1~6, Enter 건너뛰기): ', '\nSelect provider (1~6, Enter to skip): '),
+        t(
+          `\n설정할 프로바이더 번호/ID (1~${maxNo}, 예: 1 또는 groq 또는 1,groq, Enter 건너뛰기): `,
+          `\nSelect provider number/ID (1~${maxNo}, e.g. 1 or groq or 1,groq, Enter to skip): `
+        ),
         say
       );
-      const selected = providerItems.find(
-        (p) => p.no === providerChoice || p.id === providerChoice.toLowerCase()
-      );
-      if (!selected) {
+      const tokens = providerChoice
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const selectedList = tokens
+        .map((tok) => providerItems.find((p) => p.no === tok || p.id === tok || p.aliases.includes(tok)))
+        .filter((p): p is (typeof providerItems)[number] => Boolean(p));
+
+      if (selectedList.length === 0) {
         addingProvider = false;
         break;
       }
 
-      if (!chosenEndpoint) chosenEndpoint = selected.endpoint;
-      if (selected.env) {
-        const apiKeyInput = await askQuestion(
-          rl,
-          t(`${selected.env} API 키 입력 (Enter 건너뛰기): `, `Enter ${selected.env} API Key (Enter to skip): `),
-          say
-        );
-        if (apiKeyInput) {
-          config.setApiKey(selected.id, apiKeyInput);
-          modelManager.reloadProviders();
-          configuredProviders.push(selected.id);
-          say(t(`  -> ${selected.env} 저장 완료.`, `  -> Saved ${selected.env} to .env.`));
+      for (const selected of selectedList) {
+        if (!chosenEndpoint) chosenEndpoint = selected.endpoint;
+        if (selected.env) {
+          const apiKeyInput = await askQuestion(
+            rl,
+            t(`${selected.env} API 키 입력 (Enter 건너뛰기): `, `Enter ${selected.env} API Key (Enter to skip): `),
+            say
+          );
+          if (apiKeyInput) {
+            config.setApiKey(selected.id, apiKeyInput);
+            modelManager.reloadProviders();
+            if (!configuredProviders.includes(selected.id)) configuredProviders.push(selected.id);
+            say(t(`  -> ${selected.env} 저장 완료.`, `  -> Saved ${selected.env} to .env.`));
+          } else {
+            say(t('  -> 빈 입력으로 건너뛰었습니다.', '  -> Empty input, skipped.'));
+          }
         } else {
-          say(t('  -> 빈 입력으로 건너뛰었습니다.', '  -> Empty input, skipped.'));
+          if (!configuredProviders.includes('ollama')) configuredProviders.push('ollama');
+          say(t('  -> 로컬 Ollama 엔드포인트를 선택했습니다 (키 불필요).', '  -> Selected local Ollama endpoint (no key required).'));
         }
-      } else {
-        configuredProviders.push('ollama');
-        say(t('  -> 로컬 Ollama 엔드포인트를 선택했습니다 (키 불필요).', '  -> Selected local Ollama endpoint (no key required).'));
       }
 
       const more = await askQuestion(
@@ -197,6 +238,7 @@ export async function runInteractiveEnvWizard(
     }
     const effectiveEndpoint = chosenEndpoint || modelManager.resolveConfiguredProvider();
     const epDefaults = modelManager.getProviderDefaults(effectiveEndpoint);
+    const featureBindings = typeof modelManager.getFeatureModels === 'function' ? modelManager.getFeatureModels() : {};
     say(`\n[Step 2/5] ${t(`모델 파이프라인 & 승인 모드 (감지: ${effectiveEndpoint})`, `Model Pipeline & Approval Mode (detected: ${effectiveEndpoint})`)}`);
     say(
       `  [1] ${t('3단계 협업 파이프라인 [권장]', '3-Stage Pipeline [Recommended]')} (${epDefaults.planner} -> ${epDefaults.worker} -> ${epDefaults.verifier})`
@@ -204,6 +246,13 @@ export async function runInteractiveEnvWizard(
     say(`  [2] ${t('단일 기본 모델', 'Single default model')} (${epDefaults.default})`);
     say(`  [3] ${t('로컬 오프라인 Ollama 파이프라인 (키 불필요)', 'Local Offline Ollama pipeline (zero key)')}`);
     say(`  [s] ${t(`현재 설정 유지 (${modelManager.defaultModelId})`, `Keep current (${modelManager.defaultModelId})`)}`);
+    if (Object.keys(featureBindings).length > 0) {
+      const featSummary = Object.entries(featureBindings)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ');
+      say(`  ℹ️ ${t('멀티모달 기능 슬롯', 'Multi-modal feature slots')}: ${featSummary}`);
+      say(`     ${t('(변경: /model feature | 카탈로그 갱신: /model sync, /model enrich)', '(Customize: /model feature | Sync catalog: /model sync, /model enrich)')}`);
+    }
 
     const modelChoice = await askQuestion(
       rl,
@@ -352,6 +401,10 @@ export async function runInteractiveEnvWizard(
       );
     }
 
+    const ttsProvider = String(config.get('voice.tts.provider', 'os:local'));
+    const sttProvider = String(config.get('voice.stt.provider', 'auto'));
+    const tgVoiceMode = String(config.get('voice.channels.telegram.outboundVoiceReply', 'disabled'));
+    say(`  • Voice (Unified) : TTS=${ttsProvider} | STT=${sttProvider} | Telegram Reply=${tgVoiceMode} (${t('/setup 10에서 변경', 'configure via /setup 10')})`);
     say(`  • BRAIN_HOME      : ${PATHS.userHome}${isBrainHomeOverridden() ? ' (env override)' : ' (default)'}`);
     say(`  • BRAIN_DATA_DIR  : ${PATHS.data}${isDataDirOverridden() ? ' (override)' : ' (default)'}`);
     say(`  • BRAIN_WORKSPACE : ${process.env.BRAIN_WORKSPACE || PATHS.workspace}`);
@@ -399,8 +452,10 @@ export async function runInteractiveEnvWizard(
     say('\n========================================================');
     say(t('초기 설정 마법사 완료!', 'Onboarding Setup Complete!'));
     say(`  .env       : ${finalStatus.envPath}`);
-    say(`  API Keys   : ${finalStatus.hasAnyApiKey ? t('설정됨', 'Configured') : t('미설정 (/key 또는 brain init으로 언제든 추가)', 'Not set (add anytime via /key or brain init)')}`);
+    say(`  Providers  : ${configuredProviders.length > 0 ? configuredProviders.join(', ') : (finalStatus.hasAnyApiKey ? t('기존 설정 유지', 'Existing keys kept') : t('미설정 (/key 또는 brain init으로 언제든 추가)', 'Not set (add anytime via /key or brain init)'))}`);
+    say(`  Model      : ${modelManager.defaultModelId}`);
     say(`  Approval   : ${chosenApprovalMode || approvalGrants.getMode()}`);
+    say(`  Voice      : TTS=${config.get('voice.tts.provider', 'os:local')} | STT=${config.get('voice.stt.provider', 'auto')}`);
     say(`  Web Port   : ${finalPort}`);
     say(t('\n다음 명령으로 바로 시작하세요:', '\nRecommended next steps:'));
     say(`  • ${bin} doctor              — ${t('환경·API·게이트웨이 진단', 'Verify environment, API & gateway')}`);
@@ -428,4 +483,5 @@ export async function runInteractiveEnvWizard(
   }
 }
 
+export const runInitWizard = runInteractiveEnvWizard;
 export default runInteractiveEnvWizard;

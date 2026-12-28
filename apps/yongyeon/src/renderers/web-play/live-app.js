@@ -3,6 +3,7 @@
 
 import { createLiveStudioStage } from './live-stage.js';
 import { createLipSyncController } from './lipsync-engine.js';
+import { resolveVoiceParams } from './voice-preferences.js';
 import { getLang } from './i18n.js';
 
 const EMOTION_LABELS = {
@@ -27,19 +28,11 @@ let voiceEnabled = false;
 let voiceName = 'browser:local';
 let lastEmotion = 'happy';
 
-function resolveVoiceParams(rawVoice) {
-  const v = String(rawVoice || '').trim();
-  if (v === 'edge:ko-KR-SunHiNeural@calm') {
-    return { voice: 'edge:ko-KR-SunHiNeural', rate: 0.96, pitch: 1.0 };
-  }
-  if (v.startsWith('edge:')) {
-    return { voice: v, rate: 1.04, pitch: 1.12 };
-  }
-  return { voice: v || 'browser:local', rate: 1.0, pitch: 1.0 };
-}
 let idleMonologue = false;
 let busy = false;
 let requestRevision = 0;
+let configRevision = 0;
+let pendingConfig = Promise.resolve();
 let activeFullText = '';
 let lastSpokenText = '';
 let lastIdleAt = Date.now();
@@ -226,6 +219,7 @@ function applyLiveState(next, { speakLatest = false } = {}) {
 
 async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
   if (busy || document.hidden || !liveState?.sessionId) return;
+  if (voiceEnabled && !isIdleMonologue) void lipSync.unlockAudio();
   const revision = requestRevision;
   const sessionId = liveState.sessionId;
   const clean = String(text || '').trim();
@@ -236,6 +230,8 @@ async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
   if (sendBtn) sendBtn.disabled = true;
 
   try {
+    await pendingConfig;
+    if (revision !== requestRevision || sessionId !== liveState?.sessionId) return;
     const res = await api('/api/live/chat', {
       method: 'POST',
       body: JSON.stringify(isIdleMonologue ? { isIdleMonologue: true, sessionId } : { message: clean, sessionId }),
@@ -251,14 +247,21 @@ async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
   }
 }
 
-async function updateLiveConfig(patch) {
-  const res = await api('/api/live/config', {
-    method: 'POST',
-    body: JSON.stringify(patch),
+function updateLiveConfig(patch) {
+  const revision = ++configRevision;
+  // Serialize changes so an in-flight voice/toggle update cannot select a stale provider for the next reply.
+  pendingConfig = pendingConfig.catch(() => {}).then(async () => {
+    const res = await api('/api/live/config', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    });
+    if (!res?.ok || !res.live) throw new Error('Live voice configuration was not saved');
+    if (revision === configRevision) applyLiveState(res.live, { speakLatest: false });
   });
-  if (res?.ok && res.live) {
-    applyLiveState(res.live, { speakLatest: false });
-  }
+  pendingConfig.catch(() => {
+    if (revision === configRevision && elTtsBadge) elTtsBadge.textContent = 'Voice settings not saved';
+  });
+  return pendingConfig;
 }
 
 async function init() {
@@ -336,6 +339,8 @@ async function init() {
 
   document.getElementById('live-voice-select')?.addEventListener('change', (ev) => {
     voiceName = ev.target.value;
+    lipSync.stop();
+    void lipSync.unlockAudio();
     updateLiveConfig({ voice: voiceName });
   });
 
@@ -349,6 +354,7 @@ async function init() {
   document.getElementById('btn-live-voice')?.addEventListener('click', () => {
     voiceEnabled = !voiceEnabled;
     if (!voiceEnabled) lipSync.stop();
+    else void lipSync.unlockAudio();
     updateLiveConfig({ voiceEnabled });
   });
 
@@ -447,8 +453,13 @@ async function init() {
     if (activeFullText) elDialogue.textContent = activeFullText;
   });
 
+  document.getElementById('btn-live-voice-test')?.addEventListener('click', () => {
+    void lipSync.unlockAudio();
+    void lipSync.speak(getLang() === 'en' ? 'Hello. This is a voice test.' : '안녕하세요. 목소리 테스트입니다.', { ...resolveVoiceParams(voiceName), lang: getLang() });
+  });
   document.getElementById('btn-live-replay')?.addEventListener('click', () => {
     if (!lastSpokenText) return;
+    void lipSync.unlockAudio();
     elDialogue.textContent = '';
     lipSync.speak(lastSpokenText, {
       muted: !voiceEnabled,

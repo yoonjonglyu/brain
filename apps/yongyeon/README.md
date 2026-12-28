@@ -92,7 +92,7 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
   - **공동작업 포모도로 & 청옥 보상 루프 (`⏱️` · `💎`)**: `5m / 25m / 50m` 집중 세션(집중 오라 + 아리아 작업 모션), 완주·협업·촬영 보상 **청옥 포인트(`localStorage` 영속)**, 칭호 성장, 6종 해금 상점(벚꽃 꽃잎·별빛 등불·황금 말차·오로라 필터·축포 스타버스트·수호자 칭호), 버튜버 응원 리액션 파티클 레이어를 제공합니다.
   - **인월드 공간 화이트보드 (`📋`)**: 3D/2D 어디서나 팀원·외부 에이전트 실시간 작업과 협업 현황을 보고 스티키 노트를 붙일 수 있습니다(`SQLite` `world_meta` 영구 저장).
   - **신사 내 통합 방송 부스 (`🎙️` 또는 Radial 휠 `라이브`)**: 탭 전환이나 iframe 없이 3D 신사 안에서 바로 아리아 클로즈업 ON AIR 프레이밍, 실시간 청옥 카운터, 마이크 말하기(STT → 즉시 응답·립싱크), 음성 응답 토글, 퀵 응원 리액션, `↗ OBS (/live?obs=1)` 바로가기를 사용합니다.
-  - **팀원·외부 에이전트 8종 용연(龍) 의인화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 3종(`📚 서기관(Claude)`·호박옥 뿔, `🎧 코덱스(GPT)`·사이버 뿔+회로 용꼬리, `✦ 성좌(Gemini)`·오드컬러 별빛 뿔+여의주 궤도 링)과 오픈 웨이트 5종(`🐋 심해(DeepSeek)`·산호 해룡 뿔, `🦙 유랑(Llama)`·라마 귀 사이 소뿔+청옥 방울, `📜 천문(Qwen)`·금빛 녹각+운무 띠, `🌬️ 질풍(Mistral)`·풍룡 뿔+미니 용날개, `💎 수정(Gemma)`·수정룡 뿔+아기 수정 꼬리) 모두 공통 **용연 청옥 서약 브로치**를 달고 다운로드 없이 자동 매칭·즉시 렌더링됩니다(`agent-avatars.js`). 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), CC0 VRM 프리셋 원클릭 생성(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
+  - **팀원·외부 에이전트 8종 LLM 모에화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 3종(`📚 Claude`, `🎧 Codex(GPT)`, `✦ Gemini`)과 오픈 웨이트 5종(`🐋 DeepSeek`, `🦙 Llama`, `📜 Qwen`, `🌬️ Mistral`, `💎 Gemma`)을 다운로드 없이 자동 매칭·즉시 렌더링합니다(`agent-avatars.js`). 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), CC0 VRM 프리셋 원클릭 생성(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
   - **인게임 그래픽 · 아바타 설정 패널 (`⚙️`)**: 원본 VRM 퀄리티를 떨어뜨리지 않으면서 로컬 사양에 맞춰 직접 선택할 수 있도록 4단계 그래픽 품질 프리셋(`저사양 / 균형 / 고화질 / 울트라`), 실시간 그림자·입자 토글, `FPS · 드로우콜 HUD`, VRChat식 3D 아바타 표시 정책(`전원 풀 VRM` · `아리아 VRM + 동료 치비` · `전원 3D 치비`), **동료 8종 아키타입 원클릭 옷장**을 제공합니다.
   - **공간 네임플레이트 · 근접 상호작용(`[E]`) · 인월드 빠른 채팅**: 화면을 벗어나지 않고 바로 이동·대화·감정 표현.
 - **`아리아 라이브` (`/live` 및 `/live?obs=1`)**: `📺 OBS 오버레이` 모드(`chroma_green` 자동 전환 + 좌상단 `LIVE` 티커 + 하단 자막/립싱크 파형)와 `📋 OBS URL` 원클릭 복사를 지원합니다. 음성 입출력(STT `ko-KR`/`en-US`, 브라우저 로컬 TTS, Windows SAPI, Edge Neural 영어 음성 `en-US-AriaNeural`/`en-US-JennyNeural`, Gemini TTS 연기 프롬프트)이 KO/EN 언어에 맞춰 자동 연동되며 각 음성 엔진의 실시간 사용 가능 여부 배지가 표시됩니다.
@@ -143,6 +143,9 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 | `POST` | `/api/world/peers/register` | 외부 봇 등록 및 1회성 스코프 토큰 발급 (`courtyard`/`hideout`) |
 | `DELETE` | `/api/world/peers/:botId` | 외부 봇 토큰 폐기 및 퇴장 |
 | `GET/POST` | `/api/world/peers/:botId/{observe,inbox,act,feedback,reply}` | Bearer 토큰 인증 기반 자기 봇 관찰·수신함·조작·피드백 |
+| `GET/PUT/POST` | `/api/world/company` · `/bots/:botId/permission` · `/queue*` · `/audit` · `/model-switch` | Phase 5 P0 컴퍼니 운영 (Aside 3단계 권한, OpenBot 작업 큐, 선기록 감사, 모델 전환 노트) |
+| `GET/POST/DELETE` | `/api/world/company/skills*` · `/routines` | Phase 5 P1 Aside Skill 저장·추출·재실행 및 `harness/brain` 읽기 전용 Routine 카드 |
+| `GET/POST/DELETE` | `/api/world/company/handovers*` · `/browser-bridges*` · `/mobile` | Phase 5 P2 로그인/2FA/캡차 핸드오버, Vault 분리 외부 브라우저 MCP, 경량 모바일 승인 PWA |
 
 ## 외부 봇 연동 (Hermes · Dot · Muse · MCP)
 
@@ -218,7 +221,7 @@ npm run test:yongyeon
 - Metaverse progress (Jade Points, Co-Work sessions, unlocks, Spatial Whiteboard sticky notes, and custom agent avatar badges) syncs persistently to SQLite via `GET/POST /api/world/metaverse` so state is shared across tabs and OBS Browser Sources (`/live?obs=1`).
 - Run `pnpm run test:yongyeon` from the workspace root for the app and bridge contracts (also run in CI).
 
-See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the Hideout architecture (Phase 1–4 core implemented: office projection, zone drawers, quest board, persistent peers, Ed25519 passports, and Orb Hunt mini-game).
+See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the Hideout & Agent Company architecture (Phase 1–5 implemented: office projection, zone drawers, quest board, persistent peers, Ed25519 passports, Orb Hunt, Aside 3-tier permissions, OpenBot per-bot task queue, pre-execution audit trail, FallbackRouter model-switch notes, Aside Skills & Brain Routine cards, external browser MCP Vault separation, handover badges, and `/mobile` approval PWA).
 
 
 ### Aria Live Studio
@@ -226,3 +229,33 @@ See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the Hideo
 Open the Live Studio tab or `/live` on the local Yongyeon server (default `http://127.0.0.1:3299/live`). The five-viseme lip-sync renderer animates the avatar from speech audio; actual speech and rendering quality depend on the device and configured speech provider.
 
 The studio uses a dedicated text-only broadcast profile and protected session endpoint, not the developer profile. Reset cancels pending turns; concurrent submissions are rejected rather than mixed. Inactive tabs unload the studio and stop idle speech. Voice is off by default and browser-local when enabled for new studios; saved explicit TTS selections are preserved. Cloud TTS and Edge neural speech require an explicit choice and do not silently fall back to other providers. Actual model quality and 3D rendering depend on your environment.
+
+
+### Agent VRM preset readiness
+
+The built-in chibi avatars do not require a download. For the full VRM display policy, pre-generate the eight CC0 presets before launching the viewer:
+
+```bash
+python apps/yongyeon/scripts/build_agent_vrms.py --all --missing-only
+```
+
+Python 3.9+ and Pillow are required for generation. The command reuses a cached CC0 base model and skips complete preset files. Restart Yongyeon and reload the viewer after setup. The full VRM policy loads available presets automatically for each agent; an explicitly uploaded/equipped avatar takes precedence. No preset is downloaded or generated by the read-only listing endpoint, and missing presets fall back to chibi. Choose Aria-only VRM or chibi-only in Graphics & Avatar Settings for lower memory use.
+
+
+### Voice providers are independent of the chat model
+
+Enable voice explicitly in the Sanctuary or Aria Live Studio, then select a TTS voice; the real chat reply is read by that provider. The default remains local browser speech, and the two views maintain their own opt-in settings. Edge Neural (requires edge-tts) and Windows SAPI work even when the chat model is Claude, GPT, Ollama, OpenRouter, or another provider. Gemini TTS is an optional voice provider, not a requirement for the chat model.
+
+The operator can connect a separate speech service via Custom URL. Set the following in `BRAIN_HOME/.env` (or environment variables), restart Yongyeon, and explicitly choose Custom URL in the voice selector:
+
+```dotenv
+# Example for a locally hosted OpenAI-compatible speech server.
+YONGYEON_TTS_URL=http://127.0.0.1:8000/v1/audio/speech
+YONGYEON_TTS_PROTOCOL=openai-compatible
+YONGYEON_TTS_MODEL=your-server-model
+YONGYEON_TTS_VOICE=your-server-voice
+# Optional dedicated key for this exact speech service.
+# YONGYEON_TTS_API_KEY=...
+```
+
+Use `YONGYEON_TTS_PROTOCOL=generic` (default) for a custom JSON endpoint that accepts input/text, voice and speed and returns audio bytes. A local executable can instead use Custom command through `YONGYEON_TTS_CMD`. The actual speech provider is chosen separately from the LLM; no automatic cross-vendor key sharing or remote fallback. A bearer key requires HTTPS or loopback HTTP. The compatible protocol is a configurable integration contract, not a guarantee that every chat vendor exposes a speech endpoint.

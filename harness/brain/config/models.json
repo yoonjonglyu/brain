@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "default": "auto",
   "routing": {
     "strategy": "balanced",
@@ -79,6 +79,94 @@
       "reasoning": "ollama/deepseek-v4",
       "image": "ollama/gemma4",
       "blender": "ollama/qwen3-coder"
+    },
+    "groq": {
+      "default": "groq/llama-3.3-70b",
+      "planner": "groq/llama-3.3-70b",
+      "worker": "groq/llama-3.3-70b",
+      "verifier": "groq/llama-3.3-70b",
+      "fast": "groq/llama-3.1-8b",
+      "coding": "groq/llama-3.3-70b",
+      "reasoning": "groq/llama-3.3-70b",
+      "image": "groq/llama-3.3-70b",
+      "blender": "groq/llama-3.3-70b"
+    },
+    "deepseek": {
+      "default": "deepseek/deepseek-chat",
+      "planner": "deepseek/deepseek-reasoner",
+      "worker": "deepseek/deepseek-chat",
+      "verifier": "deepseek/deepseek-reasoner",
+      "fast": "deepseek/deepseek-chat",
+      "coding": "deepseek/deepseek-chat",
+      "reasoning": "deepseek/deepseek-reasoner",
+      "image": "deepseek/deepseek-chat",
+      "blender": "deepseek/deepseek-chat"
+    },
+    "xai": {
+      "default": "xai/grok-4",
+      "planner": "xai/grok-4",
+      "worker": "xai/grok-4",
+      "verifier": "xai/grok-4",
+      "fast": "xai/grok-3-mini",
+      "coding": "xai/grok-4",
+      "reasoning": "xai/grok-4",
+      "image": "xai/grok-4",
+      "blender": "xai/grok-4"
+    },
+    "mistral": {
+      "default": "mistral/mistral-large-latest",
+      "planner": "mistral/mistral-large-latest",
+      "worker": "mistral/mistral-large-latest",
+      "verifier": "mistral/mistral-large-latest",
+      "fast": "mistral/mistral-small-latest",
+      "coding": "mistral/codestral-latest",
+      "reasoning": "mistral/mistral-large-latest",
+      "image": "mistral/mistral-large-latest",
+      "blender": "mistral/codestral-latest"
+    },
+    "together": {
+      "default": "together/llama-3.3-70b",
+      "planner": "together/deepseek-r1",
+      "worker": "together/llama-3.3-70b",
+      "verifier": "together/deepseek-r1",
+      "fast": "together/llama-3.3-70b",
+      "coding": "together/llama-3.3-70b",
+      "reasoning": "together/deepseek-r1",
+      "image": "together/llama-3.3-70b",
+      "blender": "together/llama-3.3-70b"
+    },
+    "fireworks": {
+      "default": "fireworks/deepseek-v3",
+      "planner": "fireworks/deepseek-v3",
+      "worker": "fireworks/deepseek-v3",
+      "verifier": "fireworks/deepseek-v3",
+      "fast": "fireworks/llama-3.3-70b",
+      "coding": "fireworks/deepseek-v3",
+      "reasoning": "fireworks/deepseek-v3",
+      "image": "fireworks/deepseek-v3",
+      "blender": "fireworks/deepseek-v3"
+    },
+    "cerebras": {
+      "default": "cerebras/llama-3.3-70b",
+      "planner": "cerebras/llama-3.3-70b",
+      "worker": "cerebras/llama-3.3-70b",
+      "verifier": "cerebras/llama-3.3-70b",
+      "fast": "cerebras/llama-3.1-8b",
+      "coding": "cerebras/llama-3.3-70b",
+      "reasoning": "cerebras/llama-3.3-70b",
+      "image": "cerebras/llama-3.3-70b",
+      "blender": "cerebras/llama-3.3-70b"
+    },
+    "perplexity": {
+      "default": "perplexity/sonar-pro",
+      "planner": "perplexity/sonar-reasoning-pro",
+      "worker": "perplexity/sonar-pro",
+      "verifier": "perplexity/sonar-pro",
+      "fast": "perplexity/sonar",
+      "coding": "perplexity/sonar-pro",
+      "reasoning": "perplexity/sonar-reasoning-pro",
+      "image": "perplexity/sonar-pro",
+      "blender": "perplexity/sonar-pro"
     }
   },
   "stages": {
@@ -88,10 +176,21 @@
   },
   "specialized": {
     "image": "auto",
+    "vision": "auto",
     "coding": "auto",
     "reasoning": "auto",
     "fast": "auto",
     "blender": "auto"
+  },
+  "features": {
+    "stt": "auto",
+    "tts": "auto",
+    "embedding": "auto",
+    "imageGen": "auto",
+    "video": "auto",
+    "realtime": "auto",
+    "decision": "auto",
+    "worldModel": "auto"
   },
   "endpoints": {
     "google": {
@@ -128,6 +227,54 @@
       "description": "Local Offline Ollama Endpoint",
       "baseURL": "http://localhost:11434/v1",
       "apiKeyConfig": null
+    },
+    "groq": {
+      "type": "openai",
+      "description": "Groq LPU Ultra-Fast Inference & Whisper STT",
+      "baseURL": "https://api.groq.com/openai/v1",
+      "apiKeyConfig": "keys.groq"
+    },
+    "deepseek": {
+      "type": "openai",
+      "description": "DeepSeek Official Direct API",
+      "baseURL": "https://api.deepseek.com/v1",
+      "apiKeyConfig": "keys.deepseek"
+    },
+    "xai": {
+      "type": "openai",
+      "description": "xAI Official Grok API",
+      "baseURL": "https://api.x.ai/v1",
+      "apiKeyConfig": "keys.xai"
+    },
+    "mistral": {
+      "type": "openai",
+      "description": "Mistral AI Official API (Large, Codestral, Embed)",
+      "baseURL": "https://api.mistral.ai/v1",
+      "apiKeyConfig": "keys.mistral"
+    },
+    "together": {
+      "type": "openai",
+      "description": "Together AI Open-Weight Model Hub",
+      "baseURL": "https://api.together.xyz/v1",
+      "apiKeyConfig": "keys.together"
+    },
+    "fireworks": {
+      "type": "openai",
+      "description": "Fireworks AI Fast Serverless Inference",
+      "baseURL": "https://api.fireworks.ai/inference/v1",
+      "apiKeyConfig": "keys.fireworks"
+    },
+    "cerebras": {
+      "type": "openai",
+      "description": "Cerebras Wafer-Scale Ultra-Fast Inference",
+      "baseURL": "https://api.cerebras.ai/v1",
+      "apiKeyConfig": "keys.cerebras"
+    },
+    "perplexity": {
+      "type": "openai",
+      "description": "Perplexity Sonar Search-Grounded Models",
+      "baseURL": "https://api.perplexity.ai",
+      "apiKeyConfig": "keys.perplexity"
     }
   },
   "safetyFallbackChain": [
@@ -546,6 +693,258 @@
       "temperature": 0.5,
       "contextWindow": 32768,
       "fallback": "gemini-3.8-flash"
+    },
+    "groq/llama-3.3-70b": {
+      "endpoint": "groq",
+      "modelName": "llama-3.3-70b-versatile",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 131072,
+      "maxOutputTokens": 32768,
+      "pricing": { "inputPer1M": 0.59, "outputPer1M": 0.79 }
+    },
+    "groq/llama-3.1-8b": {
+      "endpoint": "groq",
+      "modelName": "llama-3.1-8b-instant",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 131072,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.05, "outputPer1M": 0.08 }
+    },
+    "groq/whisper-large-v3-turbo": {
+      "endpoint": "groq",
+      "modelName": "whisper-large-v3-turbo",
+      "kind": "stt",
+      "runtime": "cloud",
+      "modalities": { "input": ["audio"], "output": ["text"] }
+    },
+    "deepseek/deepseek-chat": {
+      "endpoint": "deepseek",
+      "modelName": "deepseek-chat",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.27, "outputPer1M": 1.1 }
+    },
+    "deepseek/deepseek-reasoner": {
+      "endpoint": "deepseek",
+      "modelName": "deepseek-reasoner",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.3,
+      "contextWindow": 128000,
+      "maxOutputTokens": 65536,
+      "pricing": { "inputPer1M": 0.55, "outputPer1M": 2.19 }
+    },
+    "xai/grok-4": {
+      "endpoint": "xai",
+      "modelName": "grok-4",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 256000,
+      "maxOutputTokens": 16384,
+      "pricing": { "inputPer1M": 3.0, "outputPer1M": 15.0 }
+    },
+    "xai/grok-3-mini": {
+      "endpoint": "xai",
+      "modelName": "grok-3-mini",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 131072,
+      "maxOutputTokens": 16384,
+      "pricing": { "inputPer1M": 0.3, "outputPer1M": 0.5 }
+    },
+    "mistral/mistral-large-latest": {
+      "endpoint": "mistral",
+      "modelName": "mistral-large-latest",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 2.0, "outputPer1M": 6.0 }
+    },
+    "mistral/mistral-small-latest": {
+      "endpoint": "mistral",
+      "modelName": "mistral-small-latest",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.1, "outputPer1M": 0.3 }
+    },
+    "mistral/codestral-latest": {
+      "endpoint": "mistral",
+      "modelName": "codestral-latest",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.2,
+      "contextWindow": 256000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.3, "outputPer1M": 0.9 }
+    },
+    "mistral/mistral-embed": {
+      "endpoint": "mistral",
+      "modelName": "mistral-embed",
+      "kind": "embedding",
+      "runtime": "cloud",
+      "modalities": { "input": ["text"], "output": ["embedding"] },
+      "contextWindow": 8192,
+      "pricing": { "inputPer1M": 0.1, "outputPer1M": 0 }
+    },
+    "together/llama-3.3-70b": {
+      "endpoint": "together",
+      "modelName": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 131072,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.88, "outputPer1M": 0.88 }
+    },
+    "together/deepseek-r1": {
+      "endpoint": "together",
+      "modelName": "deepseek-ai/DeepSeek-R1",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.4,
+      "contextWindow": 163840,
+      "maxOutputTokens": 16384,
+      "pricing": { "inputPer1M": 3.0, "outputPer1M": 7.0 }
+    },
+    "fireworks/deepseek-v3": {
+      "endpoint": "fireworks",
+      "modelName": "accounts/fireworks/models/deepseek-v3",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 131072,
+      "maxOutputTokens": 16384,
+      "pricing": { "inputPer1M": 0.9, "outputPer1M": 0.9 }
+    },
+    "fireworks/llama-3.3-70b": {
+      "endpoint": "fireworks",
+      "modelName": "accounts/fireworks/models/llama-v3p3-70b-instruct",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 131072,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.9, "outputPer1M": 0.9 }
+    },
+    "cerebras/llama-3.3-70b": {
+      "endpoint": "cerebras",
+      "modelName": "llama-3.3-70b",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.85, "outputPer1M": 1.2 }
+    },
+    "cerebras/llama-3.1-8b": {
+      "endpoint": "cerebras",
+      "modelName": "llama3.1-8b",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 0.1, "outputPer1M": 0.1 }
+    },
+    "perplexity/sonar-pro": {
+      "endpoint": "perplexity",
+      "modelName": "sonar-pro",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.4,
+      "contextWindow": 200000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 3.0, "outputPer1M": 15.0 }
+    },
+    "perplexity/sonar-reasoning-pro": {
+      "endpoint": "perplexity",
+      "modelName": "sonar-reasoning-pro",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 1,
+      "temperature": 0.4,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 2.0, "outputPer1M": 8.0 }
+    },
+    "perplexity/sonar": {
+      "endpoint": "perplexity",
+      "modelName": "sonar",
+      "kind": "chat",
+      "runtime": "cloud",
+      "tier": 2,
+      "temperature": 0.4,
+      "contextWindow": 128000,
+      "maxOutputTokens": 8192,
+      "pricing": { "inputPer1M": 1.0, "outputPer1M": 1.0 }
+    },
+    "google/gemini-embedding-001": {
+      "endpoint": "google",
+      "modelName": "gemini-embedding-001",
+      "kind": "embedding",
+      "runtime": "cloud",
+      "modalities": { "input": ["text"], "output": ["embedding"] },
+      "contextWindow": 2048
+    },
+    "google/gemini-2.5-flash-tts": {
+      "endpoint": "google",
+      "modelName": "gemini-2.5-flash-preview-tts",
+      "kind": "tts",
+      "runtime": "cloud",
+      "modalities": { "input": ["text"], "output": ["audio"] }
+    },
+    "openai/text-embedding-3-small": {
+      "endpoint": "openai",
+      "modelName": "text-embedding-3-small",
+      "kind": "embedding",
+      "runtime": "cloud",
+      "modalities": { "input": ["text"], "output": ["embedding"] },
+      "contextWindow": 8191,
+      "pricing": { "inputPer1M": 0.02, "outputPer1M": 0 }
+    },
+    "openai/gpt-4o-mini-tts": {
+      "endpoint": "openai",
+      "modelName": "gpt-4o-mini-tts",
+      "kind": "tts",
+      "runtime": "cloud",
+      "modalities": { "input": ["text"], "output": ["audio"] }
+    },
+    "openai/whisper-1": {
+      "endpoint": "openai",
+      "modelName": "whisper-1",
+      "kind": "stt",
+      "runtime": "cloud",
+      "modalities": { "input": ["audio"], "output": ["text"] }
     }
   }
 }

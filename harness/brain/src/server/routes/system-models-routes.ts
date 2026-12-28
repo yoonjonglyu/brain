@@ -17,15 +17,78 @@ export async function handleSystemModelRoutes(
 ): Promise<boolean> {
   if (!pathname.startsWith('/v1/models')) return false;
 
-  // GET /v1/models
+  // GET /v1/models (supports optional ?kind=<kind> filter)
   if (pathname === '/v1/models' && method === 'GET') {
+    const kindFilter = typeof parsedUrl.query?.kind === 'string' ? parsedUrl.query.kind.trim().toLowerCase() : '';
+    const allDetails = modelManager.listModels();
+    const filteredDetails = kindFilter
+      ? allDetails.filter((m: any) => String(m?.kind || 'chat').toLowerCase() === kindFilter)
+      : allDetails;
     sendJson(res, 200, {
-      models: Array.from(modelManager.models.keys()),
-      modelDetails: modelManager.listModels(),
+      models: filteredDetails.map((m: any) => m.id),
+      modelDetails: filteredDetails,
       endpoints: modelManager.listEndpoints(),
+      features: modelManager.getFeatureModels(),
       activeModel: modelManager.getActiveModelId(),
       defaultModel: modelManager.defaultModelId,
     });
+    return true;
+  }
+
+  // GET /v1/models/features
+  if (pathname === '/v1/models/features' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      features: modelManager.getFeatureModels(),
+    });
+    return true;
+  }
+
+  // POST /v1/models/features
+  if (pathname === '/v1/models/features' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const result = modelManager.setFeatureModel(body.slot || body.feature, body.modelId);
+      sendJson(res, 200, {
+        success: true,
+        ...result,
+        features: modelManager.getFeatureModels(),
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // PATCH /v1/models/:id/kind
+  const modelKindMatch = pathname.match(/^\/v1\/models\/([^/]+)\/kind$/);
+  if (modelKindMatch && (method === 'PATCH' || method === 'POST')) {
+    const targetId = decodeURIComponent(modelKindMatch[1]);
+    const body = await parseJsonBody(req);
+    try {
+      const result = modelManager.setModelKind(targetId, body.kind);
+      sendJson(res, 200, { success: true, ...result });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/models/enrich (Multi-catalog + optional official-doc web enrichment)
+  if (pathname === '/v1/models/enrich' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const result = await modelManager.enrichModelMetadata({
+        ...(typeof body.modelId === 'string' && body.modelId.trim() ? { modelId: body.modelId.trim() } : {}),
+        missingOnly: body.missingOnly !== undefined ? Boolean(body.missingOnly) : !body.modelId,
+        useWeb: Boolean(body.useWeb),
+        dryRun: Boolean(body.dryRun),
+        forceRefresh: Boolean(body.forceRefresh),
+      });
+      sendJson(res, 200, { success: true, ...result });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
     return true;
   }
 

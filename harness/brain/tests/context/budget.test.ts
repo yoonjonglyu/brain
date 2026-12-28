@@ -331,6 +331,71 @@ async function runTests() {
     console.log('  ✅ Long-loop context retention (keepRecent decay, L4 split, context merge, Slot E summary) verified.\n');
   }
 
+  // Test 2.6: Dynamic model-metadata boundary resolution (live TPM/RPM, maxOutputTokens reserve, contextLayer sync)
+  console.log('▶ Test 2.6: Dynamic model-metadata boundaries & contextLayer compaction sync');
+  {
+    const { resolveModelCapabilities } = await import('../../src/models/capabilities.js');
+    const observedTight = resolveModelCapabilities(
+      { tier: 1, contextWindow: 1000000, maxOutputTokens: 65536, endpoint: 'google' },
+      undefined,
+      { tpmLimit: 24000, rpmLimit: 15 }
+    );
+    assert.strictEqual(observedTight.tpmLimit, 24000, 'Live observed TPM must override unset static TPM');
+    assert.strictEqual(observedTight.rpmLimit, 15, 'Live observed RPM must populate rpmLimit');
+    assert.strictEqual(observedTight.maxOutputTokens, 65536, 'maxOutputTokens must be exposed on capabilities');
+    assert.strictEqual(observedTight.capacityClass, 'compact', 'Tight live TPM (<=32k) must classify capacityClass as compact');
+
+    const manualOverride = resolveModelCapabilities(
+      { tier: 1, contextWindow: 200000, tpmLimit: 120000, userOverrides: ['tpmLimit'], endpoint: 'openai' },
+      undefined,
+      { tpmLimit: 24000 }
+    );
+    assert.strictEqual(manualOverride.tpmLimit, 120000, 'Explicit userOverrides tpmLimit must take precedence over observed TPM');
+
+    const tpmCappedBudget = budgetManager.resolveSoftBudget({
+      tier: 1,
+      contextWindow: 1000000,
+      maxOutputTokens: 65536,
+      endpoint: 'google',
+      capabilities: { capacityClass: 'flagship', tpmLimit: 60000 },
+    });
+    assert.ok(tpmCappedBudget <= 27000, `Soft budget must honor 45% TPM ceiling for 60k TPM (got ${tpmCappedBudget})`);
+
+    const outputReservedBudget = budgetManager.resolveSoftBudget({
+      tier: 1,
+      contextWindow: 32000,
+      maxOutputTokens: 12000,
+      endpoint: 'openai',
+      capabilities: { capacityClass: 'standard' },
+    });
+    assert.ok(outputReservedBudget < 32000, `Output headroom must be reserved inside contextWindow (got ${outputReservedBudget})`);
+
+    const ctxLayerInput: Record<string, any> = { user_answer: 'Keep summary synced', chat_summary: 'Initial note' };
+    const layerSyncRes = budgetManager.enforceBudget(
+      { context: { role: 'developer', template: 'code-edit', layer: ctxLayerInput } } as any,
+      promptBook,
+      'developer',
+      'code-edit',
+      'Continue',
+      {
+        contextLayer: ctxLayerInput,
+        history: Array.from({ length: 8 }, (_, i) => ({
+          turn: i + 1,
+          input: `User ask ${i + 1} LAYER_SYNC_MARKER_${i + 1} ` + 'a'.repeat(220),
+          output: `Assistant reply ${i + 1} ` + 'b'.repeat(220),
+        })),
+        softBudget: 1400,
+      }
+    );
+    assert.strictEqual(layerSyncRes.compacted, true, 'Tight budget must trigger sync compaction');
+    assert.strictEqual(ctxLayerInput.chat_summary, 'Initial note', 'Original caller contextLayer must remain non-destructively unmodified');
+    assert.ok(
+      Boolean(layerSyncRes.compactedChatSummary && layerSyncRes.compactedChatSummary.length > 'Initial note'.length),
+      'Compaction must update cloned working chat_summary even when options.contextLayer is passed'
+    );
+    console.log(`  ✅ Dynamic model boundaries & contextLayer sync verified (tpmCapped=${tpmCappedBudget}, outReserved=${outputReservedBudget}).\n`);
+  }
+
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
 }
 

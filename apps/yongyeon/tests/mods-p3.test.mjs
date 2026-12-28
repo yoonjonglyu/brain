@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { YongyeonKernel } from '../src/kernel/world-kernel.js';
@@ -189,13 +190,19 @@ test('P3 HTTP: /api/mods/catalog unlock, install, offline & refund with Owner Be
     assert.equal(catJson.ok, true);
     assert.equal(catJson.items.length, 2);
 
-    // Unauthenticated unlock rejected (403)
+    // Missing owner token rejected (401); wrong token rejected (403).
     const unauthRes = await fetch(`${base}/api/mods/catalog/ryuislabs.jade-academy.premium/unlock`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    assert.equal(unauthRes.status, 403);
+    assert.equal(unauthRes.status, 401);
+    const invalidAuthRes = await fetch(base + '/api/mods/catalog/ryuislabs.jade-academy.premium/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer invalid-fixture-token' },
+      body: '{}',
+    });
+    assert.equal(invalidAuthRes.status, 403);
 
     // Locked install returns 402
     const lockedRes = await fetch(`${base}/api/mods/catalog/ryuislabs.jade-academy.premium/install`, {
@@ -235,6 +242,86 @@ test('P3 HTTP: /api/mods/catalog unlock, install, offline & refund with Owner Be
     assert.equal(refJson.statePreserved, true);
   } finally {
     await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P3 HTTP regression: renew legacy mock ticket for the same order and verify it after server restart', async () => {
+  const dir = makeTempDir('yongyeon-p3-restart-');
+  const dbPath = path.join(dir, 'world.db');
+  const sku = 'ryuislabs.jade-academy.premium';
+  const orderId = 'fixture-order';
+  let srv = null;
+  async function start() {
+    srv = createYongyeonServer({
+      host: '127.0.0.1', port: 0, dbPath, enableBrainBridge: false, syncIntervalMs: 0, ambientIntervalMs: 0,
+    });
+    const info = await srv.start();
+    return loopbackBase(info.port);
+  }
+  async function close() {
+    if (srv) await srv.close();
+    srv = null;
+  }
+  async function post(base, action, body) {
+    return fetch(base + '/api/mods/catalog/' + sku + '/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + srv.ownerToken },
+      body: JSON.stringify(body),
+    });
+  }
+  async function item(base) {
+    const catalog = await (await fetch(base + '/api/mods/catalog')).json();
+    return catalog.items.find((x) => x.sku === sku);
+  }
+  try {
+    let base = await start();
+    // Emulate the old process-random signing key before upgrade using only an isolated fixture.
+    srv.modCatalog.signingSecret = 'legacy-fixture-process-key';
+    const old = await post(base, 'unlock', { orderId });
+    assert.equal(old.status, 200);
+    const oldTicket = (await old.json()).ticket;
+    await close();
+
+    base = await start();
+    const legacy = await item(base);
+    assert.equal(legacy.entitlementStatus, 'unlocked');
+    assert.equal(legacy.orderId, orderId);
+    assert.equal(legacy.ticket.valid, false);
+    const renewed = await post(base, 'unlock', { orderId });
+    assert.equal(renewed.status, 200);
+    const renewedJson = await renewed.json();
+    assert.equal(renewedJson.orderId, orderId);
+    assert.equal(renewedJson.idempotent, false);
+    assert.notEqual(renewedJson.ticket.signature, oldTicket.signature);
+    await close();
+
+    // Independent CLI processes must use the same durable key as the HTTP service.
+    const cliPath = path.resolve(__dirname, '../src/cli.js');
+    const listedCli = spawnSync(process.execPath, [cliPath, 'mod', 'catalog', '--db', dbPath, '--json'], { encoding: 'utf8' });
+    assert.equal(listedCli.status, 0, listedCli.stderr);
+    const cliItem = JSON.parse(listedCli.stdout).items.find((x) => x.sku === sku);
+    assert.equal(cliItem.ticket.valid, true);
+    const renewCli = spawnSync(process.execPath, [cliPath, 'mod', 'unlock', sku, '--order-id', orderId, '--db', dbPath, '--json'], { encoding: 'utf8' });
+    assert.equal(renewCli.status, 0, renewCli.stderr);
+    const cliTicket = JSON.parse(renewCli.stdout);
+    assert.equal(cliTicket.idempotent, true);
+    assert.equal(cliTicket.ticket.signature, renewedJson.ticket.signature);
+
+    base = await start();
+    assert.equal((await item(base)).ticket.valid, true);
+    const repeat = await post(base, 'unlock', { orderId });
+    assert.equal(repeat.status, 200);
+    const repeatJson = await repeat.json();
+    assert.equal(repeatJson.idempotent, true);
+    assert.equal(repeatJson.ticket.signature, renewedJson.ticket.signature);
+    const installed = await post(base, 'install', { enable: true });
+    assert.equal(installed.status, 200);
+    assert.equal((await installed.json()).enabled, true);
+    const overlay = await (await fetch(base + '/api/mods/runtime')).json();
+    assert.ok(overlay.modOverlay.zones.some((z) => z.id.startsWith('ryuislabs.jade-academy:')));
+  } finally {
+    await close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

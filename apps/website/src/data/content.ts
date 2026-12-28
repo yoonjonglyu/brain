@@ -12,10 +12,10 @@ export interface RuntimeNode {
   docSlug: string;
 }
 
-export const SITE_VERSION = 'v2.1.0';
+export const SITE_VERSION = 'v2.1.1';
 export const GITHUB_URL = 'https://github.com/yoonjonglyu/brain';
 export const NPM_URL = 'https://www.npmjs.com/package/ryuis-brain';
-export const RELEASES_URL = 'https://github.com/yoonjonglyu/brain/releases/tag/v2.1.0';
+export const RELEASES_URL = 'https://github.com/yoonjonglyu/brain/releases/tag/v2.1.1';
 
 export const RUNTIME_NODES: RuntimeNode[] = [
   {
@@ -105,8 +105,8 @@ export const RUNTIME_NODES: RuntimeNode[] = [
     meta: '127.0.0.1:3299 · Three.js · VRM',
     command: 'brain yongyeon',
     summary: {
-      ko: 'Aria VRM과 8종 AI 아키타입 3D 치비, 인월드 3D 방송 부스, 2D 협업 오피스, 인게임 그래픽·아바타 설정을 갖춘 로컬 메타버스입니다.',
-      en: 'Local 3D ink-wash shrine & 2D office metaverse with Aria VRM, 8 AI-archetype 3D chibis, in-world 3D Broadcast Booth, and in-game graphics/avatar controls.',
+      ko: 'Aria VRM과 8종 AI 아키타입 VRM 프리셋, 인월드 3D 방송 부스, 2D 협업 오피스, 인게임 그래픽·아바타 설정을 갖춘 로컬 메타버스입니다.',
+      en: 'Local 3D ink-wash shrine & 2D office metaverse with Aria VRM, 8 AI-archetype VRM presets, in-world 3D Broadcast Booth, and in-game graphics/avatar controls.',
     },
     boundary: {
       ko: '핵심 하네스 상태와 분리된 로컬 SQLite 메타버스 저장소와 읽기 전용 dolls.db 미러를 사용합니다.',

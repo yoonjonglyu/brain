@@ -44,6 +44,22 @@ import {
 } from '../infra/config/migrations.js';
 import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
 import {
+  ALL_MODEL_KINDS,
+  isChatModel as isChatModelEntry,
+  isModelCompatibleWithFeature,
+  type FeatureSlot,
+  type ModelKind,
+} from './taxonomy.js';
+import { parseRateLimitHeaders } from './rate-limit-observer.js';
+import {
+  applyEnrichmentPatch,
+  assessModelMetadataCompleteness,
+  enrichModelMetadataFromWeb,
+  fetchHuggingFaceModelMetadata,
+  loadMultiOpenCatalogs,
+  type ModelCompletenessReport,
+} from './metadata-enricher.js';
+import {
   isOverloadedProviderError,
   isPermanentModelError,
   isTemporaryProviderError,
@@ -89,6 +105,9 @@ import {
 export * from './defaults.js';
 export * from './provider-registry.js';
 export * from './capabilities.js';
+export * from './taxonomy.js';
+export * from './metadata-enricher.js';
+export * from './rate-limit-observer.js';
 export * from './vendor-sync.js';
 export * from './routing-profiles.js';
 export * from './task-classifier.js';
@@ -112,6 +131,7 @@ export class ModelManager {
   public activeModelId: string;
   public stages: Record<string, string>;
   public specialized: Record<string, string>;
+  public features: Record<FeatureSlot, string>;
   public endpoints: Record<string, any>;
   public providerDefaults: Record<string, Record<string, string>>;
   public schemaVersion: number;
@@ -148,6 +168,16 @@ export class ModelManager {
     this.activeModelId = DEFAULT_MODEL_ID;
     this.stages = {};
     this.specialized = {};
+    this.features = {
+      stt: 'auto',
+      tts: 'auto',
+      embedding: 'auto',
+      imageGen: 'auto',
+      video: 'auto',
+      realtime: 'auto',
+      decision: 'auto',
+      worldModel: 'auto',
+    };
     this.endpoints = {};
     this.providerDefaults = JSON.parse(JSON.stringify(DEFAULT_PROVIDER_DEFAULTS));
     this.schemaVersion = MODELS_REGISTRY_SCHEMA_VERSION;
@@ -287,6 +317,18 @@ export class ModelManager {
           : rawSpec.blender,
       };
 
+      const rawFeatures = registry.features && typeof registry.features === 'object' ? registry.features : {};
+      this.features = {
+        stt: typeof rawFeatures.stt === 'string' && rawFeatures.stt.trim() ? rawFeatures.stt.trim() : 'auto',
+        tts: typeof rawFeatures.tts === 'string' && rawFeatures.tts.trim() ? rawFeatures.tts.trim() : 'auto',
+        embedding: typeof rawFeatures.embedding === 'string' && rawFeatures.embedding.trim() ? rawFeatures.embedding.trim() : 'auto',
+        imageGen: typeof rawFeatures.imageGen === 'string' && rawFeatures.imageGen.trim() ? rawFeatures.imageGen.trim() : 'auto',
+        video: typeof rawFeatures.video === 'string' && rawFeatures.video.trim() ? rawFeatures.video.trim() : 'auto',
+        realtime: typeof rawFeatures.realtime === 'string' && rawFeatures.realtime.trim() ? rawFeatures.realtime.trim() : 'auto',
+        decision: typeof rawFeatures.decision === 'string' && rawFeatures.decision.trim() ? rawFeatures.decision.trim() : 'auto',
+        worldModel: typeof rawFeatures.worldModel === 'string' && rawFeatures.worldModel.trim() ? rawFeatures.worldModel.trim() : 'auto',
+      };
+
       this.activeModelId = this.defaultModelId;
       if (!isTestEnvironment()) {
         this._refreshLocalOllamaCache();
@@ -377,6 +419,7 @@ export class ModelManager {
         providerDefaults: this.providerDefaults,
         stages: this.stages,
         specialized: this.specialized,
+        features: this.features,
         endpoints: this.endpoints,
         safetyFallbackChain: this.safetyFallbackChain,
         routing: this.routing,
@@ -748,6 +791,72 @@ export class ModelManager {
     return { category: key, modelId };
   }
 
+  isChatModel(modelId: string): boolean {
+    const normId = this.normalizeModelId(modelId);
+    const entry = this.modelSettings[normId];
+    if (!entry) return true;
+    return isChatModelEntry(entry);
+  }
+
+  getFeatureModels(): Record<FeatureSlot, string> {
+    return { ...this.features };
+  }
+
+  resolveFeatureModel(slot: FeatureSlot): string | null {
+    const configured = this.features?.[slot];
+    if (configured && configured !== 'auto') {
+      const normId = this.normalizeModelId(configured);
+      if (this.modelSettings[normId]) return normId;
+    }
+    const candidates = Object.keys(this.modelSettings).filter((id) => {
+      const entry = this.modelSettings[id];
+      return entry && isModelCompatibleWithFeature(entry, slot) && this.isModelVendorAvailable(id);
+    });
+    return candidates[0] || null;
+  }
+
+  setFeatureModel(slot: FeatureSlot, modelId: string): { feature: FeatureSlot; modelId: string } {
+    const validSlots: FeatureSlot[] = ['stt', 'tts', 'embedding', 'imageGen', 'video', 'realtime', 'decision', 'worldModel'];
+    if (!validSlots.includes(slot)) {
+      throw new Error(`Unsupported feature slot '${slot}'. Supported: [${validSlots.join(', ')}]`);
+    }
+    const target = String(modelId || '').trim();
+    if (!target) throw new Error('Target modelId or "auto" is required.');
+    if (target.toLowerCase() === 'auto') {
+      this.features[slot] = 'auto';
+      this.saveRegistry();
+      return { feature: slot, modelId: 'auto' };
+    }
+    const normId = this.normalizeModelId(target);
+    const entry = this.modelSettings[normId];
+    if (!entry) {
+      throw new Error(`Model '${target}' is not registered in ModelManager.`);
+    }
+    if (!isModelCompatibleWithFeature(entry, slot)) {
+      throw new Error(
+        `Model '${normId}' (kind=${entry.kind || 'chat'}) is not compatible with feature '${slot}'. Use '/model set-type ${normId} <kind>' first if this model was misclassified.`
+      );
+    }
+    this.features[slot] = normId;
+    this.saveRegistry();
+    return { feature: slot, modelId: normId };
+  }
+
+  setModelKind(modelId: string, kind: ModelKind): { id: string; kind: ModelKind } {
+    const normId = this.normalizeModelId(modelId);
+    const existing = this.modelSettings[normId];
+    if (!existing) {
+      throw new Error(`Model '${modelId}' is not registered in ModelManager.`);
+    }
+    if (!ALL_MODEL_KINDS.includes(kind)) {
+      throw new Error(`Unsupported model kind '${kind}'. Supported: [${ALL_MODEL_KINDS.join(', ')}]`);
+    }
+    const updated = applyModelSettingsPatch(existing, { kind });
+    this.modelSettings[normId] = updated;
+    this.saveRegistry();
+    return { id: normId, kind };
+  }
+
   detectSpecializedTask(input: string, options: DetectSpecializedTaskOptions = {}) {
     return classifySpecializedTask(input, (task) => this.getSpecializedModel(task), {
       allowAuto: this.isAutoSpecializedEnabled(),
@@ -943,10 +1052,112 @@ export class ModelManager {
   /**
    * Track TPM (Tokens Per Minute) consumption over a 60-second sliding window and proactively detect quota exceedance
    */
+  getEffectiveTpmLimit(modelId: string): number {
+    return this.getModelCapabilities(modelId).tpmLimit || 0;
+  }
+
+  getEffectiveRpmLimit(modelId: string): number {
+    return this.getModelCapabilities(modelId).rpmLimit || 0;
+  }
+
   isTpmQuotaExceeded(modelId: string, estimatedNewTokens: number = 2000): boolean {
-    const tpmLimit = this.getModelCapabilities(modelId).tpmLimit || 0;
-    if (!tpmLimit) return false;
-    return this.tpmPacer.isQuotaExceeded(modelId, estimatedNewTokens, tpmLimit);
+    const tpmLimit = this.getEffectiveTpmLimit(modelId);
+    const rpmLimit = this.getEffectiveRpmLimit(modelId);
+    if (!tpmLimit && !rpmLimit) return false;
+    return this.tpmPacer.isQuotaExceeded(modelId, estimatedNewTokens, tpmLimit, rpmLimit);
+  }
+
+  getIncompleteModels(): Array<{ id: string; endpoint: string; kind: string; completeness: ModelCompletenessReport }> {
+    return Object.entries(this.modelSettings)
+      .map(([id, spec]) => ({
+        id,
+        endpoint: String(spec?.endpoint || 'unknown'),
+        kind: String(spec?.kind || 'chat'),
+        completeness: assessModelMetadataCompleteness(spec),
+      }))
+      .filter((row) => !row.completeness.complete);
+  }
+
+  async enrichModelMetadata(options: {
+    modelId?: string;
+    missingOnly?: boolean;
+    useWeb?: boolean;
+    dryRun?: boolean;
+    forceRefresh?: boolean;
+    fetchFn?: typeof fetch;
+  } = {}): Promise<{
+    checked: number;
+    updated: Array<{ id: string; fields: string[]; source: string; sourceUrl?: string }>;
+    dryRun: boolean;
+  }> {
+    const targetIds = options.modelId
+      ? [this.normalizeModelId(options.modelId)].filter((id) => Boolean(this.modelSettings[id]))
+      : Object.keys(this.modelSettings).filter((id) => {
+          if (!options.missingOnly) return true;
+          return !assessModelMetadataCompleteness(this.modelSettings[id]).complete;
+        });
+
+    const catalog = await loadMultiOpenCatalogs({
+      fetchFn: options.fetchFn,
+      forceRefresh: Boolean(options.forceRefresh),
+    });
+
+    const updated: Array<{ id: string; fields: string[]; source: string; sourceUrl?: string }> = [];
+    let changed = false;
+
+    for (const id of targetIds) {
+      const existing = this.modelSettings[id];
+      if (!existing) continue;
+      const modelName = String(existing.modelName || id);
+      const ep = String(existing.endpoint || '').toLowerCase();
+      const cleanName = modelName.toLowerCase().replace(/^models\//i, '').replace(/:latest$/i, '');
+      const bare = cleanName.includes('/') ? cleanName.slice(cleanName.indexOf('/') + 1) : cleanName;
+
+      let patch: any =
+        catalog.get(`${ep}/${cleanName}`) ||
+        catalog.get(`${ep}/${bare}`) ||
+        catalog.get(cleanName) ||
+        catalog.get(bare) ||
+        null;
+      let source = 'multi-catalog';
+      let sourceUrl: string | undefined;
+
+      if (!patch && /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(modelName)) {
+        patch = await fetchHuggingFaceModelMetadata(modelName, { fetchFn: options.fetchFn });
+        if (patch) {
+          source = 'huggingface';
+          sourceUrl = `https://huggingface.co/${modelName}`;
+        }
+      }
+
+      if (options.useWeb) {
+        const afterCatalog = patch ? applyEnrichmentPatch(existing, { ...patch, source, sourceUrl }).next : existing;
+        const comp = assessModelMetadataCompleteness(afterCatalog);
+        if (!comp.complete) {
+          const webPatch = await enrichModelMetadataFromWeb(modelName, ep);
+          if (webPatch) {
+            patch = { ...(patch || {}), ...webPatch };
+            source = webPatch.source;
+            sourceUrl = webPatch.sourceUrl;
+          }
+        }
+      }
+
+      if (!patch) continue;
+      const applied = applyEnrichmentPatch(existing, { ...patch, source, sourceUrl });
+      if (applied.updatedFields.length > 0) {
+        updated.push({ id, fields: applied.updatedFields, source, ...(sourceUrl ? { sourceUrl } : {}) });
+        if (!options.dryRun) {
+          this.modelSettings[id] = applied.next;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed && !options.dryRun) {
+      this.saveRegistry();
+    }
+    return { checked: targetIds.length, updated, dryRun: Boolean(options.dryRun) };
   }
 
   recordTpmUsage(modelId: string, tokens: number) {
@@ -1163,10 +1374,12 @@ export class ModelManager {
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
       extraFallbackHops: this._buildDynamicFallbackHops(requestedId),
-      getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
+      getTpmLimit: (id) => this.getEffectiveTpmLimit(id),
+      getRpmLimit: (id) => this.getEffectiveRpmLimit(id),
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
       isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(requestedId, id),
+      isChatModel: (id) => this.isChatModel(id),
       getTrustTier: (id) => this.getModelTrustTier(id),
       commitProbe: false,
     });
@@ -1186,27 +1399,47 @@ export class ModelManager {
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
       extraFallbackHops: this._buildDynamicFallbackHops(normId),
-      getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
+      getTpmLimit: (id) => this.getEffectiveTpmLimit(id),
+      getRpmLimit: (id) => this.getEffectiveRpmLimit(id),
       requiresVision: Boolean(opts.requiresVision),
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
       isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(normId, id),
+      isChatModel: (id) => this.isChatModel(id),
       getTrustTier: (id) => this.getModelTrustTier(id),
       commitProbe: false,
     });
-    return chain[0] || normId;
+    if (chain[0]) {
+      return chain[0];
+    }
+    if (!this.isModelVendorAvailable(normId)) {
+      const sameEndpointHealthy = Array.from(this.models.keys()).find(
+        (id) =>
+          id !== normId &&
+          this.isChatModel(id) &&
+          this.isModelVendorAvailable(id) &&
+          this.isFallbackProviderAllowed(normId, id)
+      );
+      if (sameEndpointHealthy) {
+        return sameEndpointHealthy;
+      }
+    }
+    return normId;
   }
 
   private _prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[] } {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
     const excludedIds = Array.isArray(options?.excludeModelIds) ? new Set<string>(options.excludeModelIds.map(String)) : null;
     const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
+      this.isChatModel(id) &&
       this._isModelEndpointConfigured(id, false) &&
       this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(requestedId, id) &&
       (!excludedIds || !excludedIds.has(id))
     );
-    const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys()).filter(id => this.isFallbackProviderAllowed(requestedId, id));
+    const guardCandidates = configuredAvailable.length > 0
+      ? configuredAvailable
+      : Array.from(this.models.keys()).filter((id) => this.isChatModel(id) && this.isFallbackProviderAllowed(requestedId, id));
     const costHooks = getModelCostHooks();
     if (costHooks) {
       const guard = costHooks.checkBudgetGuard(requestedId, guardCandidates);
@@ -1228,12 +1461,14 @@ export class ModelManager {
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
       extraFallbackHops: this._buildDynamicFallbackHops(requestedId),
-      getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
+      getTpmLimit: (id) => this.getEffectiveTpmLimit(id),
+      getRpmLimit: (id) => this.getEffectiveRpmLimit(id),
       requiresVision: Array.isArray(options?.images) && options.images.length > 0,
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id) && (!excludedIds || !excludedIds.has(id)),
       isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(requestedId, id) && (!excludedIds || !excludedIds.has(id)),
+      isChatModel: (id) => this.isChatModel(id),
       getTrustTier: (id) => this.getModelTrustTier(id),
     });
     if (candidateChain.length === 0) throw new Error(`No eligible model for '${requestedId}'. Check provider, capability, quota and fallback settings.`);
@@ -1271,8 +1506,13 @@ export class ModelManager {
       options._callMeta.usage = normalizedUsage;
     }
 
-    // Record actual consumed tokens in TPM tracker and CostLedger (via injected downward hook)
-    this.recordTpmUsage(modelId, promptTokens);
+    // Record actual consumed tokens (prompt + completion) in TPM tracker, observed provider rate limits, and CostLedger
+    this.recordTpmUsage(modelId, totalTokens);
+    if (res && typeof res === 'object' && (res as any).rateLimits) {
+      modelHealthStore.recordObservedRateLimits(modelId, (res as any).rateLimits);
+    } else {
+      modelHealthStore.recordAimdSuccess(modelId);
+    }
     getModelCostHooks()?.recordUsage({
       modelId,
       sessionId: options?.sessionId || '',
@@ -1387,6 +1627,12 @@ export class ModelManager {
       logger.info(`[ModelManager] Rerouted stream primary [${requestedId}] -> [${candidateChain[0]}] before dispatch.`);
     }
 
+    const turnBudgetMs =
+      typeof options?.turnTimeoutMs === 'number' && Number.isFinite(options.turnTimeoutMs) && options.turnTimeoutMs > 0
+        ? options.turnTimeoutMs
+        : Number(config.get('harness.turnTimeoutMs', 90000) || 90000);
+    const turnDeadline = Date.now() + turnBudgetMs;
+
     let lastError: any = null;
     let emittedAnyChunk = false;
     const trackedChunkCb = typeof onChunk === 'function'
@@ -1400,22 +1646,32 @@ export class ModelManager {
       if (options?.signal?.aborted) {
         throw lastError || new Error('Stream aborted by caller signal');
       }
+      const remainingMs = turnDeadline - Date.now();
+      if (i > 0 && remainingMs < 5000) {
+        logger.warn(`[ModelManager] Stream turn timeout budget exhausted (${turnBudgetMs}ms). Stopping fallback chain at hop ${i}/${candidateChain.length - 1}.`);
+        break;
+      }
       const currentModelId = candidateChain[i];
+      const hopTimeoutMs = this.getEffectiveTimeoutMs(currentModelId, i > 0, remainingMs);
+      const hopOptions = {
+        ...options,
+        timeoutMs: Math.min(options?.timeoutMs || hopTimeoutMs, hopTimeoutMs),
+      };
       const startTime = Date.now();
       try {
         const provider = this.models.get(currentModelId);
         if (!provider) throw new Error(`Model [${currentModelId}] missing.`);
         if (i > 0) {
-          logger.info(`[ModelManager] Fallback stream hop ${i}/${candidateChain.length - 1}: [${currentModelId}]`);
+          logger.info(`[ModelManager] Fallback stream hop ${i}/${candidateChain.length - 1}: [${currentModelId}] (budget=${hopOptions.timeoutMs}ms)`);
           logger.recordMetrics('model_fallback');
         }
         if (typeof provider.generateStream === 'function') {
-          const result = await provider.generateStream(prompt, options, trackedChunkCb);
-          await this._finalizeUsage(currentModelId, prompt, options, result);
+          const result = await provider.generateStream(prompt, hopOptions, trackedChunkCb);
+          await this._finalizeUsage(currentModelId, prompt, hopOptions, result);
           this._recordSuccess(currentModelId, Date.now() - startTime);
           return result;
         }
-        const text = await this._invokeModel(currentModelId, prompt, options);
+        const text = await this._invokeModel(currentModelId, prompt, hopOptions);
         if (trackedChunkCb) trackedChunkCb(text);
         this._recordSuccess(currentModelId, Date.now() - startTime);
         return { text, modelId: currentModelId, metrics: { durationMs: Date.now() - startTime } };
@@ -1445,7 +1701,8 @@ export class ModelManager {
 
   getModelCapabilities(id?: string): ModelCapabilities {
     const targetId = this.normalizeModelId(id || this.activeModelId);
-    return resolveModelCapabilities(this.modelSettings[targetId], this.modelDefaults);
+    const observed = modelHealthStore.getObservedRateLimits(targetId);
+    return resolveModelCapabilities(this.modelSettings[targetId], this.modelDefaults, observed);
   }
 
   async _invokeModel(modelId: string, prompt: string, options: any) {
@@ -1510,7 +1767,13 @@ export class ModelManager {
     }
     const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('ResourceExhausted');
     if (isRateLimit) {
-      const retryMs = parseRateLimitRetryMs(err);
+      const headerLimits = parseRateLimitHeaders(err?.headers || err?.response?.headers);
+      if (headerLimits) {
+        modelHealthStore.recordObservedRateLimits(modelId, headerLimits);
+      } else {
+        modelHealthStore.recordAimdRateLimit(modelId, this.tpmPacer.getConsumedTpm(modelId));
+      }
+      const retryMs = parseRateLimitRetryMs(err) ?? headerLimits?.retryAfterMs ?? null;
       this.circuitBreaker.recordRateLimit(modelId, retryMs);
       return;
     }

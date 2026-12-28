@@ -106,29 +106,21 @@ export const keyHandler: SlashCommandHandler = {
     const provider = args[0];
     const keyVal = args[1];
 
-    const providers = [
-      { no: 1, id: 'gemini', name: 'Google Gemini', env: 'GEMINI_API_KEY' },
-      { no: 2, id: 'openai', name: 'OpenAI', env: 'OPENAI_API_KEY' },
-      { no: 3, id: 'openrouter', name: 'OpenRouter', env: 'OPENROUTER_API_KEY' },
-      { no: 4, id: 'anthropic', name: 'Anthropic', env: 'ANTHROPIC_API_KEY' },
-      { no: 5, id: 'nvidia', name: 'NVIDIA NIM', env: 'NVIDIA_API_KEY' },
-      { no: 6, id: 'telegram', name: 'Telegram Bot', env: 'TELEGRAM_BOT_TOKEN' },
-      { no: 7, id: 'slack', name: 'Slack Bot', env: 'SLACK_BOT_TOKEN' },
-      { no: 8, id: 'discord', name: 'Discord Bot', env: 'DISCORD_BOT_TOKEN' },
-    ];
+    const providers = config.getKeyRegistryEntries();
 
     if (!provider) {
       const rows = providers.map((p) => {
-        const val = process.env[p.env];
+        const raw = process.env[p.env] || config.get(p.configPath);
+        const val = typeof raw === 'string' ? raw.trim() : '';
         const status = val ? cliMessage("✅ 등록됨 ({0}...{1})")`✅ Configured (${val.slice(0, 4)}...${val.slice(-3)})` : cliLabel('❌ Not set', "❌ 미등록");
-        return `[${p.no}] ${p.name.padEnd(14)} (${p.env.padEnd(20)}): ${status}`;
+        return `[${String(p.no).padStart(2, ' ')}] ${p.id.padEnd(11)} ${p.name.padEnd(26)} (${p.env.padEnd(20)}): ${status}`;
       }).join('\n');
 
       return {
         output: cliMessage("=== 🔑 API 키 상태 및 설정 ===\n{0}\n\n")`=== 🔑 API Key Status & Setup ===\n${rows}\n\n` +
           cliMessage("👉 등록: /key <number|provider> <API_KEY>\n")`👉 Registration: /key <number|provider> <API_KEY>\n` +
-          cliMessage("예시: /key 1 AIzaSy... (Gemini 등록)\n")`Example: /key 1 AIzaSy... (Register Gemini)\n` +
-          cliMessage("예시: /key 3 sk-or-... (OpenRouter 등록)")`Example: /key 3 sk-or-... (Register OpenRouter)`,
+          cliMessage("예시: /key gemini AIzaSy... 또는 /key groq gsk_...\n")`Example: /key gemini AIzaSy... or /key groq gsk_...\n` +
+          cliMessage("예시: /key 1 AIzaSy... (번호 또는 프로바이더명 모두 지원)")`Example: /key 1 AIzaSy... (number or provider id supported)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

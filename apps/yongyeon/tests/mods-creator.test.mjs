@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { YongyeonKernel } from '../src/kernel/world-kernel.js';
 import { MOD_ERROR_CODES } from '../src/mods/errors.js';
@@ -66,6 +68,16 @@ test('Creator scaffold: cc0, mit & commercial presets pass validate, pack & non-
       const packed = packModDirectory(modDir, outArchive);
       assert.equal(packed.ok, true);
       assert.equal(fs.existsSync(outArchive), true);
+      if (preset === 'cc0') {
+        const cliPath = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+        const cliArchive = path.join(root, 'cli-cc0.yymod');
+        const result = spawnSync(process.execPath, [cliPath, 'mod', 'pack', modDir, cliArchive, '--json'], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+        const packedCli = JSON.parse(result.stdout);
+        assert.equal(packedCli.ok, true);
+        assert.equal(fs.existsSync(cliArchive), true);
+        assert.equal(inspectModPackage(cliArchive).packDigest, packedCli.packDigest);
+      }
 
       // Re-scaffolding into non-empty directory without force must fail
       assert.throws(

@@ -14,6 +14,8 @@ import { ModStore } from '../src/mods/store.js';
 import { ModRegistry } from '../src/mods/registry.js';
 import { ModGameplayRuntime } from '../src/mods/commands.js';
 import { createYongyeonServer } from '../src/server/http-server.js';
+import { retainModOverlay } from '../src/renderers/web-play/mod-play-hud.js';
+import { modSelectionFingerprint } from '../src/renderers/web-play/mods-panel.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MOON_GARDEN_DIR = path.resolve(__dirname, '..', 'examples', 'mods', 'moon-garden');
@@ -185,6 +187,61 @@ test('P2 HTTP Runtime API: /api/world/state includes modOverlay and /api/mods/ru
     const rtJson = await rtRes.json();
     assert.equal(rtJson.modOverlay.quests[0].status, 'completed');
     assert.equal(rtJson.modOverlay.inventory[0].itemId, 'ryuislabs.moon-garden:jade-lantern');
+  } finally {
+    await srv.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P2 UI regression: preserve enabled mod overlay across base world updates and use fresh sequence without overriding changed pins', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-p2-ui-'));
+  const srv = createYongyeonServer({
+    dbPath: path.join(tmpDir, 'world.db'),
+    port: 0, host: '127.0.0.1',
+    enableBrainBridge: false, syncIntervalMs: 0, ambientIntervalMs: 0,
+  });
+  const modId = 'ryuislabs.moon-garden';
+  try {
+    const info = await srv.start();
+    const base = makeLoopbackBase(info.port);
+    const auth = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + srv.ownerToken };
+    const post = (route, body) => fetch(base + route, { method: 'POST', headers: auth, body: JSON.stringify(body) });
+    const list = async () => (await (await fetch(base + '/api/mods')).json());
+    const install = await post('/api/mods/install', { packPath: MOON_GARDEN_DIR, allowUnsigned: true });
+    assert.equal(install.status, 201);
+    const shown = await list();
+
+    // A base tick while the owner reviews Mod Manager changes worldSeq, not the selected mod.
+    const tick = await post('/api/world/act', { action: { type: 'tick', actorId: 'aria', steps: 1 } });
+    assert.equal(tick.status, 200);
+    const current = await list();
+    assert.notEqual(current.worldSeq, shown.worldSeq);
+    assert.equal(modSelectionFingerprint(current, modId), modSelectionFingerprint(shown, modId));
+    const old = await post('/api/mods/' + modId + '/enable', { expectedSeq: shown.worldSeq });
+    assert.equal(old.status, 409);
+    const selected = current.mods.find((m) => m.modId === modId);
+    const enabled = await post('/api/mods/' + modId + '/enable', {
+      expectedSeq: current.worldSeq, version: selected.version, digest: selected.digest,
+    });
+    assert.equal(enabled.status, 200);
+    const updated = await list();
+    assert.notEqual(modSelectionFingerprint(updated, modId), modSelectionFingerprint(current, modId));
+
+    const state = (await (await fetch(base + '/api/world/state')).json()).world;
+    assert.equal(state.modOverlay.zones.length, 1);
+    const action = await post('/api/world/act', { action: { type: 'tick', actorId: 'aria', steps: 1 } });
+    assert.equal(action.status, 200);
+    const raw = (await action.json()).world;
+    assert.equal(Object.hasOwn(raw, 'modOverlay'), false);
+    const merged = retainModOverlay(raw, state);
+    assert.equal(merged.modOverlay, state.modOverlay);
+    assert.equal(merged.clock.tickSeq, raw.clock.tickSeq);
+
+    const disabled = await post('/api/mods/' + modId + '/disable', { expectedSeq: (await list()).worldSeq });
+    assert.equal(disabled.status, 200);
+    const cleared = (await (await fetch(base + '/api/world/state')).json()).world;
+    assert.equal(retainModOverlay(cleared, merged).modOverlay.zones.length, 0);
+    assert.equal(retainModOverlay({ ...raw, modOverlay: null }, state).modOverlay, null);
   } finally {
     await srv.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

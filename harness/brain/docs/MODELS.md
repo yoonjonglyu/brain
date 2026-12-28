@@ -256,3 +256,53 @@ Inline model/task flags, API and async job model overrides, and explicit manual 
 ### Provider boundaries
 
 See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for explicit selection, endpoint-scoped automatic fallback, capability-aware media adapters, and embedding compatibility. The Google adapter remains available; credential presence alone does not authorize cross-provider fallback.
+
+---
+
+## 10. Model Taxonomy v2, 4-Tier Multi-Modal Vendor Sync & Feature Slots (`src/models/taxonomy.ts`)
+
+`models.json` `schemaVersion: 2`부터 모든 모델은 채팅 전용으로 가정하지 않고 `kind` / `runtime` / `modalities` / `classification` 메타데이터를 함께 보관합니다.
+
+### 10.1 모델 타입(`kind`) 및 런타임(`runtime`) 분류
+- **`kind`**: `chat`, `embedding`, `stt`, `tts`, `image-gen`, `video-gen`, `realtime`, `rerank`, `moderation`, `decision`, `world-model`, `other`
+- **`runtime`**: `cloud`, `local-http` (Ollama/vLLM 등), `local-cli` (`edge-tts`/Whisper CLI), `os` (`windows-sapi`/`say`/`espeak`), `browser` (Web Speech API)
+- **`modalities`**: `{ input: ('text'|'image'|'audio'|'video'|'pdf')[], output: ('text'|'image'|'audio'|'video'|'embedding')[] }`
+- **채팅 라우팅 보호 가드**: `FallbackRouter.buildCandidateChain` (`isChatModel`)과 `routing-profiles.ts` (`buildCandidates`)는 `kind !== 'chat'` 모델을 자동 폴백·동적 프로필 후보에서 제외합니다.
+
+### 10.2 4-Tier 분류 우선순위 (`classifyModel` in `src/models/taxonomy.ts`)
+`vendor-sync.ts`는 더 이상 비채팅 모델을 일괄 드롭(`NON_CHAT_MODEL_RE`)하지 않고, `SYNCABLE_MODEL_KINDS` 전체를 아래 4단계 우선순위로 분류해 동기화합니다.
+
+1. **Tier 0 — 사용자 오버라이드 (`user`)**: `/model set-type <id> <kind>`로 지정한 `userOverrides.kind` (동기화·`--prune` 시 최우선 보호)
+2. **Tier 1 — 벤더 네이티브 API (`vendor-api`)**:
+   - OpenRouter: `GET /api/v1/models?output_modalities=all`의 `architecture.input_modalities` / `output_modalities`
+   - Google Gemini: `supportedGenerationMethods` (`generateContent`, `embedContent`, `bidiGenerateContent`, `predict`)
+   - Ollama: `/api/show`의 `capabilities` (`completion`, `vision`, `tools`, `thinking`, `embedding`)
+3. **Tier 2 — 원격 오픈 카탈로그 (`remote-catalog`)**: `https://models.dev/api.json` (6시간 TTL 캐시, SSRF 검증, 오프라인/실패 시 자동 스킵; `BRAIN_MODEL_CATALOG_REMOTE=false`로 비활성화 가능)
+4. **Tier 3 — 내장 시드 카탈로그 (`seed-catalog`)**: `BUILTIN_SEED_RULES` (주요 OpenAI/Google/Anthropic/Groq/Ollama 멀티모달·임베딩·음성 모델 사전 정의)
+5. **Tier 4 — 결정적 휴리스틱 (`heuristic`)**: 모델 ID 패턴 기반 최후 분류
+
+### 10.3 기능별 모델 슬롯 (`features.*`) 및 CLI 명령어
+채팅용 `stages` / `specialized`와 별도로 비채팅·특수 기능 슬롯 `features` (`stt`, `tts`, `embedding`, `imageGen`, `video`, `realtime`, `decision`, `worldModel`)을 관리합니다.
+- `/model list --kind <kind>`: 특정 타입 모델만 필터 조회 (`[endpoint/kind]` 배지 표시)
+- `/model set-type <modelId> <kind>`: 모델 타입을 수동 교정하고 `userOverrides`로 잠금
+- `/model feature [stt|tts|embedding|imageGen|video|realtime|decision|worldModel] [modelId|auto]`: 기능 슬롯별 모델 바인딩 조회·변경 (`decision` 슬롯은 `decision` 전용 모델과 경량 `chat` 모델 모두 허용, `worldModel`은 `world-model`/`video-gen` 허용)
+- 로컬 엔진(`origin: "local-engine"`) 및 `features.*`에서 참조 중인 모델은 `vendor-sync --prune` 시 자동 보호됩니다.
+
+### 10.4 멀티 카탈로그·웹검색 메타데이터 보강 (`src/models/metadata-enricher.ts`)
+- **디스크 캐시 멀티 오픈 카탈로그**: `models.dev/api.json` + OpenRouter 공개 `/api/v1/models?output_modalities=all` + LiteLLM `model_prices_and_context_window.json` + Hugging Face `/api/models/<org>/<repo>`를 `~/.brain/data/cache/model-catalogs.json` (6시간 TTL)으로 교차 병합합니다.
+- **명시적 공식 문서 웹 보강**: `/model enrich [modelId|--missing] [--web] [--dry-run] [--refresh]` 또는 `POST /v1/models/enrich` 실행 시 공식 도메인(`ai.google.dev`, `platform.openai.com`, `docs.anthropic.com`, `openrouter.ai`, `huggingface.co`, `ollama.com`, `docs.nvidia.com` 등) 우선 검색으로 결측 컨텍스트·출력 한도·단가를 추출하고 `metadataEnrichment.{source, sourceUrl, verifiedAt}`를 기록합니다(`userOverrides` 절대 보존).
+
+### 10.5 프로바이더별 런타임 TPM/RPM 자동 학습 (`src/models/rate-limit-observer.ts`)
+- **HTTP 응답 헤더 실측**: `OpenAICompatibleProvider`(`.withResponse()`)와 `AnthropicProvider`가 `x-ratelimit-*` 및 `anthropic-ratelimit-*` 헤더를 파싱해 `data/model-health.json`의 `rateLimits` (`source: 'header'`)에 자동 저장합니다.
+- **헤더 미제공 프로바이더 AIMD 추정**: Google Gemini 등 헤더가 없는 프로바이더에서 `429`가 발생하면 직전 60초 누적 소비량(`TpmPacer.getConsumedTpm`)의 85%로 유효 TPM 상한을 동적 추정(`source: 'aimd'`)하고, 정상 호출이 이어지면 완만하게 상향(+5%/2분)합니다(수동 `tpmLimit` 및 `header` 실측값은 덮어쓰지 않음).
+- **통합 역량 해석 및 총 토큰 페이싱**: `ModelManager.getModelCapabilities(id)`가 `modelHealthStore.getObservedRateLimits(id)`를 `resolveModelCapabilities()`에 주입해 `contextWindow`, `maxOutputTokens`, 유효 `tpmLimit`/`rpmLimit`을 단일 경로로 산출합니다(`userOverrides` 우선, 정적·실측값이 모두 양수면 `Math.min`, 유효 TPM `<= 32,000`이면 자동으로 `capacityClass: 'compact'` 적용). `ModelManager.getEffectiveTpmLimit` / `getEffectiveRpmLimit`은 이 해석 결과를 그대로 참조해 `TpmPacer`, `FallbackRouter`, `Elastic Context`에 연결하며, `_finalizeUsage()`는 프롬프트 토큰만이 아닌 **`totalTokens` (`prompt + completion`)** 기준으로 TPM 소비량을 기록합니다.
+
+### 10.6 기본 내장 프로바이더(14종) 및 기본 모델 카탈로그 (`config/models.json`)
+- 배포 기본 `config/models.json`이 `schemaVersion: 2`로 상향되어 채팅 + 멀티모달(`stt`, `tts`, `embedding`) 시드 모델과 `features` 슬롯, `providerDefaults`를 기본 포함합니다.
+- 기본 내장 프로바이더는 기존 6종(`google`, `openrouter`, `openai`, `anthropic`, `nvidia`, `ollama`)에 주요 OpenAI 호환 프로바이더 8종(**`groq`**, **`deepseek`**, **`xai`**, **`mistral`**, **`together`**, **`fireworks`**, **`cerebras`**, **`perplexity`**)을 더해 총 **14종**으로 확장되었습니다.
+- 각 신규 프로바이더의 API 키는 `settings.json` (`keys.<provider>`)과 환경변수(`GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY`, `CEREBRAS_API_KEY`, `PERPLEXITY_API_KEY`)에 일괄 연동되며, `/model sync` 및 `/model enrich` 실행 시 사용자 수동 오버라이드(`userOverrides`)를 보존하면서 최신 카탈로그로 갱신할 수 있습니다.
+
+### 10.7 스트리밍 타임아웃 예산 및 핀 모델 라우팅 가드 (`src/models/index.ts`, `src/core/engine/engine.ts`)
+- **스트리밍 홉별 타임아웃 강제**: `ModelManager.generateStream()`도 `generate()`와 동일하게 전체 `turnTimeoutMs` 잔여 시간과 홉별 `getEffectiveTimeoutMs(currentModelId, i > 0, remainingMs)`를 적용해 느린 스트림 홉에서 전체 턴이 무한 대기하지 않고 다음 폴백 후보로 전환됩니다.
+- **핀 모델 우선 및 멀티모달 컨텍스트 전달**: `engine.ts`는 `--model` 플래그나 세션 핀 모델이 활성 상태일 때 자동 전문 라우팅(`specialized_routing`)을 실행하거나 오해의 소지가 있는 진행 이벤트를 발행하지 않으며, `session.context.pendingImages` 여부를 `hasImages`로 라우터에 전달해 비전 가능 모델 선택 정확도를 유지합니다.
+- **동적 컨텍스트 경계 연동**: `resolveModelCapabilities()`에서 산출된 `maxOutputTokens`와 유효 `tpmLimit`은 [`ELASTIC_CONTEXT.md`](ELASTIC_CONTEXT.md)의 `resolveSoftBudget()` 및 `resolveModelCompactionPolicy()`에 직접 연결되어 출력 여유 공간 확보 및 프로그레시브 압축 임계치를 모델별로 자동 조정합니다.

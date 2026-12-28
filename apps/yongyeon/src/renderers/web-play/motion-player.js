@@ -144,8 +144,11 @@ export function sampleClipPose(clip, timeSec = 0, basis = { isVrm0: false }) {
     }
   }
 
-  const rawPos = Array.isArray(clip?.hipsPos) && clip.hipsPos.length > 0
-    ? sampleVec3Track(clip.hipsPos, timeSec, loop, durationSec)
+  const hipsPosTrack = Array.isArray(clip?.hipsPos) && clip.hipsPos.length > 0
+    ? clip.hipsPos
+    : (Array.isArray(clip?.hipsPosition) && clip.hipsPosition.length > 0 ? clip.hipsPosition : null);
+  const rawPos = hipsPosTrack
+    ? sampleVec3Track(hipsPosTrack, timeSec, loop, durationSec)
     : [0, 0, 0];
   const hipsPos = convertVrm1PosToBasis(rawPos, isVrm0);
   const fingerCurl = sampleFingerCurlTrack(clip?.fingerCurl, timeSec, loop, durationSec);
@@ -224,10 +227,14 @@ export function createMotionPlayer({ clips = [], crossfadeSec = 0.45, idlePlayli
   let lastBasis = { isVrm0: false };
   let lastPose = null;
 
+  function isAutoIdleClip(clip) {
+    return (clip.category || 'idle') === 'idle' && clip.autoIdle !== false;
+  }
+
   function ensureIdlePlaylist() {
     if (!playlistExplicit && playlist.length === 0) {
       for (const c of clipMap.values()) {
-        if ((c.category || 'idle') === 'idle') playlist.push(c.id);
+        if (isAutoIdleClip(c)) playlist.push(c.id);
       }
     }
     playlist = playlist.filter((id) => clipMap.has(id));
@@ -267,10 +274,10 @@ export function createMotionPlayer({ clips = [], crossfadeSec = 0.45, idlePlayli
   function addClip(clip) {
     if (!isValidClip(clip)) return false;
     clipMap.set(clip.id, clip);
-    if (!playlistExplicit && (clip.category || 'idle') === 'idle' && !playlist.includes(clip.id)) {
+    if (!playlistExplicit && isAutoIdleClip(clip) && !playlist.includes(clip.id)) {
       playlist.push(clip.id);
     }
-    if (!activeClipId && (clip.category || 'idle') === 'idle') {
+    if (!activeClipId && isAutoIdleClip(clip)) {
       startClip(clip.id, { loop: true, once: false, crossfadeSec });
     }
     return true;

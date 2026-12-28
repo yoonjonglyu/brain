@@ -74,3 +74,16 @@ export function verifyAuth(
     return false;
   }
 }
+
+export function isLoopbackRequest(req: http.IncomingMessage): boolean {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const firstHop = forwarded.split(',')[0].trim();
+    if (firstHop !== '127.0.0.1' && firstHop !== '::1' && firstHop !== '::ffff:127.0.0.1') {
+      return false;
+    }
+  }
+  const remote = String(req.socket?.remoteAddress || '').trim();
+  if (!remote) return false;
+  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+}

@@ -418,6 +418,11 @@ export class TelegramBotProvider implements GatewayProvider {
       else if (ext === '.webp') mimeType = 'image/webp';
       else if (ext === '.gif') mimeType = 'image/gif';
       else if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
+      else if (ext === '.ogg' || ext === '.oga' || ext === '.opus') mimeType = 'audio/ogg';
+      else if (ext === '.mp3') mimeType = 'audio/mpeg';
+      else if (ext === '.wav') mimeType = 'audio/wav';
+      else if (ext === '.m4a') mimeType = 'audio/mp4';
+      else if (ext === '.webm') mimeType = 'audio/webm';
       filename = path.basename(media) || filename;
     } else if (Buffer.isBuffer(media)) {
       buf = media;
@@ -503,6 +508,100 @@ export class TelegramBotProvider implements GatewayProvider {
       return data;
     } catch (error: any) {
       throw new Error(`Telegram sendSticker failed: ${error.message}`);
+    }
+  }
+
+  async sendVoice(
+    voice: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    try {
+      const targetChatId = options.chat_id || options.chatId || this.chatId;
+      const resolved = this._resolveMediaPayload(
+        voice,
+        options.mimeType || 'audio/ogg',
+        options.filename || 'reply.ogg'
+      );
+
+      const isOggOpus = /^audio\/(ogg|opus)/i.test(resolved.mimeType) || /\.(ogg|oga|opus)$/i.test(resolved.filename);
+      if (!isOggOpus && !options.forceVoice) {
+        return this.sendAudio(
+          { base64: resolved.buf.toString('base64'), mimeType: resolved.mimeType, filename: resolved.filename },
+          caption,
+          options
+        );
+      }
+
+      const form = new FormData();
+      form.append('chat_id', String(targetChatId));
+      if (caption) {
+        form.append('caption', String(caption).slice(0, 1024));
+      }
+      if (options.duration !== undefined && Number.isFinite(Number(options.duration))) {
+        form.append('duration', String(Math.max(1, Math.round(Number(options.duration)))));
+      }
+      if (options.disable_notification) {
+        form.append('disable_notification', 'true');
+      }
+      form.append('voice', new Blob([new Uint8Array(resolved.buf)], { type: resolved.mimeType }), resolved.filename);
+
+      const res = await fetch(`${this.baseUrl}/sendVoice`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(30000),
+      });
+      const data: any = await res.json();
+      if (!res.ok || data?.ok === false) {
+        throw new Error(data?.description || `HTTP ${res.status}`);
+      }
+      return data;
+    } catch (error: any) {
+      throw new Error(`Telegram sendVoice failed: ${error.message}`);
+    }
+  }
+
+  async sendAudio(
+    audio: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    try {
+      const targetChatId = options.chat_id || options.chatId || this.chatId;
+      const resolved = this._resolveMediaPayload(
+        audio,
+        options.mimeType || 'audio/mpeg',
+        options.filename || 'reply.mp3'
+      );
+
+      const form = new FormData();
+      form.append('chat_id', String(targetChatId));
+      if (caption) {
+        form.append('caption', String(caption).slice(0, 1024));
+      }
+      if (options.title) {
+        form.append('title', String(options.title).slice(0, 128));
+      }
+      if (options.duration !== undefined && Number.isFinite(Number(options.duration))) {
+        form.append('duration', String(Math.max(1, Math.round(Number(options.duration)))));
+      }
+      if (options.disable_notification) {
+        form.append('disable_notification', 'true');
+      }
+      form.append('audio', new Blob([new Uint8Array(resolved.buf)], { type: resolved.mimeType }), resolved.filename);
+
+      const res = await fetch(`${this.baseUrl}/sendAudio`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(30000),
+      });
+      const data: any = await res.json();
+      if (!res.ok || data?.ok === false) {
+        throw new Error(data?.description || `HTTP ${res.status}`);
+      }
+      return data;
+    } catch (error: any) {
+      throw new Error(`Telegram sendAudio failed: ${error.message}`);
     }
   }
 

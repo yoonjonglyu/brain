@@ -17,7 +17,7 @@ import { commandRegistry } from './registry.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
 
-export { setupHandler, envHandler } from './setup-wizard.js';
+export { setupHandler, envHandler } from '../wizards/setup-commands.js';
 
 export const configHandler: SlashCommandHandler = {
   name: 'config',
@@ -268,7 +268,7 @@ export const helpHandler: SlashCommandHandler = {
         cliMessage("[3. 세션 및 메모리 관리]\n")`[3. Session & Memory Management]\n` +
         cliMessage("  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - 세션 및 git 체크포인트\n")`  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
         cliMessage("  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - 자율 Doll 정체성 (Aria)\n")`  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - Autonomous Doll identity (Aria)\n` +
-        cliMessage("  • /scene <text> | /persona [...]   - 캐릭터 장면 및 동반자 설정\n")`  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
+        cliMessage("  • /scene <text>                    - 캐릭터 장면 및 동반자 설정\n")`  • /scene <text>                    - Dynamic character scene & companion controls\n` +
         cliMessage("  • /memory [atoms|policy|timeline|probe|snapshot] - 장기 메모리, MemoryAtoms, 정책 및 백업 확인·편집\n")`  • /memory [atoms|policy|timeline|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
         cliMessage("  • /remember <rule> | /forget <kw>  - 장기 규칙 추가·제거\n")`  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
         cliMessage("  • /ingest [status|scan|<file|url>] - 파일, URL 또는 .brain/inbox를 MemoryAtoms에 수집\n")`  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +

@@ -5,6 +5,15 @@
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Kernel deltas and most action responses contain the base world only.
+ * Retain the last authoritative mod projection until a fresh one is provided. */
+export function retainModOverlay(nextWorld, previousWorld) {
+  if (!nextWorld || Object.hasOwn(nextWorld, 'modOverlay') || !previousWorld || !Object.hasOwn(previousWorld, 'modOverlay')) {
+    return nextWorld;
+  }
+  return { ...nextWorld, modOverlay: previousWorld.modOverlay };
+}
+
 export function createModPlayHudController({ getLang, onOverlayChange, onRewardToast, onAvatarEquip }) {
   let overlay = null;
   let activeDialogue = null; // { modId, npcName, dialogueId, node }

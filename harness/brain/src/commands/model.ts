@@ -45,11 +45,16 @@ export const modelHandler: SlashCommandHandler = {
     }
 
     if (!sub || sub === 'list') {
-      const listText = allModelIds.map((m, idx) => {
+      const kindFilter = typeof ctx.flags?.kind === 'string' ? ctx.flags.kind.trim().toLowerCase() : '';
+      const filteredIds = kindFilter
+        ? allModelIds.filter((m) => String((modelManager.modelSettings as any)[m]?.kind || 'chat').toLowerCase() === kindFilter)
+        : allModelIds;
+      const listText = filteredIds.map((m, idx) => {
         const isAct = m === active ? ' ⭐ [Active]' : '';
         const isDef = m === defaultId ? ' [Default]' : '';
         const meta = (modelManager.modelSettings as any)[m];
-        const ep = meta?.endpoint ? `[${meta.endpoint}]` : '[custom]';
+        const kindTag = meta?.kind ? `/${meta.kind}` : '';
+        const ep = meta?.endpoint ? `[${meta.endpoint}${kindTag}]` : `[custom${kindTag}]`;
         const statusTag = meta?.vendorStatus === 'deprecated' ? ' ⚠️ [Deprecated]' : '';
         const rt = modelManager.getModelRuntimeStatus(m);
         const cbState = modelManager.circuitBreaker.getState(m);
@@ -69,21 +74,107 @@ export const modelHandler: SlashCommandHandler = {
             ? ' [custom]'
             : meta?.origin === 'vendor-sync'
             ? ' [synced]'
+            : meta?.origin === 'local-engine'
+            ? ' [local-engine]'
             : '';
-        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${rtTag}${cbTag}${statusTag}${isDef}${isAct}`;
+        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(18)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${rtTag}${cbTag}${statusTag}${isDef}${isAct}`;
       }).join('\n');
       return {
-        output: cliMessage("=== 🤖 AI 모델 목록 (번호로 빠르게 전환) ===\n{0}\n\n")`=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
-          cliMessage("태그: [custom]=사용자 추가 | [synced]=공급자 동기화 | [unverified]=미검사 | [unavail]=계정/키 사용 불가 | [non-chat]=채팅 미지원 | [incompat]=검사/스키마 오류 | [OPEN]/[HALF_OPEN]=회로 차단기\n\n")`Tags: [custom]=user-added | [synced]=vendor-sync | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
-          cliMessage("👉 번호로 전환: /model <number> (예: /model 2)\n")`👉 Switch by number: /model <number> (e.g., /model 2)\n` +
+        output: cliMessage("=== 🤖 AI 모델 목록 (번호로 빠르게 전환) ===\n{0}\n\n")`=== 🤖 AI Model List${kindFilter ? ` (kind=${kindFilter})` : ''} (Switch quickly by number) ===\n${listText || '(no matching models)'}\n\n` +
+          cliMessage("태그: [custom]=사용자 추가 | [synced]=공급자 동기화 | [unverified]=미검사 | [unavail]=계정/키 사용 불가 | [non-chat]=채팅 미지원 | [incompat]=검사/스키마 오류 | [OPEN]/[HALF_OPEN]=회로 차단기\n\n")`Tags: [custom]=user-added | [synced]=vendor-sync | [local-engine]=local/OS engine | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
+          cliMessage("👉 번호로 전환: /model <number> (예: /model 2)\n")`👉 Switch by number: /model <number> (e.g., /model 2) | Filter by kind: /model list --kind <chat|tts|stt|embedding|image-gen|realtime>\n` +
           cliMessage("👉 라우팅 확인 및 자동 배정: /model routing | /model auto [balanced|economy|flagship|local]\n")`👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
+          cliMessage("👉 기능 슬롯 바인딩 · 타입 지정: /model feature [stt|tts|embedding|imageGen|video|realtime] [modelId|auto] | /model set-type <id> <kind>\n")`👉 Feature bindings & type override: /model feature [stt|tts|embedding|imageGen|video|realtime] [modelId|auto] | /model set-type <id> <kind>\n` +
           cliMessage("👉 런타임 상태 확인·초기화: /model health [reset [id]]\n")`👉 Inspect/reset runtime health: /model health [reset [id]]\n` +
           cliMessage("👉 공급자 카탈로그 동기화: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n")`👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
           cliMessage("👉 공급자 엔드포인트 관리: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n")`👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
           cliMessage("👉 사용자 모델 등록: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n")`👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
-          cliMessage("👉 모델 설정·기능 변경: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)")`👉 Update model settings/capabilities: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)`,
+          cliMessage("👉 모델 설정·기능 변경: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)")`👉 Update model settings/capabilities: /model set <id> <key> <value> (keys: kind, modalities.input, capabilities.tpmLimit, capabilities.timeoutMs, pricing.inputPer1M, tier, temperature)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
+    }
+
+    if (sub === 'set-type' || sub === 'set-kind') {
+      const targetId = args[1];
+      const nextKind = (args[2] || '').toLowerCase() as any;
+      if (!targetId || !nextKind) {
+        return {
+          output: 'Usage: /model set-type <modelId> <chat|embedding|stt|tts|image-gen|video-gen|realtime|rerank|moderation|decision|world-model|other>',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const res = modelManager.setModelKind(targetId, nextKind);
+        return {
+          output: `✅ Model [${res.id}] kind overridden to '${res.kind}' (protected by userOverrides).`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ Failed to set model kind: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    if (sub === 'feature' || sub === 'features') {
+      const slot = args[1] as any;
+      const targetId = args[2];
+      if (!slot) {
+        const map = modelManager.getFeatureModels();
+        const rows = Object.entries(map).map(([k, v]) => `  • ${k.padEnd(10)} : ${v}`);
+        return {
+          output: `=== 🧩 Feature Model Bindings ===\n${rows.join('\n')}\n\n👉 Set: /model feature <stt|tts|embedding|imageGen|video|realtime|decision|worldModel> <modelId|auto>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      if (!targetId) {
+        return {
+          output: 'Usage: /model feature <stt|tts|embedding|imageGen|video|realtime|decision|worldModel> <modelId|auto>',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const res = modelManager.setFeatureModel(slot, targetId);
+        return {
+          output: `✅ Feature [${res.feature}] bound to '${res.modelId}'.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ Failed to bind feature model: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    if (sub === 'enrich') {
+      const rest = args.slice(1);
+      const flags = new Set(rest.filter((a) => a.startsWith('--')));
+      const positional = rest.filter((a) => !a.startsWith('--'));
+      const modelId = positional[0];
+      const useWeb = flags.has('--web');
+      const dryRun = flags.has('--dry-run');
+      const forceRefresh = flags.has('--refresh');
+      const missingOnly = flags.has('--missing') || !modelId;
+      try {
+        const res = await modelManager.enrichModelMetadata({
+          ...(modelId ? { modelId } : {}),
+          missingOnly,
+          useWeb,
+          dryRun,
+          forceRefresh,
+        });
+        if (res.updated.length === 0) {
+          return {
+            output: `ℹ️ Checked ${res.checked} model(s); no missing metadata fields needed updates.${!useWeb ? ' (Tip: add --web to search official vendor docs for unlisted models)' : ''}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const lines = res.updated.map(
+          (u) => `  • ${u.id}: [${u.fields.join(', ')}] (${u.source}${u.sourceUrl ? ` · ${u.sourceUrl}` : ''})`
+        );
+        return {
+          output: `${dryRun ? '🧪 [Dry-Run] ' : '✅ '}Enriched ${res.updated.length}/${res.checked} model(s):\n${lines.join('\n')}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ Metadata enrichment failed: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
     }
 
     if (sub === 'health') {

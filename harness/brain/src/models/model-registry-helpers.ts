@@ -24,20 +24,45 @@ export function resolveConfiguredProviderName(
   getConfigKey: (key: string) => any,
   env: Record<string, string | undefined>
 ): string {
-  const priority = ['openrouter', 'openai', 'anthropic', 'google', 'nvidia'];
-  for (const epName of priority) {
+  const preferredOrder = ['openrouter', 'openai', 'anthropic', 'google', 'nvidia'];
+  const allEndpointNames = Object.keys(endpoints || {});
+  const orderedEndpoints = [
+    ...preferredOrder.filter((name) => name in (endpoints || {})),
+    ...allEndpointNames.filter((name) => !preferredOrder.includes(name) && name !== 'ollama'),
+  ];
+
+  for (const epName of orderedEndpoints) {
     const ep = endpoints[epName];
     if (!ep?.apiKeyConfig) continue;
     const key = getConfigKey(ep.apiKeyConfig);
     if (key && String(key).trim() && String(key).trim() !== 'EMPTY') {
       return epName;
     }
+    const envVal = env[ep.apiKeyConfig];
+    if (envVal && String(envVal).trim() && String(envVal).trim() !== 'EMPTY') {
+      return epName;
+    }
   }
-  if (env.OPENROUTER_API_KEY?.trim()) return 'openrouter';
-  if (env.OPENAI_API_KEY?.trim()) return 'openai';
-  if (env.ANTHROPIC_API_KEY?.trim()) return 'anthropic';
-  if (env.GEMINI_API_KEY?.trim()) return 'google';
-  if (env.NVIDIA_API_KEY?.trim()) return 'nvidia';
+
+  // Fallback env-var scan when endpoints map is empty or minimal
+  const fallbackEnvToEp: Array<[string, string]> = [
+    ['OPENROUTER_API_KEY', 'openrouter'],
+    ['OPENAI_API_KEY', 'openai'],
+    ['ANTHROPIC_API_KEY', 'anthropic'],
+    ['GEMINI_API_KEY', 'google'],
+    ['NVIDIA_API_KEY', 'nvidia'],
+    ['GROQ_API_KEY', 'groq'],
+    ['DEEPSEEK_API_KEY', 'deepseek'],
+    ['XAI_API_KEY', 'xai'],
+    ['MISTRAL_API_KEY', 'mistral'],
+    ['TOGETHER_API_KEY', 'together'],
+    ['FIREWORKS_API_KEY', 'fireworks'],
+    ['CEREBRAS_API_KEY', 'cerebras'],
+    ['PERPLEXITY_API_KEY', 'perplexity'],
+  ];
+  for (const [envKey, epName] of fallbackEnvToEp) {
+    if (env[envKey]?.trim()) return epName;
+  }
   return 'ollama';
 }
 
@@ -72,6 +97,10 @@ export function buildModelSettingsFromSpec(
     endpoint,
     modelName: spec.modelName || id,
     origin: spec.origin || 'custom',
+    ...(spec.kind ? { kind: spec.kind } : {}),
+    ...(spec.runtime ? { runtime: spec.runtime } : {}),
+    ...(spec.modalities && typeof spec.modalities === 'object' ? { modalities: spec.modalities } : {}),
+    ...(spec.classification && typeof spec.classification === 'object' ? { classification: spec.classification } : {}),
     tier: spec.tier ?? 2,
     temperature: spec.temperature ?? 0.7,
     contextWindow: spec.contextWindow || 128000,
@@ -102,6 +131,7 @@ export function applyModelSettingsPatch(
     ...current,
     ...(current.capabilities ? { capabilities: { ...current.capabilities } } : {}),
     ...(current.pricing ? { pricing: { ...current.pricing } } : {}),
+    ...(current.modalities ? { modalities: { ...current.modalities } } : {}),
   };
 
   const applyKeyVal = (key: string, val: any) => {
@@ -125,6 +155,9 @@ export function applyModelSettingsPatch(
     } else {
       updated[cleanKey] = val;
       overrides.add(cleanKey);
+      if (cleanKey === 'kind') {
+        updated.classification = { source: 'user', confidence: 'high' };
+      }
     }
   };
 
@@ -132,7 +165,7 @@ export function applyModelSettingsPatch(
     applyKeyVal(patchOrKey, value);
   } else if (patchOrKey && typeof patchOrKey === 'object') {
     for (const [k, v] of Object.entries(patchOrKey)) {
-      if ((k === 'capabilities' || k === 'pricing') && v && typeof v === 'object') {
+      if ((k === 'capabilities' || k === 'pricing' || k === 'modalities') && v && typeof v === 'object') {
         updated[k] = { ...(updated[k] || {}), ...v };
         for (const subKey of Object.keys(v)) {
           overrides.add(`${k}.${subKey}`);
@@ -212,6 +245,7 @@ export function buildRegistryPayload(params: {
   providerDefaults: Record<string, Record<string, string>>;
   stages: Record<string, string>;
   specialized: Record<string, string>;
+  features?: Record<string, string>;
   endpoints: Record<string, any>;
   safetyFallbackChain: string[];
   routing: RoutingConfig;
@@ -233,6 +267,7 @@ export function buildRegistryPayload(params: {
     providerDefaults: params.providerDefaults || DEFAULT_PROVIDER_DEFAULTS,
     stages: params.stages || { ...DEFAULT_MODEL_STAGES },
     specialized: params.specialized || { ...DEFAULT_SPECIALIZED_MODELS },
+    ...(params.features && Object.keys(params.features).length > 0 ? { features: params.features } : {}),
     endpoints: params.endpoints || {},
     safetyFallbackChain: params.safetyFallbackChain,
     routing: params.routing || { strategy: 'balanced', autoSpecialized: true },

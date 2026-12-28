@@ -838,6 +838,7 @@ test('Yongyeon serves motion-player.js, motions/manifest.json, and all curated v
     assert.equal(manifest.schema, 'yongyeon.vrma.v1');
     assert.equal(manifest.clips.length, 10);
 
+    const loadedClips = [];
     for (const entry of manifest.clips) {
       const cRes = await fetch(`${baseUrl}/motions/${entry.file}`);
       assert.equal(cRes.status, 200, `Clip ${entry.file} should return 200`);
@@ -845,7 +846,28 @@ test('Yongyeon serves motion-player.js, motions/manifest.json, and all curated v
       assert.equal(clip.schema, 'yongyeon.vrma.v1');
       assert.equal(clip.id, entry.id);
       assert.ok(clip.tracks && Object.keys(clip.tracks).length >= 10);
+      // Guard against inverted VRM 0.x arm signs in canonical VRM 1.0 clips
+      if (Array.isArray(clip.tracks.leftUpperArm) && clip.tracks.leftUpperArm[0]) {
+        assert.ok(clip.tracks.leftUpperArm[0].r[2] < 0, `${clip.id} leftUpperArm.z at t=0 must be negative (VRM 1.0 arms down)`);
+      }
+      if (Array.isArray(clip.tracks.rightUpperArm) && clip.tracks.rightUpperArm[0]) {
+        assert.ok(clip.tracks.rightUpperArm[0].r[2] > 0, `${clip.id} rightUpperArm.z at t=0 must be positive (VRM 1.0 arms down)`);
+      }
+      if (Array.isArray(clip.tracks.leftLowerArm) && clip.tracks.leftLowerArm[0]) {
+        assert.ok(clip.tracks.leftLowerArm[0].r[1] <= 0, `${clip.id} leftLowerArm.y at t=0 must be <= 0 (forward bend)`);
+      }
+      if (Array.isArray(clip.tracks.rightLowerArm) && clip.tracks.rightLowerArm[0]) {
+        assert.ok(clip.tracks.rightLowerArm[0].r[1] >= 0, `${clip.id} rightLowerArm.y at t=0 must be >= 0 (forward bend)`);
+      }
+      loadedClips.push(clip);
     }
+
+    const { createMotionPlayer } = await import('../src/renderers/web-play/motion-player.js');
+    const player = createMotionPlayer({ clips: loadedClips });
+    const idleList = player.getState().idlePlaylist;
+    assert.ok(!idleList.includes('idle_pond_sit'), 'idle_pond_sit should not auto-cycle into standing idle playlist');
+    const pondSit = loadedClips.find((c) => c.id === 'idle_pond_sit');
+    assert.ok(Array.isArray(pondSit?.hipsPos) && pondSit.hipsPos[0]?.p?.[1] < 0, 'idle_pond_sit should use hipsPos with negative Y');
   } finally {
     await srv.close();
   }
@@ -2232,5 +2254,178 @@ test('Security audit regressions: peer overwrite 409, reserved bots, passport re
     assert.equal(badAvatar.status, 400);
   } finally {
     await srv.close();
+  }
+});
+
+test('2D office renders complete localized frames and keeps hit testing without sticker assets', async () => {
+  const { createCanvasStage } = await import('../src/renderers/web-play/canvas-stage.js');
+  const { t } = await import('../src/renderers/web-play/i18n.js');
+  const labels = [];
+  const frames = new Map();
+  const handlers = new Map();
+  let sequence = 0;
+  let saves = 0;
+  let clickedZone = null;
+  const gradient = { addColorStop() {} };
+  const ctx = {
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    measureText: (text) => ({ width: String(text).length * 6 }),
+    fillText: (text) => labels.push(text),
+    save: () => { saves += 1; },
+    restore: () => { saves -= 1; },
+  };
+  for (const method of ['clearRect', 'fillRect', 'setTransform', 'translate', 'scale', 'beginPath', 'closePath',
+    'moveTo', 'lineTo', 'arc', 'arcTo', 'quadraticCurveTo', 'stroke', 'fill', 'setLineDash', 'clip', 'drawImage']) {
+    ctx[method] = () => {};
+  }
+  const rect = { left: 0, top: 0, width: 1000, height: 640 };
+  const canvas = {
+    width: 1000, height: 640, style: {},
+    parentElement: { getBoundingClientRect: () => rect },
+    getBoundingClientRect: () => rect,
+    getContext: () => ctx,
+    addEventListener: (name, fn) => handlers.set(name, fn),
+    removeEventListener: (name) => handlers.delete(name),
+  };
+  const globals = {
+    window: { devicePixelRatio: 1, matchMedia: () => ({ matches: true }) },
+    document: { hidden: false, addEventListener() {}, removeEventListener() {} },
+    Image: class { complete = true; naturalWidth = 0; },
+    requestAnimationFrame: (fn) => { const id = ++sequence; frames.set(id, fn); return id; },
+    cancelAnimationFrame: (id) => frames.delete(id),
+  };
+  const original = new Map();
+  for (const [name, value] of Object.entries(globals)) {
+    original.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  }
+  let stage;
+  try {
+    stage = createCanvasStage(canvas, { onZoneClick: (zoneId) => { clickedZone = zoneId; } });
+    const world = createInitialWorldState();
+    world.pendingApprovals.push({ status: 'needs_input' });
+    stage.update(world);
+    for (const theme of ['light', 'night']) {
+      stage.setTheme(theme);
+      labels.length = 0;
+      assert.equal(frames.size, 1, 'exactly one animation frame must be scheduled');
+      const [id, frame] = frames.entries().next().value;
+      frames.delete(id);
+      frame(sequence * 1000);
+      for (const zone of world.zones) {
+        assert.ok(labels.includes(t(`office.room.${zone.id}`)), `missing room label: ${zone.id}`);
+      }
+      assert.ok(labels.includes(t('office.tickerEmpty')));
+      assert.ok(labels.includes(`${t('office.metricTeam')} 1`));
+      assert.ok(labels.includes(`${t('office.metricPending')} 1`));
+      assert.equal(saves, 0, 'canvas save/restore must balance across complete frames');
+    }
+    handlers.get('click')({ clientX: 70, clientY: 110 });
+    assert.equal(clickedZone, 'nest');
+  } finally {
+    stage?.destroy();
+    for (const [name, descriptor] of original) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+  assert.equal(frames.size, 0);
+  assert.equal(handlers.size, 0);
+});
+
+
+test('cached agent VRM presets are available without mutating custom avatar assignments', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-vrm-presets-'));
+  const json = Buffer.from('{"asset":{"version":"2.0"}} ');
+  const glb = Buffer.alloc(20 + json.length);
+  glb.write('glTF', 0, 'ascii');
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(json.length, 12);
+  glb.writeUInt32LE(0x4e4f534a, 16);
+  json.copy(glb, 20);
+  fs.writeFileSync(path.join(cacheDir, 'claude.vrm'), glb);
+  fs.writeFileSync(path.join(cacheDir, 'gemini.vrm'), Buffer.from('corrupt'));
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0, agentVrmCacheDir: cacheDir });
+  const { port } = await srv.start();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const data = await (await fetch(base + '/api/world/agents/avatars')).json();
+    assert.deepEqual(Object.keys(data.presets), ['claude']);
+    assert.deepEqual(data.avatars, {});
+    const file = await fetch(base + data.presets.claude.url);
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('content-type'), 'model/gltf-binary');
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), glb);
+    for (const name of ['gemini', 'codex', 'unlisted']) {
+      assert.equal((await fetch(base + '/api/assets/avatar/preset/' + name)).status, 404);
+    }
+    const after = await (await fetch(base + '/api/world/agents/avatars')).json();
+    assert.deepEqual(after.avatars, {}, 'reading a default asset must not equip/replace a stored custom avatar');
+    const save = await fetch(base + '/api/world/agents/test-bot/avatar', { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-avatar-filename': 'custom.vrm' }, body: glb });
+    assert.equal(save.status, 200);
+    const stored = await (await fetch(base + '/api/world/agents/avatars')).json();
+    assert.ok(stored.avatars['test-bot']?.url);
+    assert.ok(stored.presets.claude?.url);
+  } finally {
+    await srv.close();
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+
+test('external agent VRM animation receives a numeric clock and rejects invalid frames', async () => {
+  const { updateAgentAvatarFrame } = await import('../src/renderers/web-play/agent-avatar-frame.js');
+  const calls = [];
+  const avatar = { update: (...args) => calls.push(args) };
+  assert.equal(updateAgentAvatarFrame(avatar, 1 / 60, 1.25, { expression: 'idle' }), true);
+  assert.deepEqual(calls, [[1 / 60, 1.25, { expression: 'idle' }]]);
+  assert.equal(updateAgentAvatarFrame(avatar, 1 / 60, { elapsed: 1.25 }), false);
+  assert.equal(updateAgentAvatarFrame(avatar, NaN, 1.25), false);
+  assert.equal(updateAgentAvatarFrame(avatar, 1 / 60, Infinity), false);
+  assert.equal(calls.length, 1);
+});
+
+
+test('sanctuary and live voice preferences keep remote selection explicit and use provider availability', async () => {
+  const { resolveVoiceParams, isVoiceAvailable } = await import('../src/renderers/web-play/voice-preferences.js');
+  assert.equal(resolveVoiceParams().voice, 'browser:local');
+  assert.deepEqual(resolveVoiceParams('gemini:Leda'), { voice: 'gemini:Leda', rate: 1, pitch: 1 });
+  assert.deepEqual(resolveVoiceParams('edge:ko-KR-SunHiNeural@calm'), { voice: 'edge:ko-KR-SunHiNeural', rate: 0.96, pitch: 1 });
+  assert.equal(isVoiceAvailable('browser:local', {}), true);
+  assert.equal(isVoiceAvailable('gemini:Leda', {}), false);
+  assert.equal(isVoiceAvailable('gemini:Leda', { geminiTts: true }), true);
+  assert.equal(isVoiceAvailable('edge:ko-KR-SunHiNeural', { edgeTts: true }), true);
+  assert.equal(isVoiceAvailable('unknown', { edgeTts: true }), false);
+});
+
+
+test('custom TTS vendor endpoint reads operator settings and isolates its credential and request protocol', async () => {
+  const { buildCustomTtsRequest, readTtsSetting, resolveTtsSelection } = await import('../src/voice/tts-engine.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-custom-tts-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.env'), [
+      'YONGYEON_TTS_URL=http://127.0.0.1:9999/v1/audio/speech',
+      'YONGYEON_TTS_PROTOCOL=openai-compatible',
+      'YONGYEON_TTS_MODEL=local-voice-model',
+      'YONGYEON_TTS_VOICE=voice-a',
+      'YONGYEON_TTS_API_KEY=synthetic-test-token',
+      'GEMINI_API_KEY=never-forward-this',
+    ].join('\n'));
+    const env = { BRAIN_HOME: dir, OPENAI_API_KEY: 'also-never-forward' };
+    const req = buildCustomTtsRequest('A synthetic test reply.', { rate: 0.9, env });
+    assert.deepEqual(req.body, { model: 'local-voice-model', input: 'A synthetic test reply.', voice: 'voice-a', speed: 0.9, response_format: 'wav' });
+    assert.equal(req.headers.Authorization, 'Bearer synthetic-test-token');
+    assert.equal(readTtsSetting('GEMINI_API_KEY', env), '');
+    assert.equal(resolveTtsSelection({ voice: 'browser:local', configuredProvider: 'custom-url' }).provider, 'browser:local');
+    const legacy = buildCustomTtsRequest('A reply.', { env: { ...env, YONGYEON_TTS_PROTOCOL: 'generic', YONGYEON_TTS_API_KEY: '' } });
+    assert.deepEqual(legacy.body, { input: 'A reply.', text: 'A reply.', voice: 'voice-a', speed: 1 });
+    assert.equal(legacy.headers.Authorization, undefined);
+    assert.throws(() => buildCustomTtsRequest('x', { env: { ...env, YONGYEON_TTS_URL: 'http://example.invalid/tts' } }), /HTTPS/);
+    assert.throws(() => buildCustomTtsRequest('x', { env: { ...env, YONGYEON_TTS_MODEL: '' } }), /model is required/);
+    assert.throws(() => buildCustomTtsRequest('x', { env: { ...env, YONGYEON_TTS_PROTOCOL: 'unrecognized' } }), /Unsupported/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

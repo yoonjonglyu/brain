@@ -29,7 +29,7 @@ import type { SupportedLocale } from './infra/i18n/index.js';
 import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './gateway/locale.js';
 import { GatewayProgressStreamer } from './gateway/progress-updater.js';
 import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
-import { triggerKillSwitchAsync } from './agent-tools/voice/index.js';
+import { synthesizeAudioFileAsync, triggerKillSwitchAsync } from './agent-tools/voice/index.js';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
 import { setTurnRole } from './core/session/turn-scope.js';
 import approvalGrantManager from './guards/approval-grants.js';
@@ -591,6 +591,44 @@ export async function main(): Promise<void> {
                     ? gatewayLabel(locale, '🛑 Execution stopped.', '🛑 실행이 중단되었습니다.')
                     : undefined;
                 await progressStreamer.finish(finishLabel);
+              }
+              if (runRes?.output && !runRes?.interrupted && !runRes?.isAborted) {
+                const voiceReplyMode = String(
+                  config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled') || 'disabled'
+                ).toLowerCase();
+                const incomingWasVoice = Boolean(
+                  msg?.voice ||
+                  msg?.audio ||
+                  (Array.isArray(msg?.attachments) &&
+                    msg.attachments.some((a: any) => /^audio\//i.test(String(a?.mimeType || ''))))
+                );
+                const userRequestedVoice = /(음성으로|목소리로|보이스로|voice\s*reply|reply\s*(with|by|in)\s*voice)/i.test(
+                  String(input || '')
+                );
+                const shouldSendVoice =
+                  (voiceReplyMode === 'mirror-voice' && incomingWasVoice) ||
+                  (voiceReplyMode === 'on-request' && (incomingWasVoice || userRequestedVoice));
+                if (shouldSendVoice) {
+                  try {
+                    const tts = await synthesizeAudioFileAsync(String(runRes.output));
+                    if (tts.success && tts.buffer) {
+                      await gateway.sendVoiceToPlatform(
+                        platform,
+                        targetId,
+                        {
+                          base64: tts.buffer.toString('base64'),
+                          mimeType: tts.mimeType,
+                          filename: tts.filename,
+                        },
+                        ''
+                      );
+                    } else if (tts.error) {
+                      logger.warn(`[Gateway] Outbound voice synthesis skipped (${platform}): ${tts.error}`);
+                    }
+                  } catch (voiceErr: any) {
+                    logger.warn(`[Gateway] Outbound voice reply failed (${platform}): ${voiceErr?.message || voiceErr}`);
+                  }
+                }
               }
               return runRes;
             } catch (runErr) {

@@ -4,13 +4,23 @@
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function createModsPanelController({ getLang }) {
+// Compare the selected mod's versions and pins, excluding the periodically ticking base world.
+export function modSelectionFingerprint(list, modId) {
+  const mods = (list?.mods || [])
+    .filter((m) => m.modId === modId)
+    .map((m) => JSON.stringify([m.version, m.digest, Boolean(m.enabled), Boolean(m.pinned)]))
+    .sort();
+  return JSON.stringify([list?.worldId ?? null, mods]);
+}
+
+export function createModsPanelController({ getLang, onRegistryChange }) {
   let ownerToken = null;
   let sampleMoonGardenPath = null;
   let lastList = null;
   let lastCatalog = null;
   let pendingInspect = null; // { mode: 'path' | 'binary', packPath?, fileBuffer?, result }
   let initialized = false;
+  const busyModIds = new Set();
 
   const isEn = () => (typeof getLang === 'function' ? getLang() === 'en' : false);
 
@@ -149,7 +159,7 @@ export function createModsPanelController({ getLang }) {
                 ${
                   m.enabled
                     ? `<button type="button" class="btn btn-sm" data-mod-op="disable" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Disable' : '비활성화'}</button>`
-                    : `<button type="button" class="btn btn-primary btn-sm" data-mod-op="enable" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Enable' : '활성화'}</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm" data-mod-op="enable" data-mod-id="${escapeHtml(m.modId)}" data-mod-version="${escapeHtml(m.version)}" data-mod-digest="${escapeHtml(m.digest)}">${isEn() ? 'Enable' : '활성화'}</button>`
                 }
                 <button type="button" class="btn btn-ghost btn-sm" data-mod-op="rollback" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Rollback' : '롤백'}</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-mod-op="remove" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Remove' : '제거'}</button>
@@ -160,7 +170,7 @@ export function createModsPanelController({ getLang }) {
         .join('');
 
       listEl.querySelectorAll('[data-mod-op]').forEach((btn) => {
-        btn.addEventListener('click', () => runModAction(btn.dataset.modOp, btn.dataset.modId));
+        btn.addEventListener('click', () => runModAction(btn.dataset.modOp, btn.dataset.modId, btn.dataset.modVersion, btn.dataset.modDigest).catch((err) => setStatus(err?.message || 'Mod action failed', true)));
       });
     }
 
@@ -204,7 +214,10 @@ export function createModsPanelController({ getLang }) {
             : item.entitlementStatus === 'refunded'
               ? `<span class="status-badge">${isEn() ? 'REFUNDED' : '환불됨'}</span>`
               : `<span class="status-badge">${isEn() ? 'LOCKED' : '잠금'}</span>`;
-        const canUnlock = item.pricingTier === 'paid' && item.entitlementStatus !== 'unlocked';
+        const needsTicketRenewal = item.pricingTier === 'paid' && item.entitlementStatus === 'unlocked'
+          && (!item.ticket || item.ticket.expired || item.ticket.valid === false);
+        const canUnlock = item.pricingTier === 'paid'
+          && (item.entitlementStatus !== 'unlocked' || needsTicketRenewal) && !lastCatalog.offlineMode;
         const canInstall = item.pricingTier === 'free' || item.entitlementStatus === 'unlocked';
         const canRefund = item.pricingTier === 'paid' && item.entitlementStatus === 'unlocked';
         const ticketMeta = item.ticket
@@ -226,7 +239,7 @@ export function createModsPanelController({ getLang }) {
             <div class="mod-row-actions">
               ${
                 canUnlock
-                  ? `<button type="button" class="btn btn-primary btn-sm" data-cat-op="unlock" data-cat-sku="${escapeHtml(item.sku)}">${isEn() ? 'Unlock (Mock)' : '잠금 해제 (Mock)'}</button>`
+                  ? `<button type="button" class="btn btn-primary btn-sm" data-cat-op="unlock" data-cat-sku="${escapeHtml(item.sku)}">${needsTicketRenewal ? (isEn() ? 'Renew Ticket (Mock)' : '\uD2F0\uCF13 \uAC31\uC2E0 (Mock)') : (isEn() ? 'Unlock (Mock)' : '잠금 해제 (Mock)')}</button>`
                   : ''
               }
               ${
@@ -246,13 +259,18 @@ export function createModsPanelController({ getLang }) {
       .join('');
 
     el.querySelectorAll('[data-cat-op]').forEach((btn) => {
-      btn.addEventListener('click', () => runCatalogAction(btn.dataset.catOp, btn.dataset.catSku));
+      btn.addEventListener('click', () => runCatalogAction(btn.dataset.catOp, btn.dataset.catSku).catch((err) => setStatus(err?.message || 'Catalog action failed', true)));
     });
   }
 
   async function runCatalogAction(op, sku) {
     if (!sku) return;
-    const body = op === 'install' ? { enable: true } : {};
+    const current = lastCatalog?.items?.find((item) => item.sku === sku);
+    const body = op === 'install'
+      ? { enable: true }
+      : op === 'unlock' && current?.entitlementStatus === 'unlocked' && current.orderId
+        ? { orderId: current.orderId }
+        : {};
     const data = await modFetchJson(`/api/mods/catalog/${encodeURIComponent(sku)}/${op}`, {
       method: 'POST',
       auth: true,
@@ -264,6 +282,7 @@ export function createModsPanelController({ getLang }) {
     }
     setStatus(isEn() ? `Catalog ${op} succeeded for ${sku}.` : `${sku}: ${op} 완료`);
     await refresh();
+    await onRegistryChange?.();
   }
 
   async function toggleOfflineMode() {
@@ -381,31 +400,52 @@ export function createModsPanelController({ getLang }) {
     await refresh();
   }
 
-  async function runModAction(op, modId) {
-    if (!modId) return;
-    const expectedSeq = lastList?.worldSeq;
-    let data;
-    if (op === 'remove') {
-      data = await modFetchJson(`/api/mods/${encodeURIComponent(modId)}`, {
-        method: 'DELETE',
-        auth: true,
-        body: { expectedSeq, purgeState: false },
-      });
-    } else {
-      data = await modFetchJson(`/api/mods/${encodeURIComponent(modId)}/${op}`, {
-        method: 'POST',
-        auth: true,
-        body: { expectedSeq },
-      });
+  async function runModAction(op, modId, version, digest) {
+    if (!modId || !lastList || busyModIds.has(modId)) return;
+    busyModIds.add(modId);
+    const selected = modSelectionFingerprint(lastList, modId);
+    try {
+      // World ticks are normal while users review this screen. Obtain a fresh sequence
+      // and keep the optimistic guard, but do not act on a mod changed by another tab.
+      const latest = await modFetchJson('/api/mods');
+      if (!latest?.ok) {
+        setStatus(latest?.error || 'Unable to refresh mod state', true);
+        return;
+      }
+      lastList = latest;
+      renderList();
+      if (modSelectionFingerprint(latest, modId) !== selected) {
+        setStatus(isEn() ? 'Mod selection changed. Review the refreshed list and try again.' : '\uBAA8\uB4DC \uC0C1\uD0DC\uAC00 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uBAA9\uB85D\uC744 \uD655\uC778\uD558\uACE0 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.', true);
+        return;
+      }
+      const expectedSeq = latest.worldSeq;
+      const base = '/api/mods/' + encodeURIComponent(modId);
+      let data;
+      if (op === 'remove') {
+        data = await modFetchJson(base, {
+          method: 'DELETE',
+          auth: true,
+          body: { expectedSeq, purgeState: false },
+        });
+      } else {
+        data = await modFetchJson(base + '/' + op, {
+          method: 'POST',
+          auth: true,
+          body: op === 'enable' ? { expectedSeq, version, digest } : { expectedSeq },
+        });
+      }
+      if (!data?.ok) {
+        if (data?.code === 'ERR_MOD_SEQ_CONFLICT') await refresh();
+        setStatus('[' + (data?.code || 'ERROR') + '] ' + (data?.error || op + ' failed'), true);
+        return;
+      }
+      setStatus(isEn() ? op + ' succeeded for ' + modId + '.' : modId + ': ' + op + ' \uC644\uB8CC');
+      await refresh();
+      await onRegistryChange?.();
+    } finally {
+      busyModIds.delete(modId);
     }
-    if (!data?.ok) {
-      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || `${op} failed`}`, true);
-      return;
-    }
-    setStatus(isEn() ? `${op} succeeded for ${modId}.` : `${modId}: ${op} 완료`);
-    await refresh();
   }
-
   function init() {
     if (initialized) return;
     initialized = true;

@@ -302,7 +302,7 @@ console.log('   ✅ Phase 3 modules verified cleanly.');
 
 // 22. Verify core/flag-parser.ts
 console.log('\n▶ 22. Testing core/flag-parser.ts...');
-const FlagParserMod = await import('../../src/core/utils/flag-parser.js');
+const FlagParserMod = await import('../../src/infra/flag-parser.js');
 const FlagParser = FlagParserMod.default || FlagParserMod;
 const parse1 = FlagParser.parse('/plan [image] proceed with refactoring --model gemma-4 -v');
 assert.strictEqual(parse1.command, '/plan');

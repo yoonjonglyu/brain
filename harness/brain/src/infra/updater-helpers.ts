@@ -129,10 +129,44 @@ export function mergeModelsJson(
   const presetsUpdated: string[] = [];
   let changed = false;
 
+  if (
+    typeof pkgData?.schemaVersion === 'number' &&
+    pkgData.schemaVersion > (typeof merged.schemaVersion === 'number' ? merged.schemaVersion : 1)
+  ) {
+    merged.schemaVersion = pkgData.schemaVersion;
+    changed = true;
+  }
+
   for (const scalarKey of ['default', 'defaults', 'routing', 'stages', 'specialized', 'safetyFallbackChain']) {
     if (merged[scalarKey] === undefined && pkgData?.[scalarKey] !== undefined) {
       merged[scalarKey] = cloneDeep(pkgData[scalarKey]);
       changed = true;
+    }
+  }
+
+  // Non-destructively merge missing feature slots (stt, tts, embedding, imageGen, video, realtime, decision, worldModel)
+  if (pkgData?.features && typeof pkgData.features === 'object') {
+    if (!merged.features || typeof merged.features !== 'object') {
+      merged.features = {};
+    }
+    for (const [featKey, featVal] of Object.entries(pkgData.features)) {
+      if (!(featKey in merged.features)) {
+        merged.features[featKey] = cloneDeep(featVal);
+        changed = true;
+      }
+    }
+  }
+
+  // Non-destructively merge missing providerDefaults for newly added built-in providers
+  if (pkgData?.providerDefaults && typeof pkgData.providerDefaults === 'object') {
+    if (!merged.providerDefaults || typeof merged.providerDefaults !== 'object') {
+      merged.providerDefaults = {};
+    }
+    for (const [provKey, provVal] of Object.entries(pkgData.providerDefaults)) {
+      if (!(provKey in merged.providerDefaults)) {
+        merged.providerDefaults[provKey] = cloneDeep(provVal);
+        changed = true;
+      }
     }
   }
 

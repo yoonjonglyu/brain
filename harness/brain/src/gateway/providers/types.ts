@@ -53,6 +53,21 @@ export interface GatewayProvider {
   ): void | Promise<void>;
   stop(): Promise<void>;
   getMe?(): Promise<any>;
+  sendPhoto?(
+    photo: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption?: string,
+    options?: Record<string, any>
+  ): Promise<any>;
+  sendVoice?(
+    voice: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption?: string,
+    options?: Record<string, any>
+  ): Promise<any>;
+  sendAudio?(
+    audio: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption?: string,
+    options?: Record<string, any>
+  ): Promise<any>;
 }
 
 /**

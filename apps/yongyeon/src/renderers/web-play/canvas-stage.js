@@ -3,7 +3,7 @@
 // Yongyeon's East Asian Ink-Wash × Jade aesthetic). Grounded strictly in live `world` state with
 // honest provenance/worldLocal indicators and zero fabricated execution.
 
-import { t } from './i18n.js';
+import { t as translate } from './i18n.js';
 
 const LOGICAL_W = 1000;
 const LOGICAL_H = 640;
@@ -133,6 +133,7 @@ export function createCanvasStage(
 ) {
   const ctx = canvas.getContext('2d');
   let world = null;
+  let companyState = null;
   let curTheme = theme === 'night' ? 'night' : 'light';
   let rafId = null;
   let destroyed = false;
@@ -565,7 +566,7 @@ export function createCanvasStage(
       ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const roomTitle = ROOM_META[z.id] ? t(`office.room.${z.id}`) : meta.officeName;
+      const roomTitle = ROOM_META[z.id] ? translate(`office.room.${z.id}`) : meta.officeName;
       ctx.fillText(roomTitle, rect.x + 26, rect.y + 16);
 
       // Trust tier + occupant count badge on right of room header
@@ -604,7 +605,7 @@ export function createCanvasStage(
         ctx.textAlign = 'right';
         ctx.fillStyle = accent;
         ctx.font = '600 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-        ctx.fillText(t('office.clickMove'), rect.x + rect.w - 12, rect.y + rect.h - 11);
+        ctx.fillText(translate('office.clickMove'), rect.x + rect.w - 12, rect.y + rect.h - 11);
       }
 
       ctx.restore();
@@ -953,13 +954,68 @@ export function createCanvasStage(
       ctx.textAlign = 'left';
       ctx.fillText(nameText, nx + 34, ny + 9);
 
-      // Floating task/speech bubble when hovered, active, or recently spoke
-      const bubbleText =
-        bot.state?.lastSpeech ||
-        bot.state?.currentTask ||
-        (isHovered ? `${statusInfo.label} · 클릭해서 대화` : '');
-      if (bubbleText && (isHovered || statusKey === 'working' || statusKey === 'collaborating' || bot.state?.lastSpeech)) {
-        drawBubble(bx, by - 24, bubbleText, accent, isNight);
+      // Phase 5 P0: Aside 3-Tier Permission Badge + OpenBot Queue Summary Pill
+      const botPerm = companyState?.permissionsByBot?.[bot.id]?.tier || 'guard';
+      const permMeta =
+        botPerm === 'read_only'
+          ? { label: 'READ', bg: isNight ? 'rgba(100,116,139,0.88)' : '#475569' }
+          : botPerm === 'full_access'
+            ? { label: 'FULL', bg: isNight ? 'rgba(5,150,105,0.92)' : '#059669' }
+            : { label: 'GUARD', bg: isNight ? 'rgba(217,119,6,0.92)' : '#d97706' };
+      const qSum = companyState?.queueSummaryByBot?.[bot.id] || null;
+      const qLabel = qSum && qSum.totalActive > 0
+        ? (qSum.needsApproval > 0 ? `⏳${qSum.needsApproval}` : qSum.running > 0 ? `▶${qSum.running}` : `Q:${qSum.totalActive}`)
+        : '';
+      ctx.font = '700 7.5px system-ui, sans-serif';
+      const permW = ctx.measureText(permMeta.label).width + 10;
+      const qW = qLabel ? ctx.measureText(qLabel).width + 10 : 0;
+      const badgeTotalW = permW + (qW ? qW + 4 : 0);
+      const bStartX = bx - badgeTotalW / 2;
+      const bY = ny + 19;
+      roundRectPath(ctx, bStartX, bY, permW, 12, 5);
+      ctx.fillStyle = permMeta.bg;
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(permMeta.label, bStartX + permW / 2, bY + 6.5);
+      if (qLabel) {
+        const qx = bStartX + permW + 4;
+        roundRectPath(ctx, qx, bY, qW, 12, 5);
+        ctx.fillStyle = qSum.needsApproval > 0 ? '#dc2626' : '#0f766e';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(qLabel, qx + qW / 2, bY + 6.5);
+      }
+
+      // Phase 5 P2: Login/2FA/CAPTCHA Handover Badge (control_requested)
+      const activeHandover = companyState?.activeHandoversByBot?.[bot.id] || null;
+      if (activeHandover) {
+        const hLabel = activeHandover.reason === '2fa'
+          ? '✋ 2FA'
+          : activeHandover.reason === 'captcha'
+            ? '🧩 CAPTCHA'
+            : activeHandover.reason === 'login'
+              ? '🔑 LOGIN'
+              : '✋ 제어 요청';
+        ctx.font = '700 8.5px system-ui, sans-serif';
+        const hw = ctx.measureText(hLabel).width + 12;
+        const hx = bx - hw / 2;
+        const hy = by - 34;
+        roundRectPath(ctx, hx, hy, hw, 15, 7);
+        ctx.fillStyle = '#dc2626';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText(hLabel, bx, hy + 8);
+      } else {
+        // Floating task/speech bubble when hovered, active, or recently spoke
+        const bubbleText =
+          bot.state?.lastSpeech ||
+          bot.state?.currentTask ||
+          (isHovered ? `${statusInfo.label} · 클릭해서 대화` : '');
+        if (bubbleText && (isHovered || statusKey === 'working' || statusKey === 'collaborating' || bot.state?.lastSpeech)) {
+          drawBubble(bx, by - 24, bubbleText, accent, isNight);
+        }
       }
 
       ctx.restore();
@@ -1075,22 +1131,38 @@ export function createCanvasStage(
       ctx.fillStyle = isNight ? '#9cc0bc' : '#3d5e5c';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(t('office.tickerEmpty'), 50, 67.5);
+      ctx.fillText(translate('office.tickerEmpty'), 50, 67.5);
     }
 
     // Right: Team metrics pills
     const workingCount = bots.filter((b) => b.state?.status === 'working').length;
     const collabCount = bots.filter((b) => b.state?.status === 'collaborating').length;
     const pills = [
-      { text: `${t('office.metricTeam')} ${1 + bots.length}`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
-      { text: `${t('office.metricWorking')} ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
-      { text: `${t('office.metricCollab')} ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
+      { text: `${translate('office.metricTeam')} ${1 + bots.length}`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
+      { text: `${translate('office.metricWorking')} ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
+      { text: `${translate('office.metricCollab')} ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
     ];
     if (pendingCount > 0) {
       pills.push({
-        text: `${t('office.metricPending')} ${pendingCount}`,
+        text: `${translate('office.metricPending')} ${pendingCount}`,
         bg: 'rgba(239, 68, 68, 0.18)',
         fg: isNight ? '#fca5a5' : '#b91c1c',
+      });
+    }
+    const activeHandoverCount = Object.keys(companyState?.activeHandoversByBot || {}).length;
+    if (activeHandoverCount > 0) {
+      pills.push({
+        text: `✋ 핸드오버 ${activeHandoverCount}`,
+        bg: 'rgba(220, 38, 38, 0.22)',
+        fg: isNight ? '#fca5a5' : '#b91c1c',
+      });
+    }
+    const latestSwitch = companyState?.modelSwitches?.[0];
+    if (latestSwitch) {
+      pills.push({
+        text: `⚡ ${truncateText(latestSwitch.fromModel, 10)}→${truncateText(latestSwitch.toModel, 10)}`,
+        bg: isNight ? 'rgba(139, 92, 246, 0.22)' : 'rgba(109, 40, 217, 0.12)',
+        fg: isNight ? '#c4b5fd' : '#6d28d9',
       });
     }
 
@@ -1228,6 +1300,9 @@ export function createCanvasStage(
     mode: '2d',
     update(w) {
       world = w;
+    },
+    setCompanyState(c) {
+      companyState = c || null;
     },
     resize,
     setTheme(next) {

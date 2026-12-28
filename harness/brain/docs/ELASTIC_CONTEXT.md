@@ -72,3 +72,23 @@ flowchart TD
 - Implemented across [`src/types/session.ts`](../src/types/session.ts), [`src/protocol/builder.ts`](../src/protocol/builder.ts), and [`src/prompts/index.ts`](../src/prompts/index.ts):
 - **Internal Pure Typed Objects → LLM Wire-Boundary XML Only**: Engine loops, dispatchers, history compactor, runner reflection, chronicle snapshots, and cache state exchange typed objects (`TurnInput`/`TurnFeedbackPayload`, `ConversationHistoryItem.toolMeta`/`summaryMeta`, `ChronicleSnapshot`) internally without building or regex-parsing XML strings. XML is serialized strictly at the LLM outbound boundary (`PromptBook.compose()` + `serializeTurnInputToXml()`) and deserialized at the inbound boundary (`protocol/parser.ts`), keeping legacy XML string fallbacks only for older persisted sessions.
 - Caps `<tool_result>` outputs at 5,000 characters by default using head-and-tail preservation, drops telemetry fields (`tokens_used`, `execution_ms`) and redundant `<summary>` when `<output>` is present, and wraps harness feedback in unidirectional `<tool_feedback>` / `<system_feedback>` tags (never reusing `<agent_response>`).
+
+---
+
+## 6. Dynamic Model-Metadata Context Boundaries & Compaction Hardening
+
+Instead of relying on static capacity tiers alone, [`src/models/capabilities.ts`](../src/models/capabilities.ts), [`src/core/context/budget/slot-inspector.ts`](../src/core/context/budget/slot-inspector.ts), [`src/core/context/budget/compactor-helpers.ts`](../src/core/context/budget/compactor-helpers.ts), and [`src/core/context/budget.ts`](../src/core/context/budget.ts) derive context and compaction boundaries dynamically from each model's verified metadata and live provider telemetry:
+
+1. **Static + Live Capability Resolution (`resolveModelCapabilities`)**:
+   - Combines catalog metadata (`contextWindow`, `maxOutputTokens`, `tpmLimit`, `rpmLimit`) with live observed provider rate limits from `modelHealthStore.getObservedRateLimits(modelId)`.
+   - Explicit `userOverrides` for `tpmLimit` take precedence; otherwise, when both static and observed limits are positive, `Math.min(static, observed)` is used.
+   - If the effective live TPM is `<= 32,000`, `capacityClass` automatically downgrades to `'compact'` so prompt density and compaction tighten before `429` throttling occurs.
+2. **Output-Aware Usable Window & Universal TPM Ceiling (`resolveSoftBudget`)**:
+   - Computes `usableInputWindow` by reserving output headroom (`maxOutputTokens`, capped at 35% of `contextWindow`, or a 15% default when unspecified) and clamps `hardwareLimit` to `Math.min(Math.floor(maxWindow * hardwareBudgetRatio), usableInputWindow)`.
+   - Applies a 45% `tpmCeiling` across **all** positive `tpmLimit` values (not only `<= 32,000`) so higher-tier rate limits still pace multi-turn agent loops safely.
+3. **Budget-Proportional Progressive Compaction (`resolveModelCompactionPolicy`)**:
+   - Dynamically scales L1 observation offload length, L2 preserved turns and summary input budget, L3 long-term memory cap (up to 4,800 chars), and L4 preserved user turns and max output length proportionally to `targetBudget`.
+   - Both async `enforceBudgetAsync()` and sync `enforceBudget()` compute and apply the same policy.
+4. **Non-Destructive Compaction State Sync (`budget.ts`)**:
+   - `_cloneWorkingState()` clones and binds `workingSession.context.layer` and `workingOptions.contextLayer` to the same reference so L2/L4 `chat_summary` and `EMERGENCY_NOTICE` updates appear immediately in recomposed prompts without mutating the caller's original state on failure.
+   - L3/L4 `evictUnusedHydratedTools` invalidates `workingOptions.contextPlan` whenever hydrated tools are evicted, and `_applyLevel3And4Stages()` reuses the current prompt to avoid redundant recomposition when already within budget.

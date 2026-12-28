@@ -5,7 +5,7 @@
 import orchestrator from '../skills/orchestrator.js';
 import skillLoader from '../skills/skill-loader.js';
 import logger from '../../infra/log/index.js';
-import { FlagParser } from '../utils/flag-parser.js';
+import { FlagParser } from '../../infra/flag-parser.js';
 import { isPersonaProfile } from '../profile/profile-utils.js';
 import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS, HYDRATED_TOOL_TTL_TURNS } from '../seeds/index.js';
 import intentDict from '../intent/intent-dictionary.js';

@@ -1,0 +1,9 @@
+{
+  "name": "용연 컴퍼니 모바일 승인",
+  "short_name": "용연 승인",
+  "start_url": "/mobile",
+  "display": "standalone",
+  "background_color": "#0b1920",
+  "theme_color": "#0f766e",
+  "description": "용연 에이전트 컴퍼니 승인 · 핸드오버 · 음성 응답 경량 PWA"
+}

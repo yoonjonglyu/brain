@@ -88,6 +88,16 @@ ANTHROPIC_API_KEY=
 NVIDIA_API_KEY=
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 
+# Additional Major OpenAI-Compatible Providers (Optional)
+# GROQ_API_KEY=
+# DEEPSEEK_API_KEY=
+# XAI_API_KEY=
+# MISTRAL_API_KEY=
+# TOGETHER_API_KEY=
+# FIREWORKS_API_KEY=
+# CEREBRAS_API_KEY=
+# PERPLEXITY_API_KEY=
+
 # Telegram 24/7 Autonomous Secretary (Optional)
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=

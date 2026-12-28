@@ -8,7 +8,7 @@ import { doctorHandler } from './doctor.js';
 import { updateHandler } from './update.js';
 import { desktopHandler } from './desktop.js';
 import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './model.js';
-import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session.js';
+import { profileHandler, statusHandler, planHandler, sceneHandler, rewindHandler, sessionHandler } from './session.js';
 import { approveHandler, yoloHandler } from './approval.js';
 import { tasksHandler, taskHandler, worktreeHandler, briefingHandler, cronHandler, goalHandler } from './task.js';
 import { councilHandler } from './council.js';
@@ -50,7 +50,6 @@ const builtInCommands = [
   statusHandler,
   planHandler,
   sceneHandler,
-  personaHandler,
   rewindHandler,
   approveHandler,
   yoloHandler,

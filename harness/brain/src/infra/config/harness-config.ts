@@ -15,6 +15,14 @@ if (!isTestEnvironment()) {
   }
 }
 
+const resolvedSttProvider = process.env.BRAIN_STT_PROVIDER || 'auto';
+const resolvedSttLang = process.env.BRAIN_STT_LANG || 'ko-KR';
+const resolvedSttCmd = process.env.BRAIN_STT_CMD || process.env.BRAIN_WHISPER_CMD || undefined;
+const resolvedVideoProvider = process.env.BRAIN_VIDEO_PROVIDER || 'auto';
+const resolvedTtsRate = Number.isFinite(Number(process.env.BRAIN_TTS_RATE))
+  ? Number(process.env.BRAIN_TTS_RATE)
+  : 0;
+
 const config = {
   // Base system settings
   system: {
@@ -28,6 +36,14 @@ const config = {
     anthropic: process.env.ANTHROPIC_API_KEY,
     gemini: process.env.GEMINI_API_KEY,
     openrouter: process.env.OPENROUTER_API_KEY,
+    groq: process.env.GROQ_API_KEY,
+    deepseek: process.env.DEEPSEEK_API_KEY,
+    xai: process.env.XAI_API_KEY,
+    mistral: process.env.MISTRAL_API_KEY,
+    together: process.env.TOGETHER_API_KEY,
+    fireworks: process.env.FIREWORKS_API_KEY,
+    cerebras: process.env.CEREBRAS_API_KEY,
+    perplexity: process.env.PERPLEXITY_API_KEY,
   },
   googleModels: {
     useVertex: process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true',
@@ -72,6 +88,68 @@ const config = {
       botToken: process.env.DISCORD_BOT_TOKEN,
       channelId: process.env.DISCORD_CHANNEL_ID,
       allowedChannelIds: process.env.DISCORD_ALLOWED_CHANNELS,
+    },
+  },
+  media: {
+    sttProvider: resolvedSttProvider,
+    sttLanguage: resolvedSttLang,
+    sttCmd: resolvedSttCmd,
+    videoProvider: resolvedVideoProvider,
+  },
+  voice: {
+    enabled: process.env.BRAIN_VOICE_ENABLED === 'true',
+    language: process.env.BRAIN_VOICE_LANG || resolvedSttLang || 'ko-KR',
+    stt: {
+      provider: resolvedSttProvider,
+      language: resolvedSttLang,
+      cmd: resolvedSttCmd,
+      timeoutSec: 10,
+    },
+    tts: {
+      provider: process.env.BRAIN_TTS_PROVIDER || process.env.YONGYEON_TTS_PROVIDER || 'browser:local',
+      voice: process.env.BRAIN_TTS_VOICE || process.env.YONGYEON_TTS_VOICE || 'default',
+      rate: resolvedTtsRate,
+      url: process.env.BRAIN_TTS_URL || process.env.YONGYEON_TTS_URL || undefined,
+      protocol: process.env.BRAIN_TTS_PROTOCOL || process.env.YONGYEON_TTS_PROTOCOL || 'generic',
+      model: process.env.BRAIN_TTS_MODEL || process.env.YONGYEON_TTS_MODEL || undefined,
+      cmd: process.env.BRAIN_TTS_CMD || process.env.YONGYEON_TTS_CMD || undefined,
+    },
+    channels: {
+      desktop: {
+        speakerEnabled: true,
+        allowLocalSpeak: true,
+      },
+      telegram: {
+        inboundStt: true,
+        outboundVoiceReply: process.env.BRAIN_TELEGRAM_VOICE_REPLY || 'disabled',
+        outboundFormat: 'ogg-opus',
+        blockLocalSpeakerFallback: true,
+      },
+      slack: {
+        inboundStt: true,
+        outboundVoiceReply: process.env.BRAIN_SLACK_VOICE_REPLY || 'disabled',
+      },
+      discord: {
+        inboundStt: true,
+        outboundVoiceReply: process.env.BRAIN_DISCORD_VOICE_REPLY || 'disabled',
+      },
+      webCockpit: {
+        liveStudioEnabled: process.env.BRAIN_GATEWAY_COCKPIT === 'true',
+        mode: 'ptt',
+        inputSampleRate: 16000,
+        outputSampleRate: 24000,
+      },
+      yongyeon: {
+        voiceEnabled: false,
+        idleMonologue: true,
+        lipSyncEnabled: true,
+      },
+    },
+    safety: {
+      explicitOptInOnly: true,
+      allowSilentCloudFallback: false,
+      killSwitchEnabled: true,
+      bargeInKeywords: ['stop', 'cancel', '멈춰'],
     },
   },
 };

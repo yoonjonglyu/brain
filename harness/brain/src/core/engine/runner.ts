@@ -14,7 +14,7 @@ import budgetManager from '../context/budget.js';
 import engine from './engine.js';
 import orchestrator from '../skills/orchestrator.js';
 import outputInterceptor from '../../guards/output-interceptor.js';
-import FlagParser from '../utils/flag-parser.js';
+import FlagParser from '../../infra/flag-parser.js';
 import { executeSlashCommand } from './slash-commands.js';
 import { resolveHistoryLimit, isPersonaProfile } from '../profile/profile-utils.js';
 import { globalEventBus } from '../../kernel/event-bus.js';

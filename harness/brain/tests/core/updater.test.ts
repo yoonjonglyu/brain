@@ -128,6 +128,35 @@ async function runUpdaterTests() {
     );
     assert.deepStrictEqual(customRoutingMerge.merged.routing, { strategy: 'flagship', autoSpecialized: false });
 
+    // v2 schemaVersion, features, and providerDefaults non-destructive merge
+    const v2Merge = mergeModelsJson(
+      {
+        schemaVersion: 2,
+        features: { stt: 'groq/whisper-large-v3-turbo', tts: 'openai/gpt-4o-mini-tts', decision: 'auto', worldModel: 'auto' },
+        providerDefaults: {
+          google: { default: 'gemma-4-26b' },
+          groq: { default: 'groq/llama-3.3-70b-versatile' },
+        },
+        endpoints: { google: { type: 'google' }, groq: { type: 'openai' } },
+        models: {},
+      },
+      {
+        schemaVersion: 1,
+        features: { stt: 'my-local-stt' },
+        providerDefaults: { google: { default: 'my-google-default' } },
+        endpoints: { google: { type: 'google' } },
+        models: {},
+      }
+    );
+    assert.strictEqual(v2Merge.changed, true);
+    assert.strictEqual(v2Merge.merged.schemaVersion, 2);
+    assert.strictEqual(v2Merge.merged.features.stt, 'my-local-stt');
+    assert.strictEqual(v2Merge.merged.features.tts, 'openai/gpt-4o-mini-tts');
+    assert.strictEqual(v2Merge.merged.features.decision, 'auto');
+    assert.strictEqual(v2Merge.merged.providerDefaults.google.default, 'my-google-default');
+    assert.strictEqual(v2Merge.merged.providerDefaults.groq.default, 'groq/llama-3.3-70b-versatile');
+    assert.deepStrictEqual(v2Merge.endpointsAdded, ['groq']);
+
     const policyMerge = mergePolicyJson(
       {
         version: '2.1.0',

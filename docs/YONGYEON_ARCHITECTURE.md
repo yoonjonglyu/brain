@@ -257,7 +257,7 @@ plugins/yongyeon-bridge/
 | **1A** | `cli-text` | 헤드리스 검증 및 터미널 즉시 확인 | Node CLI (ASCII / 테이블) |
 | **1B** | `web-graph` | 상태 그래프·인과 전이·이벤트 타임라인·What-if 분기 비교 디버거 | Vanilla HTML/SVG/Canvas (무의존성) |
 | **2** | `iso-25d` | 상시 실행 감성 월드 (Aria 7표정 스프라이트, 수면 파동, 낮/밤/날씨, 클릭 인스펙터) | PixiJS v8 |
-| **3+** | `studio-3d` | 자유 시점 3D 연못·둥지·조명·수묵화 산사(山水畵 山寺) 공간 (`canvas-stage.js` 2D 수묵 자동 폴백 포함) | Three.js r187 (CDN ESM import map) + `@pixiv/three-vrm@3.7.0` + Canvas 2D fallback |
+| **3+** | `studio-3d` | 자유 시점 3D 연못·둥지·조명·수묵화 신사(神社) 공간 (`canvas-stage.js` 2D 수묵 자동 폴백 포함) | Three.js r187 (CDN ESM import map) + `@pixiv/three-vrm@3.7.0` + Canvas 2D fallback |
 
 ### 7.1 v0.4 VRM 0.x/1.0 아바타 엔진 & CC0 포지 파이프라인
 - **영구 아바타 저장소 (`http-server.js`)**: `GET/POST/DELETE /api/world/avatar` 및 `GET /api/assets/avatar/current` (`glTF` 매직 헤더 검증, 60 MB 상한, `<dirname(dbPath)>/avatars/` 원자적 저장 및 SSE `avatar` 브로드캐스트). 대용량 `.vrm`/`.glb` 바이너리는 git 외부에 보관한다.
@@ -292,7 +292,7 @@ plugins/yongyeon-bridge/
   - 심층 Brain DOLL 브리지(`src/bridge/brain-bridge.js`, `src/embodiment/mapper.js`): `dolls.db` 실 스키마(`dolls`, `doll_state` 에너지 `0..1 -> 0..100%` 정규화, `doll_beliefs`, `doll_intentions.intention_json`, `doll_journal`)를 읽기 전용으로 안전하게 정규화(`normalizeDollSnapshot`, 비밀 제외)하고, 진행/차단 목표·최근 저널을 중복 없는 피드 카드로 투영하며 오프라인 성역 대화와 연동.
   - 로컬 HTTP/SSE 서버(`src/server/http-server.js`, 기본 `127.0.0.1:3299`): 기존 엔드포인트 + v0.2(`/api/world/brief`, `/api/world/routines`, `/api/world/routines/:id/run`, `/api/world/approvals/:id`) + v0.3(`GET /api/world/doll`, `POST /api/world/emote`, `POST /api/world/doll/heartbeat`).
   - **Claude Duet × VRChat 3탭 동행 웹 UI**(`src/renderers/web-play/{index.html,style.css,app.js}`): `동행 피드` / `3D 용연 · 작업` / `만들기 · 예측` 탭, `월백 청자` 라이트 기본 + `밤빛 수묵` 다크 테마 전환, 인라인 호박색 HITL 승인 게이트, **VRChat 스타일 3D 감정 표현(`#emote-bar`)·근접 상호작용(`[E]`)·인월드 빠른 채팅(`#stage-chat-form`)·인스턴스 로스터(`다가가기`)·Brain DOLL 소울 카드(4대 드라이브·예산·목표)** 및 신념/저널 아카이브, `prefers-reduced-motion` 존중.
-  - **Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사 스테이지**(`src/renderers/web-play/stage-3d.js`) + **VRChat 표준 `.vrm`/`.glb` 아바타 엔진**(`src/renderers/web-play/vrm-avatar.js`: `@pixiv/three-vrm@3.7.0` MToon·SpringBone 물리·LookAt·BlendShape 립싱크/눈 깜빡임/7표정, `GET/POST/DELETE /api/world/avatar` 드래그&드롭 업로드 및 `<dbDir>/avatars/` 영구 저장) + **내장 관절형 3D Aria 폴백**(`src/renderers/web-play/aria-avatar.js`) + **2D 수묵 캔버스 자동 폴백**(`src/renderers/web-play/canvas-stage.js`): 안개 낀 검은 흑요석 절벽 협곡(북동쪽 달빛 틈), 아래에서 은은하게 빛나는 거울 옥빛 연못(GLSL Fresnel 반사 + 심층 발광), 디딤돌 길·높이 추적(`getWalkGroundHeight`), 피어오르는 수묵 운무, 굽이진 노송, 고요히 떠오르는 금빛 한지 등롱, 동적 3D 네임플레이트·자동 보행 이동(`walkToZone`/`walkToAria`), `WASD`/드래그/터치 패드 기반 느린 접지 1인칭 산책(`walk` 기본 프리셋) + `overview | follow | pond | courtyard` 오빗 프리셋 전환.
+  - **Three.js r187 1인칭 흑요석 절벽 & 수묵화 신사 스테이지**(`src/renderers/web-play/stage-3d.js`) + **VRChat 표준 `.vrm`/`.glb` 아바타 엔진**(`src/renderers/web-play/vrm-avatar.js`: `@pixiv/three-vrm@3.7.0` MToon·SpringBone 물리·LookAt·BlendShape 립싱크/눈 깜빡임/7표정, `GET/POST/DELETE /api/world/avatar` 드래그&드롭 업로드 및 `<dbDir>/avatars/` 영구 저장) + **내장 관절형 3D Aria 폴백**(`src/renderers/web-play/aria-avatar.js`) + **2D 수묵 캔버스 자동 폴백**(`src/renderers/web-play/canvas-stage.js`): 안개 낀 검은 흑요석 절벽 협곡(북동쪽 달빛 틈), 아래에서 은은하게 빛나는 거울 옥빛 연못(GLSL Fresnel 반사 + 심층 발광), 디딤돌 길·높이 추적(`getWalkGroundHeight`), 피어오르는 수묵 운무, 굽이진 노송, 고요히 떠오르는 금빛 한지 등롱, 동적 3D 네임플레이트·자동 보행 이동(`walkToZone`/`walkToAria`), `WASD`/드래그/터치 패드 기반 느린 접지 1인칭 산책(`walk` 기본 프리셋) + `overview | follow | pond | courtyard` 오빗 프리셋 전환.
   - 헤드리스 CLI(`src/cli.js`: `inspect | tick | act | sim | replay | serve`).
 - **`plugins/yongyeon-bridge`** (`@ryuislabs/brain-plugin-yongyeon-bridge`):
   - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
@@ -305,7 +305,7 @@ plugins/yongyeon-bridge/
   - **v0.5 살아 있는 상호작용 고도화 & 아지트(Hideout) Phase 1 (Zero Core Impact — `apps/yongyeon/` 전용)**:
     - **구조화 행동 안무 (`src/embodiment/choreography.js`)**: 용연 대화 응답의 `<aria_act zone object verb emote motion expr />` 태그를 파싱·화이트리스트 검증·숨김 처리해 다단계 이동/상호작용/모션/표정 연쇄 실행(미포함 시 `inferSanctuaryAction` 폴백).
     - **자율 생활 루틴 & 실시간 Brain SSE (`src/embodiment/ambient-life.js`, `brain-bridge.js`, `http-server.js`)**: 비활성 시 에너지/맑기 기반 자율 휴식·돌봄·순찰, `/v1/events/stream` 라이브 구독(`agent:activity` / `doll:activity` 즉시 투영), `<world_observation>`에 최근 성역 기억(`recent:`) 압축 주입(`<= 200 tokens`).
-    - **근접 인사 · 감정 조명 · 옵트인 산사 사운드 (`stage-3d.js`, `soundscape.js`, `app.js`)**: 3.4m 접근 시 45s 쿨다운 자동 인사, `expression` 기반 연못 발광/조명 틴트, 기본 OFF 절차적 Web Audio 환경음·범종·발소리(`#btn-sound-toggle`), 롤아웃 신뢰도/게이트 배지 표시.
+    - **근접 인사 · 감정 조명 · 옵트인 신사 사운드 (`stage-3d.js`, `soundscape.js`, `app.js`)**: 3.4m 접근 시 45s 쿨다운 자동 인사, `expression` 기반 연못 발광/조명 틴트, 기본 OFF 절차적 Web Audio 환경음·범종·발소리(`#btn-sound-toggle`), 롤아웃 신뢰도/게이트 배지 표시.
     - **아지트 / 컴퍼니 Phase 1 (`src/embodiment/hideout-crew.js`, [`YONGYEON_VIRTUAL_OFFICE.md`](YONGYEON_VIRTUAL_OFFICE.md))**: `agent_bot` 엔티티(출처 명시 `brain-profile` / `world-local`), 멱등 `CollaborationEnvelope`(`collabLog`), 광장 모임(`huddle`), 동기화 이모트 서클, 3D 스타일라이즈드 봇 아바타 & 협업 빔(`triggerCollabBeam`), `[E]` 1:1 근접 봇 대화(`/api/world/hideout/*`).
 - **다음 마일스톤**: 아지트 Phase 2–4(실제 Brain 세션/태스크 바인딩, 크로스 하네스 협업, Ed25519 `courtyard` 멀티플레이어), 구역 오브젝트 실제 Brain 패널 직결, Web Audio FFT 립싱크, Phase 4 잠재/시각 월드 모델.
 

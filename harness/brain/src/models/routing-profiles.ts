@@ -57,15 +57,21 @@ interface CandidateEntry {
   caps: ModelCapabilities;
 }
 
-const ENDPOINT_ENV_HINTS: Record<string, { apiKeyProvider: string | null; apiKeyEnv: string }> = {
-  google: { apiKeyProvider: 'gemini', apiKeyEnv: 'GEMINI_API_KEY' },
-  gemini: { apiKeyProvider: 'gemini', apiKeyEnv: 'GEMINI_API_KEY' },
-  openai: { apiKeyProvider: 'openai', apiKeyEnv: 'OPENAI_API_KEY' },
-  openrouter: { apiKeyProvider: 'openrouter', apiKeyEnv: 'OPENROUTER_API_KEY' },
-  anthropic: { apiKeyProvider: 'anthropic', apiKeyEnv: 'ANTHROPIC_API_KEY' },
-  nvidia: { apiKeyProvider: 'nvidia', apiKeyEnv: 'NVIDIA_API_KEY' },
-  ollama: { apiKeyProvider: null, apiKeyEnv: 'None (Local)' },
-};
+function resolveEndpointKeyHint(
+  epLower: string,
+  epMeta?: Record<string, any>
+): { apiKeyProvider: string | null; apiKeyEnv: string } {
+  if (epLower === 'ollama' || epMeta?.type === 'ollama') {
+    return { apiKeyProvider: null, apiKeyEnv: 'None (Local)' };
+  }
+  if (epLower === 'google' || epLower === 'gemini') {
+    return { apiKeyProvider: 'gemini', apiKeyEnv: String(epMeta?.apiKeyConfig || 'GEMINI_API_KEY') };
+  }
+  if (epMeta?.apiKeyConfig) {
+    return { apiKeyProvider: epLower, apiKeyEnv: String(epMeta.apiKeyConfig) };
+  }
+  return { apiKeyProvider: epLower || null, apiKeyEnv: epLower ? `${epLower.toUpperCase()}_API_KEY` : 'None' };
+}
 
 const STRATEGY_ALIASES: Record<string, RoutingStrategyId> = {
   balanced: 'balanced',
@@ -111,6 +117,7 @@ function buildCandidates(input: RoutingResolverInput): CandidateEntry[] {
       ? settings.contextWindow
       : 128000;
     const cost = input.getCombinedCost(id);
+    if (caps.kind && caps.kind !== 'chat') continue;
     if (input.isModelEligible && !input.isModelEligible(id)) continue;
 
     entries.push({
@@ -308,9 +315,15 @@ export function buildDynamicRoutingProfiles(input: RoutingResolverInput): Dynami
 }
 
 export function formatModelDisplayName(id: string, settings: Record<string, any>): string {
-  const cleaned = String(id || '')
-    .replace(/^(openrouter|nvidia|ollama|google|openai|anthropic)[/-]/i, '')
-    .split(/[-_]/)
+  const ep = String(settings?.endpoint || settings?.provider || 'custom').toLowerCase();
+  const escapedEp = ep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rawId = String(id || '');
+  const stripped = escapedEp
+    ? rawId.replace(new RegExp(`^${escapedEp}[/-]`, 'i'), '')
+    : rawId;
+  const cleaned = stripped
+    .replace(/^(openrouter|nvidia|ollama|google|openai|anthropic|groq|deepseek|xai|mistral|together|fireworks|cerebras|perplexity)[/-]/i, '')
+    .split(/[-_/]/)
     .filter(Boolean)
     .map((part) => {
       const lower = part.toLowerCase();
@@ -320,7 +333,6 @@ export function formatModelDisplayName(id: string, settings: Record<string, any>
       return part.charAt(0).toUpperCase() + part.slice(1);
     })
     .join(' ');
-  const ep = String(settings?.endpoint || settings?.provider || 'custom').toLowerCase();
   return `${cleaned || id} [${ep}]`;
 }
 
@@ -372,9 +384,9 @@ export function buildDynamicModelPresets(input: RoutingResolverInput, maxPresets
     const cand = allCandidates.find((c) => c.id === id)!;
     const epLower = cand.endpoint.toLowerCase();
     const epMeta = input.endpoints?.[cand.endpoint];
-    const hint = ENDPOINT_ENV_HINTS[epLower];
-    const apiKeyEnv = hint?.apiKeyEnv || (epMeta?.apiKeyConfig ? String(epMeta.apiKeyConfig) : 'None');
-    const apiKeyProvider = hint ? hint.apiKeyProvider : (epMeta?.apiKeyConfig ? epLower : null);
+    const hint = resolveEndpointKeyHint(epLower, epMeta);
+    const apiKeyEnv = hint.apiKeyEnv;
+    const apiKeyProvider = hint.apiKeyProvider;
 
     return {
       id: cand.id,

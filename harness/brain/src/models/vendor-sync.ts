@@ -4,9 +4,16 @@
 import { assertSafePublicUrl } from '../guards/ssrf-guard.js';
 import { cloneDeep } from '../infra/fs-utils.js';
 import { DEFAULT_OLLAMA_BASE_URL } from '../infra/defaults.js';
+import {
+  classifyModel,
+  loadRemoteOpenCatalog,
+  SYNCABLE_MODEL_KINDS,
+  type ModelKind,
+  type RemoteOpenCatalogIndex,
+} from './taxonomy.js';
 
 export type VendorStatus = 'available' | 'deprecated' | 'unverified';
-export type ModelOrigin = 'builtin' | 'vendor-sync' | 'custom';
+export type ModelOrigin = 'builtin' | 'vendor-sync' | 'custom' | 'local-engine';
 
 export interface VendorEndpointConfig {
   type: string;
@@ -31,6 +38,12 @@ export interface DiscoveredVendorModel {
   };
   supportsVision?: boolean;
   supportsTools?: boolean;
+  supportsReasoning?: boolean;
+  supportsStructuredOutput?: boolean;
+  inputModalities?: string[];
+  outputModalities?: string[];
+  ollamaCapabilities?: string[];
+  googleMethods?: string[];
   isLocal?: boolean;
   createdAt?: number;
   rawMeta?: Record<string, any>;
@@ -60,6 +73,11 @@ export interface VendorSyncOptions {
   prune?: boolean;
   filter?: string;
   limit?: number;
+  limitPerKind?: number;
+  kinds?: ModelKind[];
+  useRemoteCatalog?: boolean;
+  remoteCatalogUrl?: string;
+  remoteCatalog?: RemoteOpenCatalogIndex;
   includeUnconfigured?: boolean;
   timeoutMs?: number;
   probe?: boolean;
@@ -72,7 +90,8 @@ export interface VendorSyncReport {
   dryRun: boolean;
   syncedAt: string;
   endpoints: VendorDiscoveryResult[];
-  added: Array<{ id: string; endpoint: string; modelName: string; contextWindow?: number }>;
+  added: Array<{ id: string; endpoint: string; modelName: string; kind: ModelKind; contextWindow?: number }>;
+  addedByKind: Record<string, number>;
   updated: Array<{ id: string; endpoint: string; changes: string[] }>;
   deprecated: Array<{ id: string; endpoint: string; modelName: string }>;
   restored: Array<{ id: string; endpoint: string; modelName: string }>;
@@ -102,14 +121,13 @@ export interface RegistrySyncState {
   defaultModelId: string;
   stages: Record<string, string>;
   specialized: Record<string, string>;
+  features?: Record<string, string>;
   endpoints: Record<string, VendorEndpointConfig>;
   modelSettings: Record<string, Record<string, any>>;
 }
 
 const DEFAULT_SYNC_NEW_LIMIT = 25;
-
-const NON_CHAT_MODEL_RE =
-  /(?:^|[-_/.:])(?:embed[a-z0-9]*|text-embedding|bge-(?:large|base|small|m3)|rerank[a-z0-9]*|whisper|tts|dall-e|moderation|transcribe|speech|realtime|audio-preview|image-gen|imagen|veo|babbage|davinci|curie|ada|nvclip|clip|ocr|nemoretriever|retriever|reward|guard|nemoguard|shield|deplot|kosmos|paligemma|grounding|robotics|sdxl|stable-diffusion|flux|detector|gliner|pii|calibration|starcoder|synthetic-video|cosmos-reason|decision|classify|classifier|segment[a-z0-9]*|safety)(?:$|[-_/.:\d])/i;
+const DEFAULT_SYNC_LIMIT_PER_KIND = 15;
 
 function isLoopbackHost(hostname: string): boolean {
   const clean = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
@@ -153,26 +171,7 @@ export async function validateDiscoveryUrl(
 export function isChatCapableModelId(modelName: string, rawMeta?: Record<string, any>): boolean {
   const name = String(modelName || '').trim();
   if (!name) return false;
-
-  if (NON_CHAT_MODEL_RE.test(name)) {
-    return false;
-  }
-
-  if (rawMeta && typeof rawMeta === 'object') {
-    if (String(rawMeta.type || '').toLowerCase() === 'embedding') {
-      return false;
-    }
-    const methods = rawMeta.supportedGenerationMethods;
-    if (Array.isArray(methods) && methods.length > 0 && !methods.includes('generateContent')) {
-      return false;
-    }
-    const outMods = rawMeta.architecture?.output_modalities;
-    if (Array.isArray(outMods) && outMods.length > 0 && !outMods.includes('text')) {
-      return false;
-    }
-  }
-
-  return true;
+  return classifyModel({ modelName: name, rawMeta }).kind === 'chat';
 }
 
 async function fetchJsonWithTimeout(
@@ -284,8 +283,15 @@ const googleAdapter: VendorDiscoveryAdapter = {
       for (const m of list) {
         const rawName = String(m?.name || '');
         if (!rawName) continue;
-        const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : null;
-        if (methods && !methods.includes('generateContent')) continue;
+        const methods: string[] = Array.isArray(m?.supportedGenerationMethods)
+          ? m.supportedGenerationMethods.map((v: any) => String(v))
+          : [];
+        const supportedAny =
+          methods.length === 0 ||
+          methods.some((mt) =>
+            ['generateContent', 'embedContent', 'batchEmbedContents', 'bidiGenerateContent', 'predict', 'predictLongRunning'].includes(mt)
+          );
+        if (!supportedAny) continue;
 
         const cleanName = rawName.replace(/^models\//i, '').trim();
         const inputLimit = Number(m?.inputTokenLimit);
@@ -303,6 +309,7 @@ const googleAdapter: VendorDiscoveryAdapter = {
           contextWindow: Number.isFinite(inputLimit) && inputLimit > 0 ? inputLimit : undefined,
           maxOutputTokens: Number.isFinite(outputLimit) && outputLimit > 0 ? outputLimit : undefined,
           supportsVision: inferredVision,
+          ...(methods.length > 0 ? { googleMethods: methods } : {}),
           rawMeta: m,
         });
       }
@@ -321,7 +328,7 @@ const openrouterAdapter: VendorDiscoveryAdapter = {
     endpointId.toLowerCase() === 'openrouter' ||
     String(endpoint.baseURL || '').toLowerCase().includes('openrouter.ai'),
   async discover(ctx) {
-    const targetUrl = ctx.endpoint.discoveryUrl?.trim() || 'https://openrouter.ai/api/v1/models';
+    const targetUrl = ctx.endpoint.discoveryUrl?.trim() || 'https://openrouter.ai/api/v1/models?output_modalities=all';
     await validateDiscoveryUrl(targetUrl, ctx.endpointId, ctx.endpoint, ctx.hasCustomFetch);
 
     const headers: Record<string, string> = {
@@ -355,6 +362,9 @@ const openrouterAdapter: VendorDiscoveryAdapter = {
       const inputModalities: string[] = Array.isArray(m?.architecture?.input_modalities)
         ? m.architecture.input_modalities.map((v: any) => String(v).toLowerCase())
         : [];
+      const outputModalities: string[] = Array.isArray(m?.architecture?.output_modalities)
+        ? m.architecture.output_modalities.map((v: any) => String(v).toLowerCase())
+        : [];
       const modalityStr = String(m?.architecture?.modality || '').toLowerCase();
       const supportsVision =
         inputModalities.includes('image') ||
@@ -374,8 +384,16 @@ const openrouterAdapter: VendorDiscoveryAdapter = {
         ...(inputPer1M !== undefined && outputPer1M !== undefined
           ? { pricing: { inputPer1M, outputPer1M } }
           : {}),
+        ...(inputModalities.length > 0 ? { inputModalities } : {}),
+        ...(outputModalities.length > 0 ? { outputModalities } : {}),
         ...(supportsVision !== undefined ? { supportsVision } : {}),
-        ...(supportedParams.length > 0 ? { supportsTools: supportedParams.includes('tools') } : {}),
+        ...(supportedParams.length > 0
+          ? {
+              supportsTools: supportedParams.includes('tools'),
+              supportsReasoning: supportedParams.includes('reasoning') || supportedParams.includes('include_reasoning'),
+              supportsStructuredOutput: supportedParams.includes('structured_outputs') || supportedParams.includes('response_format'),
+            }
+          : {}),
         ...(Number.isFinite(createdAt) && createdAt > 0 ? { createdAt } : {}),
         rawMeta: m,
       });
@@ -505,6 +523,7 @@ const ollamaAdapter: VendorDiscoveryAdapter = {
 
         let contextWindow: number | undefined;
         let supportsVision: boolean | undefined;
+        let ollamaCapabilities: string[] | undefined;
 
         const showUrl = `${rootUrl}/api/show`;
         try {
@@ -524,6 +543,7 @@ const ollamaAdapter: VendorDiscoveryAdapter = {
               ? showRes.data.capabilities.map((c: any) => String(c).toLowerCase())
               : [];
             if (caps.length > 0) {
+              ollamaCapabilities = caps;
               supportsVision = caps.includes('vision');
             }
           }
@@ -536,6 +556,8 @@ const ollamaAdapter: VendorDiscoveryAdapter = {
           displayName: modelName,
           contextWindow,
           supportsVision,
+          ...(ollamaCapabilities ? { ollamaCapabilities } : {}),
+          ...(ollamaCapabilities ? { supportsTools: ollamaCapabilities.includes('tools'), supportsReasoning: ollamaCapabilities.includes('thinking') } : {}),
           isLocal: true,
           rawMeta: m,
         });
@@ -705,6 +727,11 @@ function getProtectedModelReasons(state: RegistrySyncState): Map<string, string>
       reasons.set(id, `specialized:${task}`);
     }
   }
+  for (const [feature, id] of Object.entries(state.features || {})) {
+    if (id && id !== 'auto' && !reasons.has(id)) {
+      reasons.set(id, `feature:${feature}`);
+    }
+  }
   return reasons;
 }
 
@@ -717,12 +744,14 @@ export function mergeVendorDiscoveryIntoRegistry(
   const working: RegistrySyncState = cloneDeep(state);
   const protectedReasons = getProtectedModelReasons(working);
   const existingIds = new Set(Object.keys(working.modelSettings));
+  const allowedKinds = options.kinds && options.kinds.length > 0 ? new Set<ModelKind>(options.kinds) : SYNCABLE_MODEL_KINDS;
 
   const report: VendorSyncReport = {
     dryRun: Boolean(options.dryRun),
     syncedAt,
     endpoints: discoveryResults,
     added: [],
+    addedByKind: {},
     updated: [],
     deprecated: [],
     restored: [],
@@ -754,6 +783,7 @@ export function mergeVendorDiscoveryIntoRegistry(
     // 1. Update matched registered models & deprecate/prune missing models on this endpoint
     for (const [modelId, settings] of Object.entries(working.modelSettings)) {
       if (!settings || settings.endpoint !== endpointId) continue;
+      if (settings.origin === 'local-engine') continue;
 
       const regModelName = String(settings.modelName || modelId);
       const exactKey = regModelName.trim().toLowerCase();
@@ -768,6 +798,24 @@ export function mergeVendorDiscoveryIntoRegistry(
         const isCustom = settings.origin === 'custom';
         const overrides = new Set<string>(Array.isArray(settings.userOverrides) ? settings.userOverrides : []);
 
+        const classified = classifyModel({
+          modelName: matched.modelName,
+          endpointId,
+          rawMeta: matched.rawMeta,
+          existingSettings: settings,
+          remoteCatalog: options.remoteCatalog,
+          adapterCapabilities: {
+            inputModalities: matched.inputModalities,
+            outputModalities: matched.outputModalities,
+            ollamaCapabilities: matched.ollamaCapabilities,
+            googleMethods: matched.googleMethods,
+            supportsTools: matched.supportsTools,
+            supportsReasoning: matched.supportsReasoning,
+            supportsStructuredOutput: matched.supportsStructuredOutput,
+            supportsVision: matched.supportsVision,
+          },
+        });
+
         if (settings.vendorStatus === 'deprecated') {
           report.restored.push({ id: modelId, endpoint: endpointId, modelName: regModelName });
           changes.push('vendorStatus: deprecated -> available');
@@ -778,6 +826,28 @@ export function mergeVendorDiscoveryIntoRegistry(
         settings.lastSyncedAt = syncedAt;
         if (settings.deprecatedAt !== undefined) {
           delete settings.deprecatedAt;
+        }
+
+        // Kind / Runtime / Modalities (strictly respecting userOverrides)
+        if (!overrides.has('kind') && settings.kind !== classified.kind) {
+          if (!isCustom || !settings.kind) {
+            changes.push(`kind: ${settings.kind ?? 'unset'} -> ${classified.kind}`);
+            settings.kind = classified.kind;
+            settings.classification = { source: classified.source, confidence: classified.confidence };
+          }
+        }
+        if (!overrides.has('runtime') && settings.runtime !== classified.runtime) {
+          if (!isCustom || !settings.runtime) {
+            settings.runtime = classified.runtime;
+          }
+        }
+        if (!overrides.has('modalities') && !overrides.has('modalities.input') && !overrides.has('modalities.output')) {
+          const curModKey = JSON.stringify(settings.modalities || null);
+          const nextModKey = JSON.stringify(classified.modalities);
+          if ((!isCustom || !settings.modalities) && curModKey !== nextModKey) {
+            settings.modalities = classified.modalities;
+            changes.push(`modalities: ${classified.modalities.input.join(',')}->${classified.modalities.output.join(',')}`);
+          }
         }
 
         // Context window
@@ -826,20 +896,43 @@ export function mergeVendorDiscoveryIntoRegistry(
         }
 
         // Vision capability
+        const nextVision = typeof matched.supportsVision === 'boolean' ? matched.supportsVision : classified.supportsVision;
         if (
-          typeof matched.supportsVision === 'boolean' &&
+          typeof nextVision === 'boolean' &&
           !overrides.has('capabilities') &&
           !overrides.has('capabilities.supportsVision')
         ) {
           const curVision = settings.capabilities?.supportsVision;
           if (!isCustom || curVision === undefined) {
-            if (curVision !== matched.supportsVision) {
+            if (curVision !== nextVision) {
               if (!settings.capabilities || typeof settings.capabilities !== 'object') {
                 settings.capabilities = {};
               }
-              changes.push(`capabilities.supportsVision: ${curVision ?? 'unset'} -> ${matched.supportsVision}`);
-              settings.capabilities.supportsVision = matched.supportsVision;
+              changes.push(`capabilities.supportsVision: ${curVision ?? 'unset'} -> ${nextVision}`);
+              settings.capabilities.supportsVision = nextVision;
             }
+          }
+        }
+
+        // Tools / Reasoning capabilities
+        if (
+          typeof classified.supportsTools === 'boolean' &&
+          !overrides.has('capabilities') &&
+          !overrides.has('capabilities.supportsTools')
+        ) {
+          if (!settings.capabilities || typeof settings.capabilities !== 'object') settings.capabilities = {};
+          if (settings.capabilities.supportsTools !== classified.supportsTools) {
+            settings.capabilities.supportsTools = classified.supportsTools;
+          }
+        }
+        if (
+          typeof classified.supportsReasoning === 'boolean' &&
+          !overrides.has('capabilities') &&
+          !overrides.has('capabilities.supportsReasoning')
+        ) {
+          if (!settings.capabilities || typeof settings.capabilities !== 'object') settings.capabilities = {};
+          if (settings.capabilities.supportsReasoning !== classified.supportsReasoning) {
+            settings.capabilities.supportsReasoning = classified.supportsReasoning;
           }
         }
 
@@ -877,46 +970,90 @@ export function mergeVendorDiscoveryIntoRegistry(
       }
     }
 
-    // 2. Auto-add newly discovered models (default: true)
+    // 2. Auto-add newly discovered models across all syncable kinds (default: true)
     const shouldAddNew = options.addNew !== false;
     if (shouldAddNew) {
       const filterText = String(options.filter ?? endpoint.syncFilter ?? '').trim().toLowerCase();
       const rawLimit = options.limit ?? endpoint.syncLimit;
       const limit = typeof rawLimit === 'number' && Number.isFinite(rawLimit) ? rawLimit : DEFAULT_SYNC_NEW_LIMIT;
+      const limitPerKind =
+        typeof options.limitPerKind === 'number' && Number.isFinite(options.limitPerKind)
+          ? options.limitPerKind
+          : DEFAULT_SYNC_LIMIT_PER_KIND;
 
-      let candidates = result.models.filter((dm) => {
-        const exactKey = dm.modelName.trim().toLowerCase();
-        const normKey = normalizeVendorModelName(dm.modelName, endpointId, endpoint);
-        if (matchedDiscoveredNames.has(exactKey) || matchedDiscoveredNames.has(normKey)) {
-          return false;
-        }
-        if (!isChatCapableModelId(dm.modelName, dm.rawMeta)) {
-          return false;
-        }
-        if (filterText && !dm.modelName.toLowerCase().includes(filterText) && !String(dm.displayName || '').toLowerCase().includes(filterText)) {
-          return false;
-        }
-        return true;
-      });
+      const classifiedCandidates = result.models
+        .filter((dm) => {
+          const exactKey = dm.modelName.trim().toLowerCase();
+          const normKey = normalizeVendorModelName(dm.modelName, endpointId, endpoint);
+          if (matchedDiscoveredNames.has(exactKey) || matchedDiscoveredNames.has(normKey)) {
+            return false;
+          }
+          if (filterText && !dm.modelName.toLowerCase().includes(filterText) && !String(dm.displayName || '').toLowerCase().includes(filterText)) {
+            return false;
+          }
+          return true;
+        })
+        .map((dm) => ({
+          dm,
+          classified: classifyModel({
+            modelName: dm.modelName,
+            endpointId,
+            rawMeta: dm.rawMeta,
+            remoteCatalog: options.remoteCatalog,
+            adapterCapabilities: {
+              inputModalities: dm.inputModalities,
+              outputModalities: dm.outputModalities,
+              ollamaCapabilities: dm.ollamaCapabilities,
+              googleMethods: dm.googleMethods,
+              supportsTools: dm.supportsTools,
+              supportsReasoning: dm.supportsReasoning,
+              supportsStructuredOutput: dm.supportsStructuredOutput,
+              supportsVision: dm.supportsVision,
+            },
+          }),
+        }))
+        .filter(({ classified }) => allowedKinds.has(classified.kind));
 
-      candidates.sort((a, b) => {
-        const ca = a.createdAt || 0;
-        const cb = b.createdAt || 0;
+      classifiedCandidates.sort((a, b) => {
+        const ca = a.dm.createdAt || 0;
+        const cb = b.dm.createdAt || 0;
         if (cb !== ca) return cb - ca;
-        const cwa = a.contextWindow || 0;
-        const cwb = b.contextWindow || 0;
+        const cwa = a.dm.contextWindow || 0;
+        const cwb = b.dm.contextWindow || 0;
         if (cwb !== cwa) return cwb - cwa;
-        return a.modelName.localeCompare(b.modelName);
+        return a.dm.modelName.localeCompare(b.dm.modelName);
       });
 
-      if (limit > 0 && candidates.length > limit) {
-        report.omittedNewByEndpoint[endpointId] = candidates.length - limit;
-        candidates = candidates.slice(0, limit);
+      // Enforce per-kind quota so a large burst of one kind never starves other kinds
+      const keptByKind = new Map<ModelKind, number>();
+      let selected: typeof classifiedCandidates = [];
+      for (const item of classifiedCandidates) {
+        const k = item.classified.kind;
+        const count = keptByKind.get(k) || 0;
+        if (limitPerKind > 0 && count >= limitPerKind) continue;
+        keptByKind.set(k, count + 1);
+        selected.push(item);
       }
 
-      for (const dm of candidates) {
+      if (limit > 0 && selected.length > limit) {
+        report.omittedNewByEndpoint[endpointId] = classifiedCandidates.length - limit;
+        selected = selected.slice(0, limit);
+      } else if (classifiedCandidates.length > selected.length) {
+        report.omittedNewByEndpoint[endpointId] = classifiedCandidates.length - selected.length;
+      }
+
+      for (const { dm, classified } of selected) {
         const newId = buildRegistryModelId(endpointId, dm.modelName, existingIds, endpoint);
         existingIds.add(newId);
+
+        const caps: Record<string, any> = {
+          supportsVision: classified.supportsVision,
+          ...(typeof classified.supportsTools === 'boolean' ? { supportsTools: classified.supportsTools } : {}),
+          ...(typeof classified.supportsReasoning === 'boolean' ? { supportsReasoning: classified.supportsReasoning } : {}),
+          ...(typeof classified.supportsStructuredOutput === 'boolean'
+            ? { supportsStructuredOutput: classified.supportsStructuredOutput }
+            : {}),
+        };
 
         const newEntry: Record<string, any> = {
           endpoint: endpointId,
@@ -924,16 +1061,21 @@ export function mergeVendorDiscoveryIntoRegistry(
           origin: 'vendor-sync' as ModelOrigin,
           vendorStatus: 'available' as VendorStatus,
           lastSyncedAt: syncedAt,
+          kind: classified.kind,
+          runtime: classified.runtime,
+          modalities: classified.modalities,
+          classification: {
+            source: classified.source,
+            confidence: classified.confidence,
+          },
           tier: 2,
           temperature: 0.7,
           contextWindow: dm.contextWindow && dm.contextWindow > 0 ? dm.contextWindow : 128000,
-          fallback: working.defaultModelId,
+          ...(classified.kind === 'chat' ? { fallback: working.defaultModelId } : {}),
           ...(dm.maxOutputTokens && dm.maxOutputTokens > 0 ? { maxOutputTokens: dm.maxOutputTokens } : {}),
           ...(dm.isLocal ? { isLocal: true } : {}),
           ...(dm.pricing ? { pricing: { ...dm.pricing } } : {}),
-          ...(typeof dm.supportsVision === 'boolean'
-            ? { capabilities: { supportsVision: dm.supportsVision } }
-            : {}),
+          capabilities: caps,
         };
 
         working.modelSettings[newId] = newEntry;
@@ -941,8 +1083,10 @@ export function mergeVendorDiscoveryIntoRegistry(
           id: newId,
           endpoint: endpointId,
           modelName: dm.modelName,
+          kind: classified.kind,
           contextWindow: newEntry.contextWindow,
         });
+        report.addedByKind[classified.kind] = (report.addedByKind[classified.kind] || 0) + 1;
         report.changed = true;
       }
     }
@@ -1037,8 +1181,28 @@ export async function syncVendorCatalogEngine(
     }
   }
 
+  const shouldUseRemoteCatalog =
+    options.remoteCatalog !== undefined
+      ? false
+      : options.useRemoteCatalog ?? (process.env.BRAIN_MODEL_CATALOG_REMOTE !== 'false' && !hasCustomFetch);
+
+  const remoteCatalog =
+    options.remoteCatalog ??
+    (shouldUseRemoteCatalog
+      ? await loadRemoteOpenCatalog({
+          url: options.remoteCatalogUrl,
+          timeoutMs: Math.min(timeoutMs, 5000),
+          fetchFn: options.fetchFn,
+        })
+      : undefined);
+
   const syncedAt = new Date().toISOString();
-  const merged = mergeVendorDiscoveryIntoRegistry(state, results, options, syncedAt);
+  const merged = mergeVendorDiscoveryIntoRegistry(
+    state,
+    results,
+    { ...options, ...(remoteCatalog ? { remoteCatalog } : {}) },
+    syncedAt
+  );
   return {
     nextState: options.dryRun ? state : merged.nextState,
     report: merged.report,
@@ -1072,8 +1236,11 @@ export function formatVendorSyncReport(report: VendorSyncReport): string {
   }
 
   lines.push('');
+  const kindBreakdown = Object.entries(report.addedByKind || {})
+    .map(([k, n]) => `${k}:${n}`)
+    .join(', ');
   lines.push(
-    `Summary: +${report.added.length} added, ${report.updated.length} updated, ${report.restored.length} restored, ${report.deprecated.length} deprecated, ${report.pruned.length} pruned`
+    `Summary: +${report.added.length} added${kindBreakdown ? ` (${kindBreakdown})` : ''}, ${report.updated.length} updated, ${report.restored.length} restored, ${report.deprecated.length} deprecated, ${report.pruned.length} pruned`
   );
 
   if (report.added.length > 0) {
@@ -1081,7 +1248,7 @@ export function formatVendorSyncReport(report: VendorSyncReport): string {
     lines.push('Added Models:');
     lines.push(
       ...formatBoundedList(
-        report.added.map((m) => `  + ${m.id} [${m.endpoint}] -> ${m.modelName} (Ctx: ${m.contextWindow || 'default'})`)
+        report.added.map((m) => `  + ${m.id} [${m.endpoint}/${m.kind}] -> ${m.modelName} (Ctx: ${m.contextWindow || 'default'})`)
       )
     );
   }

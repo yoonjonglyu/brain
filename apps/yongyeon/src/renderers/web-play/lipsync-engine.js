@@ -271,6 +271,18 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     return audioCtx;
   }
 
+  async function unlockAudio() {
+    const ctx = ensureAudioContext();
+    if (!ctx) return false;
+    if (ctx.state !== 'running') {
+      let timer;
+      try {
+        await Promise.race([ctx.resume(), new Promise(resolve => { timer = setTimeout(resolve, 1500); })]);
+      } catch { return false; } finally { clearTimeout(timer); }
+    }
+    return ctx.state === 'running';
+  }
+
   function stopInternal(keepToken = false) {
     if (!keepToken) generation++;
     if (abortCtrl) {
@@ -380,13 +392,11 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
 
     // Resume AudioContext synchronously inside the user gesture BEFORE awaiting fetch()!
     const ctx = ensureAudioContext();
-    if (ctx && ctx.state === 'suspended') {
-      try { await ctx.resume(); } catch {}
-    }
+    if (ctx && ctx.state !== 'running') await unlockAudio();
     if (myGen !== generation) return { ok: false, provider: 'cancelled' };
 
     // Request synthesized audio from local Yongyeon TTS endpoint
-    if (typeof fetch === 'function' && ctx && analyser) {
+    if (typeof fetch === 'function' && ctx?.state === 'running' && analyser) {
       const ac = new AbortController();
       abortCtrl = ac;
       try {
@@ -445,7 +455,9 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
       }
     }
 
-    startTimelineFallback(cleanText, { useBrowserSynth: false, rate, myGen, onCharProgress });
+    startTimelineFallback(cleanText, { useBrowserSynth: false, rate, lang, myGen, onCharProgress });
+    provider = 'unavailable';
+    emitState();
     return { ok: false, provider: 'unavailable' };
   }
 
@@ -521,6 +533,7 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
 
   return {
     speak,
+    unlockAudio,
     stop: () => stopInternal(),
     step,
     isSpeaking: () => speaking,

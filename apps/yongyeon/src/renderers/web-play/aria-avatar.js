@@ -1090,6 +1090,10 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
     return { mesh: st, phase: i * ((Math.PI * 2) / 3) };
   });
 
+  // Soft jade point light radiating from the Spirit Orb onto Aria's face & outfit
+  const orbLight = new THREE.PointLight(0x62f5e0, theme === 'night' ? 1.1 : 0.45, 2.6, 1.8);
+  orbGroup.add(orbLight);
+
   // ── Runtime Animation State ──
   let facingYaw = 0;
   let lastEmoteAt = null;
@@ -1106,8 +1110,10 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   function setTheme(nextTheme) {
     const isNight = nextTheme === 'night';
     outlineMat.color.setHex(isNight ? 0x0e1922 : 0x1a2530);
-    hornMat.emissiveIntensity = isNight ? 0.9 : 0.48;
-    tailMat.emissiveIntensity = isNight ? 0.48 : 0.24;
+    hornMat.emissiveIntensity = isNight ? 0.95 : 0.48;
+    tailMat.emissiveIntensity = isNight ? 0.55 : 0.24;
+    crestMat.emissiveIntensity = isNight ? 0.85 : 0.48;
+    orbLight.intensity = isNight ? 1.1 : 0.45;
   }
 
   function update(dt, elapsed, opts = {}) {

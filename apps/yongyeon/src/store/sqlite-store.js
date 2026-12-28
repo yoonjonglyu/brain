@@ -89,6 +89,76 @@ export class SqliteWorldStore {
       listPassports: this.db.prepare('SELECT * FROM visitor_passports ORDER BY expires_at DESC LIMIT 50'),
       revokePassport: this.db.prepare('UPDATE visitor_passports SET revoked = 1 WHERE passport_id = ?'),
       markPassportUsed: this.db.prepare('UPDATE visitor_passports SET used_at = ? WHERE passport_id = ? AND used_at IS NULL AND revoked = 0'),
+      upsertBotPermission: this.db.prepare(
+        'INSERT INTO company_bot_permissions (bot_id, tier, updated_by, updated_at, note) VALUES (?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET tier = excluded.tier, updated_by = excluded.updated_by, updated_at = excluded.updated_at, note = excluded.note'
+      ),
+      getBotPermission: this.db.prepare('SELECT * FROM company_bot_permissions WHERE bot_id = ?'),
+      listBotPermissions: this.db.prepare('SELECT * FROM company_bot_permissions ORDER BY bot_id ASC'),
+      insertCompanyTask: this.db.prepare(
+        'INSERT INTO company_task_queue (id, bot_id, title, kind, status, priority, context_json, required_tier, provenance, created_by, created_at, updated_at, started_at, finished_at, result_summary, error_summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ),
+      getCompanyTask: this.db.prepare('SELECT * FROM company_task_queue WHERE id = ?'),
+      updateCompanyTask: this.db.prepare(
+        'UPDATE company_task_queue SET status = ?, context_json = ?, updated_at = ?, started_at = ?, finished_at = ?, result_summary = ?, error_summary = ? WHERE id = ?'
+      ),
+      listCompanyTasksAll: this.db.prepare(
+        'SELECT * FROM company_task_queue ORDER BY priority DESC, created_at DESC LIMIT ?'
+      ),
+      listCompanyTasksByBot: this.db.prepare(
+        'SELECT * FROM company_task_queue WHERE bot_id = ? ORDER BY priority DESC, created_at DESC LIMIT ?'
+      ),
+      getNextQueuedTaskForBot: this.db.prepare(
+        "SELECT * FROM company_task_queue WHERE bot_id = ? AND status = 'queued' ORDER BY priority DESC, created_at ASC LIMIT 1"
+      ),
+      countRunningTasksForBot: this.db.prepare(
+        "SELECT COUNT(*) AS c FROM company_task_queue WHERE bot_id = ? AND status = 'running'"
+      ),
+      insertCompanyAudit: this.db.prepare(
+        'INSERT INTO company_audit_log (id, bot_id, task_id, action, phase, permission_tier, input_summary, output_summary, provenance, created_at, finalized_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ),
+      finalizeCompanyAudit: this.db.prepare(
+        'UPDATE company_audit_log SET phase = ?, output_summary = ?, finalized_at = ?, duration_ms = ? WHERE id = ?'
+      ),
+      getCompanyAudit: this.db.prepare('SELECT * FROM company_audit_log WHERE id = ?'),
+      listCompanyAuditAll: this.db.prepare(
+        'SELECT * FROM company_audit_log ORDER BY created_at DESC, rowid DESC LIMIT ?'
+      ),
+      listCompanyAuditByBot: this.db.prepare(
+        'SELECT * FROM company_audit_log WHERE bot_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?'
+      ),
+      insertModelSwitch: this.db.prepare(
+        'INSERT INTO company_model_switches (id, bot_id, session_id, from_model, to_model, reason, note, provenance, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ),
+      listModelSwitchesAll: this.db.prepare(
+        'SELECT * FROM company_model_switches ORDER BY created_at DESC, rowid DESC LIMIT ?'
+      ),
+      listModelSwitchesByBot: this.db.prepare(
+        'SELECT * FROM company_model_switches WHERE bot_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?'
+      ),
+      upsertCompanySkill: this.db.prepare(
+        'INSERT INTO company_skills (id, name, goal, allowed_tools_json, blocked_tools_json, output_format, default_bot_id, task_kind, source_task_id, provenance, run_count, last_run_at, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, goal = excluded.goal, allowed_tools_json = excluded.allowed_tools_json, blocked_tools_json = excluded.blocked_tools_json, output_format = excluded.output_format, default_bot_id = excluded.default_bot_id, task_kind = excluded.task_kind, updated_at = excluded.updated_at'
+      ),
+      getCompanySkill: this.db.prepare('SELECT * FROM company_skills WHERE id = ?'),
+      listCompanySkills: this.db.prepare('SELECT * FROM company_skills ORDER BY updated_at DESC, rowid DESC LIMIT ?'),
+      deleteCompanySkill: this.db.prepare('DELETE FROM company_skills WHERE id = ?'),
+      touchCompanySkillRun: this.db.prepare('UPDATE company_skills SET run_count = run_count + 1, last_run_at = ?, updated_at = ? WHERE id = ?'),
+      insertHandover: this.db.prepare(
+        'INSERT INTO company_handovers (id, bot_id, task_id, state, reason, target_url, summary, requested_at, released_at, released_by, release_note, provenance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ),
+      getHandover: this.db.prepare('SELECT * FROM company_handovers WHERE id = ?'),
+      releaseHandover: this.db.prepare(
+        "UPDATE company_handovers SET state = 'control_released', released_at = ?, released_by = ?, release_note = ? WHERE id = ?"
+      ),
+      listHandoversAll: this.db.prepare('SELECT * FROM company_handovers ORDER BY requested_at DESC, rowid DESC LIMIT ?'),
+      listHandoversByBot: this.db.prepare('SELECT * FROM company_handovers WHERE bot_id = ? ORDER BY requested_at DESC, rowid DESC LIMIT ?'),
+      listActiveHandoversAll: this.db.prepare("SELECT * FROM company_handovers WHERE state = 'control_requested' ORDER BY requested_at DESC, rowid DESC LIMIT ?"),
+      listActiveHandoversByBot: this.db.prepare("SELECT * FROM company_handovers WHERE bot_id = ? AND state = 'control_requested' ORDER BY requested_at DESC, rowid DESC LIMIT ?"),
+      upsertBrowserBridge: this.db.prepare(
+        'INSERT INTO company_browser_bridges (id, name, adapter, endpoint, vault_mode, allowed_origins_json, enabled, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, adapter = excluded.adapter, endpoint = excluded.endpoint, vault_mode = excluded.vault_mode, allowed_origins_json = excluded.allowed_origins_json, enabled = excluded.enabled, updated_at = excluded.updated_at'
+      ),
+      getBrowserBridge: this.db.prepare('SELECT * FROM company_browser_bridges WHERE id = ?'),
+      listBrowserBridges: this.db.prepare('SELECT * FROM company_browser_bridges ORDER BY updated_at DESC, rowid DESC'),
+      deleteBrowserBridge: this.db.prepare('DELETE FROM company_browser_bridges WHERE id = ?'),
     };
   }
 
@@ -242,6 +312,112 @@ export class SqliteWorldStore {
         order_id TEXT,
         ticket_json TEXT,
         offline_grace_until TEXT,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS company_bot_permissions (
+        bot_id TEXT PRIMARY KEY,
+        tier TEXT NOT NULL DEFAULT 'guard',
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        note TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS company_task_queue (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 0,
+        context_json TEXT NOT NULL,
+        required_tier TEXT NOT NULL,
+        provenance TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        started_at TEXT,
+        finished_at TEXT,
+        result_summary TEXT,
+        error_summary TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_company_task_queue_bot ON company_task_queue (bot_id, status, priority DESC, created_at ASC);
+
+      CREATE TABLE IF NOT EXISTS company_audit_log (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        task_id TEXT,
+        action TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        permission_tier TEXT NOT NULL,
+        input_summary TEXT NOT NULL,
+        output_summary TEXT,
+        provenance TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        finalized_at TEXT,
+        duration_ms INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_company_audit_created ON company_audit_log (created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_company_audit_bot ON company_audit_log (bot_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS company_model_switches (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        session_id TEXT,
+        from_model TEXT NOT NULL,
+        to_model TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        note TEXT,
+        provenance TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_company_switches_created ON company_model_switches (created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_company_switches_bot ON company_model_switches (bot_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS company_skills (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        goal TEXT NOT NULL,
+        allowed_tools_json TEXT NOT NULL,
+        blocked_tools_json TEXT NOT NULL,
+        output_format TEXT NOT NULL,
+        default_bot_id TEXT,
+        task_kind TEXT NOT NULL DEFAULT 'mutate',
+        source_task_id TEXT,
+        provenance TEXT NOT NULL DEFAULT 'world-local',
+        run_count INTEGER NOT NULL DEFAULT 0,
+        last_run_at TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_company_skills_updated ON company_skills (updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS company_handovers (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        task_id TEXT,
+        state TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        target_url TEXT,
+        summary TEXT NOT NULL,
+        requested_at TEXT NOT NULL,
+        released_at TEXT,
+        released_by TEXT,
+        release_note TEXT,
+        provenance TEXT NOT NULL DEFAULT 'world-local'
+      );
+      CREATE INDEX IF NOT EXISTS idx_company_handovers_state ON company_handovers (state, requested_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_company_handovers_bot ON company_handovers (bot_id, state);
+
+      CREATE TABLE IF NOT EXISTS company_browser_bridges (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        adapter TEXT NOT NULL,
+        endpoint TEXT NOT NULL,
+        vault_mode TEXT NOT NULL DEFAULT 'external_vault_only',
+        allowed_origins_json TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
         updated_at TEXT NOT NULL
       );
     `);
@@ -493,6 +669,352 @@ export class SqliteWorldStore {
 
   setMeta(key, value) {
     this._stmts.upsertMeta.run(key, String(value));
+  }
+
+  upsertBotPermission({ botId, tier, updatedBy, updatedAt, note = null }) {
+    this._stmts.upsertBotPermission.run(botId, tier, updatedBy, updatedAt, note);
+  }
+
+  getBotPermission(botId) {
+    const r = this._stmts.getBotPermission.get(botId);
+    return r ? {
+      botId: r.bot_id,
+      tier: r.tier,
+      updatedBy: r.updated_by,
+      updatedAt: r.updated_at,
+      note: r.note || null,
+    } : null;
+  }
+
+  listBotPermissions() {
+    return this._stmts.listBotPermissions.all().map((r) => ({
+      botId: r.bot_id,
+      tier: r.tier,
+      updatedBy: r.updated_by,
+      updatedAt: r.updated_at,
+      note: r.note || null,
+    }));
+  }
+
+  insertCompanyTask(task) {
+    this._stmts.insertCompanyTask.run(
+      task.id,
+      task.botId,
+      task.title,
+      task.kind,
+      task.status,
+      Number(task.priority || 0),
+      JSON.stringify(task.context || {}),
+      task.requiredTier,
+      task.provenance,
+      task.createdBy,
+      task.createdAt,
+      task.updatedAt,
+      task.startedAt || null,
+      task.finishedAt || null,
+      task.resultSummary || null,
+      task.errorSummary || null
+    );
+  }
+
+  _mapCompanyTaskRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      botId: r.bot_id,
+      title: r.title,
+      kind: r.kind,
+      status: r.status,
+      priority: Number(r.priority || 0),
+      context: JSON.parse(r.context_json || '{}'),
+      requiredTier: r.required_tier,
+      provenance: r.provenance,
+      createdBy: r.created_by,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      startedAt: r.started_at || null,
+      finishedAt: r.finished_at || null,
+      resultSummary: r.result_summary || null,
+      errorSummary: r.error_summary || null,
+    };
+  }
+
+  getCompanyTask(taskId) {
+    return this._mapCompanyTaskRow(this._stmts.getCompanyTask.get(taskId));
+  }
+
+  updateCompanyTask(task) {
+    this._stmts.updateCompanyTask.run(
+      task.status,
+      JSON.stringify(task.context || {}),
+      task.updatedAt,
+      task.startedAt || null,
+      task.finishedAt || null,
+      task.resultSummary || null,
+      task.errorSummary || null,
+      task.id
+    );
+  }
+
+  listCompanyTasks({ botId = null, limit = 60 } = {}) {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 60));
+    const rows = botId
+      ? this._stmts.listCompanyTasksByBot.all(botId, safeLimit)
+      : this._stmts.listCompanyTasksAll.all(safeLimit);
+    return rows.map((r) => this._mapCompanyTaskRow(r));
+  }
+
+  getNextQueuedTaskForBot(botId) {
+    return this._mapCompanyTaskRow(this._stmts.getNextQueuedTaskForBot.get(botId));
+  }
+
+  countRunningTasksForBot(botId) {
+    return Number(this._stmts.countRunningTasksForBot.get(botId)?.c || 0);
+  }
+
+  insertCompanyAudit(entry) {
+    this._stmts.insertCompanyAudit.run(
+      entry.id,
+      entry.botId,
+      entry.taskId || null,
+      entry.action,
+      entry.phase,
+      entry.permissionTier,
+      entry.inputSummary,
+      entry.outputSummary || null,
+      entry.provenance,
+      entry.createdAt,
+      entry.finalizedAt || null,
+      entry.durationMs ?? null
+    );
+  }
+
+  finalizeCompanyAudit({ id, phase, outputSummary = null, finalizedAt, durationMs = null }) {
+    this._stmts.finalizeCompanyAudit.run(phase, outputSummary, finalizedAt, durationMs, id);
+  }
+
+  _mapCompanyAuditRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      botId: r.bot_id,
+      taskId: r.task_id || null,
+      action: r.action,
+      phase: r.phase,
+      permissionTier: r.permission_tier,
+      inputSummary: r.input_summary,
+      outputSummary: r.output_summary || null,
+      provenance: r.provenance,
+      createdAt: r.created_at,
+      finalizedAt: r.finalized_at || null,
+      durationMs: r.duration_ms ?? null,
+    };
+  }
+
+  getCompanyAudit(auditId) {
+    return this._mapCompanyAuditRow(this._stmts.getCompanyAudit.get(auditId));
+  }
+
+  listCompanyAudit({ botId = null, limit = 50 } = {}) {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+    const rows = botId
+      ? this._stmts.listCompanyAuditByBot.all(botId, safeLimit)
+      : this._stmts.listCompanyAuditAll.all(safeLimit);
+    return rows.map((r) => this._mapCompanyAuditRow(r));
+  }
+
+  insertModelSwitch(entry) {
+    this._stmts.insertModelSwitch.run(
+      entry.id,
+      entry.botId,
+      entry.sessionId || null,
+      entry.fromModel,
+      entry.toModel,
+      entry.reason,
+      entry.note || null,
+      entry.provenance,
+      entry.createdAt
+    );
+  }
+
+  _mapModelSwitchRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      botId: r.bot_id,
+      sessionId: r.session_id || null,
+      fromModel: r.from_model,
+      toModel: r.to_model,
+      reason: r.reason,
+      note: r.note || null,
+      provenance: r.provenance,
+      createdAt: r.created_at,
+    };
+  }
+
+  listModelSwitches({ botId = null, limit = 40 } = {}) {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 40));
+    const rows = botId
+      ? this._stmts.listModelSwitchesByBot.all(botId, safeLimit)
+      : this._stmts.listModelSwitchesAll.all(safeLimit);
+    return rows.map((r) => this._mapModelSwitchRow(r));
+  }
+
+  upsertCompanySkill(skill) {
+    this._stmts.upsertCompanySkill.run(
+      skill.id,
+      skill.name,
+      skill.goal,
+      JSON.stringify(skill.allowedTools || []),
+      JSON.stringify(skill.blockedTools || []),
+      skill.outputFormat,
+      skill.defaultBotId || null,
+      skill.taskKind || 'mutate',
+      skill.sourceTaskId || null,
+      skill.provenance || 'world-local',
+      Number(skill.runCount || 0),
+      skill.lastRunAt || null,
+      skill.createdBy || 'user',
+      skill.createdAt,
+      skill.updatedAt
+    );
+  }
+
+  _mapCompanySkillRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      name: r.name,
+      goal: r.goal,
+      allowedTools: JSON.parse(r.allowed_tools_json || '[]'),
+      blockedTools: JSON.parse(r.blocked_tools_json || '[]'),
+      outputFormat: r.output_format,
+      defaultBotId: r.default_bot_id || null,
+      taskKind: r.task_kind || 'mutate',
+      sourceTaskId: r.source_task_id || null,
+      provenance: r.provenance || 'world-local',
+      runCount: Number(r.run_count || 0),
+      lastRunAt: r.last_run_at || null,
+      createdBy: r.created_by || 'user',
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  }
+
+  getCompanySkill(skillId) {
+    return this._mapCompanySkillRow(this._stmts.getCompanySkill.get(skillId));
+  }
+
+  listCompanySkills({ limit = 40 } = {}) {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 40));
+    return this._stmts.listCompanySkills.all(safeLimit).map((r) => this._mapCompanySkillRow(r));
+  }
+
+  deleteCompanySkill(skillId) {
+    const info = this._stmts.deleteCompanySkill.run(skillId);
+    return (info?.changes || 0) > 0;
+  }
+
+  touchCompanySkillRun(skillId, iso) {
+    this._stmts.touchCompanySkillRun.run(iso, iso, skillId);
+  }
+
+  insertHandover(h) {
+    this._stmts.insertHandover.run(
+      h.id,
+      h.botId,
+      h.taskId || null,
+      h.state,
+      h.reason,
+      h.targetUrl || null,
+      h.summary,
+      h.requestedAt,
+      h.releasedAt || null,
+      h.releasedBy || null,
+      h.releaseNote || null,
+      h.provenance || 'world-local'
+    );
+  }
+
+  _mapHandoverRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      botId: r.bot_id,
+      taskId: r.task_id || null,
+      state: r.state,
+      reason: r.reason,
+      targetUrl: r.target_url || null,
+      summary: r.summary,
+      requestedAt: r.requested_at,
+      releasedAt: r.released_at || null,
+      releasedBy: r.released_by || null,
+      releaseNote: r.release_note || null,
+      provenance: r.provenance || 'world-local',
+    };
+  }
+
+  getHandover(id) {
+    return this._mapHandoverRow(this._stmts.getHandover.get(id));
+  }
+
+  releaseHandover({ id, releasedAt, releasedBy, releaseNote = null }) {
+    this._stmts.releaseHandover.run(releasedAt, releasedBy, releaseNote, id);
+  }
+
+  listHandovers({ botId = null, activeOnly = false, limit = 40 } = {}) {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 40));
+    let rows;
+    if (activeOnly) {
+      rows = botId
+        ? this._stmts.listActiveHandoversByBot.all(botId, safeLimit)
+        : this._stmts.listActiveHandoversAll.all(safeLimit);
+    } else {
+      rows = botId
+        ? this._stmts.listHandoversByBot.all(botId, safeLimit)
+        : this._stmts.listHandoversAll.all(safeLimit);
+    }
+    return rows.map((r) => this._mapHandoverRow(r));
+  }
+
+  upsertBrowserBridge(b) {
+    this._stmts.upsertBrowserBridge.run(
+      b.id,
+      b.name,
+      b.adapter,
+      b.endpoint,
+      b.vaultMode || 'external_vault_only',
+      JSON.stringify(b.allowedOrigins || []),
+      b.enabled ? 1 : 0,
+      b.updatedAt
+    );
+  }
+
+  _mapBrowserBridgeRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      name: r.name,
+      adapter: r.adapter,
+      endpoint: r.endpoint,
+      vaultMode: r.vault_mode,
+      allowedOrigins: JSON.parse(r.allowed_origins_json || '[]'),
+      enabled: r.enabled === 1,
+      updatedAt: r.updated_at,
+    };
+  }
+
+  getBrowserBridge(id) {
+    return this._mapBrowserBridgeRow(this._stmts.getBrowserBridge.get(id));
+  }
+
+  listBrowserBridges() {
+    return this._stmts.listBrowserBridges.all().map((r) => this._mapBrowserBridgeRow(r));
+  }
+
+  deleteBrowserBridge(id) {
+    const info = this._stmts.deleteBrowserBridge.run(id);
+    return (info?.changes || 0) > 0;
   }
 
   close() {

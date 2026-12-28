@@ -4,14 +4,15 @@
 import { createCanvasStage } from './canvas-stage.js';
 import { createSanctuarySoundscape } from './soundscape.js';
 import { createLipSyncController } from './lipsync-engine.js';
+import { resolveVoiceParams, isVoiceAvailable } from './voice-preferences.js';
 import { AGENT_ARCHETYPES, resolveAgentArchetype } from './agent-avatars.js';
 import { t, getLang, applyI18n, toggleLang } from './i18n.js';
 import { createModsPanelController } from './mods-panel.js';
-import { createModPlayHudController } from './mod-play-hud.js';
+import { createModPlayHudController, retainModOverlay } from './mod-play-hud.js';
 import { createCoopGameHudController } from './coop-game-hud.js';
 
 const soundscape = createSanctuarySoundscape();
-const modsPanel = createModsPanelController({ getLang });
+const modsPanel = createModsPanelController({ getLang, onRegistryChange: () => modPlayHud.refresh() });
 const coopGameHud = createCoopGameHudController({
   getLang,
   onBeaconPulse: (beaconId) => {
@@ -80,7 +81,8 @@ let stage = null;
 let stageInitPromise = null;
 let preferredRenderer = '3d';
 let activeCamPreset = 'walk';
-let voiceReplyEnabled = false;
+let voiceReplyEnabled = localStorage.getItem('yongyeon_sanctuary_voice_enabled_v1') === 'true';
+let sanctuaryVoice = localStorage.getItem('yongyeon_sanctuary_voice_v1') || 'browser:local';
 let currentProximity = null;
 let currentAvatarMeta = null;
 let theme = localStorage.getItem('yongyeon-theme') === 'night' ? 'night' : 'light';
@@ -107,10 +109,59 @@ function showSpeech(text) {
   showSpeech._t = setTimeout(() => { el.hidden = true; }, 7500);
 }
 
-function speakLocalIfEnabled(text) {
+async function speakLocalIfEnabled(text, { test = false } = {}) {
   if (!text) return;
-  sanctuaryLipSync.speak(text, { muted: !voiceReplyEnabled, lang: getLang() });
+  const status = document.getElementById('sanctuary-voice-status');
+  const muted = !test && !voiceReplyEnabled;
+  if (status && !muted) status.textContent = 'TTS…';
+  const result = await sanctuaryLipSync.speak(text, { muted, lang: getLang(), ...resolveVoiceParams(sanctuaryVoice) });
+  if (status && !muted && result.provider !== 'cancelled') {
+    status.textContent = result.ok ? result.provider : 'TTS unavailable';
+  }
 }
+
+function syncSanctuaryVoiceUi() {
+  for (const id of ['btn-voice', 'btn-stage-voice', 'btn-booth-voice']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.textContent = voiceReplyEnabled ? '🔊' : '🔇';
+    el.classList.toggle('active', voiceReplyEnabled);
+    el.setAttribute('aria-pressed', String(voiceReplyEnabled));
+  }
+}
+function toggleSanctuaryVoice() {
+  voiceReplyEnabled = !voiceReplyEnabled;
+  localStorage.setItem('yongyeon_sanctuary_voice_enabled_v1', String(voiceReplyEnabled));
+  if (voiceReplyEnabled) void sanctuaryLipSync.unlockAudio();
+  else sanctuaryLipSync.stop();
+  syncSanctuaryVoiceUi();
+}
+syncSanctuaryVoiceUi();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) sanctuaryLipSync.stop();
+});
+const sanctuaryVoiceSelect = document.getElementById('sanctuary-voice-select');
+if (sanctuaryVoiceSelect) {
+  if (![...sanctuaryVoiceSelect.options].some(o => o.value === sanctuaryVoice)) sanctuaryVoice = 'browser:local';
+  sanctuaryVoiceSelect.value = sanctuaryVoice;
+  sanctuaryVoiceSelect.addEventListener('change', () => {
+    sanctuaryLipSync.stop();
+    sanctuaryVoice = sanctuaryVoiceSelect.value;
+    localStorage.setItem('yongyeon_sanctuary_voice_v1', sanctuaryVoice);
+    void sanctuaryLipSync.unlockAudio();
+  });
+  api('/api/voice/status').then(result => {
+    const providers = result?.tts?.providers || result?.providers || {};
+    for (const option of sanctuaryVoiceSelect.options) {
+      option.disabled = option.value !== sanctuaryVoice && !isVoiceAvailable(option.value, providers);
+    }
+  }).catch(() => {});
+}
+document.getElementById('btn-stage-voice')?.addEventListener('click', toggleSanctuaryVoice);
+document.getElementById('btn-stage-voice-test')?.addEventListener('click', () => {
+  void sanctuaryLipSync.unlockAudio();
+  void speakLocalIfEnabled(getLang() === 'en' ? 'Hello. This is a voice test.' : '안녕하세요. 목소리 테스트입니다.', { test: true });
+});
 
 function replaceWorldCanvas() {
   const prev = document.getElementById('world-canvas');
@@ -297,6 +348,8 @@ async function ensureStageInitialized() {
 }
 
 let agentVrmMap = {};
+let agentPresetVrmMap = {};
+let renderedAgentVrmIds = new Set();
 let pendingAgentVrmBotId = null;
 
 const GAME_SETTINGS_KEY = 'yongyeon_game_settings_v1';
@@ -328,18 +381,22 @@ function syncAgentVrmsToStage() {
       if (av?.presetId) stage.setAgentPreset?.(botId, av.presetId);
     }
   } catch {}
-  if (gameSettings.avatarPolicy !== 'all_vrm') {
-    for (const botId of Object.keys(agentVrmMap || {})) {
-      stage.resetAgentAvatar?.(botId);
+  const nextIds = new Set();
+  if (gameSettings.avatarPolicy === 'all_vrm' && typeof stage.loadAgentAvatar === 'function') {
+    let savedAv = {};
+    try { savedAv = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
+    for (const bot of (world?.entities || []).filter((e) => e.kind === 'agent_bot')) {
+      const archetype = resolveAgentArchetype(bot, savedAv[bot.id]?.presetId);
+      const meta = agentVrmMap[bot.id] || agentPresetVrmMap[archetype?.id];
+      if (!meta?.url) continue;
+      nextIds.add(bot.id);
+      stage.loadAgentAvatar(bot.id, meta.url, meta.format || 'vrm').catch(() => {});
     }
-    return;
   }
-  if (typeof stage.loadAgentAvatar !== 'function') return;
-  for (const [botId, meta] of Object.entries(agentVrmMap || {})) {
-    if (meta?.url) {
-      stage.loadAgentAvatar(botId, meta.url, meta.format || 'vrm').catch(() => {});
-    }
+  for (const botId of renderedAgentVrmIds) {
+    if (!nextIds.has(botId)) stage.resetAgentAvatar?.(botId);
   }
+  renderedAgentVrmIds = nextIds;
 }
 
 function applyGameSettingsToStage() {
@@ -418,9 +475,12 @@ function updateCameraHud() {
 
 function applyWorld(nextWorld, nextBridge, { force = false } = {}) {
   if (!nextWorld) return;
+  const previousOverlay = world?.modOverlay;
+  nextWorld = retainModOverlay(nextWorld, world);
+  const overlayChanged = nextWorld.modOverlay !== previousOverlay;
   if (nextBridge) bridge = nextBridge;
   const nextKey = `${nextWorld.clock?.tickSeq ?? -1}|${bridge?.mode || ''}|${bridge?.lastSyncedAt || ''}|${(nextWorld.entities || []).length}|${(nextWorld.pendingApprovals || []).length}`;
-  if (!force && nextKey === lastAppliedKey) {
+  if (!force && nextKey === lastAppliedKey && !overlayChanged) {
     world = nextWorld;
     return;
   }
@@ -442,7 +502,9 @@ function applyWorld(nextWorld, nextBridge, { force = false } = {}) {
   renderSpiritsRail();
   renderDollMemoryCard();
   renderEventsAndObs();
+  if (overlayChanged) modPlayHud.applyOverlay(world.modOverlay);
   stage?.update(world);
+  syncAgentVrmsToStage();
 }
 
 function renderTopHud() {
@@ -931,7 +993,7 @@ function renderSpiritsRail() {
             });
             if (res?.ok && res.avatar?.url) {
               agentVrmMap[r.id] = res.avatar;
-              if (stage?.mode === '3d') await stage.loadAgentAvatar?.(r.id, res.avatar.url, res.avatar.format || 'vrm');
+              syncAgentVrmsToStage();
               renderSpiritsRail();
               soundscape.playChime('celebrate');
               showSpeech(getLang() === 'en'
@@ -970,7 +1032,7 @@ function renderSpiritsRail() {
             const res = await api(`/api/world/agents/${encodeURIComponent(r.id)}/avatar`, { method: 'DELETE' });
             if (res?.ok) {
               delete agentVrmMap[r.id];
-              stage?.resetAgentAvatar?.(r.id);
+              syncAgentVrmsToStage();
               renderSpiritsRail();
               soundscape.playChime('jade');
               showSpeech(getLang() === 'en' ? `Restored built-in chibi avatar for ${r.name}.` : `${r.name}의 기본 3D 치비 아바타로 되돌렸어요.`);
@@ -1365,23 +1427,32 @@ document.getElementById('btn-doll-heartbeat')?.addEventListener('click', async (
   }
 });
 
+let sanctuaryChatRevision = 0;
+async function sendSanctuaryChat(text) {
+  const revision = ++sanctuaryChatRevision;
+  const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
+  if (!res?.ok) return;
+  applyWorld(res.world, res.bridge);
+  // Speech is attached to the actual response, independent of ancillary refreshes.
+  if (revision === sanctuaryChatRevision && !document.hidden) {
+    showSpeech(res.reply);
+    void speakLocalIfEnabled(res.reply);
+  }
+  void refreshBrief().catch(() => {});
+}
 document.getElementById('stage-chat-form')?.addEventListener('submit', async (ev) => {
   ev.preventDefault();
+  if (voiceReplyEnabled) void sanctuaryLipSync.unlockAudio();
   const input = document.getElementById('stage-chat-input');
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
-  const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
-  if (res?.ok) {
-    applyWorld(res.world, res.bridge);
-    await refreshBrief();
-    showSpeech(res.reply);
-    speakLocalIfEnabled(res.reply);
-  }
+  await sendSanctuaryChat(text);
 });
 
 document.getElementById('composer-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
+  if (voiceReplyEnabled) void sanctuaryLipSync.unlockAudio();
   const input = document.getElementById('composer-input');
   const text = input.value.trim();
   if (!text) return;
@@ -1406,20 +1477,11 @@ document.getElementById('composer-form').addEventListener('submit', async (ev) =
     }
   }
 
-  const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
-  if (res?.ok) {
-    applyWorld(res.world, res.bridge);
-    await refreshBrief();
-    speakLocalIfEnabled(res.reply);
-  }
+  await sendSanctuaryChat(text);
 });
 
 // Opt-in local Voice reply toggle (default OFF)
-document.getElementById('btn-voice').addEventListener('click', (ev) => {
-  voiceReplyEnabled = !voiceReplyEnabled;
-  ev.currentTarget.textContent = voiceReplyEnabled ? '🔊' : '🔇';
-  ev.currentTarget.classList.toggle('active', voiceReplyEnabled);
-});
+document.getElementById('btn-voice').addEventListener('click', toggleSanctuaryVoice);
 
 // Opt-in local Web Speech dictation
 document.getElementById('btn-mic').addEventListener('click', (ev) => {
@@ -1755,6 +1817,11 @@ async function boot() {
       if (data.state) applyWorld(data.state, data.bridge);
     } catch {}
   });
+  es.addEventListener('company', () => {
+    if (typeof window.__yongyeonRefreshCompany === 'function') {
+      window.__yongyeonRefreshCompany().catch(() => {});
+    }
+  });
   es.addEventListener('avatar', (ev) => {
     try {
       const data = JSON.parse(ev.data);
@@ -1768,10 +1835,10 @@ async function boot() {
       if (!data?.botId) return;
       if (data.avatar?.url) {
         agentVrmMap[data.botId] = data.avatar;
-        if (stage?.mode === '3d') stage.loadAgentAvatar?.(data.botId, data.avatar.url, data.avatar.format || 'vrm').catch(() => {});
+        syncAgentVrmsToStage();
       } else {
         delete agentVrmMap[data.botId];
-        if (stage?.mode === '3d') stage.resetAgentAvatar?.(data.botId);
+        syncAgentVrmsToStage();
       }
       renderSpiritsRail();
     } catch {}
@@ -2408,6 +2475,16 @@ async function boot() {
     }
   }).catch(() => {});
   const wbPanel = document.getElementById('whiteboard-panel');
+  let wbRoutineCards = [];
+  const refreshWhiteboardHarnessData = async () => {
+    const [rutRes] = await Promise.all([
+      api('/api/world/company/routines').catch(() => null),
+      typeof window.__yongyeonRefreshCompany === 'function' ? window.__yongyeonRefreshCompany().catch(() => null) : Promise.resolve(null),
+    ]);
+    if (rutRes?.ok && Array.isArray(rutRes.routineCards)) {
+      wbRoutineCards = rutRes.routineCards;
+    }
+  };
   const renderWhiteboard = () => {
     if (!wbPanel) return;
     const activeCards = (world?.feedCards || []).slice(-4).reverse();
@@ -2417,6 +2494,18 @@ async function boot() {
       ...activeCards.map((c) => `<div class="reward-row"><div class="reward-meta"><strong>${escapeHtml(c.title || '활동')}</strong><small>${escapeHtml((c.summary || c.body || '').slice(0, 64))}</small></div></div>`),
     ].slice(0, 5).join('') || `<p class="office-2d-note">${escapeHtml(t('board.empty'))}</p>`;
 
+    const routineCardsHtml = wbRoutineCards.length
+      ? wbRoutineCards.slice(0, 5).map((rc) => {
+          const statusText = rc.status === 'failing' ? `오류(${rc.failureStreak})` : rc.status;
+          return `<div class="reward-row"><div class="reward-meta"><strong>⏰ ${escapeHtml(rc.title)}</strong><small>${escapeHtml(rc.schedule || '예약')} · ${escapeHtml(rc.provenance)}</small></div><span class="mini-chip">${escapeHtml(statusText)}</span></div>`;
+        }).join('')
+      : '<p class="office-2d-note">연결된 Brain 스케줄/크론 루틴이 없어요.</p>';
+
+    const savedSkills = Array.isArray(window.__yongyeonLastCompany?.skills) ? window.__yongyeonLastCompany.skills : [];
+    const skillsHtml = savedSkills.length
+      ? savedSkills.slice(0, 4).map((sk) => `<div class="reward-row"><div class="reward-meta"><strong>🧩 ${escapeHtml(sk.name)}</strong><small>${escapeHtml(sk.outputFormat)} · 실행 ${sk.runCount}회</small></div><button type="button" class="cam-btn" data-wb-run-skill="${escapeHtml(sk.id)}">재실행</button></div>`).join('')
+      : '<p class="office-2d-note">저장된 Aside Skill이 아직 없어요.</p>';
+
     wbPanel.innerHTML = `
       <div class="office-2d-pop-head">
         <h4>${escapeHtml(t('board.title'))}</h4>
@@ -2424,7 +2513,11 @@ async function boot() {
       </div>
       <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('board.tasks'))}</div>
       <div class="rewards-list">${liveItemsHtml}</div>
-      <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('board.notes'))}</div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-top:6px;">⏰ Brain Routine 카드 (읽기 전용)</div>
+      <div class="rewards-list">${routineCardsHtml}</div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-top:6px;">🧩 저장된 Skill (Aside)</div>
+      <div class="rewards-list">${skillsHtml}</div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-top:6px;">${escapeHtml(t('board.notes'))}</div>
       <div class="whiteboard-notes" id="wb-notes-grid"></div>
       <form class="wb-form" id="wb-add-form">
         <input id="wb-note-input" type="text" maxlength="80" placeholder="${escapeHtml(t('board.addPlaceholder'))}" />
@@ -2432,6 +2525,23 @@ async function boot() {
       </form>
     `;
     wbPanel.querySelector('#btn-wb-close')?.addEventListener('click', () => { wbPanel.hidden = true; });
+    wbPanel.querySelectorAll('[data-wb-run-skill]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const skillId = btn.dataset.wbRunSkill;
+        const fallbackBot = bots[0]?.id || null;
+        const r = await api(`/api/world/company/skills/${encodeURIComponent(skillId)}/run`, {
+          method: 'POST',
+          body: JSON.stringify(fallbackBot ? { botId: fallbackBot } : {}),
+        });
+        if (r?.ok) {
+          if (typeof window.__yongyeonRefreshCompany === 'function') await window.__yongyeonRefreshCompany();
+          renderWhiteboard();
+          showSpeech(r.needsApproval ? 'Skill을 승인 대기 큐에 등록했어요.' : 'Skill을 작업 큐로 재실행했어요!');
+        } else {
+          showSpeech(r?.error || 'Skill 재실행에 실패했어요.');
+        }
+      });
+    });
     const grid = wbPanel.querySelector('#wb-notes-grid');
     if (wbNotes.length === 0) {
       grid.innerHTML = `<p class="office-2d-note">${escapeHtml(t('board.empty'))}</p>`;
@@ -2464,11 +2574,15 @@ async function boot() {
       renderWhiteboard();
     });
   };
-  document.getElementById('btn-whiteboard-toggle')?.addEventListener('click', () => {
+  document.getElementById('btn-whiteboard-toggle')?.addEventListener('click', async () => {
     if (!wbPanel) return;
     const willOpen = wbPanel.hidden;
     wbPanel.hidden = !willOpen;
-    if (willOpen) renderWhiteboard();
+    if (willOpen) {
+      renderWhiteboard();
+      await refreshWhiteboardHarnessData();
+      renderWhiteboard();
+    }
   });
 
   // ── Phase 4: In-World 3D Broadcast Booth & Per-Agent VRM/GLB Slots ──
@@ -2594,9 +2708,7 @@ async function boot() {
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'Upload failed');
       agentVrmMap[botId] = data.avatar;
       renderSpiritsRail();
-      if (stage?.mode === '3d') {
-        await stage.loadAgentAvatar?.(botId, data.avatar.url, data.avatar.format || 'vrm');
-      }
+      syncAgentVrmsToStage();
       soundscape.playChime('celebrate');
       showSpeech(getLang() === 'en'
         ? `Applied custom 3D avatar (${file.name})!`
@@ -2611,6 +2723,7 @@ async function boot() {
   api('/api/world/agents/avatars').then((res) => {
     if (res?.ok && res.avatars && typeof res.avatars === 'object') {
       agentVrmMap = res.avatars;
+      agentPresetVrmMap = res.presets || {};
       renderSpiritsRail();
       syncAgentVrmsToStage();
     }
@@ -2741,6 +2854,7 @@ async function boot() {
         try { localStorage.setItem('yongyeon_agent_avatars_v1', JSON.stringify(curAv)); } catch {}
         api('/api/world/metaverse', { method: 'POST', body: JSON.stringify({ agentAvatars: curAv }) }).catch(() => {});
         stage?.setAgentPreset?.(botId, arch.id);
+        syncAgentVrmsToStage();
         renderSpiritsRail();
         stage?.update?.(world);
         renderGameSettingsPanel();
@@ -3438,6 +3552,298 @@ async function boot() {
     });
   }
 
+  let lastCompany = null;
+  async function refreshCompanyState() {
+    const r = await api('/api/world/company').catch(() => null);
+    if (r?.ok && r.company) {
+      lastCompany = r.company;
+      window.__yongyeonLastCompany = lastCompany;
+      stage?.setCompanyState?.(lastCompany);
+      if (activeOfficePanel === 'company' && officePopover && !officePopover.hidden) {
+        renderCompanyOpsPopover();
+      }
+    }
+    return lastCompany;
+  }
+  window.__yongyeonRefreshCompany = refreshCompanyState;
+
+  function renderCompanyOpsPopover() {
+    if (!officePopover) return;
+    const c = lastCompany || { permissionsByBot: {}, tasks: [], auditLog: [], modelSwitches: [], skills: [] };
+    const bots = (world?.entities || []).filter((e) => e.kind === 'agent_bot');
+    const botOptions = bots.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name || b.id)}</option>`).join('');
+
+    const permRows = bots.length
+      ? bots.map((b) => {
+          const tier = c.permissionsByBot?.[b.id]?.tier || 'guard';
+          const tierBtn = (val, label) => `<button type="button" class="cam-btn${tier === val ? ' active' : ''}" data-comp-perm-bot="${escapeHtml(b.id)}" data-comp-perm-tier="${val}">${label}</button>`;
+          return `<div class="office-2d-row" style="align-items:center;justify-content:space-between;gap:6px">
+            <strong style="font-size:12px">${escapeHtml(b.name || b.id)}</strong>
+            <div style="display:flex;gap:4px">${tierBtn('read_only', 'Read only')}${tierBtn('guard', 'Guard')}${tierBtn('full_access', 'Full access')}</div>
+          </div>`;
+        }).join('')
+      : '<p class="office-2d-note">배치된 봇이 아직 없어요.</p>';
+
+    const taskRows = (c.tasks || []).slice(0, 8).map((t) => {
+      const actions = [];
+      if (t.status === 'needs_approval') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="approve">승인</button>`);
+      if (t.status === 'queued') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="start">시작</button>`);
+      if (t.status === 'running' || t.status === 'queued') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="pause">정지</button>`);
+      if (t.status === 'paused') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="resume">재개</button>`);
+      if (t.status === 'running') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="complete">완료</button>`);
+      if (t.status === 'succeeded') actions.push(`<button type="button" class="cam-btn" data-comp-distill="${escapeHtml(t.id)}">🧩 Skill로 저장</button>`);
+      if (!['succeeded', 'failed', 'cancelled'].includes(t.status)) actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="cancel">취소</button>`);
+      return `<div class="office-2d-row" style="flex-direction:column;gap:4px;padding:6px;border:1px solid rgba(15,118,110,0.16);border-radius:8px">
+        <div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px">
+          <strong>[${escapeHtml(t.status)}] ${escapeHtml(t.title)}</strong>
+          <span>${escapeHtml(t.botId)} · ${escapeHtml(t.kind)}</span>
+        </div>
+        ${actions.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap">${actions.join('')}</div>` : ''}
+      </div>`;
+    }).join('') || '<p class="office-2d-note">대기 중인 큐 작업이 없어요.</p>';
+
+    const auditRows = (c.auditLog || []).slice(0, 6).map((a) =>
+      `<div style="font-size:11px;opacity:0.9">[${escapeHtml(a.phase)}] <strong>${escapeHtml(a.botId)}</strong> · ${escapeHtml(a.action)} (${escapeHtml(a.permissionTier)}${a.durationMs != null ? `, ${a.durationMs}ms` : ''})</div>`
+    ).join('') || '<p class="office-2d-note">선기록 감사 이력이 아직 없어요.</p>';
+
+    const switchRows = (c.modelSwitches || []).slice(0, 5).map((s) =>
+      `<div style="font-size:11px;opacity:0.9">⚡ <strong>${escapeHtml(s.botId)}</strong>: ${escapeHtml(s.fromModel)} → ${escapeHtml(s.toModel)} (${escapeHtml(s.reason)})${s.note ? ` · ${escapeHtml(s.note)}` : ''}</div>`
+    ).join('') || '<p class="office-2d-note">FallbackRouter 모델 전환 기록이 없어요.</p>';
+
+    officePopover.innerHTML = `
+      <div class="office-2d-pop-head">
+        <h4>🏢 컴퍼니 운영</h4>
+        <div style="display:flex;gap:6px;align-items:center">
+          <a href="/mobile" target="_blank" rel="noopener" class="btn btn-sm btn-ghost" style="text-decoration:none">📱 모바일 승인</a>
+          <button type="button" class="btn btn-sm btn-ghost" id="office-pop-close">✕</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto;padding-right:2px">
+        <div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">봇 권한 3단계 (Aside 패턴)</div>
+          <div style="display:flex;flex-direction:column;gap:5px">${permRows}</div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">봇별 작업 큐 (OpenBot 패턴)</div>
+          ${bots.length ? `<form class="office-2d-form" id="company-enqueue-form" style="margin-bottom:6px">
+            <div class="office-2d-row">
+              <select id="comp-q-bot">${botOptions}</select>
+              <select id="comp-q-kind">
+                <option value="read">read (조회)</option>
+                <option value="mutate" selected>mutate (변경)</option>
+                <option value="tool_call">tool_call (외부 도구)</option>
+                <option value="collab">collab (협업)</option>
+              </select>
+            </div>
+            <div class="office-2d-row">
+              <input type="text" id="comp-q-title" placeholder="큐에 등록할 작업 제목" required />
+              <button type="submit" class="btn btn-sm btn-primary">큐 등록</button>
+            </div>
+          </form>` : ''}
+          <div style="display:flex;flex-direction:column;gap:5px">${taskRows}</div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">선기록 감사 로그 (Pre-Execution Audit)</div>
+          <div style="display:flex;flex-direction:column;gap:3px">${auditRows}</div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">🧩 Aside Skill 저장 · 재실행</div>
+          <form class="office-2d-form" id="company-skill-form" style="margin-bottom:6px">
+            <div class="office-2d-row">
+              <input type="text" id="comp-sk-name" placeholder="Skill 이름" required />
+              <input type="text" id="comp-sk-format" placeholder="출력 형식 (예: markdown)" value="markdown" />
+            </div>
+            <div class="office-2d-row">
+              <input type="text" id="comp-sk-goal" placeholder="목표 설명" required />
+              <input type="text" id="comp-sk-tools" placeholder="허용 도구 (쉼표 구분)" />
+            </div>
+            <div class="office-2d-row">
+              ${bots.length ? `<select id="comp-sk-bot">${botOptions}</select>` : ''}
+              <button type="submit" class="btn btn-sm btn-primary">Skill 저장</button>
+            </div>
+          </form>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            ${(c.skills || []).slice(0, 6).map((sk) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;padding:4px 6px;border:1px solid rgba(15,118,110,0.14);border-radius:6px">
+              <div><strong>${escapeHtml(sk.name)}</strong> · ${escapeHtml(sk.outputFormat)} (${sk.runCount}회)</div>
+              <div style="display:flex;gap:4px">
+                <button type="button" class="cam-btn" data-comp-skill-run="${escapeHtml(sk.id)}">재실행</button>
+                <button type="button" class="cam-btn" data-comp-skill-del="${escapeHtml(sk.id)}">삭제</button>
+              </div>
+            </div>`).join('') || '<p class="office-2d-note">저장된 Skill이 없어요.</p>'}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">✋ 브라우저 핸드오버 & 외주 MCP (Vault 분리)</div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            ${(c.handovers || []).filter((h) => h.state === 'control_requested').map((h) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;padding:4px 6px;border:1px solid rgba(220,38,38,0.35);border-radius:6px">
+              <div><strong>[${escapeHtml(h.reason.toUpperCase())}] ${escapeHtml(h.botId)}</strong> · ${escapeHtml(h.summary)}</div>
+              <button type="button" class="cam-btn" data-comp-hnd-rel="${escapeHtml(h.id)}">제어 반환</button>
+            </div>`).join('') || '<p class="office-2d-note">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p>'}
+            ${(c.browserBridges || []).map((b) => `<div style="font-size:11px;opacity:0.9">🌐 <strong>${escapeHtml(b.name)}</strong> (${escapeHtml(b.adapter)} · ${escapeHtml(b.vaultMode)})</div>`).join('')}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">FallbackRouter 모델 전환 타임라인</div>
+          <div style="display:flex;flex-direction:column;gap:3px">${switchRows}</div>
+        </div>
+      </div>`;
+
+    officePopover.querySelector('#office-pop-close')?.addEventListener('click', closeOfficePopover);
+    officePopover.querySelectorAll('[data-comp-perm-bot]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const botId = btn.dataset.compPermBot;
+        const tier = btn.dataset.compPermTier;
+        const r = await api(`/api/world/company/bots/${encodeURIComponent(botId)}/permission`, {
+          method: 'PUT',
+          body: JSON.stringify({ tier }),
+        });
+        if (r?.ok) {
+          lastCompany = r.company;
+          window.__yongyeonLastCompany = lastCompany;
+          stage?.setCompanyState?.(lastCompany);
+          renderCompanyOpsPopover();
+          showSpeech(`${botId} 권한을 '${tier}'(으)로 변경했어요.`);
+        }
+      });
+    });
+    officePopover.querySelector('#company-enqueue-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const botId = officePopover.querySelector('#comp-q-bot')?.value;
+      const kind = officePopover.querySelector('#comp-q-kind')?.value || 'mutate';
+      const title = officePopover.querySelector('#comp-q-title')?.value?.trim();
+      if (!botId || !title) return;
+      const r = await api('/api/world/company/queue', {
+        method: 'POST',
+        body: JSON.stringify({ botId, title, kind }),
+      });
+      if (r?.ok) {
+        lastCompany = r.company;
+        window.__yongyeonLastCompany = lastCompany;
+        stage?.setCompanyState?.(lastCompany);
+        renderCompanyOpsPopover();
+        showSpeech(r.needsApproval ? 'Guard 권한으로 승인 대기 큐에 등록했어요.' : '작업 큐에 등록했어요.');
+      } else {
+        await refreshCompanyState();
+        showSpeech(r?.error || '권한 정책으로 작업 등록이 차단되었어요.');
+      }
+    });
+    officePopover.querySelectorAll('[data-comp-task]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const taskId = btn.dataset.compTask;
+        const action = btn.dataset.compAct;
+        const r = await api(`/api/world/company/queue/${encodeURIComponent(taskId)}/transition`, {
+          method: 'POST',
+          body: JSON.stringify({ action, actorId: 'user' }),
+        });
+        if (r?.ok) {
+          lastCompany = r.company;
+          window.__yongyeonLastCompany = lastCompany;
+          stage?.setCompanyState?.(lastCompany);
+          renderCompanyOpsPopover();
+        } else {
+          showSpeech(r?.error || '큐 상태 전환에 실패했어요.');
+        }
+      });
+    });
+    officePopover.querySelectorAll('[data-comp-distill]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const fromTaskId = btn.dataset.compDistill;
+        const r = await api('/api/world/company/skills', {
+          method: 'POST',
+          body: JSON.stringify({ fromTaskId }),
+        });
+        if (r?.ok) {
+          lastCompany = r.company;
+          window.__yongyeonLastCompany = lastCompany;
+          renderCompanyOpsPopover();
+          showSpeech(`완료된 작업을 '${r.skill.name}' Skill로 저장했어요!`);
+        } else {
+          showSpeech(r?.error || 'Skill 저장에 실패했어요.');
+        }
+      });
+    });
+    officePopover.querySelector('#company-skill-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const name = officePopover.querySelector('#comp-sk-name')?.value?.trim();
+      const goal = officePopover.querySelector('#comp-sk-goal')?.value?.trim();
+      const outputFormat = officePopover.querySelector('#comp-sk-format')?.value?.trim() || 'markdown';
+      const allowedTools = officePopover.querySelector('#comp-sk-tools')?.value?.trim() || '';
+      const defaultBotId = officePopover.querySelector('#comp-sk-bot')?.value || null;
+      if (!name || !goal) return;
+      const r = await api('/api/world/company/skills', {
+        method: 'POST',
+        body: JSON.stringify({ name, goal, outputFormat, allowedTools, defaultBotId }),
+      });
+      if (r?.ok) {
+        lastCompany = r.company;
+        window.__yongyeonLastCompany = lastCompany;
+        renderCompanyOpsPopover();
+        showSpeech(`'${r.skill.name}' Skill을 저장했어요.`);
+      } else {
+        showSpeech(r?.error || 'Skill 저장에 실패했어요.');
+      }
+    });
+    officePopover.querySelectorAll('[data-comp-skill-run]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const skillId = btn.dataset.compSkillRun;
+        const fallbackBot = bots[0]?.id || null;
+        const r = await api(`/api/world/company/skills/${encodeURIComponent(skillId)}/run`, {
+          method: 'POST',
+          body: JSON.stringify(fallbackBot ? { botId: fallbackBot } : {}),
+        });
+        if (r?.ok) {
+          lastCompany = r.company;
+          window.__yongyeonLastCompany = lastCompany;
+          stage?.setCompanyState?.(lastCompany);
+          renderCompanyOpsPopover();
+          showSpeech(r.needsApproval ? 'Skill을 승인 대기 큐에 등록했어요.' : 'Skill을 큐에 재실행했어요!');
+        } else {
+          showSpeech(r?.error || 'Skill 재실행에 실패했어요.');
+        }
+      });
+    });
+    officePopover.querySelectorAll('[data-comp-skill-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const skillId = btn.dataset.compSkillDel;
+        const r = await api(`/api/world/company/skills/${encodeURIComponent(skillId)}`, { method: 'DELETE' });
+        if (r?.ok) {
+          lastCompany = r.company;
+          window.__yongyeonLastCompany = lastCompany;
+          renderCompanyOpsPopover();
+        }
+      });
+    });
+    officePopover.querySelectorAll('[data-comp-hnd-rel]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const hndId = btn.dataset.compHndRel;
+        const r = await api(`/api/world/company/handovers/${encodeURIComponent(hndId)}/release`, {
+          method: 'POST',
+          body: JSON.stringify({ actorId: 'user', note: '오피스에서 제어 반환' }),
+        });
+        if (r?.ok) {
+          lastCompany = r.company;
+          window.__yongyeonLastCompany = lastCompany;
+          stage?.setCompanyState?.(lastCompany);
+          renderCompanyOpsPopover();
+          showSpeech('브라우저 제어권을 봇에게 반환했어요.');
+        }
+      });
+    });
+  }
+
+  async function openCompanyOpsPopover() {
+    if (!officePopover) return;
+    if (activeOfficePanel === 'company' && !officePopover.hidden) {
+      closeOfficePopover();
+      return;
+    }
+    activeOfficePanel = 'company';
+    officePopover.hidden = false;
+    await refreshCompanyState();
+    renderCompanyOpsPopover();
+  }
+
+  document.getElementById('btn-2d-company-ops')?.addEventListener('click', openCompanyOpsPopover);
   document.getElementById('btn-2d-peer-connect')?.addEventListener('click', openPeerConnectPopover);
   document.getElementById('btn-2d-dispatch')?.addEventListener('click', openDispatchPopover);
   document.getElementById('btn-2d-huddle')?.addEventListener('click', async () => {
@@ -3448,6 +3854,7 @@ async function boot() {
       showSpeech('전체 팀원을 중앙 스탠드업 광장으로 소집했어요!');
     }
   });
+  refreshCompanyState().catch(() => {});
 
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {

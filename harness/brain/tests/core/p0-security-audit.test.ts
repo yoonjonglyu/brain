@@ -12,7 +12,7 @@ import { canRunSlashCommand } from '../../src/guards/rbac.js';
 import { assertSafePublicUrl } from '../../src/guards/ssrf-guard.js';
 import { isReadOnlyShellCommand } from '../../src/guards/shell-guard.js';
 import { OpenAICompatibleProvider } from '../../src/models/providers/base.js';
-import FlagParser from '../../src/core/utils/flag-parser.js';
+import FlagParser from '../../src/infra/flag-parser.js';
 import editorSkill from '../../src/agent-tools/editor/index.js';
 import { verifyWebhookSignature, WebhookStore } from '../../src/modules/webhooks/webhook-store.js';
 import { extractCharaJsonFromPng } from '../../src/modules/character/card-png.js';

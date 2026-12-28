@@ -1,26 +1,51 @@
 // src/models/capabilities.ts
-// Model Capability Resolver (Replaces model-name hardcoding with size/context/TPM capacity profiles)
+// Model Capability Resolver (Replaces model-name hardcoding with size/context/TPM capacity profiles + 4-Tier Taxonomy)
 
+import {
+  classifyModel,
+  type ClassificationSource,
+  type FeatureSlot,
+  type ModelKind,
+  type ModelModalities,
+  type ModelRuntime,
+} from './taxonomy.js';
+
+export type { ClassificationSource, FeatureSlot, ModelKind, ModelModalities, ModelRuntime };
 export type CapacityClass = 'compact' | 'standard' | 'flagship';
 
 export interface ModelCapabilities {
+  kind: ModelKind;
+  runtime: ModelRuntime;
+  modalities: ModelModalities;
+  classificationSource: ClassificationSource;
   capacityClass: CapacityClass;
   compactPromptMode: boolean;
   supportsSystemInstruction: boolean;
   supportsVision: boolean;
+  supportsTools: boolean;
+  supportsReasoning: boolean;
   timeoutMs: number;
   maxRetries: number;
+  contextWindow: number;
+  maxOutputTokens: number | null;
   tpmLimit: number | null;
+  rpmLimit: number | null;
   historyBudgetFloor: number;
 }
 
 /**
  * Dynamically compute a capability profile from model size/context/tier/TPM metadata and global defaults.
- * Resolves in order: model settings -> global defaults -> final fallback, without relying on model-name strings (e.g., 'gemma').
+ * Resolves in order: model settings -> global defaults -> final fallback, backed by 4-Tier Taxonomy.
  */
+export interface ObservedModelRateLimits {
+  tpmLimit?: number | null;
+  rpmLimit?: number | null;
+}
+
 export function resolveModelCapabilities(
   modelSettings?: Record<string, any>,
   globalDefaults?: Record<string, any>,
+  observedLimits?: ObservedModelRateLimits | null,
 ): ModelCapabilities {
   const s = modelSettings || {};
   const explicit = (s.capabilities && typeof s.capabilities === 'object') ? s.capabilities : {};
@@ -32,10 +57,24 @@ export function resolveModelCapabilities(
   const tier = typeof s.tier === 'number' ? s.tier : (typeof defaults.tier === 'number' ? defaults.tier : 2);
   const defaultCtx = typeof defaults.contextWindow === 'number' && defaults.contextWindow > 0 ? defaults.contextWindow : 128000;
   const contextWindow = typeof s.contextWindow === 'number' && s.contextWindow > 0 ? s.contextWindow : defaultCtx;
+  const rawMaxOut = Number(s.maxOutputTokens ?? explicit.maxOutputTokens ?? defaults.maxOutputTokens ?? 0);
+  const maxOutputTokens = Number.isFinite(rawMaxOut) && rawMaxOut > 0 ? rawMaxOut : null;
   const endpoint = String(s.endpoint || s.provider || '').toLowerCase();
   const isLocal = endpoint === 'ollama' || s.isLocal === true;
-  const rawTpm = Number(explicit.tpmLimit ?? s.tpmLimit ?? defaults.tpmLimit ?? 0);
-  const tpmLimit = Number.isFinite(rawTpm) && rawTpm > 0 ? rawTpm : null;
+  const userOverrides: string[] = Array.isArray(s.userOverrides) ? s.userOverrides : [];
+  const hasManualTpmOverride = userOverrides.includes('tpmLimit') || userOverrides.includes('capabilities.tpmLimit');
+  const staticTpmRaw = Number(explicit.tpmLimit ?? s.tpmLimit ?? defaults.tpmLimit ?? 0);
+  const staticTpm = Number.isFinite(staticTpmRaw) && staticTpmRaw > 0 ? staticTpmRaw : null;
+  const observedTpmRaw = Number(observedLimits?.tpmLimit ?? 0);
+  const observedTpm = Number.isFinite(observedTpmRaw) && observedTpmRaw > 0 ? observedTpmRaw : null;
+  const tpmLimit = hasManualTpmOverride
+    ? staticTpm
+    : (staticTpm !== null && observedTpm !== null ? Math.min(staticTpm, observedTpm) : (observedTpm ?? staticTpm));
+  const staticRpmRaw = Number(explicit.rpmLimit ?? s.rpmLimit ?? defaults.rpmLimit ?? 0);
+  const staticRpm = Number.isFinite(staticRpmRaw) && staticRpmRaw > 0 ? staticRpmRaw : null;
+  const observedRpmRaw = Number(observedLimits?.rpmLimit ?? 0);
+  const observedRpm = Number.isFinite(observedRpmRaw) && observedRpmRaw > 0 ? observedRpmRaw : null;
+  const rpmLimit = staticRpm !== null && observedRpm !== null ? Math.min(staticRpm, observedRpm) : (observedRpm ?? staticRpm);
 
   let capacityClass: CapacityClass;
   if (
@@ -76,14 +115,41 @@ export function resolveModelCapabilities(
             ? defaults.supportsSystemInstruction
             : true;
 
-  const modelIdHint = String(s.modelName || s.id || '').toLowerCase();
-  const inferredTextOnly = /\b(deepseek-r1|deepseek-v3|deepseek-v4|deepseek-coder|qwen.*coder|codestral|starcoder|llama-?3\.[13]|llama-?3\.2-[13]b|mistral-7b|phi-3-mini)\b/i.test(modelIdHint);
+  const classified = classifyModel({
+    modelName: String(s.modelName || s.id || ''),
+    endpointId: s.endpoint || s.provider,
+    existingSettings: s,
+  });
+
+  const kind: ModelKind = s.kind || classified.kind;
+  const runtime: ModelRuntime = s.runtime || classified.runtime;
+  const modalities: ModelModalities =
+    s.modalities && Array.isArray(s.modalities.input) && Array.isArray(s.modalities.output)
+      ? { input: [...s.modalities.input], output: [...s.modalities.output] }
+      : classified.modalities;
+  const classificationSource: ClassificationSource =
+    s.classification?.source || classified.source;
+
   const supportsVision =
     typeof explicit.supportsVision === 'boolean'
       ? explicit.supportsVision
       : typeof s.supportsVision === 'boolean'
         ? s.supportsVision
-        : !inferredTextOnly;
+        : modalities.input.includes('image');
+
+  const supportsTools =
+    typeof explicit.supportsTools === 'boolean'
+      ? explicit.supportsTools
+      : typeof classified.supportsTools === 'boolean'
+        ? classified.supportsTools
+        : kind === 'chat';
+
+  const supportsReasoning =
+    typeof explicit.supportsReasoning === 'boolean'
+      ? explicit.supportsReasoning
+      : typeof classified.supportsReasoning === 'boolean'
+        ? classified.supportsReasoning
+        : false;
 
   const defaultTimeout = Number(
     classDefaults.timeoutMs ??
@@ -132,13 +198,22 @@ export function resolveModelCapabilities(
           : 1800;
 
   return {
+    kind,
+    runtime,
+    modalities,
+    classificationSource,
     capacityClass,
     compactPromptMode,
     supportsSystemInstruction,
     supportsVision,
+    supportsTools,
+    supportsReasoning,
     timeoutMs,
     maxRetries,
+    contextWindow,
+    maxOutputTokens,
     tpmLimit,
+    rpmLimit,
     historyBudgetFloor,
   };
 }

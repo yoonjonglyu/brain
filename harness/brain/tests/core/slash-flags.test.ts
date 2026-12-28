@@ -14,7 +14,7 @@ const prevDataDir = process.env.BRAIN_DATA_DIR;
 process.env.BRAIN_TEST_RUN = '1';
 process.env.BRAIN_DATA_DIR = tmpDir;
 
-const { default: FlagParser } = await import('../../src/core/utils/flag-parser.js');
+const { default: FlagParser } = await import('../../src/infra/flag-parser.js');
 const { default: runner } = await import('../../src/core/engine/runner.js');
 const { executeSlashCommand } = await import('../../src/core/engine/slash-commands.js');
 const { default: stateManager } = await import('../../src/infra/state/index.js');

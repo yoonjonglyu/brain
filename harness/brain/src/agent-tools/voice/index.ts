@@ -8,6 +8,7 @@ import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import pathGuard from '../../guards/path-guard.js';
+import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 import {
@@ -158,7 +159,7 @@ function encodePowerShell(script: string): string {
  */
 export async function speakAsync(
   text: string,
-  rate: number = 0,
+  rate?: number,
   language?: string
 ): Promise<{ success: boolean; provider: string; spokenChars: number; skipped?: boolean; error?: string }> {
   const clean = sanitizeSpokenText(text);
@@ -166,7 +167,14 @@ export async function speakAsync(
     return { success: false, provider: 'none', spokenChars: 0, error: 'Empty text provided.' };
   }
 
-  const clampedRate = Math.max(-5, Math.min(5, Math.round(Number(rate) || 0)));
+  if (config.get('voice.channels.desktop.allowLocalSpeak', true) === false) {
+    return { success: false, provider: 'disabled', spokenChars: 0, error: 'Desktop local speaker output is disabled by voice.channels.desktop.allowLocalSpeak.' };
+  }
+
+  const configuredRate = Number(config.get('voice.tts.rate', 0));
+  const effectiveRate = rate !== undefined ? Number(rate) : (Number.isFinite(configuredRate) ? configuredRate : 0);
+  const clampedRate = Math.max(-5, Math.min(5, Math.round(effectiveRate || 0)));
+  const effectiveLang = language || String(config.get('voice.language', '') || '').trim() || undefined;
   const platform = os.platform();
 
   // Avoid playing audio on CI/test runs unless a mock runner is explicitly injected
@@ -177,7 +185,7 @@ export async function speakAsync(
   try {
     if (platform === 'win32') {
       const safeText = clean.replace(/'/g, "''");
-      const langHint = language ? String(language).replace(/[^a-zA-Z0-9-]/g, '') : '';
+      const langHint = effectiveLang ? String(effectiveLang).replace(/[^a-zA-Z0-9-]/g, '') : '';
       const psScript = [
         'Add-Type -AssemblyName System.Speech;',
         '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
@@ -216,13 +224,314 @@ export async function speakAsync(
   }
 }
 
+function wrapPcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
+  const byteRate = sampleRate * channels * 2;
+  const blockAlign = channels * 2;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+export interface SynthesizeAudioResult {
+  success: boolean;
+  provider: string;
+  mimeType?: string;
+  filename?: string;
+  buffer?: Buffer;
+  spokenChars: number;
+  error?: string;
+}
+
+/**
+ * Synthesize speech to an audio Buffer using the unified voice.tts.* configuration.
+ * Designed for outbound remote channels (Telegram sendVoice/sendAudio, Slack, Discord)
+ * without playing audio on the host PC speaker or silently falling back to cloud TTS.
+ */
+export async function synthesizeAudioFileAsync(
+  text: string,
+  options: {
+    provider?: string;
+    model?: string;
+    voice?: string;
+    rate?: number;
+    language?: string;
+  } = {}
+): Promise<SynthesizeAudioResult> {
+  const clean = sanitizeSpokenText(text);
+  if (!clean) {
+    return { success: false, provider: 'none', spokenChars: 0, error: 'Empty text provided.' };
+  }
+
+  const rawProvider = String(options.provider || config.get('voice.tts.provider', 'os:local') || 'os:local')
+    .trim()
+    .toLowerCase();
+  const normalizedProvider =
+    rawProvider === 'gemini-tts' ? 'gemini'
+      : rawProvider === 'windows-sapi' ? 'os:local'
+      : rawProvider === 'silent' ? 'disabled'
+      : rawProvider;
+
+  if (normalizedProvider === 'disabled') {
+    return { success: false, provider: 'disabled', spokenChars: 0, error: 'TTS is disabled by voice.tts.provider.' };
+  }
+
+  // Headless outbound channels cannot invoke browser Web Speech API; stay local (os:local) without silent cloud fallback
+  const effectiveProvider = normalizedProvider === 'browser:local' ? 'os:local' : normalizedProvider;
+  const configuredRate = Number(config.get('voice.tts.rate', 0));
+  const effectiveRate = options.rate !== undefined ? Number(options.rate) : (Number.isFinite(configuredRate) ? configuredRate : 0);
+  const clampedRate = Math.max(-5, Math.min(5, Math.round(effectiveRate || 0)));
+  const effectiveLang = String(options.language || config.get('voice.language', 'ko-KR') || 'ko-KR').trim();
+  const effectiveVoice = String(options.voice || config.get('voice.tts.voice', '') || '').trim();
+  const effectiveModel = String(options.model || config.get('voice.tts.model', '') || '').trim();
+
+  if (isTestEnvironment() && !customCommandRunner && effectiveProvider === 'os:local') {
+    return {
+      success: true,
+      provider: `mock-${os.platform()}`,
+      mimeType: 'audio/wav',
+      filename: 'reply.wav',
+      buffer: wrapPcm16ToWav(Buffer.alloc(32)),
+      spokenChars: clean.length,
+    };
+  }
+
+  const tmpBase = path.join(os.tmpdir(), `brain-tts-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+  try {
+    if (effectiveProvider === 'os:local') {
+      const platform = os.platform();
+      const outPath = `${tmpBase}.wav`;
+      try {
+        if (platform === 'win32') {
+          const safeText = clean.replace(/'/g, "''");
+          const safeOut = outPath.replace(/'/g, "''");
+          const langHint = effectiveLang.replace(/[^a-zA-Z0-9-]/g, '');
+          const psScript = [
+            'Add-Type -AssemblyName System.Speech;',
+            '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+            `$s.Rate = ${clampedRate};`,
+            langHint
+              ? `$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like '${langHint}*' } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) };`
+              : '',
+            `$s.SetOutputToWaveFile('${safeOut}');`,
+            `$s.Speak('${safeText}');`,
+            '$s.Dispose();',
+          ].filter(Boolean).join(' ');
+          await runVoiceCommand(
+            'powershell.exe',
+            ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(psScript)],
+            30_000
+          );
+        } else if (platform === 'darwin') {
+          const wpm = Math.max(120, Math.min(280, 180 + clampedRate * 15));
+          await runVoiceCommand('say', ['-r', String(wpm), '-o', outPath, '--data-format=LEI16@22050', clean], 30_000);
+        } else {
+          await runVoiceCommand('espeak', ['-w', outPath, clean], 30_000);
+        }
+        const buf = fs.readFileSync(outPath);
+        return {
+          success: buf.length > 0,
+          provider: platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak',
+          mimeType: 'audio/wav',
+          filename: 'reply.wav',
+          buffer: buf,
+          spokenChars: clean.length,
+        };
+      } finally {
+        try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
+      }
+    }
+
+    if (effectiveProvider === 'edge-tts') {
+      const outPath = `${tmpBase}.mp3`;
+      const voiceName = effectiveVoice || (effectiveLang.toLowerCase().startsWith('ko') ? 'ko-KR-SunHiNeural' : 'en-US-AriaNeural');
+      const ratePct = `${clampedRate >= 0 ? '+' : ''}${clampedRate * 10}%`;
+      try {
+        await runVoiceCommand('edge-tts', ['--voice', voiceName, `--rate=${ratePct}`, '--text', clean, '--write-media', outPath], 30_000);
+        const buf = fs.readFileSync(outPath);
+        return {
+          success: buf.length > 0,
+          provider: 'edge-tts',
+          mimeType: 'audio/mpeg',
+          filename: 'reply.mp3',
+          buffer: buf,
+          spokenChars: clean.length,
+        };
+      } finally {
+        try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
+      }
+    }
+
+    if (effectiveProvider === 'openai') {
+      const apiKey = (process.env.OPENAI_API_KEY || String(config.get('OPENAI_API_KEY', '') || '')).trim();
+      if (!apiKey) {
+        return { success: false, provider: 'openai', spokenChars: 0, error: 'OPENAI_API_KEY is required when voice.tts.provider=openai.' };
+      }
+      const model = effectiveModel || 'gpt-4o-mini-tts';
+      const voice = effectiveVoice || 'alloy';
+      const res = await fetch('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          voice,
+          input: clean,
+          response_format: 'opus',
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        return { success: false, provider: 'openai', spokenChars: 0, error: `OpenAI TTS HTTP ${res.status}: ${errText.slice(0, 200)}` };
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      return {
+        success: buf.length > 0,
+        provider: 'openai',
+        mimeType: 'audio/ogg',
+        filename: 'reply.ogg',
+        buffer: buf,
+        spokenChars: clean.length,
+      };
+    }
+
+    if (effectiveProvider === 'gemini') {
+      const apiKey = (process.env.GEMINI_API_KEY || String(config.get('GEMINI_API_KEY', '') || '')).trim();
+      if (!apiKey) {
+        return { success: false, provider: 'gemini', spokenChars: 0, error: 'GEMINI_API_KEY is required when voice.tts.provider=gemini.' };
+      }
+      const model = effectiveModel || 'gemini-2.5-flash-preview-tts';
+      const voice = effectiveVoice || 'Kore';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: clean }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: voice },
+              },
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        return { success: false, provider: 'gemini', spokenChars: 0, error: `Gemini TTS HTTP ${res.status}: ${errText.slice(0, 200)}` };
+      }
+      const data: any = await res.json();
+      const part = data?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
+      if (!part?.inlineData?.data) {
+        return { success: false, provider: 'gemini', spokenChars: 0, error: 'Gemini TTS returned no inline audio data.' };
+      }
+      const rawMime = String(part.inlineData.mimeType || 'audio/L16;rate=24000');
+      const rawBuf = Buffer.from(part.inlineData.data, 'base64');
+      if (/^audio\/L16/i.test(rawMime)) {
+        const rateMatch = rawMime.match(/rate=(\d+)/i);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+        return {
+          success: true,
+          provider: 'gemini',
+          mimeType: 'audio/wav',
+          filename: 'reply.wav',
+          buffer: wrapPcm16ToWav(rawBuf, sampleRate, 1),
+          spokenChars: clean.length,
+        };
+      }
+      const ext = rawMime.includes('ogg') ? 'ogg' : rawMime.includes('mpeg') ? 'mp3' : 'wav';
+      return {
+        success: true,
+        provider: 'gemini',
+        mimeType: rawMime.split(';')[0],
+        filename: `reply.${ext}`,
+        buffer: rawBuf,
+        spokenChars: clean.length,
+      };
+    }
+
+    if (effectiveProvider === 'custom') {
+      const customUrl = String(config.get('voice.tts.customUrl', '') || '').trim();
+      const customCmd = String(config.get('voice.tts.customCmd', '') || '').trim();
+      if (customUrl) {
+        const res = await fetch(customUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: clean, voice: effectiveVoice, language: effectiveLang, rate: clampedRate }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (!res.ok) {
+          return { success: false, provider: 'custom', spokenChars: 0, error: `Custom TTS HTTP ${res.status}` };
+        }
+        const mimeType = (res.headers.get('content-type') || 'audio/mpeg').split(';')[0].trim();
+        const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'mp3';
+        return {
+          success: true,
+          provider: 'custom',
+          mimeType,
+          filename: `reply.${ext}`,
+          buffer: Buffer.from(await res.arrayBuffer()),
+          spokenChars: clean.length,
+        };
+      }
+      if (customCmd) {
+        const outPath = `${tmpBase}.wav`;
+        try {
+          const parts = customCmd.split(/\s+/).filter(Boolean);
+          await runVoiceCommand(parts[0], [...parts.slice(1), '--text', clean, '--out', outPath], 30_000);
+          const buf = fs.readFileSync(outPath);
+          return {
+            success: buf.length > 0,
+            provider: 'custom',
+            mimeType: 'audio/wav',
+            filename: 'reply.wav',
+            buffer: buf,
+            spokenChars: clean.length,
+          };
+        } finally {
+          try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
+        }
+      }
+      return { success: false, provider: 'custom', spokenChars: 0, error: 'Set voice.tts.customUrl or voice.tts.customCmd when voice.tts.provider=custom.' };
+    }
+
+    return { success: false, provider: effectiveProvider, spokenChars: 0, error: `Unsupported TTS provider '${effectiveProvider}'.` };
+  } catch (err: any) {
+    logger.warn(`[VoiceTool] synthesizeAudioFileAsync failed (${effectiveProvider}): ${err?.message || err}`);
+    return {
+      success: false,
+      provider: effectiveProvider,
+      spokenChars: 0,
+      error: err?.message || String(err),
+    };
+  }
+}
+
 /**
  * Capture a single spoken utterance via configured local STT command (BRAIN_STT_CMD)
  * or Windows System.Speech.Recognition.SpeechRecognitionEngine.
  */
 export async function listenOnceAsync(
-  timeoutSeconds: number = 8,
-  language: string = 'ko-KR'
+  timeoutSeconds?: number,
+  language?: string
 ): Promise<{
   success: boolean;
   transcript: string;
@@ -231,9 +540,11 @@ export async function listenOnceAsync(
   error?: string;
 }> {
   const startedAt = Date.now();
-  const clampedTimeoutSec = Math.max(2, Math.min(30, Math.round(Number(timeoutSeconds) || 8)));
-  const safeLang = String(language || 'ko-KR').replace(/[^a-zA-Z0-9-]/g, '') || 'ko-KR';
-  const customSttCmd = process.env.BRAIN_STT_CMD?.trim();
+  const defaultTimeout = Number(config.get('voice.stt.timeoutSec', 10)) || 10;
+  const clampedTimeoutSec = Math.max(2, Math.min(30, Math.round(Number(timeoutSeconds ?? defaultTimeout) || 8)));
+  const defaultLang = String(config.get('voice.stt.language', config.get('voice.language', 'ko-KR')) || 'ko-KR');
+  const safeLang = String(language || defaultLang).replace(/[^a-zA-Z0-9-]/g, '') || 'ko-KR';
+  const customSttCmd = (process.env.BRAIN_STT_CMD || String(config.get('voice.stt.cmd', '') || '')).trim();
 
   if (isTestEnvironment() && !customCommandRunner) {
     return {
@@ -417,14 +728,26 @@ export async function getVoiceStatusAsync(): Promise<{
   activeTrackedSessions: number;
   liveHooksRegistered: number;
   lastKillSwitch: KillSwitchRecord | null;
+  channels: {
+    desktopLocalSpeak: boolean;
+    telegramInboundStt: boolean;
+    telegramOutboundVoiceSupported: boolean;
+    telegramOutboundVoiceReply: string;
+    telegramBlockLocalSpeakerFallback: boolean;
+    slackOutboundVoiceReply: string;
+    discordOutboundVoiceReply: string;
+    configuredTtsProvider: string;
+    allowSilentCloudFallback: boolean;
+  };
 }> {
   const platform = os.platform();
   const ttsProvider = platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak';
   const cloudStt = detectConfiguredCloudSttProvider();
-  const sttProvider = process.env.BRAIN_STT_CMD?.trim()
+  const configuredSttCmd = (process.env.BRAIN_STT_CMD || String(config.get('voice.stt.cmd', '') || '')).trim();
+  const sttProvider = configuredSttCmd
     ? 'custom-stt'
     : cloudStt || (platform === 'win32' ? 'windows-sapi-stt' : 'unconfigured');
-  const fileSttProvider = process.env.BRAIN_STT_CMD?.trim() || process.env.BRAIN_WHISPER_CMD?.trim()
+  const fileSttProvider = configuredSttCmd || process.env.BRAIN_WHISPER_CMD?.trim()
     ? 'local-stt'
     : cloudStt || 'unconfigured';
 
@@ -436,6 +759,17 @@ export async function getVoiceStatusAsync(): Promise<{
     activeTrackedSessions: activeSessionControllers.size,
     liveHooksRegistered: liveStopCallbacks.size,
     lastKillSwitch,
+    channels: {
+      desktopLocalSpeak: config.get('voice.channels.desktop.allowLocalSpeak', true) !== false,
+      telegramInboundStt: config.get('voice.channels.telegram.inboundStt', true) !== false,
+      telegramOutboundVoiceSupported: true,
+      telegramOutboundVoiceReply: String(config.get('voice.channels.telegram.outboundVoiceReply', 'disabled')),
+      telegramBlockLocalSpeakerFallback: config.get('voice.channels.telegram.blockLocalSpeakerFallback', true) !== false,
+      slackOutboundVoiceReply: String(config.get('voice.channels.slack.outboundVoiceReply', 'disabled')),
+      discordOutboundVoiceReply: String(config.get('voice.channels.discord.outboundVoiceReply', 'disabled')),
+      configuredTtsProvider: String(config.get('voice.tts.provider', 'browser:local')),
+      allowSilentCloudFallback: Boolean(config.get('voice.safety.allowSilentCloudFallback', false)),
+    },
   };
 }
 
@@ -449,6 +783,7 @@ defaultSessionRuntime.setAbortHooks({
 
 export default {
   speakAsync,
+  synthesizeAudioFileAsync,
   listenOnceAsync,
   transcribeAudioFileAsync,
   analyzeVideoFileAsync,

@@ -1,12 +1,13 @@
-// src/commands/setup-wizard.ts
+// src/wizards/setup-commands.ts
 // Setup Wizard & Environment Variable Slash Commands: /setup, /env
 
 import os from 'os';
 import config from '../infra/config/index.js';
 import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/paths.js';
 import modelManager from '../models/index.js';
-import { verifyGatewayConnection } from '../cli/gateway-wizard.js';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
+import { verifyGatewayConnection } from './gateway-wizard.js';
+import { listWizards } from './registry.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from '../commands/types.js';
 
 export const setupHandler: SlashCommandHandler = {
   name: 'setup',
@@ -21,16 +22,32 @@ export const setupHandler: SlashCommandHandler = {
       return {
         output: `=== ⚙️ Brain Setup Wizard ===\n` +
           `Select an option number to configure your agent harness:\n\n` +
-          `[1] 🤖 AI Model Selection & 3-Stage Pipeline\n` +
-          `[2] 🔑 API Key Status & Setup\n` +
-          `[3] 👤 Agent Profile Switching\n` +
-          `[4] 📋 Autonomous Planning Mode (Plan Mode)\n` +
-          `[5] 🎯 Task-Specialized Models (Coding/Vision/Reasoning)\n` +
-          `[6] 🛠️ Advanced Developer Settings\n` +
-          `[7] 📄 .env Environment Variables & Onboarding (/env)\n` +
-          `[8] 🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n` +
-          `[9] 💾 Storage & Drive Paths (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n\n` +
-          `👉 Usage: /setup <number> (e.g. /setup 1) | Interactive onboarding: brain init | Gateway wizard: brain gateway setup`,
+          `[1]  🤖 AI Model Selection & 3-Stage Pipeline\n` +
+          `[2]  🔑 API Key Status & Setup (14 Built-in Providers)\n` +
+          `[3]  👤 Agent Profile Switching\n` +
+          `[4]  📋 Autonomous Planning Mode (Plan Mode)\n` +
+          `[5]  🎯 Task-Specialized Models & Multi-Modal Feature Slots\n` +
+          `[6]  🛠️ Advanced Developer & Model Catalog Settings\n` +
+          `[7]  📄 .env Environment Variables & Onboarding (/env)\n` +
+          `[8]  🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n` +
+          `[9]  💾 Storage & Drive Paths (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n` +
+          `[10] 🎙️ Unified Voice & Outbound Reply Settings (STT / TTS / Channel Policy)\n\n` +
+          `👉 Usage: /setup <number> (e.g. /setup 1, /setup 10) | Wizards list: /setup wizards | Terminal: brain wizard`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (step === 'wizards' || step === 'list') {
+      const rows = listWizards()
+        .map(
+          (w) =>
+            `• [${w.id}] ${w.title}\n` +
+            `   ├ ${w.description}\n` +
+            `   └ CLI: ${w.cliInvocation}${w.slashInvocation ? ` | Slash: ${w.slashInvocation}` : ''}`
+        )
+        .join('\n');
+      return {
+        output: `=== 🧙 Registered Interactive Wizards ===\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -146,22 +163,25 @@ export const setupHandler: SlashCommandHandler = {
     }
 
     if (step === '5') {
+      if ((args[1] || '').toLowerCase() === 'feature' || (args[1] || '').toLowerCase() === 'features') {
+        return runner.handleSlashCommand(session, args.length > 2 ? `/model feature ${args.slice(2).join(' ')}` : '/model feature');
+      }
       return runner.handleSlashCommand(session, args[1] ? `/model specialize ${args.slice(1).join(' ')}` : '/model specialize');
     }
 
     if (step === '6') {
       return {
-        output: `=== 🛠️ Advanced Developer Settings (Custom Options) ===\n` +
+        output: `=== 🛠️ Advanced Developer & Model Catalog Settings ===\n` +
           `Commands for developers to customize beyond the default presets:\n\n` +
-          `• Sync vendor specs:/model sync [vendor] [--dry-run] [--no-add-new] [--prune]\n` +
-          `• Manage endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
-          `• Register model:   /model add <id> <endpoint> <modelName> [contextWindow]\n` +
-          `• Remove model:     /model remove <id>\n` +
-          `• Model info:       /model info <id>\n` +
-          `• Get config:       /config get <key>\n` +
-          `• Set config:       /config set <key> <value>\n` +
-          `• List all config:  /config list\n` +
-          `• Set .env var:     /env set <KEY> <VALUE>`,
+          `• Sync vendor specs: /model sync [vendor] [--dry-run] [--no-add-new] [--prune]\n` +
+          `• Enrich metadata:   /model enrich [id|--missing] [--web] [--dry-run]\n` +
+          `• Filter by kind:    /model list --kind <chat|stt|tts|embedding|decision|world-model>\n` +
+          `• Feature slots:     /model feature [stt|tts|embedding|imageGen|video|realtime|decision|worldModel] [id|auto]\n` +
+          `• Override type:     /model set-type <id> <kind>\n` +
+          `• Manage endpoints:  /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
+          `• Register/Remove:   /model add <id> <ep> <modelName> | /model remove <id> | /model info <id>\n` +
+          `• Sync ~/.brain:     /update sync\n` +
+          `• Config / .env:     /config [list|get|set|schema] | /env set KEY=VALUE`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -230,6 +250,48 @@ export const setupHandler: SlashCommandHandler = {
       };
     }
 
+    if (step === '10' || step === 'voice' || step === 'tts' || step === 'stt') {
+      const sub = (args[1] || '').toLowerCase();
+      const val = (args[2] || '').trim();
+      if (sub === 'tts' && val) {
+        config.setPersistent('voice.tts.provider', val);
+        return { output: `✅ Unified TTS provider saved: voice.tts.provider = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      if (sub === 'stt' && val) {
+        config.setPersistent('voice.stt.provider', val);
+        return { output: `✅ Unified STT provider saved: voice.stt.provider = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      if ((sub === 'telegram' || sub === 'slack' || sub === 'discord') && val) {
+        if (val !== 'disabled' && val !== 'on-request' && val !== 'mirror-voice') {
+          return { output: `❌ Invalid voice reply mode '${val}'. Allowed: disabled | on-request | mirror-voice`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+        config.setPersistent(`voice.channels.${sub}.outboundVoiceReply`, val);
+        return { output: `✅ Outbound voice reply policy saved: voice.channels.${sub}.outboundVoiceReply = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+
+      const ttsProv = config.get('voice.tts.provider', 'os:local');
+      const ttsVoice = config.get('voice.tts.voice', 'auto');
+      const sttProv = config.get('voice.stt.provider', 'auto');
+      const tgMode = config.get('voice.channels.telegram.outboundVoiceReply', 'disabled');
+      const slMode = config.get('voice.channels.slack.outboundVoiceReply', 'disabled');
+      const dcMode = config.get('voice.channels.discord.outboundVoiceReply', 'disabled');
+      const silentCloud = config.get('voice.safety.allowSilentCloudFallback', false);
+      return {
+        output: `=== 🎙️ Unified Voice & Outbound Reply Settings ===\n` +
+          `• TTS Provider       : ${ttsProv} (voice: ${ttsVoice})\n` +
+          `• STT Provider       : ${sttProv}\n` +
+          `• Telegram Reply     : ${tgMode}\n` +
+          `• Slack Reply        : ${slMode}\n` +
+          `• Discord Reply      : ${dcMode}\n` +
+          `• Silent Cloud FB    : ${silentCloud ? 'ON' : 'OFF (Protected)'}\n\n` +
+          `👉 Quick update:\n` +
+          `  • /setup 10 tts <os:local|edge-tts|openai|gemini|custom>\n` +
+          `  • /setup 10 stt <auto|local-cmd|groq|openai|gemini>\n` +
+          `  • /setup 10 telegram <disabled|on-request|mirror-voice>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     return { output: `Unknown setup option: ${step}\nType /setup to view the menu.`, stats: { apiCalls: 0, tokens: 0 } };
   },
 };
@@ -266,21 +328,60 @@ export const envHandler: SlashCommandHandler = {
       };
     }
 
+    if (sub === 'check' || sub === 'status') {
+      const status = config.getEnvStatus(true);
+      const aiSet = status.variables.filter((v) => v.category === 'providers' && v.secret && v.isSet);
+      const gwSet = status.variables.filter((v) => v.category === 'gateway' && v.secret && v.isSet);
+      return {
+        output: `=== 🔍 .env Readiness Summary ===\n` +
+          `• File Path       : ${status.envPath} (${status.exists ? 'Exists' : 'Not created'})\n` +
+          `• AI Providers    : ${aiSet.length > 0 ? aiSet.map((v) => `${v.key} (${v.value})`).join(', ') : 'None configured'}\n` +
+          `• Gateways        : ${gwSet.length > 0 ? gwSet.map((v) => v.key).join(', ') : 'None configured'}\n` +
+          `• Onboarding Need : ${status.needsOnboarding ? 'Yes (run brain init or /key)' : 'No (Ready)'}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'set') {
-      const envKey = args[1];
-      const envVal = args.slice(2).join(' ');
-      if (!envKey || envVal === undefined || envVal === '') {
+      const rest = args.slice(1);
+      if (rest.length === 0) {
         return {
-          output: `Usage: /env set <KEY> <VALUE>\n` +
+          output: `Usage: /env set <KEY> <VALUE>  OR  /env set KEY1=VAL1 KEY2=VAL2\n` +
             `Examples:\n` +
             `  • /env set GEMINI_API_KEY AIzaSy...\n` +
-            `  • /env set OPENROUTER_API_KEY sk-or-...\n` +
+            `  • /env set GROQ_API_KEY=gsk_... DEEPSEEK_API_KEY=sk-...\n` +
             `  • /env set PORT 3199\n` +
-            `  • /env set TELEGRAM_BOT_TOKEN 123456:ABC...`,
+            `  • /env set TELEGRAM_BOT_TOKEN=123456:ABC... TELEGRAM_CHAT_ID=999888777`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       try {
+        if (rest[0].includes('=')) {
+          const batch: Record<string, string> = {};
+          for (const token of rest) {
+            const eqIdx = token.indexOf('=');
+            if (eqIdx <= 0) continue;
+            const k = token.slice(0, eqIdx).trim();
+            const v = token.slice(eqIdx + 1).trim();
+            if (k && v !== '') batch[k] = v;
+          }
+          if (Object.keys(batch).length === 0) {
+            return { output: `Usage: /env set KEY1=VAL1 [KEY2=VAL2 ...]`, stats: { apiCalls: 0, tokens: 0 } };
+          }
+          const res = config.setEnvVariablesBatch(batch);
+          return {
+            output: `✅ [.env Batch Saved & Applied]\n` +
+              `• Variables: ${res.updatedKeys.join(', ')}\n` +
+              `• File:      ${res.envPath}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+
+        const envKey = rest[0];
+        const envVal = rest.slice(1).join(' ');
+        if (!envKey || envVal === '') {
+          return { output: `Usage: /env set <KEY> <VALUE>  OR  /env set KEY=VALUE`, stats: { apiCalls: 0, tokens: 0 } };
+        }
         const res = config.setEnvVariable(envKey, envVal);
         return {
           output: `✅ [.env Saved & Applied]\n` +
@@ -328,8 +429,9 @@ export const envHandler: SlashCommandHandler = {
         onboardingBanner +
         renderGroup('providers', '1. 🔑 AI Model Provider API Keys') +
         renderGroup('gateway', '2. 🤖 24/7 Autonomous Assistant & Gateway') +
-        renderGroup('server', '3. 🌐 Web Server & Agent Backend') +
-        renderGroup('custom', '4. 🧩 Custom Environment Variables') +
+        renderGroup('voice', '3. 🎙️ Voice, STT & TTS Configuration') +
+        renderGroup('server', '4. 🌐 Web Server & Agent Backend') +
+        renderGroup('custom', '5. 🧩 Custom Environment Variables') +
         `👉 Commands:\n` +
         `  • Set/update variable: /env set <KEY> <VALUE> (e.g., /env set GEMINI_API_KEY AIza...)\n` +
         `  • Remove variable:     /env unset <KEY>\n` +

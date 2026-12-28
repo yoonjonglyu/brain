@@ -144,6 +144,66 @@ function readEnvFileKey(filePath, keyNames) {
   return '';
 }
 
+const UNIFIED_VOICE_FIELD_MAP = Object.freeze({
+  YONGYEON_TTS_PROVIDER: { brainEnv: 'BRAIN_TTS_PROVIDER', settingsPath: ['voice', 'tts', 'provider'] },
+  YONGYEON_TTS_VOICE: { brainEnv: 'BRAIN_TTS_VOICE', settingsPath: ['voice', 'tts', 'voice'] },
+  YONGYEON_TTS_URL: { brainEnv: 'BRAIN_TTS_URL', settingsPath: ['voice', 'tts', 'url'] },
+  YONGYEON_TTS_PROTOCOL: { brainEnv: 'BRAIN_TTS_PROTOCOL', settingsPath: ['voice', 'tts', 'protocol'] },
+  YONGYEON_TTS_MODEL: { brainEnv: 'BRAIN_TTS_MODEL', settingsPath: ['voice', 'tts', 'model'] },
+  YONGYEON_TTS_CMD: { brainEnv: 'BRAIN_TTS_CMD', settingsPath: ['voice', 'tts', 'cmd'] },
+  YONGYEON_TTS_API_KEY: { brainEnv: 'BRAIN_TTS_API_KEY', settingsPath: null },
+});
+
+function readNestedJsonString(filePath, keyPath) {
+  try {
+    if (!fs.existsSync(filePath)) return '';
+    let cur = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    for (const seg of keyPath) {
+      if (!cur || typeof cur !== 'object') return '';
+      cur = cur[seg];
+    }
+    return typeof cur === 'string' ? cur.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+function normalizeSharedProviderValue(name, val) {
+  if (name !== 'YONGYEON_TTS_PROVIDER') return val;
+  if (val === 'gemini') return 'gemini-tts';
+  if (val === 'os:local') return process.platform === 'win32' ? 'windows-sapi' : 'browser:local';
+  if (val === 'disabled') return 'silent';
+  return val;
+}
+
+// Read only operator-owned voice configuration; a model API key never enables remote TTS automatically.
+// Precedence: YONGYEON_TTS_* (env / ~/.brain/.env) -> BRAIN_TTS_* (env / ~/.brain/.env) -> ~/.brain/config/settings.json (voice.tts.*)
+export function readTtsSetting(name, env = process.env) {
+  if (!/^YONGYEON_TTS_[A-Z_]+$/.test(name)) return '';
+  if (Object.prototype.hasOwnProperty.call(env, name)) {
+    return normalizeSharedProviderValue(name, String(env[name] || '').trim());
+  }
+  const home = env.BRAIN_HOME || path.join(os.homedir(), '.brain');
+  const envFilePath = path.join(home, '.env');
+  const fromLegacyEnvFile = readEnvFileKey(envFilePath, [name]).trim();
+  if (fromLegacyEnvFile) return normalizeSharedProviderValue(name, fromLegacyEnvFile);
+
+  const mapped = UNIFIED_VOICE_FIELD_MAP[name];
+  if (mapped?.brainEnv) {
+    if (Object.prototype.hasOwnProperty.call(env, mapped.brainEnv)) {
+      const val = String(env[mapped.brainEnv] || '').trim();
+      if (val) return normalizeSharedProviderValue(name, val);
+    }
+    const fromSharedEnvFile = readEnvFileKey(envFilePath, [mapped.brainEnv]).trim();
+    if (fromSharedEnvFile) return normalizeSharedProviderValue(name, fromSharedEnvFile);
+  }
+  if (mapped?.settingsPath) {
+    const fromSettings = readNestedJsonString(path.join(home, 'config', 'settings.json'), mapped.settingsPath);
+    if (fromSettings) return normalizeSharedProviderValue(name, fromSettings);
+  }
+  return '';
+}
+
 function resolveGeminiApiKey() {
   const direct = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   if (direct) return direct;
@@ -219,8 +279,8 @@ function detectWindowsSapi() {
 
 function probeProviders() {
   if (cachedProbe) return cachedProbe;
-  const customUrl = Boolean(String(process.env.YONGYEON_TTS_URL || '').trim());
-  const customCmd = Boolean(String(process.env.YONGYEON_TTS_CMD || '').trim());
+  const customUrl = Boolean(readTtsSetting('YONGYEON_TTS_URL'));
+  const customCmd = Boolean(readTtsSetting('YONGYEON_TTS_CMD'));
   const geminiKey = resolveGeminiApiKey();
   const edgeCmd = detectEdgeTtsCmd();
   const windowsSapi = detectWindowsSapi();
@@ -236,14 +296,14 @@ function probeProviders() {
 
 export function getTtsStatus() {
   const probe = probeProviders();
-  const provider = process.env.YONGYEON_TTS_PROVIDER || 'browser:local';
+  const provider = readTtsSetting('YONGYEON_TTS_PROVIDER') || 'browser:local';
   const available = Boolean({
     'custom-url': probe.customUrl, 'custom-cmd': probe.customCmd,
     'gemini-tts': probe.geminiKey, 'edge-tts': probe.edgeCmd,
     'windows-sapi': probe.windowsSapi, 'browser:local': true,
   }[provider]);
   const voice = provider === 'gemini-tts' ? DEFAULT_GEMINI_VOICE
-    : provider === 'edge-tts' ? DEFAULT_EDGE_VOICE : process.env.YONGYEON_TTS_VOICE || 'default';
+    : provider === 'edge-tts' ? DEFAULT_EDGE_VOICE : readTtsSetting('YONGYEON_TTS_VOICE') || 'default';
 
   return {
     available,
@@ -384,24 +444,40 @@ function setCache(key, val) {
   }
 }
 
-async function synthesizeCustomUrl(text, { voice, rate, timeoutMs }) {
-  const url = String(process.env.YONGYEON_TTS_URL || '').trim();
+export function buildCustomTtsRequest(text, { voice, rate, env = process.env } = {}) {
+  const url = readTtsSetting('YONGYEON_TTS_URL', env);
   if (!url) return null;
-  const chosenVoice = voice || process.env.YONGYEON_TTS_VOICE || 'default';
+  const endpoint = new URL(url);
+  if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) throw new Error('Invalid Custom TTS URL');
+  const chosenVoice = voice || readTtsSetting('YONGYEON_TTS_VOICE', env) || 'default';
+  const speed = Number.isFinite(Number(rate)) ? Number(rate) : 1.0;
   const headers = { 'Content-Type': 'application/json', Accept: 'audio/*' };
-  if (process.env.YONGYEON_TTS_API_KEY) {
-    headers.Authorization = `Bearer ${process.env.YONGYEON_TTS_API_KEY}`;
+  const apiKey = readTtsSetting('YONGYEON_TTS_API_KEY', env);
+  if (apiKey) {
+    if (endpoint.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname)) throw new Error('Custom TTS credentials require HTTPS or loopback');
+    headers.Authorization = `Bearer ${apiKey}`;
   }
+  const protocol = readTtsSetting('YONGYEON_TTS_PROTOCOL', env) || 'generic';
+  let body;
+  if (protocol === 'openai-compatible') {
+    const model = readTtsSetting('YONGYEON_TTS_MODEL', env);
+    if (!model) throw new Error('Custom TTS model is required for openai-compatible protocol');
+    body = { model, input: text, voice: chosenVoice, speed, response_format: 'wav' };
+  } else if (protocol === 'generic') {
+    body = { input: text, text, voice: chosenVoice, speed };
+  } else throw new Error('Unsupported Custom TTS protocol');
+  return { url: endpoint.href, headers, body, voice: chosenVoice };
+}
+
+async function synthesizeCustomUrl(text, { voice, rate, timeoutMs }) {
+  const req = buildCustomTtsRequest(text, { voice, rate });
+  if (!req) return null;
+  const { url, headers, body, voice: chosenVoice } = req;
   const res = await fetch(url, {
     method: 'POST',
     redirect: 'error',
     headers,
-    body: JSON.stringify({
-      input: text,
-      text,
-      voice: chosenVoice,
-      speed: Number.isFinite(Number(rate)) ? Number(rate) : 1.0,
-    }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`Custom TTS URL returned HTTP ${res.status}`);
@@ -413,7 +489,7 @@ async function synthesizeCustomUrl(text, { voice, rate, timeoutMs }) {
 }
 
 async function synthesizeCustomCmd(text, { timeoutMs }) {
-  const rawCmd = String(process.env.YONGYEON_TTS_CMD || '').trim();
+  const rawCmd = readTtsSetting('YONGYEON_TTS_CMD');
   if (!rawCmd) return null;
   const outPath = makeTempFile('wav');
   try {
@@ -441,7 +517,7 @@ async function synthesizeCustomCmd(text, { timeoutMs }) {
       provider: 'custom-cmd',
       contentType: detectAudioContentType(buf),
       buffer: buf,
-      voice: process.env.YONGYEON_TTS_VOICE || 'custom',
+      voice: readTtsSetting('YONGYEON_TTS_VOICE') || 'custom',
     };
   } finally {
     safeUnlink(outPath);
@@ -499,10 +575,11 @@ async function synthesizeGeminiTts(text, apiKey, { voice, emotion = 'idle', lang
 }
 
 async function synthesizeEdgeTts(text, edgeCmd, { voice, rate, pitch, timeoutMs }) {
+  const configuredVoice = readTtsSetting('YONGYEON_TTS_VOICE');
   const chosenVoice = VALID_EDGE_VOICES.has(voice)
     ? voice
-    : process.env.YONGYEON_TTS_VOICE && VALID_EDGE_VOICES.has(process.env.YONGYEON_TTS_VOICE)
-    ? process.env.YONGYEON_TTS_VOICE
+    : configuredVoice && VALID_EDGE_VOICES.has(configuredVoice)
+    ? configuredVoice
     : DEFAULT_EDGE_VOICE;
   const effRate = rate === undefined || rate === null || Number(rate) === 1.0 ? 1.04 : rate;
   const effPitch = pitch === undefined || pitch === null || Number(pitch) === 1.0 ? 1.12 : pitch;
@@ -605,7 +682,7 @@ export async function synthesizeSpeech({
   }
 
   const resolvedLang = lang === 'en' || lang === 'ko' ? lang : undefined;
-  const selected = resolveTtsSelection({ voice, forceProvider, configuredProvider: process.env.YONGYEON_TTS_PROVIDER,
+  const selected = resolveTtsSelection({ voice, forceProvider, configuredProvider: readTtsSetting('YONGYEON_TTS_PROVIDER'),
     rate, pitch, emotion, text: cleanText });
   const { voiceName, emotion: cleanEmotion } = selected;
   const cacheKey = resolvedLang ? `${selected.key}|${resolvedLang}` : selected.key;

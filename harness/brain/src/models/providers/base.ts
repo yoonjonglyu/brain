@@ -5,6 +5,7 @@ import OpenAI from 'openai';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
+import { parseRateLimitHeaders, type ObservedRateLimits } from '../rate-limit-observer.js';
 
 export interface ProviderTokens {
   prompt: number;
@@ -36,6 +37,7 @@ export interface ProviderResponse {
     durationMs: number;
     tokens: ProviderTokens;
   };
+  rateLimits?: ObservedRateLimits;
 }
 
 export type ProviderStreamChunkCallback = (chunk: string) => void;
@@ -325,7 +327,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     const { timeoutMs, ...sdkConfig } = customConfig;
 
     return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
-      const response = await this.ai.chat.completions.create(
+      const apiPromise: any = this.ai.chat.completions.create(
         {
           model: this.modelName,
           messages: this.buildMessages(prompt, system, images),
@@ -334,6 +336,15 @@ export class OpenAICompatibleProvider implements ModelProvider {
         },
         { signal, ...(timeoutMs ? { timeout: timeoutMs } : {}) }
       );
+      let response: any;
+      let rateLimits: ObservedRateLimits | null = null;
+      if (typeof apiPromise?.withResponse === 'function') {
+        const wrapped = await apiPromise.withResponse();
+        response = wrapped.data;
+        rateLimits = parseRateLimitHeaders(wrapped.response?.headers);
+      } else {
+        response = await apiPromise;
+      }
 
       const choice = response.choices[0];
       if (choice?.finish_reason === 'length') {
@@ -354,6 +365,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
         text,
         modelId: this.modelName,
         metrics: { durationMs, tokens },
+        ...(rateLimits ? { rateLimits } : {}),
       };
     });
   }

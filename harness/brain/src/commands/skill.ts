@@ -1,7 +1,7 @@
 // src/commands/skill.ts
 // Skill & Tool Ecosystem Slash Commands: /skills, /skill-install, /skill-uninstall
 
-import FlagParser from '../core/utils/flag-parser.js';
+import FlagParser from '../infra/flag-parser.js';
 import skillLoader from '../core/skills/skill-loader.js';
 import skillInstaller from '../core/skills/skill-installer.js';
 import { listModifiedBundledSkills } from '../core/skills/skill-diff.js';

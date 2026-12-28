@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { createFaceTrackingSmoother, mapOpenXrToVrm } from './openxr-vrm-mapper.js';
 import { createMotionPlayer, fetchMotionLibrary } from './motion-player.js';
+import { attachAgentArchetypeKit, getAgentPersonality, getAgentVrmProportion } from './agent-vrm-kit.js';
 
 const EMOTE_CLIP_MAP = {
   wave: 'emote_greeting_bow',
@@ -94,7 +95,7 @@ function blendArmPose(a, b, w) {
 //   Phase 1 (7..14s):   orb_cradle      — raises right palm to cradle hovering jade spirit orb (aria-2d.png!)
 //   Phase 2 (14..20.5s): hands_front    — gently clasps both hands in front of waist
 //   Phase 3 (20.5..27s): sanctuary_gaze — poises right hand near collarbone while gazing around
-function computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor = 0) {
+function computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor = 0, archetypePersonality = null) {
   const s = armSign;
   const breath = motion ? Math.sin(elapsed * 1.95) : 0;
   const sway = motion ? Math.sin(elapsed * 0.72) : 0;
@@ -220,7 +221,7 @@ function computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor = 0
   let headY = motion ? Math.sin(elapsed * 0.42) * 0.12 : 0;
   let headZ = motion ? Math.sin(elapsed * 0.65) * 0.045 + 0.025 * s : 0.025 * s;
 
-  if (motion) {
+  if (motion && !archetypePersonality) {
     const cycleLen = 27.0;
     const t = elapsed % cycleLen;
     const wCradle = smoothstep01(6.0, 7.6, t) * (1 - smoothstep01(12.6, 14.2, t));
@@ -244,6 +245,52 @@ function computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor = 0
       R = blendArmPose(R, gazeR, wGaze);
       headY = THREE.MathUtils.lerp(headY, Math.sin(elapsed * 0.55) * 0.24, wGaze);
       headX = THREE.MathUtils.lerp(headX, -0.04 * fwdZ, wGaze);
+    }
+  } else if (motion && archetypePersonality) {
+    // Distinct per-LLM-archetype idle stance so companions never look like synchronized clones
+    const st = archetypePersonality.stance;
+    const phaseW = 0.55 + 0.35 * Math.sin(elapsed * 0.45);
+    headZ += (archetypePersonality.headTilt || 0) * s;
+    if (st === 'scribe_read' || st === 'abyssal_calm') {
+      L = blendArmPose(L, frontL, phaseW * 0.85);
+      R = blendArmPose(R, frontR, phaseW * 0.85);
+    } else if (st === 'cyber_focus' || st === 'astral_poise') {
+      L = blendArmPose(L, gazeL, phaseW * 0.72);
+      R = blendArmPose(R, gazeR, phaseW * 0.78);
+      headY = THREE.MathUtils.lerp(headY, Math.sin(elapsed * 0.35) * 0.16, 0.6);
+    } else if (st === 'gemini_cheeky') {
+      // Safe playful pose using full createArmPose (never partial object -> avoids NaN bone rotations)
+      // Right hand softly lifted near cheek/collarbone (same verified sign convention as gazeR), left hand relaxed
+      const cheekyR = createArmPose(
+        (-0.04 - breath * 0.015) * s,
+        (0.26 + micro * 0.02) * s,
+        0.54 * s,
+        (-1.02 + breath * 0.02) * s,
+        0,
+        (1.66 + micro * 0.03) * s,
+        0,
+        0.14 * s,
+        0.16 * s,
+        -0.1 * s,
+        0.22
+      );
+      L = blendArmPose(L, gazeL, 0.55);
+      R = blendArmPose(R, cheekyR, 0.78 + 0.12 * Math.sin(elapsed * 0.7));
+      headY = THREE.MathUtils.lerp(headY, 0.14 * s * Math.sin(elapsed * 0.65), 0.5);
+      headX = THREE.MathUtils.lerp(headX, -0.04 * fwdZ, 0.4);
+    } else if (st === 'starlight_gaze' || st === 'crystal_cheer') {
+      L = blendArmPose(L, cradleL, phaseW * 0.65);
+      R = blendArmPose(R, cradleR, phaseW * 0.75);
+      headY = THREE.MathUtils.lerp(headY, 0.14 * s * Math.sin(elapsed * 0.5), 0.5);
+    } else if (st === 'zephyr_ready') {
+      L.uaZ += -0.14 * s;
+      L.laY -= 0.45 * s;
+      R.uaZ += 0.14 * s;
+      R.laY += 0.45 * s;
+    } else {
+      // wanderer_ease
+      L.uaZ += -0.06 * s;
+      R = blendArmPose(R, gazeR, phaseW * 0.45);
     }
   }
 
@@ -862,6 +909,28 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
     stars.push(star);
   }
 
+  // Soft jade point light radiating from the Spirit Orb onto Aria's face, hair & outfit
+  const orbLight = new THREE.PointLight(0x62f5e0, 0.48, 2.6, 1.8);
+  orbGroup.add(orbLight);
+
+  // Track GLB emissive materials so setTheme(isNight) also updates Blender-crafted kit parts
+  const kitEmissiveMats = [];
+  let lastIsNight = false;
+  const registerKitEmissive = (rootObj) => {
+    if (!rootObj) return;
+    rootObj.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m && m.emissive && m.emissive.getHex() > 0 && typeof m.emissiveIntensity === 'number') {
+          const base = Math.max(0.28, m.emissiveIntensity);
+          kitEmissiveMats.push({ mat: m, dayI: base, nightI: Math.min(2.2, base * 1.75) });
+          m.emissiveIntensity = lastIsNight ? Math.min(2.2, base * 1.75) : base;
+        }
+      }
+    });
+  };
+
   // Upgrade sculpted dragon accessories asynchronously from Blender-crafted /models/aria_dragon_kit.glb
   // (keeps procedural meshes as instant zero-latency fallback).
   const kitLoader = new GLTFLoader();
@@ -887,6 +956,8 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
           kitHornR.rotation.copy(oldHornB.rotation);
           headAcc.remove(oldHornA, oldHornB);
           headAcc.add(kitHornL, kitHornR);
+          registerKitEmissive(kitHornL);
+          registerKitEmissive(kitHornR);
         }
       }
       if (headNode && kitHairpin && hairpinRef) {
@@ -895,18 +966,21 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
         headAcc.remove(hairpinRef);
         headAcc.add(kitHairpin);
         hairpinRef = kitHairpin;
+        registerKitEmissive(kitHairpin);
       }
       if (hipsNode && kitTail) {
         for (const ch of [...tailRoot.children]) tailRoot.remove(ch);
         // Flip Z relative to VRM normalized bone forward so the dragon tail sweeps strictly BEHIND Aria's back
         kitTail.scale.set(leftX, 1, fwdZ);
         tailRoot.add(kitTail);
+        registerKitEmissive(kitTail);
       }
       if (kitOrb) {
         for (const ch of [...orbGroup.children]) {
-          if (!stars.includes(ch)) orbGroup.remove(ch);
+          if (!stars.includes(ch) && ch !== orbLight) orbGroup.remove(ch);
         }
         orbGroup.add(kitOrb);
+        registerKitEmissive(kitOrb);
       }
     })
     .catch(() => {
@@ -916,10 +990,15 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
   return {
     refs: { hornTipRef, hairpinRef, bunRef, tailRoot, tailTipRef, orbGroup },
     setTheme(isNight) {
+      lastIsNight = Boolean(isNight);
       hornMat.emissiveIntensity = isNight ? 0.92 : 0.52;
       jadeMat.emissiveIntensity = isNight ? 0.65 : 0.34;
       tailMat.emissiveIntensity = isNight ? 0.5 : 0.26;
       orbCoreMat.emissiveIntensity = isNight ? 2.1 : 1.45;
+      orbLight.intensity = isNight ? 1.15 : 0.48;
+      for (const entry of kitEmissiveMats) {
+        entry.mat.emissiveIntensity = isNight ? entry.nightI : entry.dayI;
+      }
     },
     update(dt, elapsed, { isWalking, activeEmote, reducedMotion, orbFocus = 0 }) {
       const motion = reducedMotion ? 0 : 1;
@@ -962,7 +1041,7 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
   };
 }
 
-export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme = 'light', showDragonAccessories = true } = {}) {
+export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme = 'light', showDragonAccessories = true, archetypeId = null } = {}) {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
 
@@ -981,7 +1060,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   const gltf = await loader.loadAsync(url);
   const vrm = gltf.userData?.vrm || null;
   const group = new THREE.Group();
-  group.name = vrm ? 'aria-avatar-vrm' : 'aria-avatar-glb';
+  group.name = vrm ? (archetypeId ? `agent-avatar-vrm-${archetypeId}` : 'aria-avatar-vrm') : 'aria-avatar-glb';
 
   const modelRoot = vrm ? vrm.scene : gltf.scene;
   if (vrm) {
@@ -1006,6 +1085,20 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   group.add(modelRoot);
   groundAndScale(modelRoot);
 
+  // Differentiate companion VRM proportions by LLM archetype (re-grounded cleanly at y=0)
+  const agentProp = !showDragonAccessories && archetypeId ? getAgentVrmProportion(archetypeId) : null;
+  if (agentProp) {
+    modelRoot.scale.set(
+      modelRoot.scale.x * agentProp.widthScale,
+      modelRoot.scale.y * agentProp.heightScale,
+      modelRoot.scale.z * agentProp.widthScale
+    );
+    const scaledBox = new THREE.Box3().setFromObject(modelRoot);
+    if (Number.isFinite(scaledBox.min.y)) {
+      modelRoot.position.y -= scaledBox.min.y;
+    }
+  }
+
   // Measure final height for head/nameplate fallback
   const finalBox = new THREE.Box3().setFromObject(modelRoot);
   const avatarHeight = Math.max(1.2, finalBox.max.y - finalBox.min.y || TARGET_HEIGHT);
@@ -1027,6 +1120,12 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   const dragonAcc = vrm && showDragonAccessories
     ? attachAriaDragonAccessories(vrm, group, avatarHeight, basis)
     : null;
+
+  // LLM-gijinka bone-mounted 3D signature kit & personality profile for companion agent VRMs
+  const agentKit = vrm && !showDragonAccessories && archetypeId
+    ? attachAgentArchetypeKit(vrm, group, avatarHeight, basis, archetypeId, theme)
+    : null;
+  const agentPersonality = !showDragonAccessories && archetypeId ? getAgentPersonality(archetypeId) : null;
 
   // Optional LookAt target for VRM eyes & head
   const lookTargetObj = new THREE.Object3D();
@@ -1068,17 +1167,51 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       .catch(() => {});
   }
 
-  // Gentle shadow/MToon adaptation on night/light toggle
+  // Sanctuary ink-wash MToon shadow tone & parametric rim-light adaptation on night/light toggle
+  const inkShadeDay = new THREE.Color(0x6e8588);
+  const inkShadeNight = new THREE.Color(0x284752);
+  const rimAccentHex = agentProp?.rimColor ?? 0x62e8d4;
+  const rimDayColor = new THREE.Color(rimAccentHex).lerp(new THREE.Color(0xffffff), 0.35);
+  const rimNightColor = new THREE.Color(rimAccentHex);
+
   function setTheme(nextTheme) {
     const isNight = nextTheme === 'night';
     dragonAcc?.setTheme(isNight);
+    agentKit?.setTheme(isNight);
     if (!vrm) return;
     vrm.scene.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
-        if (m.isMToonMaterial && 'shadeColorFactor' in m) {
-          m.needsUpdate = false;
+        if (m.isMToonMaterial) {
+          if (!m.userData) m.userData = {};
+          const matName = `${obj.name || ''} ${m.name || ''}`;
+          const isFaceOrEye = /face|skin|eye|brow|lash/i.test(matName);
+          if (m.shadeColorFactor?.isColor) {
+            if (!m.userData.__yyBaseShade) {
+              m.userData.__yyBaseShade = m.shadeColorFactor.clone();
+            }
+            m.shadeColorFactor
+              .copy(m.userData.__yyBaseShade)
+              .lerp(isNight ? inkShadeNight : inkShadeDay, isNight ? (isFaceOrEye ? 0.18 : 0.34) : (isFaceOrEye ? 0.06 : 0.14));
+          }
+          // Subtle anime rim-light (stronger on hair/outfit, gentle on face)
+          if (m.parametricRimColorFactor?.isColor) {
+            if (!m.userData.__yyBaseRim) {
+              m.userData.__yyBaseRim = m.parametricRimColorFactor.clone();
+            }
+            const rimStrength = isFaceOrEye ? (isNight ? 0.22 : 0.12) : (isNight ? 0.52 : 0.28);
+            m.parametricRimColorFactor
+              .copy(m.userData.__yyBaseRim)
+              .lerp(isNight ? rimNightColor : rimDayColor, rimStrength);
+          }
+          if (typeof m.parametricRimFresnelPowerFactor === 'number') {
+            m.parametricRimFresnelPowerFactor = isFaceOrEye ? 5.6 : 3.8;
+          }
+          if (typeof m.parametricRimLiftFactor === 'number') {
+            m.parametricRimLiftFactor = isFaceOrEye ? 0.06 : (isNight ? 0.22 : 0.12);
+          }
+          m.needsUpdate = true;
         }
         if (m.emissiveIntensity !== undefined && isNight && m.emissive?.getHex?.() > 0) {
           m.emissiveIntensity = Math.max(0.25, m.emissiveIntensity);
@@ -1089,6 +1222,8 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   setTheme(theme);
 
   function update(dt, elapsed, opts = {}) {
+    // Invalid clocks must never poison animated transforms with NaN.
+    if (!Number.isFinite(dt) || !Number.isFinite(elapsed)) return;
     const {
       targetPos,
       playerPos,
@@ -1244,6 +1379,12 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
             setExpr(mgr, ['happy', 'joy'], 0.42);
           } else if (effectiveExpr === 'observing') {
             setExpr(mgr, ['relaxed', 'fun'], 0.32);
+          } else if (agentPersonality) {
+            // Distinct baseline VRM expression per LLM archetype
+            const ex = agentPersonality.expr || {};
+            if (ex.fun) setExpr(mgr, ['fun'], ex.fun);
+            if (ex.happy) setExpr(mgr, ['happy', 'joy'], ex.happy);
+            if (ex.relaxed) setExpr(mgr, ['relaxed'], ex.relaxed);
           } else {
             // Warm soft idle smile matching aria-2d.png
             setExpr(mgr, ['fun'], 0.25);
@@ -1371,8 +1512,9 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
           reducedMotion,
           orbFocus: clipSample.orbFocus,
         });
+        agentKit?.update(dt, elapsed, { isWalking: false, reducedMotion });
       } else {
-      const idle = computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor);
+      const idle = computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor, agentPersonality);
       const poseAlpha = smoothFactor(activeEmote || isWalking ? 9.5 : 6.2, dt);
 
       let L = idle.L;
@@ -1540,6 +1682,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       // Update VRM SpringBone physics, LookAt, ExpressionManager & Humanoid
       vrm.update(dt);
       dragonAcc?.update(dt, elapsed, { isWalking, activeEmote, reducedMotion, orbFocus });
+      agentKit?.update(dt, elapsed, { isWalking, reducedMotion });
       }
     } else {
       // Standard GLB fallback animation
@@ -1572,6 +1715,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
         else if (pos) triangles += pos.count / 3;
       }
     });
+    const meta = vrm?.meta || null;
     return {
       kind: vrm ? 'vrm' : 'glb',
       format,
@@ -1582,6 +1726,13 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       hasExpressions: Boolean(vrm?.expressionManager),
       motionClipCount: motionPlayer.listClips().length,
       activeMotionClip: motionPlayer.getState().activeClipId,
+      vrmMeta: meta
+        ? {
+            specVersion: meta.metaVersion === '0' ? '0.x' : '1.0',
+            title: meta.name || meta.title || null,
+            license: meta.licenseUrl || meta.licenseName || null,
+          }
+        : null,
     };
   }
 
@@ -1630,6 +1781,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
 
   function dispose() {
     dragonAcc?.dispose();
+    agentKit?.dispose();
     if (mixer) mixer.stopAllAction();
     if (vrm) {
       try {

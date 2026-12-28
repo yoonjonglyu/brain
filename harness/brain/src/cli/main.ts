@@ -9,7 +9,7 @@ import readline from 'readline';
 import runner from '../core/engine/runner.js';
 import '../composition/bootstrap.js';
 import config from '../infra/config/index.js';
-import FlagParser from '../core/utils/flag-parser.js';
+import FlagParser from '../infra/flag-parser.js';
 import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state/index.js';
@@ -136,15 +136,43 @@ Subcommands:
       (subCmd === 'env' && args[1]?.toLowerCase() === 'wizard') ||
       (subCmd === 'setup' && (args.length === 1 || args[1]?.toLowerCase() === 'wizard'))
     ) {
-      const { runInteractiveEnvWizard } = await import('./env-wizard.js');
-      await runInteractiveEnvWizard();
+      const { runWizard } = await import('../wizards/index.js');
+      await runWizard('init');
       process.exit(0);
     }
 
     // 0-b. brain setup gateway (Hermes-style gateway setup wizard)
     if (subCmd === 'setup' && (args[1]?.toLowerCase() === 'gateway' || args[1]?.toLowerCase() === 'gw')) {
-      const { runInteractiveGatewayWizard } = await import('./gateway-wizard.js');
-      await runInteractiveGatewayWizard();
+      const { runWizard } = await import('../wizards/index.js');
+      await runWizard('gateway');
+      process.exit(0);
+    }
+
+    // 0-c. brain wizard [list|init|gateway] (Unified wizard registry CLI)
+    if (subCmd === 'wizard' || subCmd === 'wizards') {
+      const { listWizards, resolveWizardId, runWizard } = await import('../wizards/index.js');
+      const target = (args[1] || 'list').toLowerCase();
+      if (target === 'list' || target === '--help' || target === '-h') {
+        console.log('\n=== 🧙 Brain Interactive Wizards ===');
+        for (const w of listWizards()) {
+          console.log(`  • [${w.id}] ${w.title}`);
+          console.log(`     ├ ${w.description}`);
+          console.log(`     └ Run: brain wizard ${w.id}  (or: ${w.cliInvocation})`);
+        }
+        console.log('');
+        process.exit(0);
+      }
+      const resolved = resolveWizardId(target);
+      if (!resolved) {
+        const ids = listWizards().map((w) => w.id).join(', ');
+        console.error(`❌ Unknown wizard '${target}'. Available: ${ids}`);
+        process.exit(1);
+      }
+      if (resolved === 'gateway') {
+        await runWizard('gateway');
+      } else {
+        await runWizard('init');
+      }
       process.exit(0);
     }
 
@@ -169,8 +197,8 @@ Subcommands:
           normalizedPlatform === 'telegram' || normalizedPlatform === 'slack' || normalizedPlatform === 'discord'
             ? normalizedPlatform
             : undefined;
-        const { runInteractiveGatewayWizard } = await import('./gateway-wizard.js');
-        await runInteractiveGatewayWizard({ initialPlatform });
+        const { runWizard } = await import('../wizards/index.js');
+        await runWizard('gateway', { initialPlatform });
         process.exit(0);
       }
       if (gwAction === 'foreground' || gwAction === 'run' || args.includes('--foreground') || args.includes('-f')) {
@@ -345,8 +373,8 @@ Subcommands:
       input.toLowerCase() === '/env wizard' ||
       input.toLowerCase() === '/setup wizard'
     ) {
-      const { runInteractiveEnvWizard } = await import('./env-wizard.js');
-      await runInteractiveEnvWizard(rl);
+      const { runWizard } = await import('../wizards/index.js');
+      await runWizard('init', rl);
       rl.setPrompt(ui.formatPrompt(ctx.session));
       rl.prompt();
       return;

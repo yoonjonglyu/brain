@@ -3,6 +3,7 @@
 // into an honest Hideout/Office snapshot for Zone Inspector Drawers.
 
 import { sanitizePublicText } from '../kernel/rules.js';
+import { projectBrainRoutineCards } from '../bridge/brain-bridge.js';
 
 const KNOWN_TASK_STATUSES = new Set([
   'queued',
@@ -28,6 +29,7 @@ export function buildOfficeProjection({
   overview = null,
   bridgeStatus = {},
   peers = [],
+  company = null,
   nowMs = Date.now(),
 } = {}) {
   const lastSyncedMs = bridgeStatus?.lastSyncedAt ? Date.parse(bridgeStatus.lastSyncedAt) : NaN;
@@ -135,6 +137,7 @@ export function buildOfficeProjection({
       : null,
     tasks,
     crons,
+    routineCards: projectBrainRoutineCards({ overview, bridgeStatus }),
     sessions,
     decision,
     peers: safePeers,
@@ -145,5 +148,6 @@ export function buildOfficeProjection({
     drives: Array.isArray(dollProfile?.drives) ? dollProfile.drives : [],
     dollState: dollProfile?.state || null,
     zones,
+    company: company || null,
   };
 }

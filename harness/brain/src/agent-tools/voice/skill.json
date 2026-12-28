@@ -114,6 +114,26 @@
       }
     },
     {
+      "name": "synthesizeAudioFileAsync",
+      "description": "Synthesize plain text into an audio buffer (WAV/MP3) for headless outbound delivery without playing on the host speaker or silently falling back to cloud TTS.",
+      "riskTier": 4,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Plain text to synthesize into speech audio."
+          },
+          "options": {
+            "type": "object",
+            "description": "Optional synthesis settings (provider, model, voice, rate, language)."
+          }
+        },
+        "required": ["text"]
+      }
+    },
+    {
       "name": "getVoiceStatusAsync",
       "description": "Inspect available local TTS/STT providers, active kill-switch status, and Phase 2 live-control prototype state.",
       "riskTier": 1,

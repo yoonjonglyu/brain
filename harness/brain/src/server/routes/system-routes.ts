@@ -4,7 +4,8 @@
 import http from 'http';
 import url from 'url';
 import { configuredLocale } from '../../infra/i18n/session-locale.js';
-import config from '../../infra/config/index.js';
+import config, { ENV_DEFINITIONS } from '../../infra/config/index.js';
+import { isLoopbackRequest, resolveAuthRequired, resolveServerToken, verifyAuth } from '../middleware/auth.js';
 import runner from '../../core/engine/runner.js';
 import modelManager from '../../models/index.js';
 import assistant from '../../modules/tasks/index.js';
@@ -65,7 +66,7 @@ export async function handleSystemRoutes(
       version: PACKAGE_VERSION,
       installMode: brainUpdater.detectInstallMode(),
       activeModel: modelManager.getActiveModelId(),
-      models: Array.from(modelManager.models.keys()),
+      models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
       profiles: runner.listProfiles().map((p: any) => p.profileId),
       agentBackend: 'ready',
       needsOnboarding: envStatus.needsOnboarding,
@@ -107,21 +108,71 @@ export async function handleSystemRoutes(
       success: true,
       ...envStatus,
       activeModel: modelManager.getActiveModelId(),
-      models: Array.from(modelManager.models.keys()),
+      models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
     });
     return true;
   }
 
+  // Strict guard for HTTP .env mutations: loopback-only + token auth + ENV_DEFINITIONS allowlist (excluding shell-exec keys)
+  const HTTP_ENV_EXEC_BLOCKLIST = new Set(['BRAIN_STT_CMD', 'BRAIN_TTS_CMD']);
+  const ALLOWED_HTTP_ENV_KEYS = new Set(
+    ENV_DEFINITIONS.map((d) => d.key).filter((k) => !HTTP_ENV_EXEC_BLOCKLIST.has(k))
+  );
+  const enforceEnvWriteSecurity = (): boolean => {
+    if (!isLoopbackRequest(req)) {
+      sendJson(res, 403, { error: 'Forbidden: /v1/env mutations are restricted to loopback (127.0.0.1 / ::1) requests.' });
+      return false;
+    }
+    const isTestBypass =
+      (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') &&
+      process.env.BRAIN_FORCE_AUTH !== 'true';
+    if (!isTestBypass) {
+      const token = resolveServerToken();
+      if (!verifyAuth(req, parsedUrl, token, true)) {
+        sendJson(res, 401, { error: 'Unauthorized: valid server token is required for /v1/env mutations.' });
+        return false;
+      }
+    } else if (resolveAuthRequired() && !verifyAuth(req, parsedUrl, resolveServerToken(), true)) {
+      sendJson(res, 401, { error: 'Unauthorized: valid server token is required for /v1/env mutations.' });
+      return false;
+    }
+    return true;
+  };
+
   // POST /v1/env
   if (pathname === '/v1/env' && method === 'POST') {
+    if (!enforceEnvWriteSecurity()) return true;
     const body = await parseJsonBody(req);
     try {
       if (body.init === true && !body.variables && !body.key) {
         config.ensureEnvTemplate();
       } else if (body.variables && typeof body.variables === 'object') {
-        config.setEnvVariablesBatch(body.variables);
+        const filtered: Record<string, string> = {};
+        const rejected: string[] = [];
+        for (const [k, v] of Object.entries(body.variables)) {
+          const normKey = String(k || '').trim().toUpperCase();
+          if (!ALLOWED_HTTP_ENV_KEYS.has(normKey)) {
+            rejected.push(normKey);
+          } else {
+            filtered[normKey] = String(v ?? '');
+          }
+        }
+        if (rejected.length > 0) {
+          sendJson(res, 403, {
+            error: `Disallowed .env key(s) via HTTP: ${rejected.join(', ')}. Configure shell/custom keys via CLI (/env set or brain init).`,
+          });
+          return true;
+        }
+        config.setEnvVariablesBatch(filtered);
       } else if (body.key) {
-        config.setEnvVariable(String(body.key), String(body.value ?? ''));
+        const normKey = String(body.key).trim().toUpperCase();
+        if (!ALLOWED_HTTP_ENV_KEYS.has(normKey)) {
+          sendJson(res, 403, {
+            error: `Disallowed .env key via HTTP: ${normKey}. Configure shell/custom keys via CLI (/env set or brain init).`,
+          });
+          return true;
+        }
+        config.setEnvVariable(normKey, String(body.value ?? ''));
       } else {
         sendJson(res, 400, { error: 'Provide "variables" object or "key"/"value" pair' });
         return true;
@@ -142,7 +193,7 @@ export async function handleSystemRoutes(
         success: true,
         ...envStatus,
         activeModel: modelManager.getActiveModelId(),
-        models: Array.from(modelManager.models.keys()),
+        models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
       });
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });
@@ -153,16 +204,23 @@ export async function handleSystemRoutes(
   // DELETE /v1/env/:key
   const envDeleteMatch = pathname.match(/^\/v1\/env\/([^/]+)$/);
   if (envDeleteMatch && method === 'DELETE') {
-    const targetKey = decodeURIComponent(envDeleteMatch[1]);
+    if (!enforceEnvWriteSecurity()) return true;
+    const targetKey = decodeURIComponent(envDeleteMatch[1]).trim().toUpperCase();
+    if (!ALLOWED_HTTP_ENV_KEYS.has(targetKey)) {
+      sendJson(res, 403, {
+        error: `Disallowed .env key deletion via HTTP: ${targetKey}. Manage shell/custom keys via CLI (/env unset).`,
+      });
+      return true;
+    }
     try {
       config.unsetEnvVariable(targetKey);
       const envStatus = config.getEnvStatus(true);
       sendJson(res, 200, {
         success: true,
-        removed: targetKey.trim().toUpperCase(),
+        removed: targetKey,
         ...envStatus,
         activeModel: modelManager.getActiveModelId(),
-        models: Array.from(modelManager.models.keys()),
+        models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
       });
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });

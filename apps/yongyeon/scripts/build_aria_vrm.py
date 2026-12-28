@@ -520,7 +520,7 @@ def recolor_shoes(im: Image.Image) -> Image.Image:
 
 
 def tune_mtoon_materials(jc: dict) -> None:
-    """Tune VRM/MToon material multipliers for crisp silver-mint-navy anime shading."""
+    """Tune VRM/MToon material multipliers for crisp silver-mint-navy anime shading & jade rim-light."""
     vrm = jc.get("extensions", {}).get("VRM", {})
     mat_props = vrm.get("materialProperties", [])
     mats = jc.get("materials", [])
@@ -528,15 +528,19 @@ def tune_mtoon_materials(jc: dict) -> None:
     for i, mp in enumerate(mat_props):
         name = mats[i].get("name", "") if i < len(mats) else ""
         vp = mp.setdefault("vectorProperties", {})
+        fp = mp.setdefault("floatProperties", {})
 
         if "HairBack" in name or "Hair_00_HAIR_01" in name:
             vp["_Color"] = [1.0, 1.0, 1.0, 1.0]
-            vp["_ShadeColor"] = [0.74, 0.86, 0.91, 1.0]
-            vp["_RimColor"] = [0.58, 0.95, 0.89, 1.0]
-            vp["_OutlineColor"] = [0.22, 0.30, 0.38, 1.0]
+            vp["_ShadeColor"] = [0.72, 0.85, 0.91, 1.0]
+            vp["_RimColor"] = [0.52, 0.96, 0.88, 1.0]
+            vp["_OutlineColor"] = [0.18, 0.27, 0.35, 1.0]
+            fp["_RimFresnelPower"] = 3.4
+            fp["_RimLift"] = 0.16
+            fp["_ShadeShift"] = -0.06
+            fp["_ShadeToony"] = 0.82
         elif "Hair_00_HAIR_02" in name:
             # Fully hide Shibu's baked orange 'P' hairpin so Aria's jade cloud hairpin is clean
-            fp = mp.setdefault("floatProperties", {})
             vp["_Color"] = [1.0, 1.0, 1.0, 0.0]
             vp["_ShadeColor"] = [1.0, 1.0, 1.0, 0.0]
             fp["_OutlineWidth"] = 0.0
@@ -548,27 +552,40 @@ def tune_mtoon_materials(jc: dict) -> None:
                 mats[i].setdefault("pbrMetallicRoughness", {})["baseColorFactor"] = [1.0, 1.0, 1.0, 0.0]
         elif "FaceBrow" in name:
             # Soft cool silver-slate eyebrows to harmonize with silver hair
-            vp["_Color"] = [0.48, 0.56, 0.66, 1.0]
-            vp["_ShadeColor"] = [0.35, 0.42, 0.52, 1.0]
+            vp["_Color"] = [0.46, 0.55, 0.65, 1.0]
+            vp["_ShadeColor"] = [0.33, 0.40, 0.50, 1.0]
         elif "FaceEyeline" in name or "FaceEyelash" in name:
             # Deep charcoal-navy eyelashes (replaces warm brown)
-            vp["_Color"] = [0.14, 0.17, 0.26, 1.0]
-            vp["_ShadeColor"] = [0.10, 0.13, 0.21, 1.0]
+            vp["_Color"] = [0.13, 0.16, 0.25, 1.0]
+            vp["_ShadeColor"] = [0.09, 0.12, 0.20, 1.0]
         elif "EyeIris" in name or "EyeHighlight" in name or "EyeWhite" in name:
             vp["_Color"] = [1.0, 1.0, 1.0, 1.0]
             vp["_ShadeColor"] = [0.95, 0.98, 1.0, 1.0]
+            fp["_RimLift"] = 0.0
         elif "Face_00_SKIN" in name or "Body_00_SKIN" in name:
             vp["_Color"] = [1.0, 1.0, 1.0, 1.0]
-            vp["_ShadeColor"] = [0.93, 0.86, 0.88, 1.0]
-            vp["_OutlineColor"] = [0.36, 0.25, 0.29, 1.0]
+            vp["_ShadeColor"] = [0.93, 0.85, 0.88, 1.0]
+            vp["_RimColor"] = [0.85, 0.96, 0.94, 1.0]
+            vp["_OutlineColor"] = [0.34, 0.24, 0.28, 1.0]
+            fp["_RimFresnelPower"] = 5.6
+            fp["_RimLift"] = 0.06
+            fp["_ShadeShift"] = -0.10
+            fp["_ShadeToony"] = 0.78
         elif "CLOTH" in name:
             vp["_Color"] = [1.0, 1.0, 1.0, 1.0]
             if "AccessoryNeck" in name:
-                vp["_ShadeColor"] = [0.58, 0.80, 0.82, 1.0]
-                vp["_RimColor"] = [0.55, 0.96, 0.90, 1.0]
+                vp["_ShadeColor"] = [0.56, 0.79, 0.82, 1.0]
+                vp["_RimColor"] = [0.52, 0.96, 0.90, 1.0]
+                fp["_RimFresnelPower"] = 3.2
+                fp["_RimLift"] = 0.18
             else:
-                vp["_ShadeColor"] = [0.64, 0.70, 0.82, 1.0]
-            vp["_OutlineColor"] = [0.10, 0.14, 0.22, 1.0]
+                vp["_ShadeColor"] = [0.62, 0.69, 0.82, 1.0]
+                vp["_RimColor"] = [0.38, 0.72, 0.76, 1.0]
+                fp["_RimFresnelPower"] = 4.0
+                fp["_RimLift"] = 0.12
+            vp["_OutlineColor"] = [0.09, 0.13, 0.21, 1.0]
+            fp["_ShadeShift"] = -0.05
+            fp["_ShadeToony"] = 0.85
 
 
 def update_vrm_meta(jc: dict) -> None:

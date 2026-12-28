@@ -32,7 +32,7 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
   const generated = useMemo(() => {
     const bin = osChoice === 'windows' ? 'brain.cmd' : 'brain';
     const cmds: string[] = [
-      'npm install -g ryuis-brain@2.1.0',
+      'npm install -g ryuis-brain@2.1.1',
       `${bin} init`,
       `${bin} doctor`,
     ];

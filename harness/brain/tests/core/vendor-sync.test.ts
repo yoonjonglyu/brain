@@ -23,7 +23,7 @@ const {
 } = await import('../../src/models/vendor-sync.js');
 const { FallbackRouter } = await import('../../src/models/fallback-router.js');
 const { default: modelManager } = await import('../../src/models/index.js');
-const { default: FlagParser } = await import('../../src/core/utils/flag-parser.js');
+const { default: FlagParser } = await import('../../src/infra/flag-parser.js');
 const { default: runner } = await import('../../src/core/engine/runner.js');
 const { executeSlashCommand } = await import('../../src/core/engine/slash-commands.js');
 const { default: stateManager } = await import('../../src/infra/state/index.js');
@@ -156,7 +156,7 @@ test('syncVendorCatalogEngine supports all 5 vendor protocols and handles unreac
         ],
       });
     }
-    if (urlStr === 'https://openrouter.ai/api/v1/models') {
+    if (urlStr.startsWith('https://openrouter.ai/api/v1/models')) {
       return makeJsonResponse({
         data: [
           {
@@ -236,7 +236,12 @@ test('syncVendorCatalogEngine supports all 5 vendor protocols and handles unreac
   assert.strictEqual(nextState.modelSettings['openrouter-deepseek-deepseek-chat-v3'].capabilities.supportsVision, true);
   assert.ok(nextState.modelSettings['claude-sonnet-4-20250514']);
   assert.ok(nextState.modelSettings['nvidia-meta-llama-3.3-70b-instruct']);
-  assert.strictEqual(nextState.modelSettings['nvidia-nvidia-nvclip'], undefined);
+  // Model Taxonomy v2 syncs non-chat models with explicit kind metadata instead of dropping them
+  assert.strictEqual(
+    (nextState.modelSettings['text-embedding-004'] || nextState.modelSettings['google-text-embedding-004'])?.kind,
+    'embedding'
+  );
+  assert.notStrictEqual(nextState.modelSettings['nvidia-nvidia-nvclip']?.kind, 'chat');
   assert.strictEqual(nextState.modelSettings['ollama-qwen2.5-14b'].contextWindow, 32768);
   assert.strictEqual(nextState.modelSettings['ollama-qwen2.5-14b'].isLocal, true);
 

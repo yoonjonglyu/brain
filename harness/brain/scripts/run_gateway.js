@@ -125,8 +125,8 @@ function resolveGatewayEntry() {
 }
 
 function resolveGatewayWizardEntry() {
-  const distWizard = path.join(PROJECT_ROOT, 'dist', 'src', 'cli', 'gateway-wizard.js');
-  const tsWizard = path.join(PROJECT_ROOT, 'src', 'cli', 'gateway-wizard.ts');
+  const distWizard = path.join(PROJECT_ROOT, 'dist', 'src', 'wizards', 'gateway-wizard.js');
+  const tsWizard = path.join(PROJECT_ROOT, 'src', 'wizards', 'gateway-wizard.ts');
   let useTs = false;
   if (fs.existsSync(tsWizard)) {
     if (!fs.existsSync(distWizard)) {

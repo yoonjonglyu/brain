@@ -21,6 +21,14 @@ export const AppConfigSchema = z.object({
     gemini: z.string().optional(),
     nvidia: z.string().optional(),
     openrouter: z.string().optional(),
+    groq: z.string().optional(),
+    deepseek: z.string().optional(),
+    xai: z.string().optional(),
+    mistral: z.string().optional(),
+    together: z.string().optional(),
+    fireworks: z.string().optional(),
+    cerebras: z.string().optional(),
+    perplexity: z.string().optional(),
   }).passthrough().default({} as any),
 
   googleModels: z.object({
@@ -78,6 +86,70 @@ export const AppConfigSchema = z.object({
       botToken: z.string().optional(),
       channelId: z.string().optional(),
       allowedChannelIds: AllowedIdsSchema,
+    }).passthrough().default({} as any),
+  }).passthrough().default({} as any),
+
+  media: z.object({
+    sttProvider: z.enum(['auto', 'local', 'gemini', 'google', 'openai', 'groq', 'disabled']).default('auto'),
+    sttLanguage: z.string().default('ko-KR'),
+    sttCmd: z.string().optional(),
+    videoProvider: z.enum(['auto', 'gemini', 'google', 'disabled']).default('auto'),
+  }).passthrough().default({} as any),
+
+  voice: z.object({
+    enabled: z.boolean().default(false),
+    language: z.string().default('ko-KR'),
+    stt: z.object({
+      provider: z.enum(['auto', 'local', 'gemini', 'google', 'openai', 'groq', 'disabled']).default('auto'),
+      language: z.string().default('ko-KR'),
+      cmd: z.string().optional(),
+      timeoutSec: z.number().int().min(3).max(60).default(10),
+    }).passthrough().default({} as any),
+    tts: z.object({
+      provider: z.enum(['browser:local', 'os:local', 'edge-tts', 'custom', 'gemini', 'openai', 'disabled']).default('browser:local'),
+      voice: z.string().default('default'),
+      rate: z.number().min(-10).max(10).default(0),
+      url: z.string().optional(),
+      protocol: z.enum(['generic', 'openai']).default('generic'),
+      model: z.string().optional(),
+      cmd: z.string().optional(),
+    }).passthrough().default({} as any),
+    channels: z.object({
+      desktop: z.object({
+        speakerEnabled: z.boolean().default(true),
+        allowLocalSpeak: z.boolean().default(true),
+      }).passthrough().default({} as any),
+      telegram: z.object({
+        inboundStt: z.boolean().default(true),
+        outboundVoiceReply: z.enum(['disabled', 'on-request', 'mirror-voice']).default('disabled'),
+        outboundFormat: z.enum(['ogg-opus', 'mp3']).default('ogg-opus'),
+        blockLocalSpeakerFallback: z.boolean().default(true),
+      }).passthrough().default({} as any),
+      slack: z.object({
+        inboundStt: z.boolean().default(true),
+        outboundVoiceReply: z.enum(['disabled', 'on-request', 'mirror-voice']).default('disabled'),
+      }).passthrough().default({} as any),
+      discord: z.object({
+        inboundStt: z.boolean().default(true),
+        outboundVoiceReply: z.enum(['disabled', 'on-request', 'mirror-voice']).default('disabled'),
+      }).passthrough().default({} as any),
+      webCockpit: z.object({
+        liveStudioEnabled: z.boolean().default(false),
+        mode: z.enum(['ptt', 'vad']).default('ptt'),
+        inputSampleRate: z.number().int().default(16000),
+        outputSampleRate: z.number().int().default(24000),
+      }).passthrough().default({} as any),
+      yongyeon: z.object({
+        voiceEnabled: z.boolean().default(false),
+        idleMonologue: z.boolean().default(true),
+        lipSyncEnabled: z.boolean().default(true),
+      }).passthrough().default({} as any),
+    }).passthrough().default({} as any),
+    safety: z.object({
+      explicitOptInOnly: z.boolean().default(true),
+      allowSilentCloudFallback: z.boolean().default(false),
+      killSwitchEnabled: z.boolean().default(true),
+      bargeInKeywords: z.array(z.string()).default(['stop', 'cancel', '멈춰']),
     }).passthrough().default({} as any),
   }).passthrough().default({} as any),
 }).passthrough();

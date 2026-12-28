@@ -58,12 +58,20 @@ export class SlotInspector {
       return modelSettings.softBudget;
     }
 
-    // 4. Dynamically resolve from model capabilities (contextWindow, TPM limit, capacityClass)
-    const contextWindow = Number(modelSettings?.contextWindow ?? 0);
-    const hasContextWindow = Number.isFinite(contextWindow) && contextWindow > 0;
+    // 4. Dynamically resolve from model capabilities (contextWindow, maxOutputTokens, live/static TPM limit, capacityClass)
     const optCaps = (options as any)?.modelCapabilities;
+    const contextWindow = Number(modelSettings?.contextWindow ?? optCaps?.contextWindow ?? 0);
+    const hasContextWindow = Number.isFinite(contextWindow) && contextWindow > 0;
+    const maxOutputTokens = Number(modelSettings?.maxOutputTokens ?? optCaps?.maxOutputTokens ?? 0);
+    const hasMaxOutput = Number.isFinite(maxOutputTokens) && maxOutputTokens > 0;
+    const outputReserve = hasContextWindow
+      ? (hasMaxOutput ? Math.min(maxOutputTokens, Math.floor(contextWindow * 0.35)) : Math.floor(contextWindow * 0.15))
+      : 0;
+    const usableInputWindow = hasContextWindow ? Math.max(1024, contextWindow - outputReserve) : 0;
+
     const tpmLimit = Number(modelSettings?.capabilities?.tpmLimit ?? optCaps?.tpmLimit ?? modelSettings?.tpmLimit ?? 0);
     const hasTpmLimit = Number.isFinite(tpmLimit) && tpmLimit > 0;
+    const tpmCeiling = hasTpmLimit ? Math.floor(tpmLimit * 0.45) : Number.POSITIVE_INFINITY;
     const capacityClass = modelSettings?.capabilities?.capacityClass ?? optCaps?.capacityClass;
 
     const isLocalEndpoint =
@@ -73,14 +81,14 @@ export class SlotInspector {
 
     if (hasTpmLimit && tpmLimit <= 32000) {
       // Scale smoothly with real TPM capacity instead of clamping large-context models to 3500
-      const tpmTarget = Math.floor(tpmLimit * 0.45);
-      const windowCap = hasContextWindow ? Math.floor(contextWindow * 0.15) : tpmTarget;
-      return Math.max(tierSoftBudgets.tier2, Math.min(tpmTarget, windowCap));
+      const windowCap = hasContextWindow ? Math.floor(usableInputWindow * 0.18) : tpmCeiling;
+      return Math.max(tierSoftBudgets.tier2, Math.min(tpmCeiling, windowCap));
     }
 
     if (isLocalEndpoint) {
       if (hasContextWindow) {
-        return Math.min(12000, Math.max(tierSoftBudgets.local, Math.floor(contextWindow * 0.15)));
+        const localTarget = Math.min(16000, Math.max(tierSoftBudgets.local, Math.floor(usableInputWindow * 0.18)));
+        return Math.max(tierSoftBudgets.local, Math.min(localTarget, tpmCeiling));
       }
       return tierSoftBudgets.local;
     }
@@ -89,13 +97,18 @@ export class SlotInspector {
       const tier = modelSettings?.tier;
       const isFlagship = capacityClass === 'flagship' || (tier === 1 && contextWindow >= 200000);
       const isStandard = capacityClass === 'standard' || tier === 1 || contextWindow >= 128000;
+      let target: number;
       if (isFlagship) {
-        return Math.min(32000, Math.max(tierSoftBudgets.tier1, Math.floor(contextWindow * 0.12)));
+        target = Math.min(48000, Math.max(tierSoftBudgets.tier1, Math.floor(usableInputWindow * 0.12)));
+      } else if (isStandard) {
+        target = Math.min(20000, Math.max(tierSoftBudgets.tier1, Math.floor(usableInputWindow * 0.10)));
+      } else {
+        target = Math.min(10000, Math.max(tierSoftBudgets.tier2, Math.floor(usableInputWindow * 0.10)));
       }
-      if (isStandard) {
-        return Math.min(16000, Math.max(tierSoftBudgets.tier1, Math.floor(contextWindow * 0.10)));
+      if (hasTpmLimit) {
+        return Math.max(tierSoftBudgets.tier2, Math.min(target, tpmCeiling));
       }
-      return Math.min(10000, Math.max(tierSoftBudgets.tier2, Math.floor(contextWindow * 0.10)));
+      return target;
     }
 
     // 5. Fallback when only tier metadata is provided

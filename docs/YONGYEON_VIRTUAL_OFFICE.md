@@ -1,6 +1,6 @@
 # 용연 아지트 (Yongyeon Agent Company / Hideout & VRChat Gameplay)
 
-> **Status**: **Phase 1–4 Core Implemented** (Hideout Crew · Office Projection & Zone Drawers · Persistent Peer Gateway & 9-Tool MCP · Ed25519 Passports · Quest Board · Jade Orb Hunt)  
+> **Status**: **Phase 1–5 Implemented** (Hideout Crew · Office Projection & Zone Drawers · Persistent Peer Gateway & 9-Tool MCP · Ed25519 Passports · Quest Board · Jade Orb Hunt · **Phase 5 P0–P2 Company Ops: 3-Tier Permissions · Task Queue · Pre-Audit · Model-Switch · Skills/Routines · Browser MCP Vault Separation · Handovers · `/mobile` PWA**)
 > **Scope**: `apps/yongyeon` (독립 월드/아지트 레이어 — `harness/brain/src/` 변경 **0건**, 기존 단일 하네스 실행·권한·승인 경계 불변)  
 > **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](./GNM_INTEGRATION_REVIEW.md)
 
@@ -20,7 +20,7 @@
 
 ## 2. 6구역 아지트 공간 매핑
 
-| 구역 ID | 산사 명칭 | 아지트 / 컴퍼니 역할 | 주 상주 존재 | 신뢰 경계 |
+| 구역 ID | 신사 명칭 | 아지트 / 컴퍼니 역할 | 주 상주 존재 | 신뢰 경계 |
 | :--- | :--- | :--- | :--- | :--- |
 | `pond` | 용연 연못 | **중앙 광장 / 라운지** (스탠드업 모임 · 소셜 이모트 · 상태 거울) | `Aria`, 전체 모임 | Commons |
 | `craft` | 장인의 공방 | **개발·제작 스튜디오** (구현 · 빌드 · 유물 산출물) | `장인 카이` (`builder`) | Private |
@@ -132,7 +132,33 @@
 
 ---
 
-## 6. 기존 권위 경계 요약 (보존)
+## 6. Phase 5: 컴퍼니 운영 고도화 (Aside · OpenBot 패턴 통합)
+
+별도 브라우저나 네이티브 앱을 용연 안에 중복 구현하지 않고, **Aside**(웹 컨텍스트·권한·Skill/Routine·Vault 분리)와 **OpenBot**(작업 큐·컨텍스트 유지·모바일 승인 / 감사 선기록·핸드오버)의 핵심 패턴을 용연 컴퍼니 구조에 결합한다.
+
+| 단계 | 흡수 패턴 | 용연 반영 계층 | 핵심 범위 |
+| :--- | :--- | :--- | :--- |
+| **P0 (코어·DB · 구현 완료)** | OpenBot 작업 큐 · 감사 선기록 · Aside 권한 3단계 | `src/company/company-service.js`, `src/store/sqlite-store.js`, `src/server/http-server.js`, `canvas-stage.js` | 봇별 작업 큐(`queued`/`needs_approval`/`running`/`paused`/`succeeded`/`failed`/`cancelled`), 외부 도구 호출 전 감사 행(`pending`→`completed`/`failed`/`denied`) 선기록, 오피스 봇 카드 **권한 3단계**(`Read only` / `Guard` / `Full access`), `FallbackRouter` **모델 전환 노트** 타임라인 및 `/api/world/company/*` API·2D 컴퍼니 운영 패널 |
+| **P1 (하네스 연동 · 구현 완료)** | Aside Skill · Routine | `src/company/company-service.js`, `src/bridge/brain-bridge.js`, 공간 화이트보드 | 완료된 작업 절차를 `Skill`(목표·도구 제한·출력 형식)로 저장·추출·재실행(`/api/world/company/skills*`)하고, `harness/brain` 스케줄/cron을 읽기 전용 **Routine 카드**(`/api/world/company/routines`, `office.routineCards`)로 공간 화이트보드에 노출 |
+| **P2 (외부 확장·모바일 · 구현 완료)** | Aside 브라우저 MCP · OpenBot 모바일 승인 · 핸드오버 | `src/company/company-service.js`, `src/server/http-server.js`, `canvas-stage.js`, `mobile.html` | 외부 브라우저 MCP 레지스트리(`/api/world/company/browser-bridges`, 루프백/`stdio:` 전용 · `external_vault_only` Vault 분리), 로그인/2FA/캡차 **핸드오버 배지**(`control_requested`/`control_released`, 2D 봇 카드 배지 + 사람 전용 해제), 승인·핸드오버·음성 응답 전용 **경량 모바일 뷰(PWA)**(`/mobile`, `/mobile-manifest.json`) |
+
+### Phase 5 HTTP API & 모바일 PWA 요약
+
+| 메서드 | 경로 | 설명 |
+| :--- | :--- | :--- |
+| `GET` | `/api/world/company` | 봇 권한·큐·선기록 감사·모델 전환·Skill·핸드오버·브라우저 MCP 통합 스냅샷 |
+| `PUT` | `/api/world/company/bots/:botId/permission` | Aside 3단계 권한 설정 (`read_only` / `guard` / `full_access`) |
+| `POST` | `/api/world/company/queue` · `/queue/:taskId/transition` · `/bots/:botId/dequeue` | OpenBot 봇별 작업 큐 등록·승인·디큐·일시정지(컨텍스트 보존)·재개·완료·취소 |
+| `GET` / `POST` | `/api/world/company/audit` · `/model-switch` | 실행 전 선기록 감사 로그 조회 및 `FallbackRouter` 모델 전환 노트 기록 |
+| `GET/POST/DELETE` | `/api/world/company/skills` · `/skills/:id/run` | Aside Skill 저장·완료 작업 추출(`fromTaskId`)·재실행·삭제 |
+| `GET` | `/api/world/company/routines` | `harness/brain` 크론/스케줄 읽기 전용 Routine 카드 투영 |
+| `GET/POST` | `/api/world/company/handovers` · `/handovers/:id/release` | 로그인/2FA/캡차 핸드오버 요청(`control_requested`) 및 사람 전용 제어 반환(`control_released`) |
+| `GET/POST/DELETE` | `/api/world/company/browser-bridges` | 루프백/`stdio:` 외부 브라우저 MCP 레지스트리 (`external_vault_only`) |
+| `GET` | `/mobile` · `/mobile-manifest.json` | 승인·핸드오버·음성 응답 전용 경량 모바일 PWA |
+
+---
+
+## 7. 기존 권위 경계 요약 (보존)
 
 - Brain continues to own assignment, execution, permissions, approval, scheduling and persistence.
 - Each participant keeps its own memory, credentials, profile, tool permissions and budgets. Share only typed, sanitized, bounded context or artifacts — never raw memory databases, secret keys, or system prompts.

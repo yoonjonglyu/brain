@@ -16,7 +16,7 @@ import HarnessGateway from '../../src/gateway/index.js';
 import TelegramBotProvider, { formatMarkdownToTelegramHtml } from '../../src/gateway/providers/telegram.js';
 import { extractPlatformAndTarget, resolveGatewaySessionId } from '../../src/gateway/providers/types.js';
 import { loadGatewaySession } from '../../src/gateway.js';
-import { runInteractiveGatewayWizard, verifyGatewayConnection } from '../../src/cli/gateway-wizard.js';
+import { runInteractiveGatewayWizard, verifyGatewayConnection } from '../../src/wizards/gateway-wizard.js';
 import { PassThrough } from 'stream';
 
 let serverInstance: any = null;

@@ -14,7 +14,7 @@ import contextManager from '../context/context.js';
 import { parseLooseJsonArgs } from '../../protocol/parser.js';
 import { formatCompactToolArgs } from '../../protocol/builder.js';
 import orchestrator from '../skills/orchestrator.js';
-import FlagParser from '../utils/flag-parser.js';
+import FlagParser from '../../infra/flag-parser.js';
 import agentLoop from './agent-loop.js';
 import planCoordinator from './plan-coordinator.js';
 import { isReadOnlyShellCommand } from '../../guards/shell-guard.js';
@@ -123,16 +123,20 @@ export class BrainEngine {
     if (!taskModelOverride && explicitSession && pinnedModel) taskModelOverride = pinnedModel;
 
     // Task-specialized model routing (tag or auto-detection for [image], [coding], [reasoning], etc.)
+    const hasExplicitModelFlag = Boolean(parsedInput.flags.model);
     if (parsedInput.flags.task) {
       taskModelOverride = taskModelOverride || modelManager.getSpecializedModel(parsedInput.flags.task);
-    } else {
+    } else if (!hasExplicitModelFlag) {
+      const allowAutoSpecialized = !taskModelOverride &&
+        (modelManager.isAutoSpecializedEnabled ? modelManager.isAutoSpecializedEnabled() : true);
       const specializedMatch = modelManager.detectSpecializedTask
         ? modelManager.detectSpecializedTask(effectiveInput, {
-            allowAuto: modelManager.isAutoSpecializedEnabled ? modelManager.isAutoSpecializedEnabled() : true,
+            allowAuto: allowAutoSpecialized,
+            hasImages: Array.isArray((session.context as any)?.pendingImages) && (session.context as any).pendingImages.length > 0,
           })
         : null;
-      if (specializedMatch) {
-        taskModelOverride = taskModelOverride || specializedMatch.modelId;
+      if (specializedMatch && (specializedMatch.explicit || !taskModelOverride)) {
+        taskModelOverride = specializedMatch.modelId;
         effectiveInput = specializedMatch.cleanInput || effectiveInput;
         if (onProgress) {
           onProgress({

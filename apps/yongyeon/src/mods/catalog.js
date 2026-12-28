@@ -245,6 +245,13 @@ export class ModCatalogService {
       const inst = installedByMod.get(entry.modId) || null;
       const pin = pinByMod.get(entry.modId) || null;
       const ticketExpired = ent.ticket?.expiresAt ? nowMs > Date.parse(ent.ticket.expiresAt) : false;
+      let ticketValid = false;
+      if (ent.ticket) {
+        try {
+          this.verifyTicket(ent.ticket, { expectedSku: entry.sku });
+          ticketValid = true;
+        } catch {}
+      }
 
       items.push({
         sku: entry.sku,
@@ -265,6 +272,7 @@ export class ModCatalogService {
               issuedAt: ent.ticket.issuedAt,
               expiresAt: ent.ticket.expiresAt,
               expired: ticketExpired,
+              valid: ticketValid,
               digest: ent.ticket.digest,
             }
           : null,
@@ -293,17 +301,24 @@ export class ModCatalogService {
     const current = this._getEntitlementState(entry);
     const effectiveOrderId = orderId || `mock-ord-${crypto.randomBytes(6).toString('hex')}`;
 
-    // Idempotent unlock when repeating the same orderId on an already unlocked SKU
+    // Reusing the same authorized order is idempotent while its ticket is valid.
+    // A legacy/expired ticket can be renewed online for that same order.
     if (current.status === 'unlocked' && orderId && current.orderId === orderId && current.ticket) {
-      return {
-        ok: true,
-        idempotent: true,
-        sku: entry.sku,
-        modId: entry.modId,
-        status: 'unlocked',
-        orderId: current.orderId,
-        ticket: current.ticket,
-      };
+      const expectedDigest = this._resolveEntryDigest(entry);
+      try {
+        this.verifyTicket(current.ticket, { expectedSku: entry.sku, expectedDigest });
+        return {
+          ok: true,
+          idempotent: true,
+          sku: entry.sku,
+          modId: entry.modId,
+          status: 'unlocked',
+          orderId: current.orderId,
+          ticket: current.ticket,
+        };
+      } catch (err) {
+        if (![MOD_ERROR_CODES.ERR_MOD_TICKET_INVALID, MOD_ERROR_CODES.ERR_MOD_TICKET_EXPIRED].includes(err?.code)) throw err;
+      }
     }
 
     const ticket = this.issueDownloadTicket(entry.sku, {
@@ -362,7 +377,7 @@ export class ModCatalogService {
     }
 
     // Check if already installed locally (RFC §7: local runtime & offline use never DRM-blocked)
-    const existingInstall = this.modStore.getLatestInstallForMod(entry.modId);
+    const existingInstall = this.modStore.getLatestInstall(entry.modId);
     if (this.offlineMode) {
       if (!existingInstall) {
         throw createModError(
@@ -373,7 +388,7 @@ export class ModCatalogService {
       }
       let enableResult = null;
       if (enable) {
-        enableResult = this.modRegistry.enable(entry.modId);
+        enableResult = this.modRegistry.enable(entry.modId, { version: existingInstall.version, digest: existingInstall.digest });
       }
       return {
         ok: true,
@@ -401,7 +416,7 @@ export class ModCatalogService {
 
     let enableResult = null;
     if (enable) {
-      enableResult = this.modRegistry.enable(entry.modId);
+      enableResult = this.modRegistry.enable(entry.modId, { version: installed.version, digest: installed.packDigest });
     }
 
     return {

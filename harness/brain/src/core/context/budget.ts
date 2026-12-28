@@ -9,7 +9,7 @@ import modelManager from '../../models/index.js';
 import { resolveModelCapabilities } from '../../models/capabilities.js';
 import configManager from '../../infra/config/index.js';
 import cacheManager from '../../infra/cache/index.js';
-import { FlagParser } from '../utils/flag-parser.js';
+import { FlagParser } from '../../infra/flag-parser.js';
 import tokenEstimator from './budget/token-estimator.js';
 import slotInspector from './budget/slot-inspector.js';
 import { BudgetCompactor, CompactSessionResult, resolveModelCompactionPolicy, type ModelCompactionPolicy } from './budget/compactor.js';
@@ -162,6 +162,10 @@ export class ContextBudgetManager {
   } {
     const rawCache = (session?.context as any)?.cache;
     const rawLayer = (session?.context as any)?.layer;
+    const clonedLayer = {
+      ...(rawLayer && typeof rawLayer === 'object' ? rawLayer : {}),
+      ...(options.contextLayer && typeof options.contextLayer === 'object' ? options.contextLayer : {}),
+    };
     const workingSession: any = {
       ...session,
       context: {
@@ -172,7 +176,7 @@ export class ContextBudgetManager {
         ...((session?.context as any)?.hydratedToolMeta && typeof (session?.context as any).hydratedToolMeta === 'object'
           ? { hydratedToolMeta: { ...(session?.context as any).hydratedToolMeta } }
           : {}),
-        layer: rawLayer ? { ...rawLayer } : {},
+        layer: clonedLayer,
         ...(rawCache
           ? {
               cache: {
@@ -193,6 +197,7 @@ export class ContextBudgetManager {
       ...options,
       history: workingHistory,
       session: workingSession,
+      ...(options.contextLayer !== undefined ? { contextLayer: clonedLayer } : {}),
     };
     return { workingSession, workingHistory, workingOptions };
   }
@@ -247,10 +252,26 @@ export class ContextBudgetManager {
       this.autoDecayObservations(workingOptions.history, keepRecentObs);
     }
 
-    const effectiveSettings = activeSettings.capabilities ? activeSettings : { ...activeSettings, capabilities };
-    const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
+    const liveTpm = activeModelId && typeof (modelManager as any).getEffectiveTpmLimit === 'function'
+      ? Number((modelManager as any).getEffectiveTpmLimit(activeModelId) || 0)
+      : 0;
+    const mergedCapabilities = liveTpm > 0 && (!capabilities?.tpmLimit || liveTpm < capabilities.tpmLimit)
+      ? { ...capabilities, tpmLimit: liveTpm }
+      : capabilities;
+    workingOptions.modelCapabilities = mergedCapabilities;
+    const effectiveSettings = {
+      ...activeSettings,
+      capabilities: { ...(activeSettings.capabilities || {}), ...mergedCapabilities },
+      ...(liveTpm > 0 && !activeSettings.tpmLimit ? { tpmLimit: liveTpm } : {}),
+    };
+    const maxWindow = targetLimitOverride || activeSettings.contextWindow || mergedCapabilities?.contextWindow || this.config.defaultContextWindow;
+    const rawMaxOutput = Number(activeSettings.maxOutputTokens ?? mergedCapabilities?.maxOutputTokens ?? 0);
+    const outputHeadroom = Number.isFinite(rawMaxOutput) && rawMaxOutput > 0
+      ? Math.min(rawMaxOutput, Math.floor(maxWindow * 0.35))
+      : 0;
+    const usableInputWindow = outputHeadroom > 0 ? Math.max(2048, maxWindow - outputHeadroom) : maxWindow;
     const targetSoftBudget = this.resolveSoftBudget(effectiveSettings, workingOptions, flags);
-    const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
+    const hardwareLimit = Math.min(Math.floor(maxWindow * this.config.hardwareBudgetRatio), usableInputWindow);
     let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
     const activeGuards = workingOptions.guards || ['agent'];
@@ -356,11 +377,12 @@ export class ContextBudgetManager {
     workingSession: any,
     workingOptions: EnforceBudgetOptions,
     recompose: () => { system: string; user: string; tokens: number },
+    currentPrompt: { system: string; user: string },
     initialTokens: number,
     targetBudget: number,
     currentLevel: number
   ): { prompt: { system: string; user: string }; totalTokens: number; compactedLevel: number } {
-    let prompt = recompose();
+    let prompt: { system: string; user: string } = currentPrompt;
     let totalTokens = initialTokens;
     let compactedLevel = currentLevel;
 
@@ -369,22 +391,31 @@ export class ContextBudgetManager {
     if (totalTokens > targetBudget) {
       compactedLevel = 3;
       this._applyLevel3CacheEviction(workingSession);
-      this.compactor.evictUnusedHydratedTools(workingSession, 2);
+      if (this.compactor.evictUnusedHydratedTools(workingSession, 2) > 0) {
+        delete workingOptions.contextPlan;
+      }
       workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
       workingOptions.maxLtmChars = policy.l3LtmCapChars;
       if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > policy.l3LtmCapChars) {
         workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, policy.l3LtmCapChars);
       }
-      prompt = recompose();
-      totalTokens = prompt.tokens;
+      const next = recompose();
+      prompt = { system: next.system, user: next.user };
+      totalTokens = next.tokens;
     }
 
     // Level 4: Emergency Semantic Compaction (evict unused schemas first, protect in-turn tool paths/results)
     if (totalTokens > targetBudget) {
       compactedLevel = 4;
+      const beforeHydrated = Array.isArray(workingSession?.context?.hydratedTools) ? workingSession.context.hydratedTools.length : 0;
       this._applyLevel4Emergency(workingSession, workingOptions, policy);
-      prompt = recompose();
-      totalTokens = prompt.tokens;
+      const afterHydrated = Array.isArray(workingSession?.context?.hydratedTools) ? workingSession.context.hydratedTools.length : 0;
+      if (afterHydrated !== beforeHydrated) {
+        delete workingOptions.contextPlan;
+      }
+      const next = recompose();
+      prompt = { system: next.system, user: next.user };
+      totalTokens = next.tokens;
     }
 
     return { prompt: { system: prompt.system, user: prompt.user }, totalTokens, compactedLevel };
@@ -443,6 +474,7 @@ export class ContextBudgetManager {
       workingSession,
       workingOptions,
       recompose,
+      prompt,
       totalTokens,
       targetBudget,
       compactedLevel
@@ -497,13 +529,14 @@ export class ContextBudgetManager {
       return { system: next.system, user: next.user, tokens };
     };
 
+    const policy = resolveModelCompactionPolicy(this.config, workingOptions.modelCapabilities, prep.targetBudget);
     let compactedLevel = 1;
-    this._applyLevel1Offloading(workingHistory);
+    this._applyLevel1Offloading(workingHistory, policy);
     recompose();
 
     if (totalTokens > prep.targetBudget) {
       compactedLevel = 2;
-      this._applyLevel2Summarization(workingHistory, workingSession);
+      this._applyLevel2Summarization(workingHistory, workingSession, policy);
       recompose();
     }
 
@@ -511,6 +544,7 @@ export class ContextBudgetManager {
       workingSession,
       workingOptions,
       recompose,
+      prompt,
       totalTokens,
       prep.targetBudget,
       compactedLevel

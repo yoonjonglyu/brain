@@ -1,5 +1,5 @@
 // src/commands/session.ts
-// Session, Profile & Context Slash Commands: /profile, /switch, /status, /plan, /scene, /persona
+// Session, Profile & Context Slash Commands: /profile, /switch, /status, /plan, /scene, /rewind, /session
 
 import orchestrator from '../core/skills/orchestrator.js';
 import modelManager from '../models/index.js';
@@ -368,31 +368,6 @@ export const sceneHandler: SlashCommandHandler = {
     profileMemory.updateCurrentScene(activeProfileId, newScene);
     return {
       output: `🎬 Scene state for [${activeProfileId}] updated:\n"${newScene}"`,
-      stats: { apiCalls: 0, tokens: 0 },
-    };
-  },
-};
-
-export const personaHandler: SlashCommandHandler = {
-  name: 'persona',
-  description: 'Legacy bridge for profile and plan commands (/persona [plan|list|<id>])',
-  category: 'session',
-  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const sub = (args[0] || '').toLowerCase();
-    const runner = ctx.runner;
-    const session = ctx.session;
-
-    if (sub === 'plan') {
-      return runner.handleSlashCommand(session, '/plan');
-    }
-    if (sub === 'list') {
-      return runner.handleSlashCommand(session, '/profile list');
-    }
-    if (args.length > 0) {
-      return runner.handleSlashCommand(session, `/profile ${args[0]}`);
-    }
-    return {
-      output: `ℹ️ '/persona' has been unified into '/profile' and '/plan' in v2 architecture.\n• List profiles: /profile list\n• Switch profile: /profile <id>\n• Toggle plan mode: /plan`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

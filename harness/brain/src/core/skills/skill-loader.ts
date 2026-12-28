@@ -7,7 +7,7 @@ import path from 'path';
 import os from 'os';
 import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
-import FlagParser from '../utils/flag-parser.js';
+import FlagParser from '../../infra/flag-parser.js';
 import type { SkillCatalogSnapshot } from '../../protocol/renderers.js';
 import type { StandardSkill, StandardSkillMetadata, Session } from 'types';
 

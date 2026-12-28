@@ -622,6 +622,15 @@ Awaiting approval...`;
     return this.Providers[platform] || null;
   }
 
+  registerProvider(provider: { platform: GatewayPlatform; [key: string]: any }): void {
+    const platform = provider?.platform;
+    if (platform !== 'telegram' && platform !== 'slack' && platform !== 'discord') {
+      throw new Error(`Unsupported gateway provider platform: ${String(platform)}`);
+    }
+    this.Providers[platform] = provider as any;
+    this.hasProviders[platform] = true;
+  }
+
   async sendToPlatform(
     platform: GatewayPlatform,
     targetId: string | number,
@@ -659,6 +668,32 @@ Awaiting approval...`;
       });
     }
     return this.sendToPlatform(platform, targetId, caption || '[Photo attachment]');
+  }
+
+  async sendVoiceToPlatform(
+    platform: GatewayPlatform,
+    targetId: string | number,
+    voice: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const provider = this.getProvider(platform);
+    if (!provider) {
+      throw new Error(`Gateway provider '${platform}' is not configured`);
+    }
+    const callOptions = {
+      ...options,
+      chat_id: targetId,
+      channelId: String(targetId),
+      channel: String(targetId),
+    };
+    if (typeof provider.sendVoice === 'function') {
+      return provider.sendVoice(voice, caption, callOptions);
+    }
+    if (typeof provider.sendAudio === 'function') {
+      return provider.sendAudio(voice, caption, callOptions);
+    }
+    return this.sendToPlatform(platform, targetId, caption || '[Voice reply unavailable on this channel]');
   }
 
   async sendHitlToPlatform(

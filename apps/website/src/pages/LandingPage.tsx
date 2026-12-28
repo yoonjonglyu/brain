@@ -14,7 +14,7 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) => {
   const [copiedCmd, setCopiedCmd] = useState(false);
 
-  const installCmd = 'npm install -g ryuis-brain@2.1.0';
+  const installCmd = 'npm install -g ryuis-brain@2.1.1';
   const copyHeroCmd = async () => {
     try {
       await navigator.clipboard.writeText(installCmd);

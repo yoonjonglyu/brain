@@ -24,22 +24,24 @@ export function resolveModelCompactionPolicy(
   const isFlagship = cls === 'flagship';
   const isStandard = cls === 'standard';
   const budget = typeof targetBudget === 'number' && targetBudget > 0 ? targetBudget : 4000;
+  const budgetScale = Math.max(0.6, Math.min(2.5, budget / 8000));
+
+  const baseL1 = isFlagship ? 1400 : isStandard ? 700 : config.limits.l1MinObservationLength;
+  const dynamicL1 = Math.round(baseL1 * Math.min(1.8, Math.max(0.85, budgetScale)));
+  const baseL2Turns = isFlagship ? 6 : isStandard ? 4 : config.limits.l2PreserveTurns;
+  const extraTurns = budget >= 24000 ? 2 : budget >= 14000 ? 1 : 0;
+  const baseSummaryChars = isFlagship ? 8000 : isStandard ? 5000 : 3000;
+  const dynamicSummaryChars = Math.min(12000, Math.max(baseSummaryChars, Math.floor(budget * 0.45)));
+  const baseL4Chars = isFlagship ? 900 : isStandard ? 600 : 360;
+  const dynamicL4Chars = Math.min(1600, Math.max(baseL4Chars, Math.floor(budget * 0.06)));
 
   return {
-    l1MinObservationLength: isFlagship
-      ? Math.max(config.limits.l1MinObservationLength, 1400)
-      : isStandard
-        ? Math.max(config.limits.l1MinObservationLength, 700)
-        : config.limits.l1MinObservationLength,
-    l2PreserveTurns: isFlagship
-      ? Math.max(config.limits.l2PreserveTurns, 6)
-      : isStandard
-        ? Math.max(config.limits.l2PreserveTurns, 4)
-        : config.limits.l2PreserveTurns,
-    l2SummaryInputChars: isFlagship ? 8000 : isStandard ? 5000 : 3000,
-    l3LtmCapChars: Math.max(800, Math.min(4000, Math.floor(budget * 0.15))),
-    l4PreserveUserTurns: isFlagship || isStandard ? 2 : 1,
-    l4MaxOutputChars: isFlagship ? 900 : isStandard ? 600 : 360,
+    l1MinObservationLength: Math.max(config.limits.l1MinObservationLength, dynamicL1),
+    l2PreserveTurns: Math.max(config.limits.l2PreserveTurns, baseL2Turns + (isFlagship || isStandard ? extraTurns : 0)),
+    l2SummaryInputChars: dynamicSummaryChars,
+    l3LtmCapChars: Math.max(800, Math.min(4800, Math.floor(budget * 0.15))),
+    l4PreserveUserTurns: budget >= 20000 && isFlagship ? 3 : isFlagship || isStandard ? 2 : 1,
+    l4MaxOutputChars: dynamicL4Chars,
   };
 }
 

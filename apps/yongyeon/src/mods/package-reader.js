@@ -398,6 +398,7 @@ export function packModDirectory(dirPath, outPath) {
   fs.writeFileSync(finalOut, zipBuf);
 
   return {
+    ok: true,
     outPath: finalOut,
     bytes: zipBuf.length,
     packDigest: inspected.packDigest,

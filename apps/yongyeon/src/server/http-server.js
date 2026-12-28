@@ -19,6 +19,7 @@ import { createLiveStudioStore } from '../embodiment/live-studio.js';
 import { getTtsStatus, synthesizeSpeech } from '../voice/tts-engine.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
 import { createPassportAuthority } from '../peers/passport.js';
+import { createCompanyService } from '../company/company-service.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 import { MOD_ERROR_CODES } from '../mods/errors.js';
 import { ModStore } from '../mods/store.js';
@@ -26,7 +27,7 @@ import { ModRegistry } from '../mods/registry.js';
 import { ModGameplayRuntime } from '../mods/commands.js';
 import { ModCatalogService } from '../mods/catalog.js';
 import { CoopGamesEngine } from '../games/coop-games.js';
-import { createOwnerAuth } from '../mods/owner-auth.js';
+import { createOwnerAuth, deriveModCatalogSigningSecret } from '../mods/owner-auth.js';
 import { buildAssetResponseHeaders, detectSafeAssetMime, isValidAssetDigest } from '../mods/assets.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -467,6 +468,7 @@ export function createYongyeonServer({
   peerRateLimitPerMin = 20,
   peerMaxHops = 3,
   bridgeOptions = {},
+  agentVrmCacheDir = path.join(os.homedir(), '.cache', 'yongyeon', 'agents'),
 } = {}) {
   let lastUserActivityAt = Date.now();
   let ambientStepIndex = 0;
@@ -480,6 +482,17 @@ export function createYongyeonServer({
     maxMutationsPerMin: peerRateLimitPerMin,
     maxHops: peerMaxHops,
   });
+  const companyService = createCompanyService({ store: kernel.store });
+  const getCompanyBotIds = () => {
+    const ids = new Set();
+    for (const e of kernel.getState().entities || []) {
+      if (e.kind === 'agent_bot') ids.add(e.id);
+    }
+    for (const p of peerGateway.listPeers()) {
+      if (p?.botId) ids.add(p.botId);
+    }
+    return Array.from(ids);
+  };
   const passportAuthority = createPassportAuthority({ store: kernel.store });
   const ownerAuth = createOwnerAuth({ dbPath });
   const modStore = new ModStore({ db: kernel.store.db, dbPath });
@@ -489,7 +502,10 @@ export function createYongyeonServer({
   };
   const modRegistry = new ModRegistry({ modStore, getWorldContext: getModWorldCtx });
   const modRuntime = new ModGameplayRuntime({ modRegistry, modStore, getWorldContext: getModWorldCtx });
-  const modCatalog = new ModCatalogService({ db: kernel.store.db, modRegistry, modStore });
+  // The local mock catalog ticket key must survive server restarts.
+  // Derive a domain-separated key from the existing persisted owner credential.
+  const modCatalogSigningSecret = deriveModCatalogSigningSecret(ownerAuth);
+  const modCatalog = new ModCatalogService({ db: kernel.store.db, modRegistry, modStore, signingSecret: modCatalogSigningSecret });
   const coopGames = new CoopGamesEngine({ db: kernel.store.db });
   const avatarStore = createAvatarStore(dbPath);
   const agentAvatarStore = createAgentAvatarStore(dbPath);
@@ -796,7 +812,8 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/mods/catalog/offline' && method === 'POST') {
-        if (!requireModOwner(req, res)) return;
+        const auth = ownerAuth.verifyHeaders(req.headers);
+        if (!auth.ok) return sendJson(res, auth.status, { ok: false, error: auth.error });
         try {
           const body = await readJsonBody(req);
           const result = modCatalog.setOfflineMode(Boolean(body?.offline));
@@ -810,7 +827,8 @@ export function createYongyeonServer({
 
       const catalogActionMatch = pathname.match(/^\/api\/mods\/catalog\/([^/]+)\/(unlock|install|refund)$/);
       if (catalogActionMatch && method === 'POST') {
-        if (!requireModOwner(req, res)) return;
+        const auth = ownerAuth.verifyHeaders(req.headers);
+        if (!auth.ok) return sendJson(res, auth.status, { ok: false, error: auth.error });
         const sku = decodeURIComponent(catalogActionMatch[1]);
         const op = catalogActionMatch[2];
         try {
@@ -1373,8 +1391,304 @@ export function createYongyeonServer({
           overview: bridge.getLastOverview?.() || null,
           bridgeStatus: bridge.getStatus(),
           peers: peerGateway.listPeers(),
+          company: companyService.getSnapshot({ botIds: getCompanyBotIds() }),
         });
         sendJson(res, 200, { ok: true, office: projection });
+        return;
+      }
+
+      if (pathname === '/api/world/company' && method === 'GET') {
+        const botId = parsedUrl.searchParams.get('botId') || null;
+        const limit = Number(parsedUrl.searchParams.get('limit') || 40);
+        const company = companyService.getSnapshot({
+          botIds: getCompanyBotIds(),
+          botId,
+          limit,
+        });
+        sendJson(res, 200, { ok: true, company });
+        return;
+      }
+
+      const companyPermMatch = pathname.match(/^\/api\/world\/company\/bots\/([^/]+)\/permission$/);
+      if (companyPermMatch && method === 'PUT') {
+        const botId = decodeURIComponent(companyPermMatch[1]);
+        const body = await readJsonBody(req);
+        const result = companyService.setBotPermission(botId, body?.tier, {
+          updatedBy: body?.updatedBy || 'user',
+          note: body?.note || null,
+        });
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        broadcast('company', { kind: 'permission', botId, tier: result.permission.tier });
+        sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/queue' && method === 'POST') {
+        const body = await readJsonBody(req);
+        try {
+          const result = companyService.enqueueTask({
+            botId: body?.botId,
+            title: body?.title,
+            kind: body?.kind || 'mutate',
+            priority: body?.priority || 0,
+            context: body?.context || {},
+            provenance: body?.provenance || 'world-local',
+            createdBy: body?.createdBy || 'user',
+            preApprovedBy: body?.preApprovedBy || null,
+          });
+          if (!result.ok) {
+            const status = result.code === 'PERMISSION_DENIED' ? 403 : 400;
+            sendJson(res, status, result);
+            return;
+          }
+          broadcast('company', { kind: 'queue_enqueued', botId: result.task.botId, taskId: result.task.id });
+          sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Invalid queue task' });
+        }
+        return;
+      }
+
+      const companyTaskTransMatch = pathname.match(/^\/api\/world\/company\/queue\/([^/]+)\/transition$/);
+      if (companyTaskTransMatch && method === 'POST') {
+        const taskId = decodeURIComponent(companyTaskTransMatch[1]);
+        const body = await readJsonBody(req);
+        const result = companyService.transitionTask(taskId, {
+          action: body?.action,
+          actorId: body?.actorId || 'user',
+          note: body?.note || null,
+          resultSummary: body?.resultSummary ?? null,
+          errorSummary: body?.errorSummary ?? null,
+          contextPatch: body?.contextPatch || null,
+        });
+        if (!result.ok) {
+          const status = result.code === 'TASK_NOT_FOUND' ? 404 : result.code === 'PERMISSION_DENIED' || result.code === 'APPROVAL_FORBIDDEN' ? 403 : 400;
+          sendJson(res, status, result);
+          return;
+        }
+        broadcast('company', { kind: 'queue_transition', taskId, status: result.task.status });
+        sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        return;
+      }
+
+      const companyDequeueMatch = pathname.match(/^\/api\/world\/company\/bots\/([^/]+)\/dequeue$/);
+      if (companyDequeueMatch && method === 'POST') {
+        const botId = decodeURIComponent(companyDequeueMatch[1]);
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = companyService.dequeueNext(botId, { actorId: body?.actorId || 'user' });
+        if (!result.ok) {
+          const status = result.code === 'BOT_BUSY' ? 409 : result.code === 'PERMISSION_DENIED' ? 403 : 400;
+          sendJson(res, status, result);
+          return;
+        }
+        broadcast('company', { kind: 'queue_dequeued', botId, taskId: result.task?.id || null });
+        sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/audit' && method === 'GET') {
+        const botId = parsedUrl.searchParams.get('botId') || null;
+        const limit = Number(parsedUrl.searchParams.get('limit') || 50);
+        sendJson(res, 200, { ok: true, auditLog: companyService.listAudit({ botId, limit }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/model-switch' && method === 'POST') {
+        const body = await readJsonBody(req);
+        try {
+          const result = companyService.recordModelSwitch({
+            botId: body?.botId,
+            sessionId: body?.sessionId || null,
+            fromModel: body?.fromModel,
+            toModel: body?.toModel,
+            reason: body?.reason || 'fallback',
+            note: body?.note || null,
+            provenance: body?.provenance || 'world-local',
+          });
+          if (!result.ok) {
+            sendJson(res, 400, result);
+            return;
+          }
+          broadcast('company', { kind: 'model_switch', botId: result.modelSwitch.botId });
+          sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Invalid model switch' });
+        }
+        return;
+      }
+
+      if (pathname === '/api/world/company/skills' && method === 'GET') {
+        const limit = Number(parsedUrl.searchParams.get('limit') || 40);
+        sendJson(res, 200, { ok: true, skills: companyService.listSkills({ limit }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/skills' && method === 'POST') {
+        const body = await readJsonBody(req);
+        try {
+          const result = body?.fromTaskId
+            ? companyService.saveSkillFromTask(body.fromTaskId, {
+                name: body?.name || null,
+                allowedTools: body?.allowedTools || [],
+                blockedTools: body?.blockedTools || [],
+                outputFormat: body?.outputFormat || null,
+                createdBy: body?.createdBy || 'user',
+              })
+            : companyService.saveSkill({
+                id: body?.id || null,
+                name: body?.name,
+                goal: body?.goal,
+                allowedTools: body?.allowedTools || [],
+                blockedTools: body?.blockedTools || [],
+                outputFormat: body?.outputFormat || 'markdown',
+                defaultBotId: body?.defaultBotId || null,
+                taskKind: body?.taskKind || 'mutate',
+                sourceTaskId: body?.sourceTaskId || null,
+                createdBy: body?.createdBy || 'user',
+                provenance: body?.provenance || 'world-local',
+              });
+          if (!result.ok) {
+            const status = result.code === 'TASK_NOT_FOUND' ? 404 : 400;
+            sendJson(res, status, result);
+            return;
+          }
+          broadcast('company', { kind: 'skill_saved', skillId: result.skill.id });
+          sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Invalid skill payload' });
+        }
+        return;
+      }
+
+      const companySkillRunMatch = pathname.match(/^\/api\/world\/company\/skills\/([^/]+)\/run$/);
+      if (companySkillRunMatch && method === 'POST') {
+        const skillId = decodeURIComponent(companySkillRunMatch[1]);
+        const body = await readJsonBody(req).catch(() => ({}));
+        try {
+          const result = companyService.runSkill(skillId, {
+            botId: body?.botId || null,
+            context: body?.context || {},
+            priority: body?.priority || 0,
+            actorId: body?.actorId || 'user',
+            preApprovedBy: body?.preApprovedBy || null,
+          });
+          if (!result.ok) {
+            const status = result.code === 'SKILL_NOT_FOUND' ? 404 : result.code === 'PERMISSION_DENIED' ? 403 : 400;
+            sendJson(res, status, result);
+            return;
+          }
+          broadcast('company', { kind: 'skill_run', skillId, taskId: result.task.id });
+          sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Failed to run skill' });
+        }
+        return;
+      }
+
+      const companySkillDelMatch = pathname.match(/^\/api\/world\/company\/skills\/([^/]+)$/);
+      if (companySkillDelMatch && method === 'DELETE') {
+        const skillId = decodeURIComponent(companySkillDelMatch[1]);
+        const result = companyService.deleteSkill(skillId, { actorId: 'user' });
+        if (!result.ok) {
+          sendJson(res, 404, result);
+          return;
+        }
+        broadcast('company', { kind: 'skill_deleted', skillId });
+        sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/routines' && method === 'GET') {
+        sendJson(res, 200, {
+          ok: true,
+          bridgeMode: bridge.getStatus().mode,
+          routineCards: bridge.getRoutineCards(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/company/handovers' && method === 'GET') {
+        const botId = parsedUrl.searchParams.get('botId') || null;
+        const activeOnly = parsedUrl.searchParams.get('activeOnly') === '1' || parsedUrl.searchParams.get('activeOnly') === 'true';
+        const limit = Number(parsedUrl.searchParams.get('limit') || 40);
+        sendJson(res, 200, { ok: true, handovers: companyService.listHandovers({ botId, activeOnly, limit }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/handovers' && method === 'POST') {
+        const body = await readJsonBody(req);
+        try {
+          const result = companyService.requestHandover({
+            botId: body?.botId,
+            taskId: body?.taskId || null,
+            reason: body?.reason || 'login',
+            targetUrl: body?.targetUrl || null,
+            summary: body?.summary || '',
+            provenance: body?.provenance || 'world-local',
+          });
+          broadcast('company', { kind: 'handover_requested', botId: result.handover.botId, handoverId: result.handover.id });
+          sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Invalid handover request' });
+        }
+        return;
+      }
+
+      const handoverRelMatch = pathname.match(/^\/api\/world\/company\/handovers\/([^/]+)\/release$/);
+      if (handoverRelMatch && method === 'POST') {
+        const handoverId = decodeURIComponent(handoverRelMatch[1]);
+        const body = await readJsonBody(req).catch(() => ({}));
+        const result = companyService.releaseHandover(handoverId, {
+          actorId: body?.actorId || 'user',
+          note: body?.note || null,
+        });
+        if (!result.ok) {
+          const status = result.code === 'HANDOVER_NOT_FOUND' ? 404 : result.code === 'RELEASE_FORBIDDEN' ? 403 : 400;
+          sendJson(res, status, result);
+          return;
+        }
+        broadcast('company', { kind: 'handover_released', handoverId });
+        sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        return;
+      }
+
+      if (pathname === '/api/world/company/browser-bridges' && method === 'GET') {
+        sendJson(res, 200, { ok: true, browserBridges: companyService.listBrowserBridges() });
+        return;
+      }
+
+      if (pathname === '/api/world/company/browser-bridges' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = companyService.saveBrowserBridge({
+          id: body?.id || null,
+          name: body?.name,
+          adapter: body?.adapter || 'aside_mcp',
+          endpoint: body?.endpoint,
+          allowedOrigins: body?.allowedOrigins || [],
+          enabled: body?.enabled !== false,
+        });
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        broadcast('company', { kind: 'browser_bridge_saved', bridgeId: result.bridge.id });
+        sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
+        return;
+      }
+
+      const browserBridgeDelMatch = pathname.match(/^\/api\/world\/company\/browser-bridges\/([^/]+)$/);
+      if (browserBridgeDelMatch && method === 'DELETE') {
+        const bridgeId = decodeURIComponent(browserBridgeDelMatch[1]);
+        const result = companyService.deleteBrowserBridge(bridgeId);
+        if (!result.ok) {
+          sendJson(res, 404, result);
+          return;
+        }
+        broadcast('company', { kind: 'browser_bridge_deleted', bridgeId });
+        sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
         return;
       }
 
@@ -2361,7 +2675,15 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/world/agents/avatars' && method === 'GET') {
-        sendJson(res, 200, { ok: true, avatars: agentAvatarStore.list() });
+        const presets = {};
+        for (const archetype of VALID_AGENT_ARCHETYPES) {
+          const cachePath = path.join(agentVrmCacheDir, `${archetype}.vrm`);
+          if (isValidGlbFile(cachePath)) {
+            const stamp = fs.statSync(cachePath).mtimeMs;
+            presets[archetype] = { url: `/api/assets/avatar/preset/${archetype}?t=${stamp}`, format: 'vrm' };
+          }
+        }
+        sendJson(res, 200, { ok: true, avatars: agentAvatarStore.list(), presets });
         return;
       }
 
@@ -2397,7 +2719,7 @@ export function createYongyeonServer({
             sendJson(res, 400, { ok: false, error: `Unknown archetype: ${archetype}` });
             return;
           }
-          const cachePath = path.join(os.homedir(), '.cache', 'yongyeon', 'agents', `${archetype}.vrm`);
+          const cachePath = path.join(agentVrmCacheDir, `${archetype}.vrm`);
           let cached = true;
           if (!isValidGlbFile(cachePath)) {
             cached = false;
@@ -2410,6 +2732,29 @@ export function createYongyeonServer({
         } catch (err) {
           sendJson(res, err?.statusCode || 500, { ok: false, error: err?.message || 'Agent VRM preset build failed' });
         }
+        return;
+      }
+
+      const agentPresetAsset = pathname.match(/^\/api\/assets\/avatar\/preset\/([a-z]+)$/);
+      if (agentPresetAsset && method === 'GET') {
+        const archetype = agentPresetAsset[1];
+        if (!VALID_AGENT_ARCHETYPES.has(archetype)) {
+          sendJson(res, 404, { ok: false, error: 'Unknown avatar preset' });
+          return;
+        }
+        const cachePath = path.join(agentVrmCacheDir, `${archetype}.vrm`);
+        if (!isValidGlbFile(cachePath)) {
+          sendJson(res, 404, { ok: false, error: 'Avatar preset has not been generated' });
+          return;
+        }
+        const bin = fs.readFileSync(cachePath);
+        validateGlbV2Buffer(bin);
+        res.writeHead(200, {
+          'Content-Type': 'model/gltf-binary',
+          'Content-Length': String(bin.length),
+          'Cache-Control': 'no-cache',
+        });
+        res.end(bin);
         return;
       }
 
@@ -2458,6 +2803,8 @@ export function createYongyeonServer({
           ? 'index.html'
           : pathname === '/live' || pathname === '/live/'
           ? 'live.html'
+          : pathname === '/mobile' || pathname === '/mobile/'
+          ? 'mobile.html'
           : pathname.replace(/^\/+/, '');
         const resolved = path.resolve(WEB_DIR, rel);
         if (resolved.startsWith(WEB_DIR + path.sep) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
@@ -2610,6 +2957,7 @@ export function createYongyeonServer({
     server,
     kernel,
     bridge,
+    companyService,
     modRegistry,
     modRuntime,
     modCatalog,

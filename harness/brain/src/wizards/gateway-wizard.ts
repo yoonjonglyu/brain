@@ -1,4 +1,4 @@
-// src/cli/gateway-wizard.ts
+// src/wizards/gateway-wizard.ts
 // Hermes-style Interactive Gateway Setup Wizard (brain gateway setup / brain-gateway setup)
 
 import readline from 'readline';
@@ -105,17 +105,22 @@ export async function verifyGatewayConnection(
   }
 }
 
+function getPlatformVoiceMode(platform: GatewayPlatform): string {
+  return String(config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled') || 'disabled');
+}
+
 function getPlatformSummaryLine(platform: GatewayPlatform): string {
+  const voiceTag = `voice: ${getPlatformVoiceMode(platform)}`;
   if (platform === 'telegram') {
     const token = readEnvVal('TELEGRAM_BOT_TOKEN');
     const chat = readEnvVal('TELEGRAM_CHAT_ID');
     if (token && chat) {
-      return `✅ Configured (Token: ${maskSecret(token)}, Chat: ${chat} | session: telegram-${chat})`;
+      return `✅ Configured (Token: ${maskSecret(token)}, Chat: ${chat} | session: telegram-${chat} | ${voiceTag})`;
     }
     if (token) {
-      return '🟡 Token set (TELEGRAM_CHAT_ID needed)';
+      return `🟡 Token set (TELEGRAM_CHAT_ID needed | ${voiceTag})`;
     }
-    return '⚪ Not configured';
+    return `⚪ Not configured (${voiceTag})`;
   }
 
   if (platform === 'slack') {
@@ -124,17 +129,17 @@ function getPlatformSummaryLine(platform: GatewayPlatform): string {
     const ch = readEnvVal('SLACK_CHANNEL_ID');
     if (bot) {
       const mode = app ? 'Socket Mode' : 'Outbound only';
-      return `✅ Configured (${mode}, Channel: ${ch || 'any'} | session: slack-${ch || '<channelId>'})`;
+      return `✅ Configured (${mode}, Channel: ${ch || 'any'} | session: slack-${ch || '<channelId>'} | ${voiceTag})`;
     }
-    return '⚪ Not configured';
+    return `⚪ Not configured (${voiceTag})`;
   }
 
   const bot = readEnvVal('DISCORD_BOT_TOKEN');
   const ch = readEnvVal('DISCORD_CHANNEL_ID');
   if (bot) {
-    return `✅ Configured (Channel: ${ch || 'any'} | session: discord-${ch || '<channelId>'})`;
+    return `✅ Configured (Channel: ${ch || 'any'} | session: discord-${ch || '<channelId>'} | ${voiceTag})`;
   }
-  return '⚪ Not configured';
+  return `⚪ Not configured (${voiceTag})`;
 }
 
 async function promptWithKeep(
@@ -275,11 +280,15 @@ function clearPlatformConfig(platform: GatewayPlatform): void {
 export async function runInteractiveGatewayWizard(
   options: GatewayWizardOptions = {}
 ): Promise<{ updatedPlatforms: GatewayPlatform[]; envPath: string }> {
+  const outStream = options.output || process.stdout;
+  const say = (line: string = '') => {
+    outStream.write(`${line}\n`);
+  };
   const rl =
     options.existingRl ||
     readline.createInterface({
       input: options.input || process.stdin,
-      output: options.output || process.stdout,
+      output: outStream,
     });
   const shouldCloseRl = !options.existingRl;
   const verifyFn = options.verifyPlatform || verifyGatewayConnection;
@@ -294,18 +303,21 @@ export async function runInteractiveGatewayWizard(
     } else {
       let running = true;
       while (running) {
-        console.log('\n========================================================');
-        console.log('🧙 Brain Gateway Setup Wizard (Telegram · Slack · Discord)');
-        console.log(`📂 .env: ${envPath}`);
-        console.log('--------------------------------------------------------');
-        console.log(`  [1] Telegram : ${getPlatformSummaryLine('telegram')}`);
-        console.log(`  [2] Slack    : ${getPlatformSummaryLine('slack')}`);
-        console.log(`  [3] Discord  : ${getPlatformSummaryLine('discord')}`);
-        console.log('  [4] Verify connections\n  [5] Reset platform config\n  [0] Finish & Exit');
-        console.log('========================================================');
+        say('\n========================================================');
+        say('🧙 Brain Gateway Setup Wizard (Telegram · Slack · Discord)');
+        say(`📂 .env: ${envPath}`);
+        say('--------------------------------------------------------');
+        say(`  [1] Telegram : ${getPlatformSummaryLine('telegram')}`);
+        say(`  [2] Slack    : ${getPlatformSummaryLine('slack')}`);
+        say(`  [3] Discord  : ${getPlatformSummaryLine('discord')}`);
+        say('  [4] Verify connections');
+        say('  [5] Reset platform config');
+        say('  [6] Outbound voice reply policy (disabled / on-request / mirror-voice)');
+        say('  [0] Finish & Exit');
+        say('========================================================');
 
         const choice = (
-          await askQuestion(rl, '👉 Select option [1-5, 0=exit]: ')
+          await askQuestion(rl, '👉 Select option [1-6, 0=exit]: ')
         ).toLowerCase();
 
         if (!choice || choice === '0' || choice === 's' || choice === 'q' || choice === 'exit') {
@@ -323,10 +335,10 @@ export async function runInteractiveGatewayWizard(
             updatedPlatforms.add('discord');
           }
         } else if (choice === '4' || choice === 'verify') {
-          console.log('\n🔍 Verifying configured gateways...');
+          say('\n🔍 Verifying configured gateways...');
           for (const p of ['telegram', 'slack', 'discord'] as GatewayPlatform[]) {
             const res = await verifyFn(p);
-            console.log(`  • ${p.padEnd(9)}: ${res.ok ? `🟢 ${res.detail}` : `⚪ ${res.detail}`}`);
+            say(`  • ${p.padEnd(9)}: ${res.ok ? `🟢 ${res.detail}` : `⚪ ${res.detail}`}`);
           }
         } else if (choice === '5' || choice === 'reset' || choice === 'clear') {
           const target = (
@@ -338,18 +350,41 @@ export async function runInteractiveGatewayWizard(
           if (target === 'telegram' || target === 'slack' || target === 'discord') {
             clearPlatformConfig(target);
           }
+        } else if (choice === '6' || choice === 'voice') {
+          const target = (
+            await askQuestion(
+              rl,
+              'Platform for voice reply policy (telegram / slack / discord, Enter=cancel): '
+            )
+          ).toLowerCase();
+          if (target === 'telegram' || target === 'slack' || target === 'discord') {
+            const current = getPlatformVoiceMode(target);
+            const mode = (
+              await askQuestion(
+                rl,
+                `Outbound voice mode for ${target} [current: ${current}] (disabled / on-request / mirror-voice): `
+              )
+            ).toLowerCase();
+            if (mode === 'disabled' || mode === 'on-request' || mode === 'mirror-voice') {
+              config.setPersistent(`voice.channels.${target}.outboundVoiceReply`, mode);
+              updatedPlatforms.add(target);
+              say(`✅ [${target}] Outbound voice reply policy saved: ${mode}`);
+            } else if (mode) {
+              say('⚠️ Invalid mode. Use: disabled | on-request | mirror-voice');
+            }
+          }
         } else {
-          console.log('⚠️ Please choose a valid option (0-5).');
+          say('⚠️ Please choose a valid option (0-6).');
         }
       }
     }
 
-    console.log('\n--------------------------------------------------------');
-    console.log('📌 Gateway Session Isolation & Next Steps:');
-    console.log('  • Telegram : telegram-<chatId>');
-    console.log('  • Slack    : slack-<channelId>');
-    console.log('  • Discord  : discord-<channelId>');
-    console.log(
+    say('\n--------------------------------------------------------');
+    say('📌 Gateway Session Isolation & Next Steps:');
+    say('  • Telegram : telegram-<chatId>');
+    say('  • Slack    : slack-<channelId>');
+    say('  • Discord  : discord-<channelId>');
+    say(
       '\n  👉 Start daemon     : brain gateway start  (or restart)\n  👉 Run foreground   : brain gateway foreground\n  👉 Check status     : brain gateway status\n'
     );
 

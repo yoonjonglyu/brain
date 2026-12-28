@@ -37,8 +37,8 @@ export { HostJailDriver } from './sandbox/drivers/host-jail-driver.js';
 export { DockerSandboxDriver } from './sandbox/drivers/docker-driver.js';
 
 // 7. Utils Subdomain
-export { default as FlagParser, FlagParser as CoreFlagParser } from './utils/flag-parser.js';
-export type { FlagSchema, ParsedFlags } from './utils/flag-parser.js';
+export { default as FlagParser, FlagParser as CoreFlagParser } from '../infra/flag-parser.js';
+export type { FlagSchema, ParsedFlags } from '../infra/flag-parser.js';
 
 import engine from './engine/engine.js';
 export default engine;

@@ -35,17 +35,17 @@ async function testCliAndConfig() {
   // 2-A: /setup main menu
   const setupMain = await runCmd('/setup');
   assert.ok(setupMain.output.includes('Brain Setup Wizard'));
-  assert.ok(setupMain.output.includes('[1] 🤖 AI Model Selection'));
-  assert.ok(setupMain.output.includes('[2] 🔑 API Key Status'));
+  assert.ok(/\[1\]\s+🤖 AI Model Selection/.test(setupMain.output));
+  assert.ok(/\[2\]\s+🔑 API Key Status/.test(setupMain.output));
 
   // 2-B: /setup 1 (3-stage Pipeline & Preset list)
-  const setupModels = await runCmd('/setup 1');
-  assert.ok(setupModels.output.includes('3-Stage Collaborative Pipeline'));
-  assert.ok(setupModels.output.includes('Gemma'));
-
-  // 2-C: /setup 1 1 (Apply 1st 3-stage pipeline preset dynamically — provider-agnostic)
   const firstPipePreset = modelManager.getPipelinePresets()[0];
   assert.ok(firstPipePreset && firstPipePreset.stages, 'Expected at least 1 pipeline preset');
+  const setupModels = await runCmd('/setup 1');
+  assert.ok(setupModels.output.includes('3-Stage Collaborative Pipeline'));
+  assert.ok(setupModels.output.includes(firstPipePreset.name), `Expected preset '${firstPipePreset.name}' in /setup 1 output`);
+
+  // 2-C: /setup 1 1 (Apply 1st 3-stage pipeline preset dynamically — provider-agnostic)
   const applyPreset = await runCmd('/setup 1 1');
   assert.ok(applyPreset.output.includes('3-Stage Pipeline Configured'));
   const stages = modelManager.getStageModels();
@@ -60,36 +60,54 @@ async function testCliAndConfig() {
   assert.ok(pipeInfo.output.includes('Worker'));
   assert.ok(pipeInfo.output.includes('Verifier'));
 
-  const roleRes = await runCmd('/model role plan gemma-4-26b');
+  const registeredChatIds = Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id));
+  const origPlanner = modelManager.getStageModel('planner');
+  const altPlanner = registeredChatIds.find((id) => id !== origPlanner) || origPlanner;
+  const roleRes = await runCmd(`/model role plan ${altPlanner}`);
   assert.ok(roleRes.output.includes('Role Model Updated'));
-  assert.strictEqual(modelManager.getStageModel('planner'), 'gemma-4-26b');
+  assert.strictEqual(modelManager.getStageModel('planner'), altPlanner);
   // Revert
-  await runCmd('/model role plan gemma-4-31b');
+  await runCmd(`/model role plan ${origPlanner}`);
 
   const statusRes = await runCmd('/status');
   assert.ok(statusRes.output.includes('3-Stage Pipeline:'));
 
-  // 2-D: /key list and numeric key registration
+  // 2-D: /key list and numeric key registration (fully dynamic from registry)
+  const keyEntries = config.getKeyRegistryEntries();
+  assert.ok(keyEntries.length >= 2, 'Expected at least 2 key registry entries');
+  const firstKeyEntry = keyEntries[0];
+  const targetKeyEntry = keyEntries.find((p: any) => p.id === 'openrouter') || keyEntries[1];
   const keyList = await runCmd('/key');
   assert.ok(keyList.output.includes('API Key Status'));
-  assert.ok(keyList.output.includes('[1] Google Gemini'));
+  assert.ok(
+    new RegExp(`\\[\\s*${firstKeyEntry.no}\\]\\s+${firstKeyEntry.id}\\s+`).test(keyList.output),
+    `Expected entry [${firstKeyEntry.no}] ${firstKeyEntry.id} in /key output`
+  );
 
-  const setKeyRes = await runCmd('/key 3 sk-or-choice-key-test');
+  const setKeyRes = await runCmd(`/key ${targetKeyEntry.no} sk-or-choice-key-test`);
   assert.ok(setKeyRes.output.includes('API Key Saved'));
-  assert.strictEqual(config.get('keys.openrouter'), 'sk-or-choice-key-test');
+  assert.strictEqual(config.get(targetKeyEntry.configPath), 'sk-or-choice-key-test');
 
-  // 2-E: Choice-based profile switching via /profile 2
+  // 2-E: Choice-based profile switching (resolve numbers dynamically from /profile output)
   const profileList = await runCmd('/profile');
   assert.ok(profileList.output.includes('Agent Profile Selection'));
   assert.ok(profileList.output.includes('developer'));
   assert.ok(profileList.output.includes('chat'));
 
-  const switchRes = await runCmd('/profile 2');
+  const findProfileNo = (profileId: string): string => {
+    const match = profileList.output.match(new RegExp(`\\[\\s*(\\d+)\\][^\\n]*\\b${profileId}\\b`));
+    assert.ok(match, `Expected profile '${profileId}' number in /profile output`);
+    return match[1];
+  };
+
+  const chatNo = findProfileNo('chat');
+  const devNo = findProfileNo('developer');
+
+  const switchRes = await runCmd(`/profile ${chatNo}`);
   assert.ok(switchRes.output.includes('chat'));
   assert.strictEqual(session.profile?.profileId, 'chat');
 
-  // Switch to developer (choice 3)
-  await runCmd('/profile 3');
+  await runCmd(`/profile ${devNo}`);
   assert.strictEqual(session.profile?.profileId, 'developer');
   console.log('  ✅ Choice-based /setup, /key, /preset, and /profile 1..N verified');
 
@@ -148,13 +166,15 @@ async function testCliAndConfig() {
   assert.ok(specList.output.includes('Vision/Image'));
   assert.ok(specList.output.includes('Coding'));
 
-  // 5-B: /model specialize image gemma-4-26b
-  const setSpecRes = await runCmd('/model specialize image gemma-4-26b');
+  // 5-B: /model specialize image (dynamic model selection + restore)
+  const origImageSpec = modelManager.getSpecializedModel('image');
+  const altImageSpec = registeredChatIds.find((id) => id !== origImageSpec) || origImageSpec;
+  const setSpecRes = await runCmd(`/model specialize image ${altImageSpec}`);
   assert.ok(setSpecRes.output.includes('Specialized Model Set'));
-  assert.strictEqual(modelManager.getSpecializedModel('image'), 'gemma-4-26b');
+  assert.strictEqual(modelManager.getSpecializedModel('image'), altImageSpec);
 
   // Revert back
-  await runCmd('/model specialize image gemma-4-31b');
+  await runCmd(`/model specialize image ${origImageSpec}`);
 
   // 5-C: Dynamic specialized task detection (semantic & tag)
   const imgDetected = modelManager.detectSpecializedTask('Analyze this image and screenshot');
@@ -188,20 +208,20 @@ async function testCliAndConfig() {
   const getRes = await runCmd('/config get test.persisted.key');
   assert.ok(getRes.output.includes('hello-world'));
 
-  // 6-C: /config key provider update
-  const keyRes = await runCmd('/config key openrouter sk-or-v1-testkey123456');
+  // 6-C: /config key provider update (dynamic from registry)
+  const keyRes = await runCmd(`/config key ${targetKeyEntry.id} sk-or-v1-testkey123456`);
   assert.ok(keyRes.output.includes('API Key Saved'));
-  assert.strictEqual(config.get('keys.openrouter'), 'sk-or-v1-testkey123456');
+  assert.strictEqual(config.get(targetKeyEntry.configPath), 'sk-or-v1-testkey123456');
   console.log('  ✅ /config (list, get, set, key) verified');
 
-  // ── 7. Persona Backward-Compatibility Bridge ───────────────────────────────
-  console.log('\n▶ 7. Testing /persona backward-compat bridge...');
-  const personaPlan = await runCmd('/persona plan');
-  assert.ok(personaPlan.output.includes('Plan Mode'));
+  // ── 7. Direct /plan & /profile commands (legacy /persona bridge removed) ────
+  console.log('\n▶ 7. Testing direct /plan & /profile commands...');
+  const planRes = await runCmd('/plan');
+  assert.ok(planRes.output.includes('Plan Mode'));
 
-  const personaList = await runCmd('/persona list');
-  assert.ok(personaList.output.includes('Agent Profile Selection'));
-  console.log('  ✅ /persona backward-compatibility bridge verified');
+  const profileListRes = await runCmd('/profile list');
+  assert.ok(profileListRes.output.includes('Agent Profile Selection'));
+  console.log('  ✅ Direct /plan & /profile commands verified');
 
   console.log('\n🎉 [Success] All Modernized CLI, Choice-based Setup, and Config tests passed 100% cleanly!\n');
   process.exit(0);

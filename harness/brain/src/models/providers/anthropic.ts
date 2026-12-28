@@ -1,4 +1,5 @@
 // src/models/providers/anthropic.ts
+import { parseRateLimitHeaders } from '../rate-limit-observer.js';
 // Native Anthropic Messages API Provider (/v1/messages) with Prompt Caching & SSE Streaming
 
 import config from '../../infra/config/index.js';
@@ -111,6 +112,7 @@ export class AnthropicProvider implements ModelProvider {
         signal,
       });
 
+      const rateLimits = parseRateLimitHeaders(res.headers);
       if (!res.ok) {
         let msg = `Anthropic API HTTP ${res.status}`;
         try {
@@ -118,7 +120,10 @@ export class AnthropicProvider implements ModelProvider {
           const parsed = JSON.parse(rawBody);
           if (parsed?.error?.message) msg = parsed.error.message;
         } catch {}
-        throw new Error(msg);
+        const err: any = new Error(msg);
+        err.status = res.status;
+        err.headers = res.headers;
+        throw err;
       }
 
       const data: any = await res.json();
@@ -155,6 +160,7 @@ export class AnthropicProvider implements ModelProvider {
           durationMs,
           tokens,
         },
+        ...(rateLimits ? { rateLimits } : {}),
       };
     });
   }
@@ -173,13 +179,17 @@ export class AnthropicProvider implements ModelProvider {
         signal,
       });
 
+      const rateLimits = parseRateLimitHeaders(res.headers);
       if (!res.ok || !res.body) {
         let errMsg = `Anthropic stream HTTP ${res.status}`;
         try {
           const errData: any = await res.json();
           if (errData?.error?.message) errMsg = errData.error.message;
         } catch {}
-        throw new Error(errMsg);
+        const err: any = new Error(errMsg);
+        err.status = res.status;
+        err.headers = res.headers;
+        throw err;
       }
 
       const reader = res.body.getReader();

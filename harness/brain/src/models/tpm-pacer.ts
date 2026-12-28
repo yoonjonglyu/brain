@@ -5,14 +5,19 @@ import logger from '../infra/log/index.js';
 
 export class TpmPacer {
   private _tpmWindow = new Map<string, Array<{ time: number; tokens: number }>>();
+  private _rpmWindow = new Map<string, number[]>();
 
   get tpmWindow(): Map<string, Array<{ time: number; tokens: number }>> {
     return this._tpmWindow;
   }
 
   recordUsage(modelId: string, tokens: number): void {
-    if (!tokens || tokens <= 0) return;
     const now = Date.now();
+    const reqs = (this._rpmWindow.get(modelId) || []).filter((t) => now - t <= 60000);
+    reqs.push(now);
+    this._rpmWindow.set(modelId, reqs);
+
+    if (!tokens || tokens <= 0) return;
     const list = this._tpmWindow.get(modelId) || [];
     list.push({ time: now, tokens });
     // Keep only entries from the last 60 seconds
@@ -20,16 +25,34 @@ export class TpmPacer {
     this._tpmWindow.set(modelId, filtered);
   }
 
-  getAvailableTpm(modelId: string, tpmLimit: number = 0): number {
-    if (!tpmLimit || tpmLimit <= 0) return Number.POSITIVE_INFINITY;
+  getConsumedTpm(modelId: string): number {
     const now = Date.now();
     const list = (this._tpmWindow.get(modelId) || []).filter((item) => now - item.time <= 60000);
     this._tpmWindow.set(modelId, list);
-    const consumed = list.reduce((sum, item) => sum + item.tokens, 0);
+    return list.reduce((sum, item) => sum + item.tokens, 0);
+  }
+
+  getRecentRequestCount(modelId: string): number {
+    const now = Date.now();
+    const reqs = (this._rpmWindow.get(modelId) || []).filter((t) => now - t <= 60000);
+    this._rpmWindow.set(modelId, reqs);
+    return reqs.length;
+  }
+
+  getAvailableTpm(modelId: string, tpmLimit: number = 0): number {
+    if (!tpmLimit || tpmLimit <= 0) return Number.POSITIVE_INFINITY;
+    const consumed = this.getConsumedTpm(modelId);
     return Math.max(0, tpmLimit - consumed);
   }
 
-  isQuotaExceeded(modelId: string, estimatedTokens: number, tpmLimit: number = 0): boolean {
+  isQuotaExceeded(modelId: string, estimatedTokens: number, tpmLimit: number = 0, rpmLimit: number = 0): boolean {
+    if (rpmLimit > 0) {
+      const recentReqs = this.getRecentRequestCount(modelId);
+      if (recentReqs >= rpmLimit) {
+        logger.warn(`[TpmPacer] RPM limit reached for [${modelId}]. Recent requests ${recentReqs} >= ${rpmLimit}.`);
+        return true;
+      }
+    }
     if (!tpmLimit || tpmLimit <= 0) return false;
     const available = this.getAvailableTpm(modelId, tpmLimit);
     if (available < estimatedTokens) {
@@ -43,6 +66,7 @@ export class TpmPacer {
 
   reset(): void {
     this._tpmWindow.clear();
+    this._rpmWindow.clear();
   }
 }
 

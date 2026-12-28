@@ -3,7 +3,7 @@
 
 import { withLocale } from '../../infra/i18n/index.js';
 import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
-import FlagParser from '../utils/flag-parser.js';
+import FlagParser from '../../infra/flag-parser.js';
 import commandRegistry from '../../commands/index.js';
 import type { Session, EngineResult } from 'types';
 

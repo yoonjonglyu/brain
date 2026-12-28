@@ -57,8 +57,10 @@ export class FallbackRouter {
     safetyHops?: string[];
     extraFallbackHops?: string[];
     getTpmLimit?: (modelId: string) => number;
+    getRpmLimit?: (modelId: string) => number;
     requiresVision?: boolean;
     supportsVision?: (modelId: string) => boolean;
+    isChatModel?: (modelId: string) => boolean;
     getContextWindow?: (modelId: string) => number;
     isModelAvailable?: (modelId: string) => boolean;
     isFallbackEligible?: (modelId: string) => boolean;
@@ -76,8 +78,10 @@ export class FallbackRouter {
       safetyHops: customSafetyHops,
       extraFallbackHops,
       getTpmLimit,
+      getRpmLimit,
       requiresVision = false,
       supportsVision,
+      isChatModel,
       getContextWindow,
       isModelAvailable,
       isFallbackEligible,
@@ -85,19 +89,26 @@ export class FallbackRouter {
       commitProbe = true,
     } = params;
 
-    const tpmCheckCache = new Map<string, boolean>();
+    const quotaCheckCache = new Map<string, boolean>();
     const isTpmAvailable = (id: string): boolean => {
-      if (tpmCheckCache.has(id)) {
-        return tpmCheckCache.get(id)!;
+      if (quotaCheckCache.has(id)) {
+        return quotaCheckCache.get(id)!;
       }
-      const limit = getTpmLimit ? getTpmLimit(id) : 0;
-      const available = !limit || limit <= 0 ? true : !this._pacer.isQuotaExceeded(id, estimatedTokens, limit);
-      tpmCheckCache.set(id, available);
+      const tpmLimit = getTpmLimit ? getTpmLimit(id) : 0;
+      const rpmLimit = getRpmLimit ? getRpmLimit(id) : 0;
+      const available =
+        (!tpmLimit || tpmLimit <= 0) && (!rpmLimit || rpmLimit <= 0)
+          ? true
+          : !this._pacer.isQuotaExceeded(id, estimatedTokens, tpmLimit, rpmLimit);
+      quotaCheckCache.set(id, available);
       return available;
     };
 
     const isCapable = (id: string, isPrimaryRequest: boolean): boolean => {
       if (isModelAvailable && !isModelAvailable(id)) {
+        return false;
+      }
+      if (isChatModel && !isChatModel(id)) {
         return false;
       }
       if (!isPrimaryRequest && isFallbackEligible && !isFallbackEligible(id)) {

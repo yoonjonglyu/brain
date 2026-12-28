@@ -16,7 +16,7 @@ import {
 export interface EnvVarDefinition {
   key: string;
   label: string;
-  category: 'providers' | 'gateway' | 'server' | 'custom';
+  category: 'providers' | 'gateway' | 'voice' | 'server' | 'custom';
   description: string;
   secret: boolean;
   configPath?: string;
@@ -26,6 +26,17 @@ export interface EnvVarDefinition {
 export interface EnvVarStatus extends EnvVarDefinition {
   isSet: boolean;
   value: string;
+}
+
+export interface KeyRegistryEntry {
+  no: number;
+  id: string;
+  aliases: string[];
+  endpoint?: string;
+  name: string;
+  env: string;
+  configPath: string;
+  kind: 'ai' | 'gateway';
 }
 
 export const ENV_DEFINITIONS: EnvVarDefinition[] = [
@@ -68,6 +79,70 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     description: 'Official Anthropic Claude API key (console.anthropic.com)',
     secret: true,
     configPath: 'keys.anthropic',
+  },
+  {
+    key: 'GROQ_API_KEY',
+    label: 'Groq LPU API Key',
+    category: 'providers',
+    description: 'Groq ultra-fast LPU inference & Whisper STT API key (console.groq.com)',
+    secret: true,
+    configPath: 'keys.groq',
+  },
+  {
+    key: 'DEEPSEEK_API_KEY',
+    label: 'DeepSeek Direct API Key',
+    category: 'providers',
+    description: 'Official DeepSeek Chat & Reasoner API key (platform.deepseek.com)',
+    secret: true,
+    configPath: 'keys.deepseek',
+  },
+  {
+    key: 'XAI_API_KEY',
+    label: 'xAI Grok API Key',
+    category: 'providers',
+    description: 'Official xAI Grok API key (console.x.ai)',
+    secret: true,
+    configPath: 'keys.xai',
+  },
+  {
+    key: 'MISTRAL_API_KEY',
+    label: 'Mistral AI API Key',
+    category: 'providers',
+    description: 'Official Mistral / Codestral / Embed API key (console.mistral.ai)',
+    secret: true,
+    configPath: 'keys.mistral',
+  },
+  {
+    key: 'TOGETHER_API_KEY',
+    label: 'Together AI API Key',
+    category: 'providers',
+    description: 'Together AI open-weight inference API key (api.together.xyz)',
+    secret: true,
+    configPath: 'keys.together',
+  },
+  {
+    key: 'FIREWORKS_API_KEY',
+    label: 'Fireworks AI API Key',
+    category: 'providers',
+    description: 'Fireworks AI fast serverless inference API key (fireworks.ai)',
+    secret: true,
+    configPath: 'keys.fireworks',
+  },
+  {
+    key: 'CEREBRAS_API_KEY',
+    label: 'Cerebras API Key',
+    category: 'providers',
+    description: 'Cerebras wafer-scale ultra-fast inference API key (cloud.cerebras.ai)',
+    secret: true,
+    configPath: 'keys.cerebras',
+  },
+  {
+    key: 'PERPLEXITY_API_KEY',
+    label: 'Perplexity Sonar API Key',
+    category: 'providers',
+    description: 'Perplexity Sonar web-grounded model API key (perplexity.ai)',
+    secret: true,
+    configPath: 'keys.perplexity',
   },
   {
     key: 'NVIDIA_BASE_URL',
@@ -245,6 +320,144 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     category: 'server',
     description: 'Remote isolated sandbox authentication token',
     secret: true,
+  },
+  {
+    key: 'BRAIN_VOICE_ENABLED',
+    label: 'Voice Master Toggle',
+    category: 'voice',
+    description: 'Enable local/channel voice features by default (true | false; default: false, explicit opt-in)',
+    secret: false,
+    defaultValue: 'false',
+    configPath: 'voice.enabled',
+  },
+  {
+    key: 'BRAIN_STT_PROVIDER',
+    label: 'STT Provider (Audio & Voice Notes)',
+    category: 'voice',
+    description: 'Inbound audio/voice transcription provider (auto | local | gemini | google | openai | groq | disabled)',
+    secret: false,
+    defaultValue: 'auto',
+    configPath: 'media.sttProvider',
+  },
+  {
+    key: 'BRAIN_STT_LANG',
+    label: 'Default STT Language',
+    category: 'voice',
+    description: 'BCP-47 language tag for audio/mic transcription (e.g., ko-KR, en-US)',
+    secret: false,
+    defaultValue: 'ko-KR',
+    configPath: 'media.sttLanguage',
+  },
+  {
+    key: 'BRAIN_STT_CMD',
+    label: 'Local STT CLI Command',
+    category: 'voice',
+    description: 'Local Whisper/STT CLI command for offline voice transcription',
+    secret: false,
+    configPath: 'media.sttCmd',
+  },
+  {
+    key: 'BRAIN_VIDEO_PROVIDER',
+    label: 'Video Analysis Provider',
+    category: 'voice',
+    description: 'Inbound video analysis provider (auto | gemini | google | disabled)',
+    secret: false,
+    defaultValue: 'auto',
+    configPath: 'media.videoProvider',
+  },
+  {
+    key: 'BRAIN_TTS_PROVIDER',
+    label: 'Unified TTS Provider (All Channels)',
+    category: 'voice',
+    description: 'Shared TTS backend for Yongyeon, Telegram/Slack/Discord voice replies, and desktop (browser:local | os:local | edge-tts | custom | gemini | openai | disabled)',
+    secret: false,
+    defaultValue: 'browser:local',
+    configPath: 'voice.tts.provider',
+  },
+  {
+    key: 'BRAIN_TTS_VOICE',
+    label: 'Unified TTS Voice',
+    category: 'voice',
+    description: 'Shared preferred voice ID across all channels (e.g., ko-KR-SunHiNeural, Kore, alloy)',
+    secret: false,
+    defaultValue: 'default',
+    configPath: 'voice.tts.voice',
+  },
+  {
+    key: 'BRAIN_TTS_RATE',
+    label: 'Unified TTS Speech Rate',
+    category: 'voice',
+    description: 'Speech rate adjustment (-10 to 10; 0 = normal)',
+    secret: false,
+    defaultValue: '0',
+    configPath: 'voice.tts.rate',
+  },
+  {
+    key: 'BRAIN_TTS_URL',
+    label: 'Custom HTTP TTS Endpoint URL',
+    category: 'voice',
+    description: 'Custom HTTP TTS endpoint URL when BRAIN_TTS_PROVIDER=custom',
+    secret: false,
+    configPath: 'voice.tts.url',
+  },
+  {
+    key: 'BRAIN_TTS_PROTOCOL',
+    label: 'Custom HTTP TTS Protocol',
+    category: 'voice',
+    description: 'Custom HTTP TTS protocol format (generic | openai)',
+    secret: false,
+    defaultValue: 'generic',
+    configPath: 'voice.tts.protocol',
+  },
+  {
+    key: 'BRAIN_TTS_MODEL',
+    label: 'Custom HTTP TTS Model',
+    category: 'voice',
+    description: 'Model ID passed to custom OpenAI-compatible TTS endpoints',
+    secret: false,
+    configPath: 'voice.tts.model',
+  },
+  {
+    key: 'BRAIN_TTS_CMD',
+    label: 'Local TTS CLI Command',
+    category: 'voice',
+    description: 'Local CLI command template for custom TTS',
+    secret: false,
+    configPath: 'voice.tts.cmd',
+  },
+  {
+    key: 'BRAIN_TTS_API_KEY',
+    label: 'Custom TTS API Key',
+    category: 'voice',
+    description: 'Bearer API key for custom HTTP TTS endpoint (masked secret)',
+    secret: true,
+  },
+  {
+    key: 'BRAIN_TELEGRAM_VOICE_REPLY',
+    label: 'Telegram Outbound Voice Reply Mode',
+    category: 'voice',
+    description: 'Telegram voice reply policy (disabled | on-request | mirror-voice)',
+    secret: false,
+    defaultValue: 'disabled',
+    configPath: 'voice.channels.telegram.outboundVoiceReply',
+  },
+  {
+    key: 'BRAIN_SLACK_VOICE_REPLY',
+    label: 'Slack Outbound Voice Reply Mode',
+    category: 'voice',
+    description: 'Slack voice reply policy (disabled | on-request | mirror-voice)',
+    secret: false,
+    defaultValue: 'disabled',
+    configPath: 'voice.channels.slack.outboundVoiceReply',
+  },
+  {
+    key: 'BRAIN_DISCORD_VOICE_REPLY',
+    label: 'Discord Outbound Voice Reply Mode',
+    category: 'voice',
+    description: 'Discord voice reply policy (disabled | on-request | mirror-voice)',
+    secret: false,
+    defaultValue: 'disabled',
+    configPath: 'voice.channels.discord.outboundVoiceReply',
   },
 ];
 
@@ -448,21 +661,19 @@ export class ConfigManager {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
+      const providerLines = ENV_DEFINITIONS.filter((d) => d.category === 'providers')
+        .map((d) => `${d.key}="${d.defaultValue ?? ''}"`)
+        .join('\n');
       const template = `# Brain Agent Environment Configuration (${envPath})
 # ── 1. AI Model Provider API Keys ─────────────────────────────────────────────
-GEMINI_API_KEY=""
-OPENROUTER_API_KEY=""
-OPENAI_API_KEY=""
-NVIDIA_API_KEY=""
-ANTHROPIC_API_KEY=""
-NVIDIA_BASE_URL="https://integrate.api.nvidia.com/v1"
+${providerLines}
 
 # ── 2. 24/7 Autonomous Secretary (Telegram Gateway) ───────────────────────────
 TELEGRAM_BOT_TOKEN=""
 TELEGRAM_CHAT_ID=""
 
 # ── 3. Web Server & Agent Backend Settings ────────────────────────────────────
-PORT="3199"
+PORT="${DEFAULT_SERVER_PORT}"
 LOG_LEVEL="info"
 BRAIN_REQUIRE_AUTH="false"
 `;
@@ -683,8 +894,10 @@ BRAIN_REQUIRE_AUTH="false"
       });
     }
 
-    const providerKeys = ['GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'NVIDIA_API_KEY', 'ANTHROPIC_API_KEY'];
-    const hasAnyApiKey = variables.some((v) => providerKeys.includes(v.key) && v.isSet);
+    const providerKeys = new Set(
+      ENV_DEFINITIONS.filter((d) => d.category === 'providers' && d.secret).map((d) => d.key)
+    );
+    const hasAnyApiKey = variables.some((v) => providerKeys.has(v.key) && v.isSet);
 
     return {
       envPath,
@@ -693,6 +906,64 @@ BRAIN_REQUIRE_AUTH="false"
       needsOnboarding: !hasAnyApiKey,
       variables,
     };
+  }
+
+  /**
+   * Dynamically derive AI provider & gateway bot token registry entries from ENV_DEFINITIONS.
+   * Single source of truth for /key, /doctor, brain init wizard, and setApiKey().
+   */
+  getKeyRegistryEntries(kindFilter?: 'ai' | 'gateway'): KeyRegistryEntry[] {
+    const entries: KeyRegistryEntry[] = [];
+    let idx = 1;
+
+    const pushFromDef = (def: EnvVarDefinition, kind: 'ai' | 'gateway') => {
+      if (!def.configPath) return;
+      let id = '';
+      let endpoint: string | undefined;
+      const aliases: string[] = [];
+
+      if (kind === 'ai') {
+        if (def.key === 'GEMINI_API_KEY') {
+          id = 'gemini';
+          endpoint = 'google';
+          aliases.push('google');
+        } else if (def.key === 'ANTHROPIC_API_KEY') {
+          id = 'anthropic';
+          endpoint = 'anthropic';
+          aliases.push('claude');
+        } else {
+          id = def.key.replace(/_API_KEY$/i, '').toLowerCase();
+          endpoint = id;
+        }
+      } else {
+        id = def.key.replace(/_BOT_TOKEN$/i, '').toLowerCase();
+      }
+
+      const shortName = def.label.replace(/\s*(API Key|Bot Token)$/i, '').trim();
+      entries.push({
+        no: idx++,
+        id,
+        aliases,
+        ...(endpoint ? { endpoint } : {}),
+        name: shortName,
+        env: def.key,
+        configPath: def.configPath,
+        kind,
+      });
+    };
+
+    for (const def of ENV_DEFINITIONS) {
+      if (def.category === 'providers' && def.secret && def.key.endsWith('_API_KEY')) {
+        pushFromDef(def, 'ai');
+      }
+    }
+    for (const def of ENV_DEFINITIONS) {
+      if (def.category === 'gateway' && def.secret && def.key.endsWith('_BOT_TOKEN')) {
+        pushFromDef(def, 'gateway');
+      }
+    }
+
+    return kindFilter ? entries.filter((e) => e.kind === kindFilter) : entries;
   }
 
   private _reloadModelManager(): void {
@@ -704,60 +975,42 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * Persist API key per supported provider and apply at runtime
+   * Persist API key per supported provider and apply at runtime (dynamically derived from ENV_DEFINITIONS)
    */
   setApiKey(provider: string, apiKey: string): { provider: string; envKey: string } {
     const raw = String(provider || '').trim().toLowerCase();
-    const indexMap: Record<string, string> = {
-      '1': 'gemini',
-      '2': 'openai',
-      '3': 'openrouter',
-      '4': 'anthropic',
-      '5': 'nvidia',
-      '6': 'telegram',
-      '7': 'slack',
-      '8': 'discord',
-    };
-    const p = indexMap[raw] || raw;
+    const entries = this.getKeyRegistryEntries();
+    const target = entries.find(
+      (e) => String(e.no) === raw || e.id === raw || e.aliases.includes(raw) || e.env.toLowerCase() === raw
+    );
 
-    const map: Record<string, { env: string; config: string }> = {
-      gemini: { env: 'GEMINI_API_KEY', config: 'keys.gemini' },
-      google: { env: 'GEMINI_API_KEY', config: 'keys.gemini' },
-      openai: { env: 'OPENAI_API_KEY', config: 'keys.openai' },
-      openrouter: { env: 'OPENROUTER_API_KEY', config: 'keys.openrouter' },
-      anthropic: { env: 'ANTHROPIC_API_KEY', config: 'keys.anthropic' },
-      nvidia: { env: 'NVIDIA_API_KEY', config: 'nvidiaModel.apiKey' },
-      telegram: { env: 'TELEGRAM_BOT_TOKEN', config: 'gateway.telegram.botToken' },
-      slack: { env: 'SLACK_BOT_TOKEN', config: 'gateway.slack.botToken' },
-      discord: { env: 'DISCORD_BOT_TOKEN', config: 'gateway.discord.botToken' },
-    };
-
-    const target = map[p];
     if (!target) {
-      throw new Error(`Unsupported provider: '${provider}'. Supported: [1: gemini, 2: openai, 3: openrouter, 4: anthropic, 5: nvidia, 6: telegram, 7: slack, 8: discord]`);
+      const supported = entries.map((e) => `${e.no}: ${e.id}`).join(', ');
+      throw new Error(`Unsupported provider: '${provider}'. Supported: [${supported}]`);
     }
 
     this.updateEnvFile(target.env, apiKey);
-    this.set(target.config, apiKey);
+    this.set(target.configPath, apiKey);
 
     // Re-initialize ModelManager
     this._reloadModelManager();
 
-    return { provider: p, envKey: target.env };
+    return { provider: target.id, envKey: target.env };
   }
 
   /**
-   * Query API key registration status
+   * Query API key registration status dynamically for all AI providers
    */
   getApiKeyStatus(): Record<string, boolean> {
-    return {
-      gemini: !!process.env.GEMINI_API_KEY,
-      claude: !!process.env.ANTHROPIC_API_KEY,
-      openai: !!process.env.OPENAI_API_KEY,
-      groq: !!process.env.GROQ_API_KEY,
-      nvidia: !!process.env.NVIDIA_API_KEY,
-      openrouter: !!process.env.OPENROUTER_API_KEY,
-    };
+    const status: Record<string, boolean> = {};
+    for (const entry of this.getKeyRegistryEntries('ai')) {
+      const isSet = Boolean(process.env[entry.env] || this.get(entry.configPath));
+      status[entry.id] = isSet;
+      for (const alias of entry.aliases) {
+        status[alias] = isSet;
+      }
+    }
+    return status;
   }
 
   /**

@@ -107,6 +107,7 @@
                   <button class="cam-btn" data-cam="courtyard" data-i18n="cam.courtyard">객청</button>
                 </div>
                 <div class="office-2d-bar" id="office-2d-bar" hidden>
+                  <button type="button" class="cam-btn" id="btn-2d-company-ops" title="봇 권한(Read only·Guard·Full access), 작업 큐, 선기록 감사, 모델 전환">🏢 컴퍼니 운영</button>
                   <button type="button" class="cam-btn" id="btn-2d-peer-connect" data-i18n="office.connectAgent" title="외부 에이전트(MCP/Webhook) 등록">🤝 에이전트 연결</button>
                   <button type="button" class="cam-btn" id="btn-2d-dispatch" data-i18n="office.assignTask" title="팀원·외부 에이전트에게 작업 할당 또는 협업 지시">📨 작업 할당</button>
                   <button type="button" class="cam-btn" id="btn-2d-huddle" data-i18n="office.standup" title="중앙 스탠드업 광장으로 팀원 소집">📣 스탠드업</button>
@@ -222,6 +223,23 @@
                   <input id="stage-chat-input" type="text" autocomplete="off" data-i18n-placeholder="stage.chatPlaceholderSanctuary" placeholder="Aria에게 바로 말을 걸어보세요..." />
                   <button type="submit" class="btn btn-primary btn-sm" data-i18n="composer.send">전송</button>
                 </form>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">
+                  <button type="button" class="cam-btn" id="btn-stage-voice" aria-label="음성 응답" aria-pressed="false">🔇</button>
+                  <select id="sanctuary-voice-select" class="cam-btn" aria-label="음성 제공자" style="max-width:180px">
+                    <option value="browser:local">Browser · local</option>
+                    <option value="windows-sapi">Windows SAPI · local</option>
+                    <option value="edge:ko-KR-SunHiNeural">Edge Neural · SunHi</option>
+                    <option value="edge:en-US-AriaNeural">Edge Neural · Aria EN</option>
+                    <option value="gemini:Leda">Gemini · Leda</option>
+                    <option value="gemini:Aoede">Gemini · Aoede</option>
+                    <option value="gemini:Zephyr">Gemini · Zephyr</option>
+                    <option value="gemini:Callirrhoe">Gemini · Callirrhoe</option>
+                    <option value="custom-url">Custom URL</option>
+                    <option value="custom-cmd">Custom command</option>
+                  </select>
+                  <button type="button" class="cam-btn" id="btn-stage-voice-test">Voice test</button>
+                  <span class="status-pill" id="sanctuary-voice-status" role="status" aria-live="polite"></span>
+                </div>
               </div>
               <div class="walk-location" id="walk-location">용연 연못가 디딤돌</div>
               <div class="stage-hint" id="stage-hint">WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭</div>

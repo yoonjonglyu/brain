@@ -27,6 +27,13 @@ export function extractOwnerToken(headers = {}) {
   return direct || null;
 }
 
+// Domain-separated persistent key for the local mock catalog, shared by CLI and HTTP.
+export function deriveModCatalogSigningSecret(ownerAuth) {
+  return crypto.createHmac('sha256', ownerAuth.getToken())
+    .update('yongyeon:mock-catalog-signing:v1')
+    .digest('hex');
+}
+
 export function createOwnerAuth({ dbPath } = {}) {
   const isMemory = !dbPath || dbPath === ':memory:';
   const tokenPath = isMemory ? null : path.join(path.dirname(path.resolve(dbPath)), 'owner.token');

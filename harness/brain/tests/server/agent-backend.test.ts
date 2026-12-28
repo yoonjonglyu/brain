@@ -292,7 +292,7 @@ async function run() {
     assert(Array.isArray(envGetRes.data.variables));
     assert(envGetRes.data.envPath.includes(SANDBOX_DIR), 'Test .env must be isolated inside SANDBOX_DIR');
 
-    // 5.2 POST /v1/env (batch update)
+    // 5.2 POST /v1/env (batch update with allowlisted keys)
     const envPostRes = await makeRequest(
       {
         hostname: '127.0.0.1',
@@ -305,7 +305,6 @@ async function run() {
         variables: {
           GEMINI_API_KEY: 'AIzaSyTestEnvOnboardingKey123456',
           PORT: '3199',
-          CUSTOM_TEST_ENV_VAR: 'hello-world',
         },
       }
     );
@@ -316,20 +315,32 @@ async function run() {
     const geminiVar = envPostRes.data.variables.find((v: any) => v.key === 'GEMINI_API_KEY');
     assert(geminiVar && geminiVar.isSet === true);
     assert(geminiVar.value.includes('...'), 'Secret API key must be masked');
-    const customVar = envPostRes.data.variables.find((v: any) => v.key === 'CUSTOM_TEST_ENV_VAR');
-    assert(customVar && customVar.isSet === true && customVar.value === 'hello-world');
 
-    // 5.3 DELETE /v1/env/:key
-    const envDelRes = await makeRequest({
+    // 5.2b POST /v1/env rejects non-allowlisted custom keys with 403
+    const envCustomRejectRes = await makeRequest(
+      {
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: '/v1/env',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      {
+        variables: {
+          CUSTOM_TEST_ENV_VAR: 'hello-world',
+        },
+      }
+    );
+    assert.strictEqual(envCustomRejectRes.status, 403);
+
+    // 5.3 DELETE /v1/env/:key rejects non-allowlisted custom key with 403
+    const envDelRejectRes = await makeRequest({
       hostname: '127.0.0.1',
       port: testPort,
       path: '/v1/env/CUSTOM_TEST_ENV_VAR',
       method: 'DELETE',
     });
-    assert.strictEqual(envDelRes.status, 200);
-    assert.strictEqual(envDelRes.data.removed, 'CUSTOM_TEST_ENV_VAR');
-    const deletedCheck = envDelRes.data.variables.find((v: any) => v.key === 'CUSTOM_TEST_ENV_VAR');
-    assert(!deletedCheck, 'Custom env variable should be removed after DELETE');
+    assert.strictEqual(envDelRejectRes.status, 403);
 
     // 5.4 CLI /env slash commands
     const cliHandlers = (await import('../../src/cli/cli-handlers.js')).default;

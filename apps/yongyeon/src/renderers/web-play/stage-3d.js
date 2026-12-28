@@ -10,6 +10,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAriaAvatar } from './aria-avatar.js';
 import { createAgentChibiAvatar, resolveAgentArchetype } from './agent-avatars.js';
+import { updateAgentAvatarFrame } from './agent-avatar-frame.js';
 import { loadExternalAvatar } from './vrm-avatar.js';
 
 const glbTemplateCache = new Map();
@@ -43,26 +44,33 @@ function loadGlbTemplate(url) {
   return glbTemplateCache.get(url);
 }
 
-function upgradeGroupWithGlb(group, url, { scale = 1, rotY = 0, yOffset = 0, tintColor = null, tintNames = [], keepChildren = [] } = {}) {
+function upgradeGroupWithGlb(group, url, { scale = 1, rotY = 0, yOffset = 0, tintColor = null, tintNames = [], keepChildren = [], inkContours = true } = {}) {
   loadGlbTemplate(url).then((tpl) => {
     if (!tpl) return;
     const inst = tpl.clone(true);
     inst.scale.setScalar(scale);
     inst.rotation.y = rotY;
     inst.position.y = yOffset;
-    if (tintColor && tintNames.length > 0) {
-      const col = new THREE.Color(tintColor);
-      inst.traverse((obj) => {
-        if (obj.isMesh && tintNames.some((n) => obj.name.includes(n))) {
-          const m = obj.material?.clone?.();
-          if (m) {
-            if (m.color) m.color.copy(col);
-            if (m.emissive) m.emissive.copy(col);
-            obj.material = m;
-          }
+    const col = tintColor && tintNames.length > 0 ? new THREE.Color(tintColor) : null;
+    inst.traverse((obj) => {
+      if (!obj.isMesh) return;
+      if (col && tintNames.some((n) => obj.name.includes(n))) {
+        const m = obj.material?.clone?.();
+        if (m) {
+          if (m.color) m.color.copy(col);
+          if (m.emissive) m.emissive.copy(col);
+          obj.material = m;
         }
-      });
-    }
+      }
+      // Subtle sumi-e ink-wash edge contour so Blender GLB props blend seamlessly with the ink-wash world
+      if (inkContours && obj.geometry && !obj.userData.__yyContourAdded) {
+        const posCount = obj.geometry.attributes?.position?.count || 0;
+        if (posCount > 0 && posCount <= 4500) {
+          addInkContours(obj, 0x111a1e, 34, 0.22);
+          obj.userData.__yyContourAdded = true;
+        }
+      }
+    });
     const keepSet = new Set(keepChildren);
     for (const child of [...group.children]) {
       if (!keepSet.has(child)) {
@@ -577,17 +585,23 @@ function createWaterShaderMaterial(palette) {
         float abyssMask = smoothstep(19.5, 3.0, dist);
         vec3 baseCol = mix(uDeepColor, uShallowColor, abyssMask * (0.52 + clarity * 0.38) + w2 * 0.03);
 
-        // Soft subsurface jade luminescence glowing from beneath the dragon's pond
-        float coreGlow = exp(-dist * dist * 0.018) * (0.34 + clarity * 0.26) * breath;
+        // Soft subsurface jade luminescence & organic caustic web glowing beneath the dragon's pond
+        float coreGlow = exp(-dist * dist * 0.017) * (0.36 + clarity * 0.28) * breath;
         float veilSwirl = 0.5 + 0.5 * sin(vWorldPos.x * 0.25 + uTime * 0.22) * cos(vWorldPos.z * 0.27 - uTime * 0.18);
-        baseCol += uJadeGlow * coreGlow * (0.78 + 0.32 * veilSwirl);
+        float cA = sin(vWorldPos.x * 0.92 + vWorldPos.z * 0.64 + uTime * 0.52);
+        float cB = sin(vWorldPos.x * -0.78 + vWorldPos.z * 0.88 - uTime * 0.44);
+        float caustic = pow(clamp(0.5 + 0.5 * cA * cB, 0.0, 1.0), 4.0) * smoothstep(14.0, 1.5, dist) * (0.14 + clarity * 0.16);
+        baseCol += uJadeGlow * (coreGlow * (0.78 + 0.32 * veilSwirl) + caustic);
 
         // Quiet grazing mirror reflection & subtle moonlight path from the north-east cleft
-        vec3 col = mix(baseCol, uMirrorColor, clamp(fresnel * 0.56, 0.0, 0.56));
+        vec3 col = mix(baseCol, uMirrorColor, clamp(fresnel * 0.58, 0.0, 0.58));
         float moonStreak = smoothstep(4.2, 0.0, abs(vWorldPos.x * 0.82 - vWorldPos.z * 0.54 + 0.8))
-          * smoothstep(16.0, 0.0, dist) * (0.1 + fresnel * 0.24);
+          * smoothstep(16.0, 0.0, dist) * (0.11 + fresnel * 0.26);
         col += uMirrorColor * moonStreak;
-        col = mix(col, uJadeGlow * 0.9 + uMirrorColor * 0.35, rippleLine);
+        col = mix(col, uJadeGlow * 0.92 + uMirrorColor * 0.35, rippleLine);
+        // Ink-wash shoreline darkening around the obsidian canyon rim
+        float shoreInk = smoothstep(16.5, 24.0, dist);
+        col = mix(col, uDeepColor * 0.52, shoreInk * 0.55);
 
         float alpha = 1.0 - smoothstep(23.5, 29.0, dist);
         gl_FragColor = vec4(col, alpha);
@@ -835,6 +849,11 @@ export async function createStage3D(
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 0.02;
   scene.add(keyLight);
+
+  // Cool moonlight/jade silhouette rim light opposite keyLight so VRM/GLB avatars pop against obsidian cliffs
+  const rimLight = new THREE.DirectionalLight(curTheme === 'night' ? 0x8ef2e0 : 0xdceee8, curTheme === 'night' ? 1.15 : 0.65);
+  rimLight.position.set(-14, 12, 18);
+  scene.add(rimLight);
 
   // Subtle jade-green bounce light rising from the dragon's pond heart
   const pondGlowLight = new THREE.PointLight(pal.waterJadeGlow, curTheme === 'night' ? 3.2 : 1.6, 24);
@@ -1351,10 +1370,19 @@ export async function createStage3D(
     const entry = agentCustomAvatars.get(botId);
     if (!entry || !mesh) return null;
     if (entry.appliedMesh === mesh && entry.avatar) return entry.avatar.getStats?.() || null;
-    if (entry.loading) return null;
+    if (entry.loading || entry.failed) return null;
     entry.loading = true;
     try {
-      const next = await loadExternalAvatar(entry.url, { format: entry.format || 'vrm', renderer, theme: curTheme });
+      const botArchetypeId = mesh.userData?.archetypeId
+        || resolveAgentArchetype(mesh.userData?.entity, agentPresetOverrides.get(botId))?.id
+        || 'claude';
+      const next = await loadExternalAvatar(entry.url, {
+        format: entry.format || 'vrm',
+        renderer,
+        theme: curTheme,
+        showDragonAccessories: false,
+        archetypeId: botArchetypeId,
+      });
       // Verify entry wasn't cleared or replaced while loading
       if (agentCustomAvatars.get(botId) !== entry) {
         next.dispose?.();
@@ -1376,14 +1404,16 @@ export async function createStage3D(
       }
       next.group.position.set(0, 0, 0);
       next.group.rotation.set(0, 0, 0);
-      next.group.scale.setScalar(0.94);
+      next.group.scale.setScalar(1.0);
       curMesh.add(next.group);
-      if (plate) plate.position.y = 2.08;
+      const vrmHeight = next.getStats?.()?.height || 1.56;
+      if (plate) plate.position.y = Math.max(1.85, vrmHeight + 0.45);
       curMesh.userData.customAvatar = next;
       entry.avatar = next;
       entry.appliedMesh = curMesh;
       return next.getStats?.() || null;
     } catch (err) {
+      entry.failed = true;
       console.warn('[yongyeon] Failed to load agent VRM/GLB:', botId, err);
       return null;
     } finally {
@@ -1394,10 +1424,12 @@ export async function createStage3D(
   async function loadAgentAvatar(botId, url, format = 'vrm') {
     if (!botId || !url) return null;
     const prev = agentCustomAvatars.get(botId);
-    if (prev?.avatar) {
-      try { prev.avatar.dispose?.(); } catch {}
+    if (prev?.url === url && prev?.format === format) {
+      const mesh = entityMeshes.get(botId);
+      return mesh ? applyCustomAvatarToBotMesh(botId, mesh) : null;
     }
-    const entry = { url, format, avatar: null, appliedMesh: null, loading: false };
+    // Preserve the currently displayed model until a replacement loads successfully.
+    const entry = { url, format, avatar: prev?.avatar || null, appliedMesh: null, loading: false };
     agentCustomAvatars.set(botId, entry);
     const mesh = entityMeshes.get(botId);
     if (mesh) {
@@ -1409,7 +1441,8 @@ export async function createStage3D(
   function resetAgentAvatar(botId) {
     if (!botId) return;
     const prev = agentCustomAvatars.get(botId);
-    if (prev?.avatar) {
+    if (!prev) return;
+    if (prev.avatar) {
       try { prev.avatar.dispose?.(); } catch {}
     }
     agentCustomAvatars.delete(botId);
@@ -1432,7 +1465,7 @@ export async function createStage3D(
   const agentPresetOverrides = new Map();
 
   function setAgentPreset(botId, presetId) {
-    if (!botId) return;
+    if (!botId || (agentPresetOverrides.get(botId) || null) === (presetId || null)) return;
     if (presetId) agentPresetOverrides.set(botId, presetId);
     else agentPresetOverrides.delete(botId);
     // If the bot currently has a custom VRM uploaded, keep the VRM active until reset;
@@ -1637,6 +1670,8 @@ export async function createStage3D(
     hemi.intensity = pal.hemiIntensity;
     keyLight.color.setHex(pal.keyColor);
     keyLight.intensity = pal.keyIntensity;
+    rimLight.color.setHex(curTheme === 'night' ? 0x8ef2e0 : 0xdceee8);
+    rimLight.intensity = curTheme === 'night' ? 1.15 : 0.65;
     pondGlowLight.color.setHex(pal.waterJadeGlow);
     pondGlowLight.intensity = curTheme === 'night' ? 3.2 : 1.6;
     lanternPaperMat.color.setHex(pal.lanternGlow);
@@ -1650,6 +1685,12 @@ export async function createStage3D(
       lt.intensity = curTheme === 'night' ? 2.4 : 1.35;
     }
     activeAvatar.setTheme(curTheme);
+    for (const entry of agentCustomAvatars.values()) {
+      entry?.avatar?.setTheme?.(curTheme);
+    }
+    for (const mesh of entityMeshes.values()) {
+      mesh?.userData?.chibiAvatar?.setTheme?.(curTheme);
+    }
   }
 
   function update(world) {
@@ -2617,7 +2658,7 @@ export async function createStage3D(
         mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawBot) * smoothFactor(3.5, dt);
         if (mesh.userData?.customAvatar?.update) {
           try {
-            mesh.userData.customAvatar.update(dt, { elapsed, expression: 'idle', mood: 'calm', isMoving: false });
+            updateAgentAvatarFrame(mesh.userData.customAvatar, dt, elapsed, { expression: 'idle', reducedMotion: REDUCED_MOTION });
           } catch {}
         } else if (mesh.userData?.chibiAvatar?.update) {
           try {

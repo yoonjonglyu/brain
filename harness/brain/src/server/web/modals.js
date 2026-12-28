@@ -410,6 +410,7 @@ async function loadEnvData() {
     const categories = [
       { id: 'providers', title: t('envCatProviders') },
       { id: 'gateway', title: t('envCatGateway') },
+      { id: 'voice', title: t('envCatVoice') !== 'envCatVoice' ? t('envCatVoice') : '🎙️ Voice, STT & TTS' },
       { id: 'server', title: t('envCatServer') },
       { id: 'custom', title: t('envCatCustom') },
     ];
