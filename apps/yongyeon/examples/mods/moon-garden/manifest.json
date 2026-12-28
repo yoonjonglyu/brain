@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "ryuislabs.moon-garden",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": {
     "ko": "달빛 정원",
     "en": "Moonlight Garden"
   },
   "summary": {
-    "ko": "용연 연못 북동쪽 대나무 정원과 청옥 등불 의식 퀘스트 공식 샘플 모드",
-    "en": "Official sample mod adding a bamboo moonlight garden northeast of the pond with a lantern ritual quest"
+    "ko": "연못 북동쪽 3구역(정원 초입·대나무 바람숲·달그림자 다실)과 3개 연계 퀘스트 공식 무료 확장 모드",
+    "en": "Official free expansion with 3 connected northeast zones (Gate, Bamboo Grove, Tea Pavilion) and 3 linked quests"
   },
   "kind": [
     "world",
@@ -35,6 +35,21 @@
   },
   "files": [
     {
+      "path": "content/dialogues.json",
+      "sha256": "408a8ae83c64ee513e0ca44380aa48ed9a9d94b968c3c33dde77ef40dfca5e53",
+      "bytes": 6558
+    },
+    {
+      "path": "content/quests.json",
+      "sha256": "9657ec819f25b8eec6064ff1d1baf445e834a44ddf6d7de8e49f3b95baa6ef28",
+      "bytes": 5853
+    },
+    {
+      "path": "content/world.json",
+      "sha256": "a0a1d9d90d99518abc6d41a4650d3b4a51d2d03876233a2b1787bdba27d02425",
+      "bytes": 5614
+    },
+    {
       "path": "LICENSE.txt",
       "sha256": "b925709de01908fbcbad96c38eaa3bdf8a5ddb5c35c3eefacf89779e05fd3ec4",
       "bytes": 557
@@ -43,21 +58,6 @@
       "path": "PROVENANCE.json",
       "sha256": "900e83cae584395f75a348fad7883a859be487d45af581cdf4735f87c631800c",
       "bytes": 640
-    },
-    {
-      "path": "content/dialogues.json",
-      "sha256": "648fa8286c65cb22b8f7e89c821e6e567f05f6374fc9d3fc36445c8491a46513",
-      "bytes": 1511
-    },
-    {
-      "path": "content/quests.json",
-      "sha256": "24b977958c31ae101dc495d7abfb340def01ff22282c06d61711625718fdaac2",
-      "bytes": 1465
-    },
-    {
-      "path": "content/world.json",
-      "sha256": "20e81bf349837d61f1c7c5e2a8d81fc76ad2824488062b585926c6704527175b",
-      "bytes": 1216
     }
   ]
 }

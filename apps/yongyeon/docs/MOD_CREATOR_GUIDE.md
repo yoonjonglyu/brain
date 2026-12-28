@@ -38,12 +38,13 @@ my-tea-house/
     └── avatars.json       # (선택) 커스텀 아바타 프리셋(Aria / AI 에이전트 슬롯)
 ```
 
-## 3. 커스텀 3D `.glb` 프롭 연결 (`meshRef`)
+## 3. 공간 확장(`world.json`) & 커스텀 3D `.glb` 프롭 연결 (`meshRef`)
 
-1. `assets/lantern.glb` 파일을 추가합니다(외부 `uri` 없는 순수 GLB v2, 단일 파일 상한 준수).
-2. `manifest.json`의 `capabilities`에 `"asset.render"`를 추가합니다.
-3. `content/world.json`의 오브젝트에 `"meshRef": "assets/lantern.glb"`를 지정합니다.
-4. `yongyeon mod pack`으로 패키징하면 `files[]` 해시가 자동 계산되며, 런타임은 격리된 `/api/mods/assets/:sha256` 엔드포인트(`CSP: default-src 'none'`)로 3D 스테이지에 로드합니다. 로드 실패 시 자동으로 프로시저럴 폴백 메시로 표시됩니다.
+1. `zones[]`에 `pos3d`, 선택적 `radius`(`2.2~6.5`), `adjacent`(다른 모드 구역 또는 `"pond"`), `ambient.palette`(`jade-bamboo` · `bamboo-mist` · `moonlit-tea` · `celestial-jade` · `star-archive` · `observatory-gold`)를 지정하면 징검다리와 테마 환경이 자동 연결됩니다.
+2. `objects[]`는 `kind`(`lantern`, `incense`, `tea_table`, `wind_chime`, `astrolabe`, `telescope`, `lectern`, `stele`, `altar`, `seal_chest`, `collectible`)별 기본 실루엣을 제공하며, `"affordances": ["collect"]`를 지정하면 `collect_item` 퀘스트 트리거로 동작합니다.
+3. `npcs[]`에 선택적 `pos3d`와 `avatarArchetype`을 지정할 수 있습니다.
+4. 커스텀 `.glb`를 쓰려면 `assets/lantern.glb`(외부 `uri` 없는 순수 GLB v2, 단일 파일 상한 준수)를 추가하고 `manifest.json`의 `capabilities`에 `"asset.render"`, 오브젝트에 `"meshRef": "assets/lantern.glb"`를 지정합니다.
+5. `yongyeon mod pack`으로 패키징하면 `files[]` 해시가 자동 계산되며, 런타임은 격리된 `/api/mods/assets/:sha256` 엔드포인트(`CSP: default-src 'none'`)로 3D 스테이지에 로드합니다. 로드 실패 시 자동으로 프로시저럴 폴백 메시로 표시됩니다.
 
 ## 4. 커스텀 아바타 프리셋 (`avatar.preset`)
 

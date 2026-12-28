@@ -39,13 +39,13 @@ function loopbackBase(port) {
 test('P3: jade-academy commercial fixture passes P0 validation with provenance & license', () => {
   const inspected = inspectModPackage(JADE_ACADEMY_DIR, { trustTier: 'official' });
   assert.equal(inspected.manifest.id, 'ryuislabs.jade-academy');
-  assert.equal(inspected.manifest.version, '1.0.0');
+  assert.equal(inspected.manifest.version, '1.1.0');
   assert.equal(inspected.manifest.license.content, 'Commercial-All-Rights-Reserved');
-  assert.equal(inspected.resolved.summary.zones, 1);
-  assert.equal(inspected.resolved.summary.objects, 1);
-  assert.equal(inspected.resolved.summary.npcs, 1);
-  assert.equal(inspected.resolved.summary.quests, 1);
-  assert.equal(inspected.resolved.summary.dialogues, 1);
+  assert.equal(inspected.resolved.summary.zones, 3);
+  assert.equal(inspected.resolved.summary.objects, 9);
+  assert.equal(inspected.resolved.summary.npcs, 3);
+  assert.equal(inspected.resolved.summary.quests, 3);
+  assert.equal(inspected.resolved.summary.dialogues, 3);
 });
 
 test('P3: lock/unlock, idempotency, ticket expiry/tamper, offline grace & non-destructive refund', () => {

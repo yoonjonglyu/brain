@@ -7,23 +7,21 @@
         {
           "id": "welcome",
           "text": {
-            "ko": "달빛 정원에 오신 것을 환영합니다. 연못 너머 안개가 걷히면 청옥 등롱을 밝혀 보세요.",
-            "en": "Welcome to the Moonlight Garden. When the pond mist clears, try lighting the Jade Lantern."
+            "ko": "달빛 정원에 오신 것을 환영합니다. 연못 너머 세 구역이 하나로 이어졌답니다.",
+            "en": "Welcome to the Moonlight Garden. Three sanctuaries across the pond now connect as one."
           },
           "choices": [
             {
-              "label": {
-                "ko": "의식에 대해 묻기",
-                "en": "Ask about the ritual"
-              },
+              "label": { "ko": "의식에 대해 묻기", "en": "Ask about the ritual" },
               "next": "ritual_info",
               "emitChoice": "ask_ritual"
             },
             {
-              "label": {
-                "ko": "둘러보기",
-                "en": "Look around"
-              },
+              "label": { "ko": "안쪽 길 안내받기", "en": "Ask about the inner paths" },
+              "next": "path_guide"
+            },
+            {
+              "label": { "ko": "둘러보기", "en": "Look around" },
               "next": null
             }
           ]
@@ -31,18 +29,133 @@
         {
           "id": "ritual_info",
           "text": {
-            "ko": "등롱에 불을 밝히고 다시 말을 걸어 주시면, 작은 달빛 청옥 등불 유물을 드리겠습니다.",
-            "en": "Light the lantern and speak with me again, and I will gift you a small Moonlit Jade Lantern relic."
+            "ko": "먼저 청옥 등롱에 불을 밝히고 제게 돌아와 주세요. 작은 달빛 등불 유물을 드릴게요.",
+            "en": "Light the Jade Lantern and return to me first, and I will gift you a Moonlit Jade Lantern relic."
           },
           "choices": [
             {
-              "label": {
-                "ko": "알겠습니다",
-                "en": "Understood"
-              },
+              "label": { "ko": "알겠습니다", "en": "Understood" },
               "next": null,
               "emitChoice": "accept_ritual"
+            },
+            {
+              "label": { "ko": "다실과 대숲은 어디 있나요?", "en": "Where are the grove and pavilion?" },
+              "next": "path_guide"
             }
+          ]
+        },
+        {
+          "id": "path_guide",
+          "text": {
+            "ko": "동쪽 징검다리는 대나무 바람숲으로, 북쪽 긴 징검다리는 달그림자 다실로 이어집니다.",
+            "en": "The eastern stones lead to the Bamboo Wind Grove; the northern bridge leads to the Moonshadow Tea Pavilion."
+          },
+          "choices": [
+            {
+              "label": { "ko": "순례를 떠나겠습니다", "en": "I will walk the path" },
+              "next": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ryuislabs.moon-garden:firefly-intro",
+      "start": "grove_hello",
+      "nodes": [
+        {
+          "id": "grove_hello",
+          "text": {
+            "ko": "쉿… 바람이 대숲을 스칠 때만 청이슬이 잎 끝에 맺혀요. 풍경 소리와 향로 연기가 길을 열어 줄 거예요.",
+            "en": "Listen… jade dew gathers on bamboo leaves only when the breeze passes. Chime and incense open the path."
+          },
+          "choices": [
+            {
+              "label": { "ko": "청이슬 잎을 찾는 법", "en": "How do I find the dew leaf?" },
+              "next": "leaf_hint"
+            },
+            {
+              "label": { "ko": "다실 주인 월하에 대해", "en": "Ask about Tea Master Wolha" },
+              "next": "about_wolha"
+            },
+            {
+              "label": { "ko": "잠시 바람 소리 듣기", "en": "Listen to the breeze" },
+              "next": null
+            }
+          ]
+        },
+        {
+          "id": "leaf_hint",
+          "text": {
+            "ko": "정원 초입 쪽 가장 낮은 수변 석판 위에 잎이 떠 있어요. 수집한 뒤 풍경을 울리고 향로에 불을 붙여 주세요.",
+            "en": "The leaf floats over the stone ring toward the entrance. Collect it, ring the chime, then light the incense burner."
+          },
+          "choices": [
+            { "label": { "ko": "다녀올게요", "en": "I'll be right back" }, "next": null }
+          ]
+        },
+        {
+          "id": "about_wolha",
+          "text": {
+            "ko": "월하는 달빛이 가장 높을 때만 찻물을 올려요. 이슬을 모아 가면 반겨 줄 거예요.",
+            "en": "Wolha only heats the kettle under high moonlight. Bring the scent of dew and she will welcome you."
+          },
+          "choices": [
+            { "label": { "ko": "기대되네요", "en": "I look forward to it" }, "next": null }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ryuislabs.moon-garden:tea-master-intro",
+      "start": "tea_welcome",
+      "nodes": [
+        {
+          "id": "tea_welcome",
+          "text": {
+            "ko": "긴 밤을 건너왔군요. 달그림자 다실에서는 마음의 결에 따라 다른 차를 우립니다. 오늘은 어떤 향을 원하나요?",
+            "en": "You crossed the long night to reach us. Here, each mood calls for its own brew. Which aroma do you seek?"
+          },
+          "choices": [
+            {
+              "label": { "ko": "맑은 청옥 이슬차 (고요함)", "en": "Clear Jade Dew Tea (Calm)" },
+              "next": "brew_selected",
+              "emitChoice": "brew_moon_tea"
+            },
+            {
+              "label": { "ko": "은은한 연꽃 월광차 (따스함)", "en": "Warm Lotus Moonlight Tea (Warmth)" },
+              "next": "brew_selected",
+              "emitChoice": "brew_moon_tea"
+            },
+            {
+              "label": { "ko": "다회의 전통 묻기", "en": "Ask about the ceremony" },
+              "next": "tea_lore"
+            }
+          ]
+        },
+        {
+          "id": "tea_lore",
+          "text": {
+            "ko": "차를 고른 뒤 찻상에서 우려내고, 북쪽 달맞이 제단에 잔향을 남기면 다회가 완성됩니다.",
+            "en": "Choose a tea, brew it at the Jade Table, then leave its lingering aroma at the Moon-Gazing Altar."
+          },
+          "choices": [
+            {
+              "label": { "ko": "청옥 이슬차로 하겠습니다", "en": "I choose Jade Dew Tea" },
+              "next": "brew_selected",
+              "emitChoice": "brew_moon_tea"
+            },
+            { "label": { "ko": "조금 더 쉴게요", "en": "Rest for a moment" }, "next": null }
+          ]
+        },
+        {
+          "id": "brew_selected",
+          "text": {
+            "ko": "좋은 선택입니다. 이제 가운데 청옥 다기 찻상을 만져 첫 잔을 우려낸 뒤, 달맞이 제단에 마음을 담아 주세요.",
+            "en": "A fine choice. Steep the first cup at the Jade Tea Table, then dedicate it at the Moon-Gazing Altar."
+          },
+          "choices": [
+            { "label": { "ko": "바로 준비하겠습니다", "en": "I will prepare it now" }, "next": null }
           ]
         }
       ]

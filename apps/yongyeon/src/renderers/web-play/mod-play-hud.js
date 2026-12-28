@@ -59,12 +59,14 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
     const targetsHtml = [
       ...(overlay.npcs || []).map(
         (n) =>
-          `<button type="button" class="cam-btn" data-mod-interact="${escapeHtml(n.id)}">💬 ${escapeHtml(pick(n.name))}</button>`
+          `<button type="button" class="cam-btn" data-mod-interact="${escapeHtml(n.id)}" data-mod-verb="talk">💬 ${escapeHtml(pick(n.name))}</button>`
       ),
-      ...(overlay.objects || []).map(
-        (o) =>
-          `<button type="button" class="cam-btn" data-mod-interact="${escapeHtml(o.id)}">${o.state?.lit ? '✨' : '🕯️'} ${escapeHtml(pick(o.title))}</button>`
-      ),
+      ...(overlay.objects || []).map((o) => {
+        const isCollect = Array.isArray(o.affordances) && o.affordances.includes('collect');
+        const verb = isCollect ? 'collect' : 'interact';
+        const icon = o.state?.lit ? '✨' : isCollect ? '🍃' : o.kind === 'tea_table' ? '🍵' : o.kind === 'telescope' ? '🔭' : o.kind === 'astrolabe' ? '🌐' : '🕯️';
+        return `<button type="button" class="cam-btn" data-mod-interact="${escapeHtml(o.id)}" data-mod-verb="${verb}">${icon} ${escapeHtml(pick(o.title))}</button>`;
+      }),
     ].join('');
 
     const questsHtml = (overlay.quests || [])
@@ -166,7 +168,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
       btn.addEventListener('click', () => visitZone(btn.dataset.modVisit));
     });
     el.querySelectorAll('[data-mod-interact]').forEach((btn) => {
-      btn.addEventListener('click', () => interactTarget(btn.dataset.modInteract));
+      btn.addEventListener('click', () => interactTarget(btn.dataset.modInteract, btn.dataset.modVerb || 'interact'));
     });
     el.querySelectorAll('[data-mod-choice]').forEach((btn) => {
       btn.addEventListener('click', () => chooseDialogue(Number(btn.dataset.modChoice)));
@@ -201,8 +203,8 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
     return data;
   }
 
-  async function interactTarget(targetId) {
-    const data = await postJson('/api/mods/runtime/interact', { targetId });
+  async function interactTarget(targetId, verb = 'interact') {
+    const data = await postJson('/api/mods/runtime/interact', { targetId, verb });
     if (data?.ok) {
       if (data.dialogue?.node) {
         activeDialogue = {

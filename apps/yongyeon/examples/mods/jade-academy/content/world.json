@@ -3,26 +3,71 @@
     {
       "id": "ryuislabs.jade-academy:pavilion",
       "name": {
-        "ko": "청옥 서원",
+        "ko": "청옥 서원 본당",
         "en": "Jade Academy Pavilion"
       },
       "trustTier": "commons",
       "adjacent": [
-        "pond"
+        "pond",
+        "ryuislabs.jade-academy:archive",
+        "ryuislabs.jade-academy:observatory"
       ],
       "layout": {
-        "x": 0.22,
-        "y": 0.24
+        "x": 0.28,
+        "y": 0.28
       },
-      "pos3d": {
-        "x": -16,
-        "y": 0.4,
-        "z": -12
-      },
+      "pos3d": { "x": -16, "y": 0.4, "z": -12 },
+      "radius": 3.9,
       "ambient": {
         "lighting": "starlit",
         "mist": 0.2,
         "palette": "celestial-jade"
+      }
+    },
+    {
+      "id": "ryuislabs.jade-academy:archive",
+      "name": {
+        "ko": "성좌 고서고",
+        "en": "Starlight Archive"
+      },
+      "trustTier": "commons",
+      "adjacent": [
+        "ryuislabs.jade-academy:pavilion",
+        "ryuislabs.jade-academy:observatory"
+      ],
+      "layout": {
+        "x": 0.14,
+        "y": 0.22
+      },
+      "pos3d": { "x": -26, "y": 0.45, "z": -16 },
+      "radius": 3.7,
+      "ambient": {
+        "lighting": "starlit",
+        "mist": 0.18,
+        "palette": "star-archive"
+      }
+    },
+    {
+      "id": "ryuislabs.jade-academy:observatory",
+      "name": {
+        "ko": "은하수 관측대",
+        "en": "Milky Way Observatory"
+      },
+      "trustTier": "commons",
+      "adjacent": [
+        "ryuislabs.jade-academy:pavilion",
+        "ryuislabs.jade-academy:archive"
+      ],
+      "layout": {
+        "x": 0.2,
+        "y": 0.11
+      },
+      "pos3d": { "x": -22, "y": 0.85, "z": -26 },
+      "radius": 4.1,
+      "ambient": {
+        "lighting": "starlit",
+        "mist": 0.12,
+        "palette": "observatory-gold"
       }
     }
   ],
@@ -30,20 +75,101 @@
     {
       "id": "ryuislabs.jade-academy:astrolabe",
       "zoneId": "ryuislabs.jade-academy:pavilion",
-      "kind": "shrine_bell",
+      "kind": "astrolabe",
       "title": {
         "ko": "청옥 혼천의",
         "en": "Jade Astrolabe"
       },
-      "affordances": [
-        "inspect",
-        "interact"
-      ],
-      "pos3d": {
-        "x": -15.2,
-        "y": 0.4,
-        "z": -11.4
-      }
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -16.0, "y": 0.4, "z": -12.0 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:academy_stele",
+      "zoneId": "ryuislabs.jade-academy:pavilion",
+      "kind": "stele",
+      "title": {
+        "ko": "서원 현판 석비",
+        "en": "Academy Charter Stele"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -14.2, "y": 0.4, "z": -13.9 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:hall_lamp",
+      "zoneId": "ryuislabs.jade-academy:pavilion",
+      "kind": "lantern",
+      "title": {
+        "ko": "청옥 본당 등불",
+        "en": "Pavilion Star Lamp"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -18.0, "y": 0.4, "z": -10.8 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:lost_chart",
+      "zoneId": "ryuislabs.jade-academy:archive",
+      "kind": "collectible",
+      "title": {
+        "ko": "고대 별자리 두루마리",
+        "en": "Ancient Star Chart Scroll"
+      },
+      "affordances": ["inspect", "collect"],
+      "pos3d": { "x": -24.4, "y": 0.45, "z": -14.5 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:star_lectern",
+      "zoneId": "ryuislabs.jade-academy:archive",
+      "kind": "lectern",
+      "title": {
+        "ko": "성좌 목록 독서대",
+        "en": "Constellation Lectern"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -26.8, "y": 0.45, "z": -15.4 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:seal_chest",
+      "zoneId": "ryuislabs.jade-academy:archive",
+      "kind": "seal_chest",
+      "title": {
+        "ko": "서원 봉인 인장함",
+        "en": "Academy Seal Chest"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -27.2, "y": 0.45, "z": -17.6 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:star_telescope",
+      "zoneId": "ryuislabs.jade-academy:observatory",
+      "kind": "telescope",
+      "title": {
+        "ko": "청동 천체 망원경",
+        "en": "Bronze Celestial Telescope"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -20.3, "y": 0.85, "z": -24.8 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:meridian_stone",
+      "zoneId": "ryuislabs.jade-academy:observatory",
+      "kind": "stele",
+      "title": {
+        "ko": "자오선 방위석",
+        "en": "Meridian Bearing Stone"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -24.2, "y": 0.85, "z": -25.1 }
+    },
+    {
+      "id": "ryuislabs.jade-academy:polaris_altar",
+      "zoneId": "ryuislabs.jade-academy:observatory",
+      "kind": "altar",
+      "title": {
+        "ko": "북극성 천문 제단",
+        "en": "Polaris Observatory Altar"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": -22.0, "y": 0.85, "z": -28.4 }
     }
   ],
   "npcs": [
@@ -55,7 +181,30 @@
         "en": "Scholar Lin"
       },
       "avatarArchetype": "aria",
+      "pos3d": { "x": -14.8, "y": 0.4, "z": -10.5 },
       "dialogueId": "ryuislabs.jade-academy:lin-intro"
+    },
+    {
+      "id": "ryuislabs.jade-academy:archivist-seyeon",
+      "zoneId": "ryuislabs.jade-academy:archive",
+      "name": {
+        "ko": "사서 기록관 세연",
+        "en": "Archivist Seyeon"
+      },
+      "avatarArchetype": "claude",
+      "pos3d": { "x": -24.6, "y": 0.45, "z": -17.3 },
+      "dialogueId": "ryuislabs.jade-academy:seyeon-intro"
+    },
+    {
+      "id": "ryuislabs.jade-academy:observer-hyunwoo",
+      "zoneId": "ryuislabs.jade-academy:observatory",
+      "name": {
+        "ko": "관측대장 현우",
+        "en": "Chief Observer Hyunwoo"
+      },
+      "avatarArchetype": "codex",
+      "pos3d": { "x": -20.6, "y": 0.85, "z": -27.2 },
+      "dialogueId": "ryuislabs.jade-academy:hyunwoo-intro"
     }
   ]
 }

@@ -44,10 +44,10 @@ test('P2 ModGameplayRuntime: moon-garden 3-step quest (greet -> light -> return)
 
     const proj0 = runtime.getGameplayProjection();
     assert.deepEqual(proj0.activeMods, ['ryuislabs.moon-garden']);
-    assert.equal(proj0.zones.length, 1);
-    assert.equal(proj0.objects.length, 1);
-    assert.equal(proj0.npcs.length, 1);
-    assert.equal(proj0.quests.length, 1);
+    assert.equal(proj0.zones.length, 3);
+    assert.equal(proj0.objects.length, 8);
+    assert.equal(proj0.npcs.length, 3);
+    assert.equal(proj0.quests.length, 3);
     assert.equal(proj0.quests[0].currentStepId, 'greet');
     assert.equal(proj0.quests[0].status, 'active');
 
@@ -101,6 +101,29 @@ test('P2 ModGameplayRuntime: moon-garden 3-step quest (greet -> light -> return)
     assert.equal(repeat.rewardsGranted.length, 0);
     assert.equal(repeat.modOverlay.inventory.length, 1);
 
+    // Step 4: Play through the expanded wind-and-dew quest (visit_zone + collect_item + interact)
+    runtime.visitZone({ zoneId: 'ryuislabs.moon-garden:bamboo-grove' });
+    const leafRes = runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:bamboo_leaf', verb: 'collect' });
+    assert.equal(leafRes.questUpdates.some((u) => u.questId === 'ryuislabs.moon-garden:wind-and-dew' && u.nextStepId === 'ring_chime'), true);
+    runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:wind_chime' });
+    runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:dew_incense' });
+    const spiritRes = runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:firefly_spirit' });
+    assert.equal(spiritRes.rewardsGranted[0].itemId, 'ryuislabs.moon-garden:jade-dew-vial');
+
+    // Step 5: Play through midnight-tea quest (visit_zone + interact + dialogue_choice)
+    runtime.visitZone({ zoneId: 'ryuislabs.moon-garden:tea-pavilion' });
+    runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:tea_master' });
+    const teaChoice = runtime.chooseDialogue({
+      modId: 'ryuislabs.moon-garden',
+      dialogueId: 'ryuislabs.moon-garden:tea-master-intro',
+      nodeId: 'tea_welcome',
+      choiceIndex: 0,
+    });
+    assert.equal(teaChoice.questUpdates.some((u) => u.questId === 'ryuislabs.moon-garden:midnight-tea' && u.nextStepId === 'serve_tea'), true);
+    runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:tea_table' });
+    const altarRes = runtime.interactTarget({ targetId: 'ryuislabs.moon-garden:moon_altar' });
+    assert.equal(altarRes.rewardsGranted[0].itemId, 'ryuislabs.moon-garden:moonlight-teacup');
+
     // Disable mod -> active overlay clears, safe placeholder appears, progress is preserved
     registry.disable('ryuislabs.moon-garden');
     const disabledProj = runtime.getGameplayProjection();
@@ -108,14 +131,14 @@ test('P2 ModGameplayRuntime: moon-garden 3-step quest (greet -> light -> return)
     assert.equal(disabledProj.disabledPlaceholders.length, 1);
     assert.equal(disabledProj.disabledPlaceholders[0].modId, 'ryuislabs.moon-garden');
     assert.equal(disabledProj.disabledPlaceholders[0].preservedState, true);
-    assert.equal(disabledProj.disabledPlaceholders[0].completedQuests, 1);
-    assert.equal(disabledProj.disabledPlaceholders[0].inventoryCount, 1);
+    assert.equal(disabledProj.disabledPlaceholders[0].completedQuests, 3);
+    assert.equal(disabledProj.disabledPlaceholders[0].inventoryCount, 3);
 
-    // Re-enable mod -> completed quest & inventory are intact
+    // Re-enable mod -> completed quests & inventory are intact
     registry.enable('ryuislabs.moon-garden');
     const restoredProj = runtime.getGameplayProjection();
     assert.equal(restoredProj.quests[0].status, 'completed');
-    assert.equal(restoredProj.inventory.length, 1);
+    assert.equal(restoredProj.inventory.length, 3);
   } finally {
     kernel.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -160,7 +183,7 @@ test('P2 HTTP Runtime API: /api/world/state includes modOverlay and /api/mods/ru
     const stateRes = await fetch(`${baseUrl}/api/world/state`);
     const stateJson = await stateRes.json();
     assert.equal(stateJson.ok, true);
-    assert.equal(stateJson.world.modOverlay.zones.length, 1);
+    assert.equal(stateJson.world.modOverlay.zones.length, 3);
 
     // Play through via HTTP /api/mods/runtime/*
     const visitRes = await fetch(`${baseUrl}/api/mods/runtime/visit`, {
@@ -228,7 +251,7 @@ test('P2 UI regression: preserve enabled mod overlay across base world updates a
     assert.notEqual(modSelectionFingerprint(updated, modId), modSelectionFingerprint(current, modId));
 
     const state = (await (await fetch(base + '/api/world/state')).json()).world;
-    assert.equal(state.modOverlay.zones.length, 1);
+    assert.equal(state.modOverlay.zones.length, 3);
     const action = await post('/api/world/act', { action: { type: 'tick', actorId: 'aria', steps: 1 } });
     assert.equal(action.status, 200);
     const raw = (await action.json()).world;

@@ -1908,7 +1908,7 @@ async function boot() {
   });
   window.addEventListener('yongyeon:mod-interact', (ev) => {
     const d = ev?.detail || {};
-    if (d.targetId) modPlayHud.interactTarget(d.targetId).catch(() => {});
+    if (d.targetId) modPlayHud.interactTarget(d.targetId, d.verb || 'interact').catch(() => {});
     else if (d.zoneId) modPlayHud.visitZone(d.zoneId).catch(() => {});
   });
   es.addEventListener('coop_game', (ev) => {

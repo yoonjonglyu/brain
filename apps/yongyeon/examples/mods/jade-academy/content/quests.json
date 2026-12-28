@@ -36,6 +36,140 @@
           }
         }
       ]
+    },
+    {
+      "id": "ryuislabs.jade-academy:recover-star-chart",
+      "title": {
+        "ko": "잃어버린 성좌도 복원",
+        "en": "Restore the Lost Star Chart"
+      },
+      "start": "enter_archive",
+      "steps": [
+        {
+          "id": "enter_archive",
+          "prompt": {
+            "ko": "서쪽 징검다리를 건너 성좌 고서고에 들어가세요.",
+            "en": "Cross the western stepping stones into the Starlight Archive."
+          },
+          "trigger": "visit_zone",
+          "target": "ryuislabs.jade-academy:archive",
+          "next": "talk_archivist"
+        },
+        {
+          "id": "talk_archivist",
+          "prompt": {
+            "ko": "사서 기록관 세연에게 흩어진 기록을 물으세요.",
+            "en": "Ask Archivist Seyeon about the missing scroll."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:archivist-seyeon",
+          "next": "collect_chart"
+        },
+        {
+          "id": "collect_chart",
+          "prompt": {
+            "ko": "고대 별자리 두루마리를 수집하세요.",
+            "en": "Collect the Ancient Star Chart Scroll."
+          },
+          "trigger": "collect_item",
+          "target": "ryuislabs.jade-academy:lost_chart",
+          "next": "study_lectern"
+        },
+        {
+          "id": "study_lectern",
+          "prompt": {
+            "ko": "성좌 목록 독서대에서 두루마리를 대조하세요.",
+            "en": "Cross-check the scroll at the Constellation Lectern."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:star_lectern",
+          "next": "open_chest"
+        },
+        {
+          "id": "open_chest",
+          "prompt": {
+            "ko": "서원 봉인 인장함에 복원 기록을 보관하세요.",
+            "en": "Seal the restored record inside the Academy Seal Chest."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:seal_chest",
+          "complete": true,
+          "reward": {
+            "itemId": "ryuislabs.jade-academy:ancient-star-chart",
+            "title": {
+              "ko": "복원된 고대 성좌도",
+              "en": "Restored Ancient Star Chart"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ryuislabs.jade-academy:polaris-calibration",
+      "title": {
+        "ko": "북극성 자오선 보정",
+        "en": "Polaris Meridian Calibration"
+      },
+      "start": "enter_obs",
+      "steps": [
+        {
+          "id": "enter_obs",
+          "prompt": {
+            "ko": "북쪽 은하수 관측대로 올라가세요.",
+            "en": "Ascend to the Milky Way Observatory."
+          },
+          "trigger": "visit_zone",
+          "target": "ryuislabs.jade-academy:observatory",
+          "next": "talk_observer"
+        },
+        {
+          "id": "talk_observer",
+          "prompt": {
+            "ko": "관측대장 현우에게 현재 오차를 보고받으세요.",
+            "en": "Hear the drift report from Chief Observer Hyunwoo."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:observer-hyunwoo",
+          "next": "choose_axis"
+        },
+        {
+          "id": "choose_axis",
+          "prompt": {
+            "ko": "현우와의 대화에서 보정 기준을 선택하세요.",
+            "en": "Select the calibration reference with Hyunwoo."
+          },
+          "trigger": "dialogue_choice",
+          "target": "choose_polaris",
+          "next": "use_telescope"
+        },
+        {
+          "id": "use_telescope",
+          "prompt": {
+            "ko": "청동 천체 망원경으로 북극성 고도를 확인하세요.",
+            "en": "Sight Polaris through the Bronze Celestial Telescope."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:star_telescope",
+          "next": "lock_altar"
+        },
+        {
+          "id": "lock_altar",
+          "prompt": {
+            "ko": "북극성 천문 제단에서 자오선을 고정하세요.",
+            "en": "Lock the meridian at the Polaris Observatory Altar."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:polaris_altar",
+          "complete": true,
+          "reward": {
+            "itemId": "ryuislabs.jade-academy:celestial-compass",
+            "title": {
+              "ko": "은하수 청동 나침반",
+              "en": "Milky Way Celestial Compass"
+            }
+          }
+        }
+      ]
     }
   ]
 }

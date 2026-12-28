@@ -3,26 +3,83 @@
     {
       "id": "ryuislabs.moon-garden:garden",
       "name": {
-        "ko": "달빛 정원",
-        "en": "Moonlight Garden"
+        "ko": "달빛 정원 초입",
+        "en": "Moonlight Garden Gate"
       },
       "trustTier": "commons",
       "adjacent": [
-        "pond"
+        "pond",
+        "ryuislabs.moon-garden:bamboo-grove",
+        "ryuislabs.moon-garden:tea-pavilion"
       ],
       "layout": {
-        "x": 0.78,
-        "y": 0.22
+        "x": 0.72,
+        "y": 0.28
       },
       "pos3d": {
         "x": 16,
         "y": 0.4,
         "z": -12
       },
+      "radius": 3.8,
       "ambient": {
         "lighting": "moonlit",
         "mist": 0.35,
         "palette": "jade-bamboo"
+      }
+    },
+    {
+      "id": "ryuislabs.moon-garden:bamboo-grove",
+      "name": {
+        "ko": "대나무 바람숲",
+        "en": "Bamboo Wind Grove"
+      },
+      "trustTier": "commons",
+      "adjacent": [
+        "ryuislabs.moon-garden:garden",
+        "ryuislabs.moon-garden:tea-pavilion"
+      ],
+      "layout": {
+        "x": 0.86,
+        "y": 0.22
+      },
+      "pos3d": {
+        "x": 26,
+        "y": 0.45,
+        "z": -16
+      },
+      "radius": 3.6,
+      "ambient": {
+        "lighting": "moonlit",
+        "mist": 0.48,
+        "palette": "bamboo-mist"
+      }
+    },
+    {
+      "id": "ryuislabs.moon-garden:tea-pavilion",
+      "name": {
+        "ko": "달그림자 다실",
+        "en": "Moonshadow Tea Pavilion"
+      },
+      "trustTier": "commons",
+      "adjacent": [
+        "ryuislabs.moon-garden:garden",
+        "ryuislabs.moon-garden:bamboo-grove"
+      ],
+      "layout": {
+        "x": 0.8,
+        "y": 0.12
+      },
+      "pos3d": {
+        "x": 22,
+        "y": 0.65,
+        "z": -26
+      },
+      "radius": 4.0,
+      "ambient": {
+        "lighting": "moonlit",
+        "mist": 0.28,
+        "palette": "moonlit-tea"
       }
     }
   ],
@@ -35,15 +92,85 @@
         "ko": "달빛 청옥 등롱",
         "en": "Moonlit Jade Lantern"
       },
-      "affordances": [
-        "inspect",
-        "interact"
-      ],
-      "pos3d": {
-        "x": 16.8,
-        "y": 0.4,
-        "z": -11.4
-      }
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": 17.5, "y": 0.4, "z": -11.2 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:entrance_stele",
+      "zoneId": "ryuislabs.moon-garden:garden",
+      "kind": "stele",
+      "title": {
+        "ko": "정원 순례 석비",
+        "en": "Pilgrimage Stele"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": 14.3, "y": 0.4, "z": -13.6 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:bamboo_leaf",
+      "zoneId": "ryuislabs.moon-garden:bamboo-grove",
+      "kind": "collectible",
+      "title": {
+        "ko": "청이슬 대나무 잎",
+        "en": "Jade Dew Bamboo Leaf"
+      },
+      "affordances": ["inspect", "collect"],
+      "pos3d": { "x": 24.4, "y": 0.45, "z": -14.7 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:wind_chime",
+      "zoneId": "ryuislabs.moon-garden:bamboo-grove",
+      "kind": "wind_chime",
+      "title": {
+        "ko": "바람 대숲 풍경",
+        "en": "Bamboo Wind Chime"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": 27.2, "y": 0.45, "z": -14.9 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:dew_incense",
+      "zoneId": "ryuislabs.moon-garden:bamboo-grove",
+      "kind": "incense",
+      "title": {
+        "ko": "청옥 이슬 향로",
+        "en": "Jade Dew Incense Burner"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": 26.8, "y": 0.45, "z": -17.4 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:tea_table",
+      "zoneId": "ryuislabs.moon-garden:tea-pavilion",
+      "kind": "tea_table",
+      "title": {
+        "ko": "청옥 다기 찻상",
+        "en": "Jade Tea Table"
+      },
+      "affordances": ["inspect", "interact", "rest"],
+      "pos3d": { "x": 22.0, "y": 0.65, "z": -25.8 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:lotus_lantern",
+      "zoneId": "ryuislabs.moon-garden:tea-pavilion",
+      "kind": "lantern",
+      "title": {
+        "ko": "연꽃 달빛 등롱",
+        "en": "Lotus Moon Lantern"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": 24.1, "y": 0.65, "z": -24.7 }
+    },
+    {
+      "id": "ryuislabs.moon-garden:moon_altar",
+      "zoneId": "ryuislabs.moon-garden:tea-pavilion",
+      "kind": "altar",
+      "title": {
+        "ko": "달맞이 제단 석비",
+        "en": "Moon-Gazing Altar"
+      },
+      "affordances": ["inspect", "interact"],
+      "pos3d": { "x": 21.8, "y": 0.65, "z": -28.4 }
     }
   ],
   "npcs": [
@@ -55,7 +182,30 @@
         "en": "Lantern Garden Keeper"
       },
       "avatarArchetype": "gemini",
+      "pos3d": { "x": 15.1, "y": 0.4, "z": -10.8 },
       "dialogueId": "ryuislabs.moon-garden:keeper-intro"
+    },
+    {
+      "id": "ryuislabs.moon-garden:firefly_spirit",
+      "zoneId": "ryuislabs.moon-garden:bamboo-grove",
+      "name": {
+        "ko": "숲지기 반딧불 정령",
+        "en": "Grove Firefly Spirit"
+      },
+      "avatarArchetype": "deepseek",
+      "pos3d": { "x": 24.8, "y": 0.45, "z": -17.3 },
+      "dialogueId": "ryuislabs.moon-garden:firefly-intro"
+    },
+    {
+      "id": "ryuislabs.moon-garden:tea_master",
+      "zoneId": "ryuislabs.moon-garden:tea-pavilion",
+      "name": {
+        "ko": "다실 주인 월하",
+        "en": "Tea Master Wolha"
+      },
+      "avatarArchetype": "claude",
+      "pos3d": { "x": 19.9, "y": 0.65, "z": -25.4 },
+      "dialogueId": "ryuislabs.moon-garden:tea-master-intro"
     }
   ]
 }

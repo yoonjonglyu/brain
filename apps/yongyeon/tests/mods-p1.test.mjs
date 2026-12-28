@@ -56,13 +56,13 @@ test('P1 ModRegistry lifecycle: install -> enable -> seq conflict -> disable (pr
 
     const enabled = registry.enable('ryuislabs.moon-garden', { expectedSeq: installed.worldSeq });
     assert.equal(enabled.enabled, true);
-    assert.equal(enabled.summary.zones, 1);
+    assert.equal(enabled.summary.zones, 3);
 
     // Overlay resolves active declarative zones/objects/quests
     const overlay = registry.getResolvedActiveOverlay();
     assert.deepEqual(overlay.order, ['ryuislabs.moon-garden']);
-    assert.equal(overlay.zones.length, 1);
-    assert.equal(overlay.quests.length, 1);
+    assert.equal(overlay.zones.length, 3);
+    assert.equal(overlay.quests.length, 3);
 
     // Save mod_state progress, then disable -> state must be preserved
     const worldId = kernel.getState().worldId || 'default';
@@ -78,18 +78,18 @@ test('P1 ModRegistry lifecycle: install -> enable -> seq conflict -> disable (pr
     fs.cpSync(MOON_GARDEN_DIR, v2Dir, { recursive: true });
     const mPath = path.join(v2Dir, 'manifest.json');
     const mJson = JSON.parse(fs.readFileSync(mPath, 'utf8'));
-    mJson.version = '0.2.0';
+    mJson.version = '0.3.0';
     fs.writeFileSync(mPath, `${JSON.stringify(mJson, null, 2)}\n`, 'utf8');
 
     const inst2 = registry.install({ packPath: v2Dir, allowUnsigned: true });
-    assert.equal(inst2.version, '0.2.0');
-    const en2 = registry.enable('ryuislabs.moon-garden', { version: '0.2.0', digest: inst2.packDigest, expectedSeq: 0 });
-    assert.equal(en2.version, '0.2.0');
+    assert.equal(inst2.version, '0.3.0');
+    const en2 = registry.enable('ryuislabs.moon-garden', { version: '0.3.0', digest: inst2.packDigest, expectedSeq: 0 });
+    assert.equal(en2.version, '0.3.0');
 
-    // Mutate state on v0.2.0, then rollback -> restores v0.1.0 and previous state
+    // Mutate state on v0.3.0, then rollback -> restores v0.2.0 and previous state
     modStore.setModState({ worldId, modId: 'ryuislabs.moon-garden', data: { step: 'return' }, updatedSeq: 0 });
     const rolled = registry.rollback('ryuislabs.moon-garden', { expectedSeq: 0 });
-    assert.equal(rolled.toVersion, '0.1.0');
+    assert.equal(rolled.toVersion, '0.2.0');
     assert.deepEqual(modStore.getModState(worldId, 'ryuislabs.moon-garden')?.data, { step: 'light' });
 
     // Remove without purgeState preserves mod_state and cleans orphan blobs

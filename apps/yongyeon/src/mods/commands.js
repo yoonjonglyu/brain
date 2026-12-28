@@ -207,6 +207,7 @@ export class ModGameplayRuntime {
         adjacent: z.adjacent || [],
         layout: normalize2dLayout(z.layout, idx),
         pos3d: z.pos3d,
+        radius: z.radius || 2.9,
         ambient: z.ambient || null,
         visited: Boolean(st?.visitedZones?.includes(z.id)),
       };
@@ -253,6 +254,7 @@ export class ModGameplayRuntime {
         name: pickText(n.name, 80),
         avatarArchetype: n.avatarArchetype || 'gemini',
         vrmRef: n.vrmRef || null,
+        pos3d: n.pos3d || null,
         dialogueId: n.dialogueId || null,
         state: npcState,
       };
@@ -363,12 +365,16 @@ export class ModGameplayRuntime {
     const modId = extractModIdFromNamespaced(targetId);
     const modState = this._readModState(worldId, modId);
     const prev = modState.interactedObjects[targetId] || { count: 0 };
+    const activatableKinds = new Set([
+      'lantern', 'lamp', 'incense', 'brazier', 'astrolabe', 'shrine_bell',
+      'wind_chime', 'tea_table', 'telescope', 'altar', 'stele', 'lectern', 'seal_chest', 'collectible',
+    ]);
     modState.interactedObjects[targetId] = {
       ...prev,
       count: (prev.count || 0) + 1,
       lastVerb: sanitizePublicText(verb, 32),
       lastAt: new Date().toISOString(),
-      ...(obj?.kind === 'lantern' ? { lit: true } : {}),
+      ...(obj && activatableKinds.has(obj.kind) ? { lit: true } : {}),
     };
 
     let dialoguePayload = null;

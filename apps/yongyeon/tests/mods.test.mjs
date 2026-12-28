@@ -109,14 +109,14 @@ test('official sample moon-garden validates from directory and roundtrips throug
   const dirResult = inspectModPackage(MOON_GARDEN_DIR);
   assert.equal(dirResult.ok, true);
   assert.equal(dirResult.manifest.id, 'ryuislabs.moon-garden');
-  assert.equal(dirResult.manifest.version, '0.1.0');
+  assert.equal(dirResult.manifest.version, '0.2.0');
   assert.equal(dirResult.manifest.license.content, 'CC0-1.0');
   assert.deepEqual(dirResult.resolved.summary, {
-    zones: 1,
-    objects: 1,
-    npcs: 1,
-    quests: 1,
-    dialogues: 1,
+    zones: 3,
+    objects: 8,
+    npcs: 3,
+    quests: 3,
+    dialogues: 3,
     avatars: 0,
   });
 

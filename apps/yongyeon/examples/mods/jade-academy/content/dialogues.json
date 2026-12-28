@@ -7,23 +7,21 @@
         {
           "id": "welcome",
           "text": {
-            "ko": "청옥 서원에 오신 것을 환영합니다. 혼천의의 축이 어긋나 별빛이 흐려졌습니다.",
-            "en": "Welcome to the Jade Academy. The astrolabe axis has drifted and dimmed the starlight."
+            "ko": "청옥 서원에 오신 것을 환영합니다. 본당의 혼천의뿐 아니라 고서고와 관측대까지 세 구역이 열렸습니다.",
+            "en": "Welcome to the Jade Academy. Three wings now stand open: the Pavilion, Archive, and Observatory."
           },
           "choices": [
             {
-              "label": {
-                "ko": "정렬 방법을 묻기",
-                "en": "Ask how to align it"
-              },
+              "label": { "ko": "정렬 방법을 묻기", "en": "Ask how to align it" },
               "next": "guide",
               "emitChoice": "ask_align"
             },
             {
-              "label": {
-                "ko": "서원 둘러보기",
-                "en": "Look around"
-              },
+              "label": { "ko": "고서고와 관측대 안내", "en": "Ask about the other wings" },
+              "next": "wing_guide"
+            },
+            {
+              "label": { "ko": "서원 둘러보기", "en": "Look around" },
               "next": null
             }
           ]
@@ -31,18 +29,130 @@
         {
           "id": "guide",
           "text": {
-            "ko": "청옥 혼천의를 한 번 만져 별자리를 맞추면 서원의 인장을 드리겠습니다.",
-            "en": "Interact with the Jade Astrolabe to align the constellations, and you shall receive the Academy Seal."
+            "ko": "가운데 청옥 혼천의를 만져 별자리를 맞추면 서원의 인장을 드리겠습니다.",
+            "en": "Interact with the central Jade Astrolabe to align the constellations, and you shall receive the Academy Seal."
           },
           "choices": [
             {
-              "label": {
-                "ko": "바로 정렬하겠습니다",
-                "en": "I will align it now"
-              },
+              "label": { "ko": "바로 정렬하겠습니다", "en": "I will align it now" },
               "next": null,
               "emitChoice": "accept_align"
+            },
+            {
+              "label": { "ko": "다음 의뢰도 들려주세요", "en": "Tell me about the other tasks" },
+              "next": "wing_guide"
             }
+          ]
+        },
+        {
+          "id": "wing_guide",
+          "text": {
+            "ko": "서쪽 고서고에서는 사서 세연이 잃어버린 성좌도를 찾고 있고, 북쪽 관측대에서는 현우 대장이 자오선을 보정 중입니다.",
+            "en": "In the western Archive, Seyeon seeks a lost star chart; on the northern Observatory, Hyunwoo calibrates the meridian."
+          },
+          "choices": [
+            { "label": { "ko": "세 구역을 모두 살피겠습니다", "en": "I will inspect all three wings" }, "next": null }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ryuislabs.jade-academy:seyeon-intro",
+      "start": "archive_hello",
+      "nodes": [
+        {
+          "id": "archive_hello",
+          "text": {
+            "ko": "조용히 발걸음을 옮겨 주세요. 지난 밤 별자리 두루마리 하나가 서가에서 떨어졌답니다.",
+            "en": "Step softly. One ancient star chart slipped from the shelves during last night's breeze."
+          },
+          "choices": [
+            {
+              "label": { "ko": "두루마리를 어디서 찾나요?", "en": "Where is the scroll?" },
+              "next": "scroll_hint"
+            },
+            {
+              "label": { "ko": "인장함의 용도 묻기", "en": "Ask about the seal chest" },
+              "next": "chest_info"
+            },
+            {
+              "label": { "ko": "서고를 둘러보겠습니다", "en": "Browse quietly" },
+              "next": null
+            }
+          ]
+        },
+        {
+          "id": "scroll_hint",
+          "text": {
+            "ko": "본당 쪽 석판 근처에 떠 있는 고대 별자리 두루마리를 수집해 독서대에서 대조한 뒤 인장함에 보관해 주세요.",
+            "en": "Collect the scroll near the Pavilion bridge, cross-check it at the Lectern, and seal it in the Chest."
+          },
+          "choices": [
+            { "label": { "ko": "금방 복원해 오겠습니다", "en": "I will restore it shortly" }, "next": null }
+          ]
+        },
+        {
+          "id": "chest_info",
+          "text": {
+            "ko": "복원된 성좌도는 습기에 약해서 청동 띠가 둘러진 인장함에 봉인해 두어야 오래 남아요.",
+            "en": "Restored star charts fade in pond mist, so we preserve them inside the bronze-banded Seal Chest."
+          },
+          "choices": [
+            { "label": { "ko": "이해했습니다", "en": "Understood" }, "next": null }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ryuislabs.jade-academy:hyunwoo-intro",
+      "start": "obs_hello",
+      "nodes": [
+        {
+          "id": "obs_hello",
+          "text": {
+            "ko": "하늘의 자오선이 반 도쯤 틀어졌소. 오늘 관측은 어느 기준점으로 보정할 텐가?",
+            "en": "The meridian has drifted half a degree. Which celestial anchor shall we calibrate against tonight?"
+          },
+          "choices": [
+            {
+              "label": { "ko": "북극성 절대 고도 기준", "en": "True Polaris altitude" },
+              "next": "axis_locked",
+              "emitChoice": "choose_polaris"
+            },
+            {
+              "label": { "ko": "자정 자오선 평균 기준", "en": "Midnight meridian mean" },
+              "next": "axis_locked",
+              "emitChoice": "choose_polaris"
+            },
+            {
+              "label": { "ko": "오차의 원인 묻기", "en": "Ask why it drifted" },
+              "next": "drift_lore"
+            }
+          ]
+        },
+        {
+          "id": "drift_lore",
+          "text": {
+            "ko": "연못 너머 달빛 정원의 등불이 한꺼번에 켜지면 대기 굴절이 살짝 달라지곤 하지. 나침반으로 바로잡아야 하오.",
+            "en": "When the lanterns across the pond ignite together, atmospheric refraction shifts just enough to skew our sights."
+          },
+          "choices": [
+            {
+              "label": { "ko": "북극성 기준으로 맞추겠습니다", "en": "Calibrate by Polaris" },
+              "next": "axis_locked",
+              "emitChoice": "choose_polaris"
+            },
+            { "label": { "ko": "조금 더 관측해 보겠습니다", "en": "Observe a bit longer" }, "next": null }
+          ]
+        },
+        {
+          "id": "axis_locked",
+          "text": {
+            "ko": "좋아. 청동 망원경으로 고도를 확인한 뒤 북극성 천문 제단에 값을 고정해 주게.",
+            "en": "Good. Sight the altitude through the Bronze Telescope, then lock the bearing at the Polaris Altar."
+          },
+          "choices": [
+            { "label": { "ko": "즉시 수행하겠습니다", "en": "On it" }, "next": null }
           ]
         }
       ]

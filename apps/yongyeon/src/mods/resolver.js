@@ -105,6 +105,7 @@ export function validateWorldContent(modId, worldJson, filePathSet) {
     if (!z.pos3d || typeof z.pos3d.x !== 'number' || typeof z.pos3d.y !== 'number' || typeof z.pos3d.z !== 'number') {
       throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `zone(${id}).pos3d must have numeric x, y, z`);
     }
+    const radius = typeof z.radius === 'number' && Number.isFinite(z.radius) ? Math.max(2.2, Math.min(6.5, z.radius)) : null;
     const adjacent = Array.isArray(z.adjacent) ? z.adjacent.map(String) : [];
     normalizedZones.push({
       id,
@@ -113,6 +114,7 @@ export function validateWorldContent(modId, worldJson, filePathSet) {
       adjacent,
       layout: z.layout && typeof z.layout === 'object' ? z.layout : null,
       pos3d: { x: z.pos3d.x, y: z.pos3d.y, z: z.pos3d.z },
+      radius,
       ambient: z.ambient && typeof z.ambient === 'object' ? z.ambient : null,
     });
   }
@@ -188,12 +190,17 @@ export function validateWorldContent(modId, worldJson, filePathSet) {
       }
     }
     knownTargets.add(id);
+    const npcPos3d =
+      npc.pos3d && typeof npc.pos3d.x === 'number' && typeof npc.pos3d.y === 'number' && typeof npc.pos3d.z === 'number'
+        ? { x: npc.pos3d.x, y: npc.pos3d.y, z: npc.pos3d.z }
+        : null;
     normalizedNpcs.push({
       id,
       zoneId: npc.zoneId,
       name,
       avatarArchetype: typeof npc.avatarArchetype === 'string' ? npc.avatarArchetype : 'gemini',
       vrmRef,
+      pos3d: npcPos3d,
       dialogueId: npc.dialogueId ? assertNamespacedId(modId, npc.dialogueId, `npc(${id}).dialogueId`) : null,
     });
   }

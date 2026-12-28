@@ -20,13 +20,13 @@ export const DEFAULT_CATALOG_ENTRIES = Object.freeze([
   Object.freeze({
     sku: 'ryuislabs.moon-garden.free',
     modId: 'ryuislabs.moon-garden',
-    version: '0.1.0',
+    version: '0.2.0',
     pricingTier: 'free',
     priceLabel: { ko: '무료', en: 'Free' },
     title: { ko: '달빛 정원', en: 'Moonlight Garden' },
     summary: {
-      ko: '용연 연못 북동쪽 대나무 정원과 청옥 등불 의식 공식 무료 샘플 모드',
-      en: 'Official free sample mod with bamboo moonlight garden & jade lantern ritual',
+      ko: '연못 북동쪽 3구역(정원 초입·대나무 바람숲·달그림자 다실)과 3개 연계 퀘스트 공식 무료 확장 모드',
+      en: 'Official free expansion with 3 connected northeast zones (Gate, Bamboo Grove, Tea Pavilion) and 3 linked quests',
     },
     author: 'RyuisLabs',
     license: 'CC0-1.0',
@@ -36,13 +36,13 @@ export const DEFAULT_CATALOG_ENTRIES = Object.freeze([
   Object.freeze({
     sku: 'ryuislabs.jade-academy.premium',
     modId: 'ryuislabs.jade-academy',
-    version: '1.0.0',
+    version: '1.1.0',
     pricingTier: 'paid',
     priceLabel: { ko: '₩9,900 (로컬 Mock)', en: '$7.99 (Local Mock)' },
     title: { ko: '청옥 서원', en: 'Jade Academy' },
     summary: {
-      ko: '서재 서북쪽 청옥 서원과 혼천의 정렬 퀘스트 공식 프리미엄 Mock 모드 (외부 결제 없음)',
-      en: 'Official premium mock mod with Jade Academy Pavilion & astrolabe quest (no real payment)',
+      ko: '연못 북서쪽 3구역(본당·성좌 고서고·은하수 관측대)과 3개 연계 퀘스트 공식 프리미엄 Mock 확장 모드',
+      en: 'Official premium mock expansion with 3 connected northwest wings (Pavilion, Archive, Observatory) and 3 linked quests',
     },
     author: 'RyuisLabs',
     license: 'Commercial-All-Rights-Reserved',

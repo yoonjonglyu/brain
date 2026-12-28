@@ -46,6 +46,140 @@
           }
         }
       ]
+    },
+    {
+      "id": "ryuislabs.moon-garden:wind-and-dew",
+      "title": {
+        "ko": "바람과 이슬의 순례",
+        "en": "Pilgrimage of Wind and Dew"
+      },
+      "start": "enter_grove",
+      "steps": [
+        {
+          "id": "enter_grove",
+          "prompt": {
+            "ko": "징검다리를 건너 대나무 바람숲으로 들어가세요.",
+            "en": "Cross the stepping stones into the Bamboo Wind Grove."
+          },
+          "trigger": "visit_zone",
+          "target": "ryuislabs.moon-garden:bamboo-grove",
+          "next": "gather_leaf"
+        },
+        {
+          "id": "gather_leaf",
+          "prompt": {
+            "ko": "청이슬이 맺힌 대나무 잎을 수집하세요.",
+            "en": "Collect a Jade Dew Bamboo Leaf."
+          },
+          "trigger": "collect_item",
+          "target": "ryuislabs.moon-garden:bamboo_leaf",
+          "next": "ring_chime"
+        },
+        {
+          "id": "ring_chime",
+          "prompt": {
+            "ko": "바람 대숲 풍경을 울려 안개를 깨우세요.",
+            "en": "Ring the Bamboo Wind Chime to stir the mist."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:wind_chime",
+          "next": "light_incense"
+        },
+        {
+          "id": "light_incense",
+          "prompt": {
+            "ko": "청옥 이슬 향로에 향을 피우세요.",
+            "en": "Light the Jade Dew Incense Burner."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:dew_incense",
+          "next": "report_spirit"
+        },
+        {
+          "id": "report_spirit",
+          "prompt": {
+            "ko": "숲지기 반딧불 정령에게 이슬을 건네세요.",
+            "en": "Bring the dew to the Grove Firefly Spirit."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:firefly_spirit",
+          "complete": true,
+          "reward": {
+            "itemId": "ryuislabs.moon-garden:jade-dew-vial",
+            "title": {
+              "ko": "청옥 이슬 병",
+              "en": "Jade Dew Vial"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ryuislabs.moon-garden:midnight-tea",
+      "title": {
+        "ko": "달그림자 심야 다회",
+        "en": "Moonshadow Midnight Tea"
+      },
+      "start": "enter_pavilion",
+      "steps": [
+        {
+          "id": "enter_pavilion",
+          "prompt": {
+            "ko": "대숲 너머 달그림자 다실로 이동하세요.",
+            "en": "Walk beyond the grove to the Moonshadow Tea Pavilion."
+          },
+          "trigger": "visit_zone",
+          "target": "ryuislabs.moon-garden:tea-pavilion",
+          "next": "greet_master"
+        },
+        {
+          "id": "greet_master",
+          "prompt": {
+            "ko": "다실 주인 월하와 인사를 나누세요.",
+            "en": "Greet Tea Master Wolha."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:tea_master",
+          "next": "choose_tea"
+        },
+        {
+          "id": "choose_tea",
+          "prompt": {
+            "ko": "월하와의 대화에서 오늘 밤 우릴 차를 고르세요.",
+            "en": "Choose tonight's tea blend in conversation with Wolha."
+          },
+          "trigger": "dialogue_choice",
+          "target": "brew_moon_tea",
+          "next": "serve_tea"
+        },
+        {
+          "id": "serve_tea",
+          "prompt": {
+            "ko": "청옥 다기 찻상에서 달빛 차를 우리세요.",
+            "en": "Brew moonlit tea at the Jade Tea Table."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:tea_table",
+          "next": "seal_moon"
+        },
+        {
+          "id": "seal_moon",
+          "prompt": {
+            "ko": "달맞이 제단 석비에 다회의 잔향을 봉인하세요.",
+            "en": "Seal the tea ceremony's aroma at the Moon-Gazing Altar."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:moon_altar",
+          "complete": true,
+          "reward": {
+            "itemId": "ryuislabs.moon-garden:moonlight-teacup",
+            "title": {
+              "ko": "달그림자 청옥 찻잔",
+              "en": "Moonshadow Jade Teacup"
+            }
+          }
+        }
+      ]
     }
   ]
 }
