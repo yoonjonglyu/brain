@@ -2,6 +2,7 @@
   "name": "ryuis-brain-workspace",
   "version": "2.1.0",
   "private": true,
+  "packageManager": "pnpm@12.29.0",
   "description": "Brain harness and independently released plugin workspace",
   "workspaces": [
     "harness/*",
