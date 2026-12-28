@@ -1451,7 +1451,7 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
     assert.equal(init.result.serverInfo.name, 'yongyeon-hideout-mcp');
 
     const tools = await send(2, 'tools/list');
-    assert.equal(tools.result.tools.length, 13);
+    assert.equal(tools.result.tools.length, 14);
 
     const join = await send(3, 'tools/call', { name: 'yongyeon_join', arguments: { role: 'assistant' } });
     assert.equal(join.result.isError, false);

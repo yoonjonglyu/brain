@@ -19,6 +19,7 @@ import { createLiveStudioStore } from '../embodiment/live-studio.js';
 import { getTtsStatus, synthesizeSpeech } from '../voice/tts-engine.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
 import { createPeerRunner } from '../peers/peer-runner.js';
+import { createCollabRoomService } from '../peers/collab-rooms.js';
 import { createPassportAuthority } from '../peers/passport.js';
 import { createCompanyService } from '../company/company-service.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
@@ -508,6 +509,7 @@ export function createYongyeonServer({
     },
   });
   const companyService = createCompanyService({ store: kernel.store });
+  const collabRooms = createCollabRoomService({ store: kernel.store });
   const getCompanyBotIds = () => {
     const ids = new Set();
     for (const e of kernel.getState().entities || []) {
@@ -2104,6 +2106,164 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/rooms' && method === 'GET') {
+        sendJson(res, 200, { ok: true, rooms: collabRooms.listRooms(30) });
+        return;
+      }
+
+      if (pathname === '/api/world/rooms' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const zoneId = String(body?.zoneId || 'pond').trim();
+        const requested = Array.isArray(body?.participants) && body.participants.length > 0
+          ? body.participants.map((s) => String(s).trim()).filter(Boolean)
+          : kernel.getState().entities.filter((e) => e.kind === 'agent_bot').map((b) => b.id);
+        const allowedParticipants = [];
+        const skipped = [];
+        for (const pid of requested) {
+          if (peerGateway.hasPeer(pid)) {
+            const meta = peerGateway.getPeer(pid);
+            if (!peerGateway.isZoneAllowed(meta, zoneId)) {
+              skipped.push({ botId: pid, reason: `scope_${meta?.trustScope || 'courtyard'}_locked` });
+              continue;
+            }
+          }
+          allowedParticipants.push(pid);
+        }
+        const room = collabRooms.createRoom({
+          id: body?.id,
+          topic: body?.topic,
+          zoneId,
+          participants: allowedParticipants,
+          maxTurns: body?.maxTurns,
+          questId: body?.questId,
+        });
+        // Automatically gather permitted bots into the room's zone
+        for (const pid of allowedParticipants) {
+          const ent = kernel.getState().entities.find((e) => e.id === pid && e.kind === 'agent_bot');
+          if (ent) {
+            kernel.act({ type: 'move', actorId: pid, toZoneId: room.zoneId, direct: true });
+            broadcast('character_react', {
+              botId: pid,
+              lookAtId: allowedParticipants[0] === pid ? 'aria' : allowedParticipants[0],
+              reaction: 'wave',
+              bubbleText: sanitizePublicText(`회의실 입장: ${room.topic}`, 80),
+              lifecycleState: peerGateway.getPeer(pid)?.lifecycleState || 'idle',
+            });
+          }
+          if (peerGateway.hasPeer(pid)) {
+            peerGateway.emitEvent(pid, 'yongyeon.room_open', { botId: pid, room });
+          }
+        }
+        broadcast('room_state', { room });
+        sendJson(res, 201, { ok: true, room, skipped, world: kernel.getViewModel() });
+        return;
+      }
+
+      const roomControlMatch = pathname.match(/^\/api\/world\/rooms\/([^/]+)\/control$/);
+      if (roomControlMatch && method === 'POST') {
+        const roomId = decodeURIComponent(roomControlMatch[1]);
+        const body = await readJsonBody(req);
+        try {
+          const room = collabRooms.controlRoom(roomId, body?.action, { summary: body?.summary });
+          for (const pid of room.participants || []) {
+            if (peerGateway.hasPeer(pid)) {
+              peerGateway.emitEvent(pid, 'yongyeon.room_state', { botId: pid, room });
+            }
+          }
+          broadcast('room_state', { room });
+          sendJson(res, 200, { ok: true, room });
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+        }
+        return;
+      }
+
+      const roomMessagesMatch = pathname.match(/^\/api\/world\/rooms\/([^/]+)\/messages$/);
+      if (roomMessagesMatch && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const roomId = decodeURIComponent(roomMessagesMatch[1]);
+        const body = await readJsonBody(req);
+        const fromId = String(body?.fromId || 'user').trim();
+        let fromName = body?.fromName ? String(body.fromName) : (fromId === 'user' ? '주인님' : fromId);
+        if (fromId !== 'user' && fromId !== 'aria') {
+          if (peerGateway.hasPeer(fromId) || req.headers.authorization) {
+            const auth = peerGateway.authenticate(fromId, req.headers.authorization);
+            if (!auth.ok) {
+              sendJson(res, auth.status, { ok: false, error: auth.error });
+              return;
+            }
+            const rate = peerGateway.checkRateLimit(fromId);
+            if (!rate.ok) {
+              sendJson(res, 429, { ok: false, error: rate.error });
+              return;
+            }
+            fromName = auth.peer.name;
+            const curRoom = collabRooms.getRoom(roomId, { includeMessages: false });
+            if (curRoom && !curRoom.participants.includes(fromId)) {
+              sendJson(res, 403, { ok: false, error: `Peer '${fromId}' is not a participant of room '${roomId}'` });
+              return;
+            }
+          }
+        }
+        try {
+          const posted = collabRooms.postMessage(roomId, {
+            fromId,
+            fromName,
+            body: body?.body || body?.summary || '',
+            nextSpeakerId: body?.nextSpeakerId || null,
+            clientMessageId: body?.clientMessageId || null,
+          });
+          if (!posted.duplicate) {
+            const { room, message } = posted;
+            broadcast('room_message', { room, message });
+            if (fromId !== 'user' && fromId !== 'aria') {
+              broadcast('character_react', {
+                botId: fromId,
+                lookAtId: message.nextSpeakerId || 'user',
+                reaction: posted.autoClosed ? 'celebrate' : 'speak',
+                bubbleText: sanitizePublicText(message.body, 96),
+                lifecycleState: peerGateway.getPeer(fromId)?.lifecycleState || 'idle',
+              });
+            }
+            if (message.nextSpeakerId && peerGateway.hasPeer(message.nextSpeakerId) && !posted.autoClosed) {
+              peerGateway.emitEvent(message.nextSpeakerId, 'yongyeon.room_message', {
+                botId: message.nextSpeakerId,
+                room,
+                message,
+              });
+              peerRunner.dispatch(message.nextSpeakerId, {
+                type: 'room_message',
+                botId: message.nextSpeakerId,
+                room,
+                message,
+              });
+            }
+            for (const pid of room.participants || []) {
+              if (pid !== fromId && pid !== message.nextSpeakerId && peerGateway.hasPeer(pid)) {
+                peerGateway.emitEvent(pid, 'yongyeon.room_message', { botId: pid, room, message });
+              }
+            }
+          }
+          sendJson(res, 200, posted);
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+        }
+        return;
+      }
+
+      const roomDetailMatch = pathname.match(/^\/api\/world\/rooms\/([^/]+)$/);
+      if (roomDetailMatch && method === 'GET') {
+        const roomId = decodeURIComponent(roomDetailMatch[1]);
+        const room = collabRooms.getRoom(roomId);
+        if (!room) {
+          sendJson(res, 404, { ok: false, error: `Room '${roomId}' not found` });
+          return;
+        }
+        sendJson(res, 200, { ok: true, room });
+        return;
+      }
+
       if (pathname === '/api/world/peers/runner/status' && method === 'GET') {
         sendJson(res, 200, { ok: true, runner: peerRunner.getStatus() });
         return;
@@ -2796,8 +2956,10 @@ export function createYongyeonServer({
         pingTimer.unref?.();
         req.on('close', () => {
           clearInterval(pingTimer);
-          unsub();
-          broadcast('peer_state', { botId, peer: peerGateway.getPeer(botId) });
+          try { unsub(); } catch {}
+          try {
+            broadcast('peer_state', { botId, peer: peerGateway.getPeer(botId) });
+          } catch {}
         });
         return;
       }
@@ -3451,6 +3613,7 @@ export function createYongyeonServer({
     bridge,
     peerGateway,
     peerRunner,
+    collabRooms,
     companyService,
     modRegistry,
     modRuntime,

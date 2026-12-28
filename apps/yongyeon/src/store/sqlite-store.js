@@ -121,6 +121,34 @@ export class SqliteWorldStore {
       listQuestLogs: this.db.prepare(
         'SELECT * FROM quest_logs WHERE quest_id = ? ORDER BY created_at DESC LIMIT ?'
       ),
+      upsertRoom: this.db.prepare(
+        `INSERT INTO collab_rooms (id, topic, zone_id, participants_json, status, max_turns, turn_count, current_speaker_id, summary, quest_id, created_at, updated_at, closed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           topic = excluded.topic,
+           zone_id = excluded.zone_id,
+           participants_json = excluded.participants_json,
+           status = excluded.status,
+           max_turns = excluded.max_turns,
+           turn_count = excluded.turn_count,
+           current_speaker_id = excluded.current_speaker_id,
+           summary = excluded.summary,
+           quest_id = excluded.quest_id,
+           updated_at = excluded.updated_at,
+           closed_at = excluded.closed_at`
+      ),
+      getRoom: this.db.prepare('SELECT * FROM collab_rooms WHERE id = ?'),
+      listRooms: this.db.prepare('SELECT * FROM collab_rooms ORDER BY updated_at DESC LIMIT ?'),
+      insertRoomMessage: this.db.prepare(
+        `INSERT INTO collab_room_messages (id, room_id, turn_index, from_id, from_name, body, mentions_json, next_speaker_id, client_message_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ),
+      getRoomMessageByClientId: this.db.prepare(
+        'SELECT * FROM collab_room_messages WHERE room_id = ? AND client_message_id = ?'
+      ),
+      listRoomMessages: this.db.prepare(
+        'SELECT * FROM collab_room_messages WHERE room_id = ? ORDER BY turn_index ASC LIMIT ?'
+      ),
       upsertPassport: this.db.prepare(
         'INSERT INTO visitor_passports (passport_id, issuer_pubkey, capsule_json, expires_at, revoked, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(passport_id) DO UPDATE SET revoked = excluded.revoked'
       ),
@@ -516,6 +544,42 @@ export class SqliteWorldStore {
       );
       CREATE INDEX IF NOT EXISTS idx_quest_logs_quest
         ON quest_logs (quest_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS collab_rooms (
+        id TEXT PRIMARY KEY,
+        topic TEXT NOT NULL,
+        zone_id TEXT NOT NULL,
+        participants_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        max_turns INTEGER NOT NULL,
+        turn_count INTEGER NOT NULL DEFAULT 0,
+        current_speaker_id TEXT,
+        summary TEXT,
+        quest_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        closed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_collab_rooms_updated
+        ON collab_rooms (updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS collab_room_messages (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        turn_index INTEGER NOT NULL,
+        from_id TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        mentions_json TEXT NOT NULL,
+        next_speaker_id TEXT,
+        client_message_id TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_collab_room_msgs_dedup
+        ON collab_room_messages (room_id, client_message_id)
+        WHERE client_message_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_collab_room_msgs_room
+        ON collab_room_messages (room_id, turn_index ASC);
     `);
   }
 
@@ -844,6 +908,93 @@ export class SqliteWorldStore {
       brainTaskRef: r.brain_task_ref || null,
       createdAt: r.created_at,
     }));
+  }
+
+  _mapRoomRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      topic: r.topic,
+      zoneId: r.zone_id,
+      participants: JSON.parse(r.participants_json || '[]'),
+      status: r.status,
+      maxTurns: r.max_turns,
+      turnCount: r.turn_count || 0,
+      currentSpeakerId: r.current_speaker_id || null,
+      summary: r.summary || null,
+      questId: r.quest_id || null,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      closedAt: r.closed_at || null,
+    };
+  }
+
+  _mapRoomMsgRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      roomId: r.room_id,
+      turnIndex: r.turn_index,
+      fromId: r.from_id,
+      fromName: r.from_name,
+      body: r.body,
+      mentions: JSON.parse(r.mentions_json || '[]'),
+      nextSpeakerId: r.next_speaker_id || null,
+      clientMessageId: r.client_message_id || null,
+      createdAt: r.created_at,
+    };
+  }
+
+  saveRoom(room) {
+    this._stmts.upsertRoom.run(
+      room.id,
+      room.topic,
+      room.zoneId,
+      JSON.stringify(room.participants || []),
+      room.status,
+      room.maxTurns,
+      room.turnCount || 0,
+      room.currentSpeakerId || null,
+      room.summary || null,
+      room.questId || null,
+      room.createdAt,
+      room.updatedAt,
+      room.closedAt || null
+    );
+    return room;
+  }
+
+  getRoom(roomId) {
+    return this._mapRoomRow(this._stmts.getRoom.get(roomId));
+  }
+
+  listRooms(limit = 30) {
+    return this._stmts.listRooms.all(limit).map((r) => this._mapRoomRow(r));
+  }
+
+  saveRoomMessage(msg) {
+    this._stmts.insertRoomMessage.run(
+      msg.id,
+      msg.roomId,
+      msg.turnIndex,
+      msg.fromId,
+      msg.fromName,
+      msg.body,
+      JSON.stringify(msg.mentions || []),
+      msg.nextSpeakerId || null,
+      msg.clientMessageId || null,
+      msg.createdAt
+    );
+    return msg;
+  }
+
+  getRoomMessageByClientId(roomId, clientMessageId) {
+    if (!clientMessageId) return null;
+    return this._mapRoomMsgRow(this._stmts.getRoomMessageByClientId.get(roomId, clientMessageId));
+  }
+
+  listRoomMessages(roomId, limit = 80) {
+    return this._stmts.listRoomMessages.all(roomId, limit).map((r) => this._mapRoomMsgRow(r));
   }
 
   savePassport({ passportId, issuerPubKey, capsule, expiresAt, revoked = false, usedAt = null }) {

@@ -173,7 +173,10 @@ export function createPeerGateway({
         : p.connectionMode === 'builtin'
         ? true
         : lifecycleState === 'working';
-    const unreadCount = store?.listPeerInbox ? store.listPeerInbox(p.botId, maxInboxSize).length : p.inbox.length;
+    let unreadCount = p.inbox.length;
+    if (store?.listPeerInbox) {
+      try { unreadCount = store.listPeerInbox(p.botId, maxInboxSize).length; } catch {}
+    }
     const canReceiveRealtime = Boolean(
       hasActiveSubscribers(p.botId) || p.webhookUrl || (p.connectionMode === 'persistent' && activeOnline) || p.connectionMode === 'builtin'
     );

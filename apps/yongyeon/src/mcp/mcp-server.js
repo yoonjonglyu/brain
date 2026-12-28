@@ -180,6 +180,20 @@ export const MCP_TOOLS = [
       required: ['zoneId'],
     },
   },
+  {
+    name: 'yongyeon_room_say',
+    description: 'Post a turn-limited message into a shared collaboration room (routes @mentions to the next speaker).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        roomId: { type: 'string', description: 'Collaboration room ID' },
+        body: { type: 'string', description: 'Message text (<= 300 chars)' },
+        nextSpeakerId: { type: 'string', description: 'Optional explicit next speaker botId' },
+        clientMessageId: { type: 'string', description: 'Optional idempotency key' },
+      },
+      required: ['roomId', 'body'],
+    },
+  },
 ];
 
 export function createYongyeonMcpServer({
@@ -370,6 +384,19 @@ export function createYongyeonMcpServer({
             zoneId: args.zoneId,
             topic: args.topic,
             botIds: args.botIds,
+          },
+        });
+      }
+      case 'yongyeon_room_say': {
+        await ensureJoined();
+        return await requestJson(`/api/world/rooms/${encodeURIComponent(String(args.roomId || ''))}/messages`, {
+          method: 'POST',
+          auth: true,
+          body: {
+            fromId: cleanBotId,
+            body: args.body,
+            nextSpeakerId: args.nextSpeakerId,
+            clientMessageId: args.clientMessageId,
           },
         });
       }
