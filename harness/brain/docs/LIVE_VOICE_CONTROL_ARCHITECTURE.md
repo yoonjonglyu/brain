@@ -96,3 +96,11 @@ harness/brain/src/
 2. **Phase 1B (인터럽트 & 킬스위치)**: `windows-bridge-executor.ts` 전역 `Esc` 2회 중단 + `runner.ts` Barge-in `AbortController` 연동.
 3. **Phase 2A (Live 스트리밍 코어)**: `live-session-client.ts` + `src/modules/live-control/` (`screen-streamer.ts`, `audio-stream.ts`, `live-orchestrator.ts`) 구현.
 4. **Phase 2B (Windows 오버레이 & 안전 게이트)**: `overlay-bridge.ts` 투명 클릭스루 오버레이 + `live-safety-gate.ts` 통합 및 단위/통합 테스트 추가.
+
+## Windows local voice process lifecycle
+
+Local speech commands use the shared `src/infra/local-voice.ts` process manager. Commands are launched without a shell and with `windowsHide: true`; stdout and stderr remain separate. Cancellation, timeout, gateway shutdown, and process exit clean up only child processes started by Brain (including their Windows process tree). Existing independent servers are not taken over.
+
+For the standard Windows SenseVoice `stt_cli.py` / `stt_server.py` pair, Brain checks the expected loopback health endpoint (`BRAIN_STT_PORT`, default 8765), starts one shared hidden worker if necessary (using `pythonw.exe` when available), and waits for readiness before invoking the client. Concurrent calls share the same owned worker; it is reused until shutdown. Custom voice providers retain their configured executable and arguments. No cloud fallback or microphone permission changes are introduced.
+
+Regression coverage: `tests/gateway/local-voice-process.test.ts` covers separate stdout/stderr, errors, timeout, abort, existing-server reuse, concurrent startup and owned-worker cleanup with an isolated local fixture. Live microphone and actual provider playback still require operational verification.

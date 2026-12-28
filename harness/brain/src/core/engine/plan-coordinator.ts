@@ -22,6 +22,10 @@ export class PlanCoordinator {
     return PlanCoordinator.instance;
   }
 
+  canCompleteStep(result: EngineResult): boolean {
+    return !result.error && !result.isLoopBreaker && !result.isAborted && !result.interrupted && !result.isSafetyRefusal;
+  }
+
   parsePlan(planText: string): { steps: PlanStepParsed[] } {
     const steps: PlanStepParsed[] = [];
     const stepRegex = /<step\b([^>]*)>([\s\S]*?)<\/step>/gi;
@@ -86,7 +90,7 @@ export class PlanCoordinator {
         });
       }
 
-      const planOutput = await harness.execute(
+      const planOutput = await harness.executeWithStats(stats,
         session.profile?.profileId || session.context?.role || 'architect',
         'make-plan',
         userInput,
@@ -97,11 +101,6 @@ export class PlanCoordinator {
           modelOverride: plannerModel,
         },
       );
-      stats.apiCalls++;
-      const planUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
-      stats.tokens += (planUsage.total || 0);
-      stats.promptTokens = (stats.promptTokens || 0) + (planUsage.prompt || 0);
-      stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
 
       if (isAborted()) {
         return buildPlanAbortResult(history);
@@ -232,6 +231,8 @@ export class PlanCoordinator {
         return stepResult;
       }
 
+      if (!this.canCompleteStep(stepResult)) return stepResult;
+
       const stepSummary = stepResult?.output ? stepResult.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
       artifactManager.updatePlanStep(session.sessionId, step.id, true, stepSummary);
 
@@ -256,6 +257,7 @@ export class PlanCoordinator {
     }
 
     let verificationReport = '';
+    let verifyOutput: string | undefined;
     try {
       const verifyInput: TurnInput = {
         kind: 'verification_request',
@@ -264,7 +266,7 @@ export class PlanCoordinator {
         totalStepsExecuted: steps.length,
       };
 
-      const verifyOutput = await harness.execute(
+      verifyOutput = await harness.executeWithStats(stats,
         'reviewer',
         'review',
         verifyInput,
@@ -275,16 +277,18 @@ export class PlanCoordinator {
           modelOverride: verifierModel,
         }
       );
-      stats.apiCalls++;
-      const verifyUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
-      stats.tokens += (verifyUsage.total || 0);
-      stats.promptTokens = (stats.promptTokens || 0) + (verifyUsage.prompt || 0);
-      stats.completionTokens = (stats.completionTokens || 0) + (verifyUsage.completion || 0);
 
       if (isAborted()) {
         return buildPlanAbortResult();
       }
+    } catch (err: any) {
+      if (isAborted()) return buildPlanAbortResult();
+      logger.warn(`[Engine] Verification stage skipped: ${err?.message || err}`);
+      verificationReport = '\n\n[3-Stage Pipeline] Verification unavailable (Status: UNVERIFIED).';
+    }
 
+    // Only verifier failures are recoverable here. Propagate errors from the worker.
+    if (verifyOutput !== undefined) {
       const summaryMatch = verifyOutput.match(/<summary>([\s\S]*?)<\/summary>/i);
       const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);
       const statusMatch = verifyOutput.match(/status=["']?(PASS|REWORK)["']?/i);
@@ -314,7 +318,7 @@ export class PlanCoordinator {
         if (reworkRes.isAborted || isAborted()) {
           return reworkRes.isAborted ? reworkRes : buildPlanAbortResult();
         }
-        if (reworkRes.interrupted) {
+        if (!this.canCompleteStep(reworkRes)) {
           return reworkRes;
         }
         if (reworkRes?.output) {
@@ -334,12 +338,6 @@ export class PlanCoordinator {
         `• 🔨 Work   : ${workerModel}\n` +
         `• 🔍 Verify : ${verifierModel} (Status: ${statusBadge}, Score: ${score}${score === 'N/A' ? '' : '/100'})\n` +
         `• 📝 Findings: ${summary}`;
-    } catch (err: any) {
-      if (isAborted()) {
-        return buildPlanAbortResult();
-      }
-      logger.warn(`[Engine] Verification stage skipped: ${err.message}`);
-      verificationReport = `\n\n🛡️ [3-Stage Pipeline] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
     }
 
     // Auto-clean static plan file after task completion (or archive it)

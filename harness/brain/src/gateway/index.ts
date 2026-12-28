@@ -6,6 +6,7 @@ import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
  */
 
 import path from 'path';
+import { stopLocalVoice } from '../infra/local-voice.js';
 import net from 'net';
 import fs from 'fs';
 import GateStore, { GateRecord } from './gateStore.js';
@@ -161,6 +162,7 @@ export class HarnessGateway {
   }
 
   async close(): Promise<void> {
+    stopLocalVoice();
     if (this.Providers.telegram) {
       try { await this.Providers.telegram.stop(); } catch (err: any) { logger.debug(`[Gateway] Telegram stop notice: ${err?.message || err}`); }
     }

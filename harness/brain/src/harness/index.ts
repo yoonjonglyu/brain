@@ -8,7 +8,7 @@ import budgetManager from '../core/context/budget.js';
 import { buildHarnessInterceptionXml } from '../protocol/builder.js';
 import PATHS from '../infra/paths.js';
 import { readJson } from '../infra/fs-utils.js';
-import type { Session, TurnInput, TurnFeedbackPayload } from 'types';
+import type { ExecutionStats, Session, TurnInput, TurnFeedbackPayload } from 'types';
 import modelManager from '../models/index.js';
 import { resolveModelCapabilities } from '../models/capabilities.js';
 import orchestrator from '../core/skills/orchestrator.js';
@@ -51,6 +51,30 @@ export class HarnessGuardrailError extends Error {
 
 export class Harness {
   private _lastParsedCache = new Map<string, any>();
+
+  /** Account for each response once, even when output validation rejects it. */
+  async executeWithStats(stats: ExecutionStats, roleId: string, templateId: string, input: TurnInput, options: Record<string, any>): Promise<string> {
+    const meta = options._callMeta ?? {};
+    let completed = false;
+    let rejected = false;
+    try {
+      const output = await this.execute(roleId, templateId, input, { ...options, _callMeta: meta });
+      completed = true;
+      return output;
+    } catch (error) {
+      rejected = error instanceof HarnessGuardrailError;
+      throw error;
+    } finally {
+      // Legacy adapters only expose getLastUsage on success. Never use it for errors.
+      if (completed || rejected || meta.usage) {
+        const usage = meta.usage ?? (completed ? this.getLastUsage?.() : undefined);
+        stats.apiCalls++;
+        stats.tokens += usage?.total || 0;
+        stats.promptTokens = (stats.promptTokens || 0) + (usage?.prompt || 0);
+        stats.completionTokens = (stats.completionTokens || 0) + (usage?.completion || 0);
+      }
+    }
+  }
 
   async execute(roleId: string, templateId: string, userInput: TurnInput, options: Record<string, any> = {}): Promise<string> {
     const activeGuardSet = new Set<string>(['agent']);

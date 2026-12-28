@@ -2,8 +2,7 @@
 // Phase 1 Local Voice I/O (TTS/STT) + Session Barge-In / Kill-Switch Registry
 
 import { AsyncLocalStorage } from 'async_hooks';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import { runLocalVoice } from '../../infra/local-voice.js';
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
@@ -17,7 +16,6 @@ import {
   transcribeAudioFilePathAsync,
 } from '../../gateway/media-handler.js';
 
-const execFileAsync = promisify(execFile);
 const activeAbortSignalStorage = new AsyncLocalStorage<AbortSignal | undefined>();
 
 export function runWithActiveAbortSignal<T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
@@ -48,13 +46,7 @@ async function runVoiceCommand(
   if (customCommandRunner) {
     return customCommandRunner(command, args, { timeout: timeoutMs });
   }
-  const { stdout, stderr } = await execFileAsync(command, args, {
-    timeout: timeoutMs,
-    windowsHide: true,
-    maxBuffer: 2 * 1024 * 1024,
-    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
-  });
-  return { stdout: String(stdout || ''), stderr: String(stderr || '') };
+  return runLocalVoice(command, args, timeoutMs, getActiveAbortSignal());
 }
 
 // ── Shared Session Abort / Kill-Switch Registry ──────────────────────────────
@@ -684,6 +676,7 @@ export async function transcribeAudioFileAsync(
   error?: string;
 }> {
   const res = await transcribeAudioFilePathAsync(authorizeMediaPath(filePath, /^\.(ogg|mp3|wav|m4a|flac|aac|webm|opus)$/i), {
+    signal: getActiveAbortSignal(),
     language,
     prompt,
   });

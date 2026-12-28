@@ -3,14 +3,11 @@
 
 import fs from 'fs';
 import path from 'path';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import { runLocalVoice } from '../infra/local-voice.js';
 import PATHS, { isTestEnvironment } from '../infra/paths.js';
 import config from '../infra/config/index.js';
 import logger from '../infra/log/index.js';
 import type { GatewayPlatform } from './providers/types.js';
-
-const execFileAsync = promisify(execFile);
 
 export interface GatewayAttachment {
   platform: GatewayPlatform;
@@ -297,6 +294,7 @@ export interface AudioTranscriptionResult {
 }
 
 export interface AudioTranscriptionOptions {
+  signal?: AbortSignal;
   language?: string;
   sttCmd?: string;
   timeoutMs?: number;
@@ -522,12 +520,7 @@ export async function transcribeAudioFilePathAsync(
     try {
       const res = customSttRunner
         ? await customSttRunner(bin, args, { timeout: timeoutMs })
-        : await execFileAsync(bin, args, {
-            timeout: timeoutMs,
-            windowsHide: true,
-            maxBuffer: 2 * 1024 * 1024,
-            env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
-          });
+        : await runLocalVoice(bin, args, timeoutMs, options.signal);
       const transcript = String(res.stdout || '').trim();
       if (transcript) {
         return { success: true, transcript, provider: 'local-stt' };

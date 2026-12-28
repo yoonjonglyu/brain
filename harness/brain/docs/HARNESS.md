@@ -290,12 +290,18 @@ Anthropic Prompt Caching 및 Google Gemini / OpenAI Prefix Caching의 혜택(비
 | **HTTP 429 (Rate Limit)** | 일시적 | Jittered Exponential Backoff (기본 3회, 최대 10초 대기) | Secondary 예비 모델(예: Flash $\rightarrow$ Pro)로 핫스왑 |
 | **HTTP 500/503 (Server Error)** | 인프라 | 1초 후 1회 재시도 | 대체 Provider(Gemini $\rightarrow$ Claude 등)로 크로스 폴백 |
 | **Context Length Exceeded** | 용량 초과 | Level 3 컴팩션(Cache Eviction + Tool Truncation) 후 재호출 | Level 4 Emergency Compaction 적용 |
-| **Zod XML Schema Mismatch** | 프로토콜 | 위반 필드 정보를 담은 `<system_feedback>` 교정 프롬프트 생성 | 연속 3회 실패 시 `HarnessCircuitBreakError` |
+| **Zod XML Schema Mismatch** | 프로토콜 | 위반 필드 정보를 담은 `<system_feedback>` 교정 프롬프트 생성 | `harness.maxXmlRetries`에 도달하면 현재 턴 중단 (기본 5회) |
 | **Tool Execution Error** | 도구 실패 | 에러 스택을 `<tool_observation status="error">`로 래핑하여 모델 전달 | 모델이 다른 대안 도구를 찾도록 피드백 |
 
-### 7.2 서킷 브레이커 (Circuit Breaker)
-- **Open 조건**: 동일한 턴 내에서 가드레일 위반 또는 스키마 에러가 연속 3회 누적된 경우.
-- **동작**: 모델 호출을 즉각 차단하고, 세션을 안전 종료 상태로 전환하며 사용자에게 관리자 확인 요청 메시지 출력.
+### 7.2 실행 루프 중단과 사용량 집계
+
+`/plan`에서는 작업 단계가 오류, 반복 한도 도달, 중단 또는 안전 거절로 끝나면 해당 단계를 완료로 표시하지 않습니다. 후속 단계와 검증을 건너뛰고 작업 결과를 그대로 반환합니다. 승인 대기 후 재개한 작업에도 같은 기준을 적용합니다.
+
+검증 호출이 실패하면 작업 결과에 `UNVERIFIED`를 표시합니다. 검증 모델이 요청한 재작업에서 발생한 오류는 작업 실패로 전달합니다. 계획 생성, 단계 실행, 검증, 재작업의 응답 사용량은 하나의 턴에 누적됩니다. 승인 대기 후 재개하거나 재귀 하네스에서 실행하다 연결이 끊겨도 이미 집계한 사용량(`partialStats`)을 결과와 세션 통계에 반영합니다.
+
+- `AgentLoop`는 한 턴에서 XML 형식 오류와 보안 위반을 따로 집계합니다. 기본 중단 기준은 XML 오류 5회(`harness.maxXmlRetries`), 보안 위반 2회(`harness.maxGuardrailBreaches`)입니다. 첫 실패도 횟수에 포함됩니다.
+- 한도에 도달하면 `isLoopBreaker: true`와 중단 사유, 누적 통계를 반환합니다. `Runner`는 이 통계를 세션에 반영합니다.
+- 출력 검증에서 거부된 모델 응답도 호출 1회로 집계합니다. 해당 응답의 `_callMeta.usage`가 있을 때만 입력·출력·총 토큰을 더합니다. 예를 들어 XML 오류 후 다음 응답이 성공하면 두 응답의 사용량이 모두 기록됩니다. 응답과 사용량 없이 발생한 연결 오류는 호출 수에 포함하지 않습니다.
 
 ---
 

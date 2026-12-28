@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import artifacts from '../../src/core/memory/artifact-manager.js';
+import runner from '../../src/core/engine/runner.js';
 import engine from '../../src/core/engine/engine.js';
-import harness from '../../src/harness/index.js';
+import harness, { HarnessGuardrailError } from '../../src/harness/index.js';
 import { serializeTurnInputToXml } from '../../src/protocol/builder.js';
 import modelManager from '../../src/models/index.js';
 import { AdaptiveExecutionPolicy, isComplexTaskEntry, withExplicitModelOverride } from '../../src/core/engine/adaptive-execution.js';
@@ -28,10 +30,11 @@ const originalDetect = manager.detectSpecializedTask;
 const originalCapabilities = manager.getModelCapabilities;
 const originals = new Map([WORKER,PLANNER,VERIFIER].map(id=>[id,manager.models.get(id)]));
 
-async function run(goal: string, responses: string[], options: {uncertain?:boolean, factsFail?:boolean, images?:boolean, explicit?:boolean, manualPin?:boolean} = {}) {
+async function run(goal: string, responses: (string | Error)[], options: {recursive?:boolean, viaRunner?:boolean, uncertain?:boolean, factsFail?:boolean, images?:boolean, explicit?:boolean, manualPin?:boolean} = {}) {
   const calls: any[] = [];
   const executed: string[] = [];
   const sess = session();
+  if(options.recursive) sess.context.forceHarness2 = true;
   if(options.images) sess.context._pendingVisionImages = [observationImage];
   if(options.manualPin) sess.context.modelPinExplicit = true;
   harness.execute = (async (_role: string,_template: string,input:string,opts:any) => {
@@ -40,8 +43,12 @@ async function run(goal: string, responses: string[], options: {uncertain?:boole
     const model = opts.modelOverride || WORKER;
     calls.push({model,input,instruction:opts.adaptiveInstruction,goal:opts.contextLayer?.user_answer,images:opts.images?.length || 0});
     opts._callMeta.modelId = model;
-    opts._callMeta.usage = {prompt:1,completion:1,total:2};
-    return responses[idx];
+    const response = responses[idx];
+    if (typeof response === 'string' || response instanceof HarnessGuardrailError) {
+      opts._callMeta.usage = {prompt:1,completion:1,total:2};
+    }
+    if (response instanceof Error) throw response;
+    return response;
   }) as any;
   engine._executeTool = (async (tc:any) => {
     executed.push(tc.skillName);
@@ -51,7 +58,7 @@ async function run(goal: string, responses: string[], options: {uncertain?:boole
     if(tc.skillName==='readFileAsync'&& options.factsFail) payload={success:false,error:'fixture failure'};
     return {toolResult:{skill:tc.skill,skillName:tc.skillName,success:payload.success,output:JSON.stringify(payload),summary:JSON.stringify({success:payload.success}),error:payload.error}};
   }) as any;
-  const result = await withExplicitModelOverride(Boolean(options.explicit),()=>engine.run(sess,goal,[]));
+  const result = await withExplicitModelOverride(Boolean(options.explicit),()=>options.viaRunner ? runner.run(sess,goal,[]) : engine.run(sess,goal,[]));
   return {calls,executed,result,sess};
 }
 async function main(){
@@ -67,6 +74,58 @@ async function main(){
     assert.deepEqual(common.calls.map(x=>x.model),[WORKER]);
     assert.equal(common.result.stats?.apiCalls,1);
     assert.equal(common.calls[0].instruction,undefined);
+    const rejected = new HarnessGuardrailError('Schema Violation', '<system_feedback/>', 'xml_format');
+    const recovered = await run('Hello', [rejected, FINAL], {viaRunner:true});
+    assert.equal(recovered.calls.length, 2);
+    assert.equal(recovered.result.output, 'Done');
+    assert.equal(recovered.result.stats?.apiCalls, 2, 'Include the rejected response before recovery');
+    assert.equal(recovered.result.stats?.tokens, 4);
+    assert.equal(recovered.result.stats?.promptTokens, 2);
+    assert.equal(recovered.result.stats?.completionTokens, 2);
+    assert.equal(recovered.sess.metadata?.totalTokensUsed, 4);
+    assert.equal(recovered.sess.metadata?.totalApiCalls, 2);
+    const plan = '<plan><step id="A">first</step><step id="B">second</step></plan>';
+    const review = '<review status="REWORK"><summary>fix</summary></review>';
+    const runPlan = (...responses: (string | Error)[]) => run('/plan check both steps', responses, {viaRunner:true});
+    const stopped = await runPlan(plan, ...Array(5).fill(rejected));
+    assert.equal(stopped.result.isLoopBreaker, true);
+    assert.equal(stopped.calls.length, 6, 'Do not run B or verify after A hits the loop breaker');
+    assert.match(artifacts.readPlanFile(stopped.sess.sessionId) ?? '', /- \[ \] \*\*Step A\*\*/);
+    const pending = await runPlan(plan, tool('shell', 'executeCommandAsync', {command:'node -v'}), ...Array(5).fill(rejected));
+    assert.ok(pending.result.interruptId, 'The first step must pause for approval');
+    const resumed = await runner.resume(pending.sess, pending.result.interruptId, false, 'Declined');
+    assert.equal(resumed.isLoopBreaker, true);
+    assert.equal(pending.calls.length, 7, 'A failed resume must not run step B or verify');
+    assert.deepEqual(pending.executed, []);
+    assert.match(artifacts.readPlanFile(pending.sess.sessionId) ?? '', /- \[ \] \*\*Step A\*\*/);
+    const offline = () => new Error('Fixture provider offline');
+    const paused = await runPlan(plan, tool('shell', 'executeCommandAsync', {command:'node -v'}), offline());
+    assert.ok(paused.result.interruptId);
+    const resumeError = await runner.resume(paused.sess, paused.result.interruptId, false, 'Declined');
+    assert.equal(resumeError.error?.message, 'Fixture provider offline');
+    assert.equal(resumeError.stats.apiCalls, 2);
+    assert.equal(paused.sess.metadata?.totalTokensUsed, 4);
+    const recursive = await run('Hello', [rejected, offline()], {viaRunner:true, recursive:true});
+    assert.equal(recursive.result.error?.message, 'Fixture provider offline');
+    assert.equal(recursive.result.stats.apiCalls, 1);
+    assert.equal(recursive.sess.metadata?.totalTokensUsed, 2);
+
+    const noPlan = await runPlan(rejected);
+    assert.equal(noPlan.result.stats.apiCalls, 1);
+    assert.equal(noPlan.result.stats.tokens, 2);
+    const verifierDown = await runPlan(plan, FINAL, FINAL, new Error('Verifier unavailable'));
+    assert.match(verifierDown.result.output, /UNVERIFIED/);
+    assert.doesNotMatch(verifierDown.result.output, /PASS/);
+    assert.equal(verifierDown.result.stats.apiCalls, 3);
+    const rejectedReview = await runPlan(plan, FINAL, FINAL, rejected);
+    assert.equal(rejectedReview.result.stats.tokens, 8);
+    assert.match(rejectedReview.result.output, /UNVERIFIED/);
+    const failedRework = await runPlan(plan, FINAL, FINAL, review, ...Array(5).fill(rejected));
+    assert.equal(failedRework.result.isLoopBreaker, true);
+    const thrownRework = await runPlan(plan, FINAL, FINAL, review, new Error('Worker unavailable'));
+    assert.equal(thrownRework.result.error?.message, 'Worker unavailable');
+    assert.equal(thrownRework.result.stats.apiCalls, 4);
+
     const ordinary=await run('Read the README', [READ,FINAL]);
     assert.deepEqual(ordinary.calls.map(x=>x.model),[WORKER,WORKER]);
     const goalDrift = READ.replace('<agent_response>', '<agent_response><context_layer><user_answer>Unrelated model restatement</user_answer></context_layer>');

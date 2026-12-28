@@ -281,7 +281,7 @@ export class AgentLoop {
         const adaptiveInstruction = [quality?.instruction, adaptive?.hasUnresolvedDesktopOutcome() ? 'Desktop outcome is unverified. Inspect latest state before more input, or report uncertainty.' : '', visionOmitted ? 'The selected model cannot accept the latest image. Do not infer unseen visual content; report that the image was not analyzed.' : ''].filter(Boolean).join(' ');
         requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
         stepStartMs = Date.now();
-        rawOutput = await harness.execute(
+        rawOutput = await harness.executeWithStats(stats,
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
           currentInput,
@@ -325,12 +325,6 @@ export class AgentLoop {
         }
         if (isSessionAborted()) {
           return buildSessionAbortResult();
-        }
-        if (dollRemaining !== undefined && callMeta.usage) {
-          stats.apiCalls++;
-          stats.tokens += callMeta.usage.total || 0;
-          stats.promptTokens = (stats.promptTokens || 0) + (callMeta.usage.prompt || 0);
-          stats.completionTokens = (stats.completionTokens || 0) + (callMeta.usage.completion || 0);
         }
         if (dollRemaining !== undefined && !(err instanceof HarnessGuardrailError)) {
           return { output: 'Doll inference stopped: ' + String(err?.message || err).slice(0, 200),
@@ -386,11 +380,6 @@ export class AgentLoop {
         throw err;
       }
 
-      stats.apiCalls++;
-      const usage = callMeta?.usage || (harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 });
-      stats.tokens += (usage.total || 0);
-      stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
-      stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
       if (isSessionAborted()) {
         return buildSessionAbortResult();
       }

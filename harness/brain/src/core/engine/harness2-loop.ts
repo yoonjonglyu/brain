@@ -347,7 +347,7 @@ export class Harness2Loop {
     } catch (err: any) {
       result = {
         output: `❌ Execution Error: ${err.message}`,
-        stats: { apiCalls: 0, tokens: 0 },
+        stats: err?.partialStats ?? { apiCalls: 0, tokens: 0 },
         error: err,
       };
     } finally {

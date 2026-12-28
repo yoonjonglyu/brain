@@ -457,6 +457,10 @@ export class BrainRunner {
 
         return result;
       } catch (error: any) {
+        // Interrupted turns are accumulated only on completion, including a failed resume.
+        if (error?.partialStats) {
+          return this._handleExecutionError(session, error);
+        }
         logger.error(`[Runner] Resume failed: ${error.message}`, { error } as any);
         return {
           output: `❌ Resume Error: ${error.message}`,

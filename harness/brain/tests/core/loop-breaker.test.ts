@@ -117,6 +117,8 @@ async function runLoopBreakerAndDomainGuidanceTests() {
       }
     );
 
+    assert.strictEqual(loopResult.stats?.apiCalls, 2, 'Count both rejected responses even without usage metadata');
+    assert.strictEqual(loopResult.stats?.tokens, 0, 'Do not reuse the last model usage on rejection');
     assert.strictEqual(loopResult.isLoopBreaker, true, 'Result should have isLoopBreaker set to true');
     assert.ok(loopResult.output.includes('Security Guardrail Loop Aborted'), 'Output should contain user-facing security loop warning');
     assert.strictEqual(breachAttempts, 2, 'Should abort on 2nd consecutive guardrail breach instead of looping 10 times');
@@ -153,6 +155,7 @@ async function runLoopBreakerAndDomainGuidanceTests() {
       }
     );
 
+    assert.strictEqual(xmlLoopResult.stats?.apiCalls, 5, 'Include the final rejected response at the retry limit');
     assert.strictEqual(xmlLoopResult.isLoopBreaker, true, 'XML failure limit must set isLoopBreaker=true');
     assert.ok(xmlLoopResult.output.includes('XML Format Error Loop Aborted'), 'Output must distinguish XML format stop from security breach');
     assert.strictEqual(xmlFailAttempts, 5, 'Should allow up to 5 consecutive XML format failures before aborting');

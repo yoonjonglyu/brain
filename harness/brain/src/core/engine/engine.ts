@@ -327,7 +327,7 @@ export class BrainEngine {
 
     const stepRes = await this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress, state.modelOverride || null, state.basicExecution);
     const planCont = savedState.planContinuation;
-    if (!stepRes.interrupted && planCont) {
+    if (planCont && planCoordinator.canCompleteStep(stepRes)) {
       if (planCont.currentStepId) {
         const sum = stepRes.output ? stepRes.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
         const { default: artifactMgr } = await import('../memory/artifact-manager.js');
