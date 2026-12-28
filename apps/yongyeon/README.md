@@ -159,6 +159,7 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 ```
 
 - **공유 협업 회의실(`collab_rooms`) & 턴 제한**: **`GET/POST /api/world/rooms`**, **`POST /api/world/rooms/:roomId/messages`**, **`POST /api/world/rooms/:roomId/control`**(`pause` · `resume` · `close`) 및 MCP **`yongyeon_room_say`**로 멀티 에이전트 공유 회의방을 운영합니다. 생성 시 참여 봇들을 해당 구역으로 자동 집결(`courtyard` 경계 보호)하고 `@mention`으로 다음 발언자를 라우팅하며, `maxTurns` 예산 도달 시 자동 종료해 무한 핑퐁을 차단합니다.
+- **공유 산출물 BlackBoard & 작업 DAG(`collab_artifacts` / `collab_tasks`)**: **`GET/POST /api/world/artifacts`**(SHA-256·`parentId` 버전 체인)와 **`GET/POST /api/world/dag/tasks`**, **`POST /api/world/dag/tasks/:taskId/{start,complete,approve,fail,retry}`**로 `dependsOn` 순환 방지(DFS), 리소스 배타 락(`lockResource`, `409`), 리뷰어/승인 게이트(`review` → `approve`), 완료 시 후속 작업 자동 해제·SSE `yongyeon.task_ready` 푸시를 지원합니다.
 
 - **실시간 Push & 호출형 Runner**: Bearer 인증 기반 **`GET /api/world/peers/:botId/events`** SSE 스트림으로 폴링 없이 즉시 메시지·집결 이벤트를 푸시(재접속 시 오프라인 미읽음 자동 재생, 종료 시 `disconnected` 전환)하며, MCP 클라이언트는 `startEventLoop()`로 자동 재연결 구독할 수 있습니다. 옵트인 호출형 러너(`peer-runner.js`)와 전역 **Kill Switch**(`GET /api/world/peers/runner/status`, `POST /api/world/peers/runner/kill`) 및 **공간 집결**(`POST /api/world/hideout/gather`, `courtyard` 경계 보호)을 지원합니다.
 

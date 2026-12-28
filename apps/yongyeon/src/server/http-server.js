@@ -20,6 +20,7 @@ import { getTtsStatus, synthesizeSpeech } from '../voice/tts-engine.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
 import { createPeerRunner } from '../peers/peer-runner.js';
 import { createCollabRoomService } from '../peers/collab-rooms.js';
+import { createCollabDagService } from '../peers/collab-dag.js';
 import { createPassportAuthority } from '../peers/passport.js';
 import { createCompanyService } from '../company/company-service.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
@@ -510,6 +511,7 @@ export function createYongyeonServer({
   });
   const companyService = createCompanyService({ store: kernel.store });
   const collabRooms = createCollabRoomService({ store: kernel.store });
+  const collabDag = createCollabDagService({ store: kernel.store });
   const getCompanyBotIds = () => {
     const ids = new Set();
     for (const e of kernel.getState().entities || []) {
@@ -2106,6 +2108,150 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/artifacts' && method === 'GET') {
+        const roomId = parsedUrl.searchParams.get('roomId') || null;
+        const questId = parsedUrl.searchParams.get('questId') || null;
+        sendJson(res, 200, { ok: true, artifacts: collabDag.listArtifacts({ roomId, questId }) });
+        return;
+      }
+
+      if (pathname === '/api/world/artifacts' && method === 'POST') {
+        const body = await readJsonBody(req, 128 * 1024);
+        try {
+          const artifact = collabDag.publishArtifact(body || {});
+          broadcast('artifact', { artifact });
+          sendJson(res, 201, { ok: true, artifact });
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+        }
+        return;
+      }
+
+      const artifactDetailMatch = pathname.match(/^\/api\/world\/artifacts\/([^/]+)$/);
+      if (artifactDetailMatch && method === 'GET') {
+        const id = decodeURIComponent(artifactDetailMatch[1]);
+        const artifact = collabDag.getArtifact(id);
+        if (!artifact) {
+          sendJson(res, 404, { ok: false, error: `Artifact '${id}' not found` });
+          return;
+        }
+        sendJson(res, 200, { ok: true, artifact });
+        return;
+      }
+
+      if (pathname === '/api/world/dag/tasks' && method === 'GET') {
+        const roomId = parsedUrl.searchParams.get('roomId') || null;
+        const status = parsedUrl.searchParams.get('status') || null;
+        sendJson(res, 200, { ok: true, tasks: collabDag.listTasks({ roomId, status }) });
+        return;
+      }
+
+      if (pathname === '/api/world/dag/tasks' && method === 'POST') {
+        const body = await readJsonBody(req);
+        try {
+          const task = collabDag.createTask(body || {});
+          if (task.status === 'ready' && task.assigneeId && peerGateway.hasPeer(task.assigneeId)) {
+            peerGateway.emitEvent(task.assigneeId, 'yongyeon.task_ready', { botId: task.assigneeId, task });
+            peerRunner.dispatch(task.assigneeId, { type: 'task_ready', botId: task.assigneeId, task });
+          }
+          broadcast('dag_task', { task });
+          sendJson(res, 201, { ok: true, task });
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+        }
+        return;
+      }
+
+      const dagActionMatch = pathname.match(/^\/api\/world\/dag\/tasks\/([^/]+)\/(start|complete|approve|fail|retry)$/);
+      if (dagActionMatch && method === 'POST') {
+        const taskId = decodeURIComponent(dagActionMatch[1]);
+        const op = dagActionMatch[2];
+        const body = await readJsonBody(req);
+        try {
+          if (op === 'start') {
+            const task = collabDag.startTask(taskId, { actorId: body?.actorId || null });
+            if (task.assigneeId) {
+              peerGateway.setPeerState(task.assigneeId, 'working');
+              broadcast('character_react', {
+                botId: task.assigneeId,
+                lookAtId: 'user',
+                reaction: 'working',
+                bubbleText: sanitizePublicText(`작업 시작: ${task.title}`, 80),
+                lifecycleState: 'working',
+              });
+            }
+            broadcast('dag_task', { task });
+            sendJson(res, 200, { ok: true, task });
+            return;
+          }
+          if (op === 'complete' || op === 'approve') {
+            const resDag = op === 'approve'
+              ? collabDag.approveTask(taskId)
+              : collabDag.completeTask(taskId, { outputArtifactId: body?.outputArtifactId || null });
+            const { task, unblockedTasks } = resDag;
+            if (task.assigneeId) {
+              peerGateway.setPeerState(task.assigneeId, 'idle');
+              broadcast('character_react', {
+                botId: task.assigneeId,
+                lookAtId: task.reviewerId || 'user',
+                reaction: task.status === 'done' ? 'celebrate' : 'speak',
+                bubbleText: sanitizePublicText(
+                  task.status === 'review' ? `검토 요청: ${task.title}` : `완료: ${task.title}`,
+                  80
+                ),
+                lifecycleState: 'idle',
+              });
+            }
+            for (const nextTask of unblockedTasks) {
+              if (nextTask.assigneeId && peerGateway.hasPeer(nextTask.assigneeId)) {
+                peerGateway.emitEvent(nextTask.assigneeId, 'yongyeon.task_ready', {
+                  botId: nextTask.assigneeId,
+                  task: nextTask,
+                });
+                peerRunner.dispatch(nextTask.assigneeId, {
+                  type: 'task_ready',
+                  botId: nextTask.assigneeId,
+                  task: nextTask,
+                });
+              }
+              broadcast('dag_task', { task: nextTask, unblockedBy: task.id });
+            }
+            broadcast('dag_task', { task });
+            sendJson(res, 200, { ok: true, task, unblockedTasks });
+            return;
+          }
+          if (op === 'fail') {
+            const task = collabDag.failTask(taskId, { reason: body?.reason || 'task_failed' });
+            if (task.assigneeId) {
+              peerGateway.setPeerState(task.assigneeId, 'idle');
+              broadcast('character_react', {
+                botId: task.assigneeId,
+                lookAtId: 'user',
+                reaction: 'error',
+                bubbleText: sanitizePublicText(`실패: ${task.failureReason}`, 80),
+                lifecycleState: 'idle',
+              });
+            }
+            broadcast('dag_task', { task });
+            sendJson(res, 200, { ok: true, task });
+            return;
+          }
+          if (op === 'retry') {
+            const task = collabDag.retryTask(taskId);
+            if (task.status === 'ready' && task.assigneeId && peerGateway.hasPeer(task.assigneeId)) {
+              peerGateway.emitEvent(task.assigneeId, 'yongyeon.task_ready', { botId: task.assigneeId, task });
+              peerRunner.dispatch(task.assigneeId, { type: 'task_ready', botId: task.assigneeId, task });
+            }
+            broadcast('dag_task', { task });
+            sendJson(res, 200, { ok: true, task });
+            return;
+          }
+        } catch (err) {
+          sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
+        }
+        return;
+      }
+
       if (pathname === '/api/world/rooms' && method === 'GET') {
         sendJson(res, 200, { ok: true, rooms: collabRooms.listRooms(30) });
         return;
@@ -2940,6 +3086,7 @@ export function createYongyeonServer({
             res.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
           } catch {}
         };
+        sseClients.add(res);
         const unsub = peerGateway.subscribe(botId, (eventName, payload) => {
           sendPeerSse(eventName, payload);
         });
@@ -2956,6 +3103,7 @@ export function createYongyeonServer({
         pingTimer.unref?.();
         req.on('close', () => {
           clearInterval(pingTimer);
+          sseClients.delete(res);
           try { unsub(); } catch {}
           try {
             broadcast('peer_state', { botId, peer: peerGateway.getPeer(botId) });
@@ -3614,6 +3762,7 @@ export function createYongyeonServer({
     peerGateway,
     peerRunner,
     collabRooms,
+    collabDag,
     companyService,
     modRegistry,
     modRuntime,

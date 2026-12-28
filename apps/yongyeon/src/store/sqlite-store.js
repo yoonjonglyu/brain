@@ -149,6 +149,32 @@ export class SqliteWorldStore {
       listRoomMessages: this.db.prepare(
         'SELECT * FROM collab_room_messages WHERE room_id = ? ORDER BY turn_index ASC LIMIT ?'
       ),
+      insertArtifact: this.db.prepare(
+        `INSERT INTO collab_artifacts (id, room_id, quest_id, title, kind, content, sha256, version, author_id, parent_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ),
+      getArtifact: this.db.prepare('SELECT * FROM collab_artifacts WHERE id = ?'),
+      listArtifacts: this.db.prepare('SELECT * FROM collab_artifacts ORDER BY created_at DESC LIMIT ?'),
+      upsertDagTask: this.db.prepare(
+        `INSERT INTO collab_tasks (id, room_id, title, assignee_id, reviewer_id, depends_on_json, input_artifact_ids_json, output_artifact_id, lock_resource, require_approval, status, failure_reason, retry_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           room_id = excluded.room_id,
+           title = excluded.title,
+           assignee_id = excluded.assignee_id,
+           reviewer_id = excluded.reviewer_id,
+           depends_on_json = excluded.depends_on_json,
+           input_artifact_ids_json = excluded.input_artifact_ids_json,
+           output_artifact_id = excluded.output_artifact_id,
+           lock_resource = excluded.lock_resource,
+           require_approval = excluded.require_approval,
+           status = excluded.status,
+           failure_reason = excluded.failure_reason,
+           retry_count = excluded.retry_count,
+           updated_at = excluded.updated_at`
+      ),
+      getDagTask: this.db.prepare('SELECT * FROM collab_tasks WHERE id = ?'),
+      listDagTasks: this.db.prepare('SELECT * FROM collab_tasks ORDER BY created_at ASC LIMIT ?'),
       upsertPassport: this.db.prepare(
         'INSERT INTO visitor_passports (passport_id, issuer_pubkey, capsule_json, expires_at, revoked, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(passport_id) DO UPDATE SET revoked = excluded.revoked'
       ),
@@ -580,6 +606,42 @@ export class SqliteWorldStore {
         WHERE client_message_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_collab_room_msgs_room
         ON collab_room_messages (room_id, turn_index ASC);
+
+      CREATE TABLE IF NOT EXISTS collab_artifacts (
+        id TEXT PRIMARY KEY,
+        room_id TEXT,
+        quest_id TEXT,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        content TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1,
+        author_id TEXT NOT NULL,
+        parent_id TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_collab_artifacts_created
+        ON collab_artifacts (created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS collab_tasks (
+        id TEXT PRIMARY KEY,
+        room_id TEXT,
+        title TEXT NOT NULL,
+        assignee_id TEXT,
+        reviewer_id TEXT,
+        depends_on_json TEXT NOT NULL,
+        input_artifact_ids_json TEXT NOT NULL,
+        output_artifact_id TEXT,
+        lock_resource TEXT,
+        require_approval INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL,
+        failure_reason TEXT,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_collab_tasks_status
+        ON collab_tasks (status, created_at ASC);
     `);
   }
 
@@ -995,6 +1057,98 @@ export class SqliteWorldStore {
 
   listRoomMessages(roomId, limit = 80) {
     return this._stmts.listRoomMessages.all(roomId, limit).map((r) => this._mapRoomMsgRow(r));
+  }
+
+  _mapArtifactRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      roomId: r.room_id || null,
+      questId: r.quest_id || null,
+      title: r.title,
+      kind: r.kind,
+      content: r.content,
+      sha256: r.sha256,
+      version: r.version || 1,
+      authorId: r.author_id,
+      parentId: r.parent_id || null,
+      createdAt: r.created_at,
+    };
+  }
+
+  saveArtifact(a) {
+    this._stmts.insertArtifact.run(
+      a.id,
+      a.roomId || null,
+      a.questId || null,
+      a.title,
+      a.kind,
+      a.content,
+      a.sha256,
+      a.version || 1,
+      a.authorId,
+      a.parentId || null,
+      a.createdAt
+    );
+    return a;
+  }
+
+  getArtifact(id) {
+    return this._mapArtifactRow(this._stmts.getArtifact.get(id));
+  }
+
+  listArtifacts(limit = 50) {
+    return this._stmts.listArtifacts.all(limit).map((r) => this._mapArtifactRow(r));
+  }
+
+  _mapDagTaskRow(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      roomId: r.room_id || null,
+      title: r.title,
+      assigneeId: r.assignee_id || null,
+      reviewerId: r.reviewer_id || null,
+      dependsOn: JSON.parse(r.depends_on_json || '[]'),
+      inputArtifactIds: JSON.parse(r.input_artifact_ids_json || '[]'),
+      outputArtifactId: r.output_artifact_id || null,
+      lockResource: r.lock_resource || null,
+      requireApproval: Boolean(r.require_approval),
+      status: r.status,
+      failureReason: r.failure_reason || null,
+      retryCount: r.retry_count || 0,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  }
+
+  saveDagTask(t) {
+    this._stmts.upsertDagTask.run(
+      t.id,
+      t.roomId || null,
+      t.title,
+      t.assigneeId || null,
+      t.reviewerId || null,
+      JSON.stringify(t.dependsOn || []),
+      JSON.stringify(t.inputArtifactIds || []),
+      t.outputArtifactId || null,
+      t.lockResource || null,
+      t.requireApproval ? 1 : 0,
+      t.status,
+      t.failureReason || null,
+      t.retryCount || 0,
+      t.createdAt,
+      t.updatedAt
+    );
+    return t;
+  }
+
+  getDagTask(id) {
+    return this._mapDagTaskRow(this._stmts.getDagTask.get(id));
+  }
+
+  listDagTasks(limit = 100) {
+    return this._stmts.listDagTasks.all(limit).map((r) => this._mapDagTaskRow(r));
   }
 
   savePassport({ passportId, issuerPubKey, capsule, expiresAt, revoked = false, usedAt = null }) {

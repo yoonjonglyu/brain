@@ -132,6 +132,7 @@
 - 일반 대화 탭(`#composer-chat-target`)과 3D 성역 바(`#stage-chat-target`)에서 **일반(Aria) / 전체(`@all`, `POST /api/world/hideout/broadcast`) / 특정 캐릭터**를 선택해 대화할 수 있으며, **Live 뷰는 Aria 고정**을 유지한다.
 - 외부 피어 봇에게 보낸 메시지는 가짜 응답을 지어내지 않고 SQLite `peer_messages`에 영속 저장(`clientMessageId` 중복 방지, `sent`/`delivered`/`read`/`awaiting_reply`/`replied`/`failed` 상태 관리, `correlationId` 답변 연결)하며, SSE `character_react` · `peer_state` · `collab` 이벤트가 `stage-3d.js`의 `reactBot()`(캐릭터 전용 3D 말풍선·시선 회전·실상태 기반 표정/링 모션)으로 직결된다.
 - 통합 조회 `GET /api/world/agents/unified`는 내장·외부 MCP·호출형 에이전트를 토큰 노출 없이 동일한 스키마로 반환하며, 작업 이력은 `quest_logs`(`GET /api/world/quests/:questId/logs`)에 기록된다.
+- 공유 산출물 BlackBoard(`GET/POST /api/world/artifacts`, SHA-256·버전 체인)와 의존성 기반 작업 DAG(`GET/POST /api/world/dag/tasks`, `/{start,complete,approve,fail,retry}`)는 `dependsOn` 순환 차단(DFS), `lockResource` 배타 락(`409`), 리뷰어/HITL 승인 게이트, 완료 시 후속 작업 자동 해제 및 SSE `yongyeon.task_ready` 깨우기를 제공한다.
 
 ---
 
