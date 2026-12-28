@@ -18,6 +18,7 @@ import { buildOfficeProjection } from '../embodiment/office-projection.js';
 import { createLiveStudioStore } from '../embodiment/live-studio.js';
 import { getTtsStatus, synthesizeSpeech } from '../voice/tts-engine.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
+import { createPeerRunner } from '../peers/peer-runner.js';
 import { createPassportAuthority } from '../peers/passport.js';
 import { createCompanyService } from '../company/company-service.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
@@ -481,6 +482,30 @@ export function createYongyeonServer({
     store: kernel.store,
     maxMutationsPerMin: peerRateLimitPerMin,
     maxHops: peerMaxHops,
+  });
+  const peerRunner = createPeerRunner({
+    peerGateway,
+    onStateChange: ({ botId, state, result }) => {
+      const peer = peerGateway.getPeer(botId);
+      broadcast('peer_state', { botId, peer });
+      if (state === 'working') {
+        broadcast('character_react', {
+          botId,
+          lookAtId: 'user',
+          reaction: 'working',
+          bubbleText: '호출형 에이전트 실행 중...',
+          lifecycleState: 'working',
+        });
+      } else if (result && !result.ok) {
+        broadcast('character_react', {
+          botId,
+          lookAtId: 'user',
+          reaction: 'error',
+          bubbleText: '실행 중 오류가 발생했어요.',
+          lifecycleState: state,
+        });
+      }
+    },
   });
   const companyService = createCompanyService({ store: kernel.store });
   const getCompanyBotIds = () => {
@@ -1988,6 +2013,113 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/hideout/gather' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const zoneId = String(body?.zoneId || 'pond').trim();
+        const validZones = new Set(['pond', 'nest', 'archive', 'craft', 'observatory', 'courtyard']);
+        if (!validZones.has(zoneId)) {
+          sendJson(res, 400, { ok: false, error: `Invalid zoneId '${zoneId}'` });
+          return;
+        }
+        const callerBotId = body?.callerBotId ? String(body.callerBotId).trim() : null;
+        if (req.headers.authorization && callerBotId) {
+          const auth = peerGateway.authenticate(callerBotId, req.headers.authorization);
+          if (!auth.ok) {
+            sendJson(res, auth.status, { ok: false, error: auth.error });
+            return;
+          }
+          if (!peerGateway.isZoneAllowed(auth.peer, zoneId)) {
+            sendJson(res, 403, { ok: false, error: `Peer scope '${auth.peer.trustScope}' cannot gather in '${zoneId}'` });
+            return;
+          }
+        }
+        const topic = sanitizePublicText(body?.topic || '함께 모여 협업 논의', 140);
+        const requestedIds = Array.isArray(body?.botIds) && body.botIds.length > 0
+          ? body.botIds.map((s) => String(s).trim()).filter(Boolean)
+          : null;
+        const allBots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
+        const targetBots = requestedIds ? allBots.filter((b) => requestedIds.includes(b.id)) : allBots;
+        const gathered = [];
+        const skipped = [];
+        for (const bot of targetBots) {
+          if (peerGateway.hasPeer(bot.id)) {
+            const meta = peerGateway.getPeer(bot.id);
+            if (!peerGateway.isZoneAllowed(meta, zoneId)) {
+              skipped.push({ botId: bot.id, name: bot.name, reason: `scope_${meta?.trustScope || 'courtyard'}_locked` });
+              continue;
+            }
+          }
+          const moved = kernel.act({ type: 'move', actorId: bot.id, toZoneId: zoneId, direct: true });
+          if (moved.ok) {
+            gathered.push({ botId: bot.id, name: bot.name, zoneId });
+            if (peerGateway.hasPeer(bot.id)) {
+              peerGateway.emitEvent(bot.id, 'yongyeon.gather', {
+                botId: bot.id,
+                zoneId,
+                topic,
+                participants: targetBots.map((b) => b.id),
+                at: new Date().toISOString(),
+              });
+            }
+            const lookPartner = gathered.length > 1 ? gathered[0].botId : 'aria';
+            broadcast('character_react', {
+              botId: bot.id,
+              lookAtId: lookPartner,
+              reaction: 'wave',
+              bubbleText: sanitizePublicText(`${topic} 모임에 합류해요!`, 80),
+              lifecycleState: peerGateway.getPeer(bot.id)?.lifecycleState || 'idle',
+            });
+          } else {
+            skipped.push({ botId: bot.id, name: bot.name, reason: moved.violations?.join('; ') || 'move_failed' });
+          }
+        }
+        if (gathered.length > 0) {
+          kernel.act({
+            type: 'collab_event',
+            actorId: 'user',
+            envelopeId: `gather_${Date.now()}`,
+            kind: 'message',
+            fromId: 'user',
+            toId: 'all',
+            summary: `[집결:${zoneId}] ${topic} (${gathered.map((g) => g.name).join(', ')})`,
+            worldLocal: true,
+          });
+          broadcast('collab', {
+            fromId: 'user',
+            toId: gathered[0].botId,
+            kind: 'task_assigned',
+            summary: sanitizePublicText(`[집결:${zoneId}] ${topic}`, 180),
+            worldLocal: true,
+          });
+        }
+        sendJson(res, 200, {
+          ok: true,
+          zoneId,
+          topic,
+          gathered,
+          skipped,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/peers/runner/status' && method === 'GET') {
+        sendJson(res, 200, { ok: true, runner: peerRunner.getStatus() });
+        return;
+      }
+
+      if (pathname === '/api/world/peers/runner/kill' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const action = String(body?.action || 'pause').toLowerCase();
+        const status = action === 'resume'
+          ? peerRunner.resumeAll()
+          : peerRunner.pauseAll(sanitizePublicText(body?.reason || 'manual_kill_switch', 64));
+        broadcast('peer_state', { runnerPaused: status.paused });
+        sendJson(res, 200, { ok: true, runner: status });
+        return;
+      }
+
       if (pathname === '/api/world/hideout/broadcast' && method === 'POST') {
         lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
@@ -2102,6 +2234,9 @@ export function createYongyeonServer({
             clientMessageId: body?.clientMessageId || null,
             hopCount: 0,
           });
+          if (!enq.duplicate) {
+            peerRunner.dispatch(bot.id, { type: 'inbox', botId: bot.id, message: enq.message });
+          }
           const meta = peerGateway.getPeer(bot.id);
           const online = Boolean(meta?.online);
           const msg = enq.message;
@@ -2623,6 +2758,48 @@ export function createYongyeonServer({
           sendJson(res, 200, { ok: true, botId, log: logEntry, quests: kernel.getState().quests || [], world: kernel.getViewModel() });
           return;
         }
+      }
+
+      const peerEventsMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/events$/);
+      if (peerEventsMatch && method === 'GET') {
+        const botId = decodeURIComponent(peerEventsMatch[1]);
+        const auth = peerGateway.authenticate(botId, req.headers.authorization);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { ok: false, error: auth.error });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        const sendPeerSse = (eventName, data) => {
+          try {
+            res.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+          } catch {}
+        };
+        const unsub = peerGateway.subscribe(botId, (eventName, payload) => {
+          sendPeerSse(eventName, payload);
+        });
+        const connectedPeer = peerGateway.getPeer(botId);
+        broadcast('peer_state', { botId, peer: connectedPeer });
+        sendPeerSse('yongyeon.connected', { ok: true, botId, peer: connectedPeer });
+        const backlog = peerGateway.pullInbox(botId, { ack: false });
+        for (const msg of backlog) {
+          sendPeerSse('yongyeon.inbox', { botId, message: msg, replay: true });
+        }
+        const pingTimer = setInterval(() => {
+          sendPeerSse('yongyeon.heartbeat_ping', { at: new Date().toISOString() });
+        }, 25_000);
+        pingTimer.unref?.();
+        req.on('close', () => {
+          clearInterval(pingTimer);
+          unsub();
+          broadcast('peer_state', { botId, peer: peerGateway.getPeer(botId) });
+        });
+        return;
       }
 
       const peerReadMsgMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/messages\/([^/]+)\/read$/);
@@ -3258,6 +3435,7 @@ export function createYongyeonServer({
       ambientTimer = null;
     }
     bridge.stopEventStream();
+    peerRunner.pauseAll('server_shutdown');
     unsub();
     for (const res of sseClients) {
       try { res.end(); } catch {}
@@ -3271,6 +3449,8 @@ export function createYongyeonServer({
     server,
     kernel,
     bridge,
+    peerGateway,
+    peerRunner,
     companyService,
     modRegistry,
     modRuntime,

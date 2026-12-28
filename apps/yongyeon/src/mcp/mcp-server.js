@@ -167,6 +167,19 @@ export const MCP_TOOLS = [
       required: ['text'],
     },
   },
+  {
+    name: 'yongyeon_gather',
+    description: 'Gather permitted agents into one Yongyeon zone for real-time collaboration (courtyard scope stays locked to courtyard).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        zoneId: { type: 'string', enum: ['pond', 'nest', 'archive', 'craft', 'observatory', 'courtyard'] },
+        topic: { type: 'string', description: 'Short meeting/collaboration topic (<= 140 chars)' },
+        botIds: { type: 'array', items: { type: 'string' }, description: 'Optional subset of bot IDs to invite' },
+      },
+      required: ['zoneId'],
+    },
+  },
 ];
 
 export function createYongyeonMcpServer({
@@ -347,6 +360,19 @@ export function createYongyeonMcpServer({
           },
         });
       }
+      case 'yongyeon_gather': {
+        await ensureJoined();
+        return await requestJson('/api/world/hideout/gather', {
+          method: 'POST',
+          auth: true,
+          body: {
+            callerBotId: cleanBotId,
+            zoneId: args.zoneId,
+            topic: args.topic,
+            botIds: args.botIds,
+          },
+        });
+      }
       default:
         throw new Error(`Unknown tool: ${toolName}`);
     }
@@ -440,5 +466,57 @@ export function createYongyeonMcpServer({
     });
   }
 
-  return { handleRpc, callTool, startStdio, tools: MCP_TOOLS };
+  function startEventLoop({ onEvent = null, reconnectMs = 2500, signal = null } = {}) {
+    let stopped = false;
+    let backoff = Math.max(250, Number(reconnectMs) || 2500);
+
+    async function loop() {
+      while (!stopped && !signal?.aborted) {
+        try {
+          await ensureJoined();
+          const res = await fetchImpl(`${origin}/api/world/peers/${encodeURIComponent(cleanBotId)}/events`, {
+            headers: { Authorization: `Bearer ${peerToken}` },
+            redirect: 'error',
+            signal: signal || undefined,
+          });
+          if (!res.ok || !res.body) throw new Error(`SSE HTTP ${res.status}`);
+          backoff = Math.max(250, Number(reconnectMs) || 2500);
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          while (!stopped && !signal?.aborted) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            let sep;
+            while ((sep = buf.indexOf('\n\n')) >= 0) {
+              const block = buf.slice(0, sep);
+              buf = buf.slice(sep + 2);
+              let evName = 'message';
+              let dataLine = '';
+              for (const line of block.split('\n')) {
+                if (line.startsWith('event:')) evName = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+              }
+              if (dataLine) {
+                try {
+                  const parsed = JSON.parse(dataLine);
+                  onEvent?.(evName, parsed);
+                } catch {}
+              }
+            }
+          }
+        } catch {
+          if (stopped || signal?.aborted) break;
+          await new Promise((r) => setTimeout(r, backoff));
+          backoff = Math.min(30_000, backoff * 2);
+        }
+      }
+    }
+
+    void loop();
+    return () => { stopped = true; };
+  }
+
+  return { handleRpc, callTool, startStdio, startEventLoop, tools: MCP_TOOLS };
 }

@@ -60,6 +60,55 @@ export function createPeerGateway({
   webhookTimeoutMs = 4_000,
 } = {}) {
   const peers = new Map();
+  const subscribers = new Map(); // botId -> Set<fn(eventName, payload)>
+
+  function emitEvent(botId, eventName, payload) {
+    const subs = subscribers.get(String(botId || '').trim());
+    if (!subs || subs.size === 0) return 0;
+    let delivered = 0;
+    for (const fn of subs) {
+      try {
+        fn(eventName, payload);
+        delivered += 1;
+      } catch {}
+    }
+    return delivered;
+  }
+
+  function hasActiveSubscribers(botId) {
+    const subs = subscribers.get(String(botId || '').trim());
+    return Boolean(subs && subs.size > 0);
+  }
+
+  function subscribe(botId, fn) {
+    const cleanId = String(botId || '').trim();
+    if (!cleanId || typeof fn !== 'function') return () => {};
+    if (!subscribers.has(cleanId)) subscribers.set(cleanId, new Set());
+    const set = subscribers.get(cleanId);
+    set.add(fn);
+    const p = peers.get(cleanId);
+    if (p) {
+      p.connectionMode = 'persistent';
+      p.lifecycleState = 'connected';
+      p.lastHeartbeatAt = Date.now();
+      p.lastSeenAt = Date.now();
+      persistLifecycle(p);
+    }
+    return () => {
+      const curSet = subscribers.get(cleanId);
+      if (!curSet) return;
+      curSet.delete(fn);
+      if (curSet.size === 0) {
+        subscribers.delete(cleanId);
+        const curPeer = peers.get(cleanId);
+        if (curPeer && curPeer.connectionMode === 'persistent') {
+          curPeer.lifecycleState = 'disconnected';
+          curPeer.lastHeartbeatAt = 0;
+          persistLifecycle(curPeer);
+        }
+      }
+    };
+  }
 
   // Hydrate persisted peer registrations (hashed tokens only — plaintext tokens are never stored)
   if (store?.listPeerRecords) {
@@ -96,6 +145,10 @@ export function createPeerGateway({
   }
 
   function computeLifecycleState(p, nowMs = Date.now()) {
+    if (hasActiveSubscribers(p.botId)) {
+      return p.lifecycleState === 'working' || p.lifecycleState === 'idle' ? p.lifecycleState : 'connected';
+    }
+    if (p.lifecycleState === 'disconnected') return 'disconnected';
     const recentSeen = p.lastSeenAt > 0 && nowMs - p.lastSeenAt <= onlineTtlMs;
     const recentHb = p.lastHeartbeatAt > 0 && nowMs - p.lastHeartbeatAt <= onlineTtlMs;
     if (p.connectionMode === 'on_demand') {
@@ -122,7 +175,7 @@ export function createPeerGateway({
         : lifecycleState === 'working';
     const unreadCount = store?.listPeerInbox ? store.listPeerInbox(p.botId, maxInboxSize).length : p.inbox.length;
     const canReceiveRealtime = Boolean(
-      p.webhookUrl || (p.connectionMode === 'persistent' && activeOnline) || p.connectionMode === 'builtin'
+      hasActiveSubscribers(p.botId) || p.webhookUrl || (p.connectionMode === 'persistent' && activeOnline) || p.connectionMode === 'builtin'
     );
     return {
       botId: p.botId,
@@ -469,6 +522,7 @@ export function createPeerGateway({
     }
 
     dispatchWebhookPush(peer, item);
+    emitEvent(peer.botId, 'yongyeon.inbox', { botId: peer.botId, message: item });
     return { ok: true, duplicate: false, message: item };
   }
 
@@ -602,5 +656,8 @@ export function createPeerGateway({
     recordReply,
     getThread,
     isPeerOnline,
+    subscribe,
+    emitEvent,
+    hasActiveSubscribers,
   };
 }
