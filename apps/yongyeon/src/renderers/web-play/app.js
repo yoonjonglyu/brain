@@ -46,7 +46,7 @@ const coopGameHud = createCoopGameHudController({
   },
   onJadeReward: (pts) => {
     soundscape.playChime?.('celebrate');
-    showSpeech(`💎 협동 게임 보상 +${pts} 청옥!`);
+    showSpeech(t('play.coopReward', { pts }));
   },
 });
 
@@ -61,28 +61,30 @@ const modPlayHud = createModPlayHudController({
     }
   },
   onRewardToast: (rewards) => {
-    const title = rewards?.[0]?.title?.ko || rewards?.[0]?.itemId || '모드 유물';
-    showSpeech(`✨ 모드 보상 획득: ${title}`);
+    const titleObj = rewards?.[0]?.title;
+    const title = (getLang() === 'en' ? titleObj?.en || titleObj?.ko : titleObj?.ko || titleObj?.en) || rewards?.[0]?.itemId || t('play.modRelicDefault');
+    showSpeech(t('play.modRewardToast', { title }));
     soundscape.playChime?.('celebrate');
   },
   onAvatarEquip: (preset) => {
+    const pName = (getLang() === 'en' ? preset?.name?.en || preset?.name?.ko : preset?.name?.ko || preset?.name?.en) || preset?.id;
     if (preset?.archetype) {
       stageCtrl?.syncAgentVrmsToStage();
-      showSpeech(`🤖 ${preset.archetype} 모드 아바타 적용: ${preset.name?.ko || preset.id}`);
+      showSpeech(t('play.modAvatarBot', { archetype: preset.archetype, name: pName }));
     } else if (preset?.assetUrl) {
       lastEquippedAriaMod = true;
       state.stage?.loadCustomAvatar?.(preset.assetUrl, preset.format || 'glb');
-      showSpeech(`👘 모드 아바타 착용: ${preset.name?.ko || preset.id}`);
+      showSpeech(t('play.modAvatarWear', { name: pName }));
     } else if (preset) {
-      showSpeech(`👘 모드 아바타 프리셋 적용: ${preset.name?.ko || preset.id}`);
+      showSpeech(t('play.modAvatarPreset', { name: pName }));
     } else {
       stageCtrl?.syncAgentVrmsToStage();
       if (lastEquippedAriaMod) {
         lastEquippedAriaMod = false;
         state.stage?.resetDefaultAvatar?.();
-        showSpeech('👘 기본 아리아 아바타로 복귀했습니다.');
+        showSpeech(t('play.modAvatarResetAria'));
       } else {
-        showSpeech('🤖 모드 아바타 선택을 해제했습니다.');
+        showSpeech(t('play.modAvatarCleared'));
       }
     }
     soundscape.playChime?.('jade');

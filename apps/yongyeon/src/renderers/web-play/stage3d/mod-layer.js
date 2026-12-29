@@ -2,7 +2,14 @@
 // Declarative Mod World Overlay (zones, bridges, props, NPCs, GLB assets) & interactive water ripples.
 
 import * as THREE from 'three';
+import { t, getLang } from '../i18n.js';
 import { REDUCED_MOTION, WALK_CONSTANTS, COOP_BEACON_COORDS } from './constants.js';
+
+function pickLoc(val, fallback) {
+  if (!val) return fallback;
+  if (typeof val === 'string') return val;
+  return getLang() === 'en' ? (val.en || val.ko || fallback) : (val.ko || val.en || fallback);
+}
 import { sharedGlbLoader } from './glb-loader.js';
 
 const MOD_PALETTES = {
@@ -392,7 +399,7 @@ export function createModLayer({ scene, nameplateHelper }) {
       ptLight.position.set(zp.x, zp.y + 2.4, zp.z);
       modOverlayGroup.add(ptLight);
 
-      const plate = createNameplateSprite(`🏮 ${z.name?.ko || z.id}`, z.visited ? '방문 완료' : '모드 구역', '#' + pal.accent.toString(16).padStart(6, '0'), 2.7, 0.62);
+      const plate = createNameplateSprite(`🏮 ${pickLoc(z.name, z.id)}`, z.visited ? t('stage3d.mod.visited') : t('stage3d.mod.zone'), '#' + pal.accent.toString(16).padStart(6, '0'), 2.7, 0.62);
       plate.position.set(zp.x, zp.y + 2.85, zp.z);
       modOverlayGroup.add(plate);
     }
@@ -480,7 +487,7 @@ export function createModLayer({ scene, nameplateHelper }) {
         );
       }
 
-      const sub = isLit ? (modVerb === 'collect' ? '수집됨' : '활성화됨') : modVerb === 'collect' ? '클릭해 수집' : '클릭해 상호작용';
+      const sub = isLit ? (modVerb === 'collect' ? t('stage3d.mod.collected') : t('stage3d.mod.activated')) : modVerb === 'collect' ? t('stage3d.mod.clickCollect') : t('stage3d.mod.clickInteract');
       const plate = createNameplateSprite(`${icon} ${o.title?.ko || o.id}`, sub, isLit ? '#f3c96b' : '#7dd3fc', 2.35, 0.54);
       plate.position.y = 2.05;
       group.add(plate);
@@ -501,9 +508,9 @@ export function createModLayer({ scene, nameplateHelper }) {
         zoneId: n.zoneId,
         x: np.x,
         z: np.z,
-        label: `[E] 💬 ${n.name?.ko || n.id}와 대화`,
+        label: t('stage3d.mod.talkPrompt', { name: pickLoc(n.name, n.id) }),
       });
-      const plate = createNameplateSprite(`💬 ${n.name?.ko || n.id}`, '클릭해 대화', '#a6f4dc', 2.4, 0.56);
+      const plate = createNameplateSprite(`💬 ${pickLoc(n.name, n.id)}`, t('stage3d.mod.clickTalk'), '#a6f4dc', 2.4, 0.56);
       plate.position.y = 1.98;
       group.add(plate);
       modOverlayGroup.add(group);
@@ -516,7 +523,7 @@ export function createModLayer({ scene, nameplateHelper }) {
       );
       stone.position.set(16 + idx * 2.5, 0.6, -12);
       modOverlayGroup.add(stone);
-      const plate = createNameplateSprite(`⏸️ ${ph.title?.ko || ph.modId}`, '비활성 자리표시자 (진행도 보존)', '#94a3b8', 2.8, 0.62);
+      const plate = createNameplateSprite(`⏸️ ${pickLoc(ph.title, ph.modId)}`, t('stage3d.mod.disabledPlaceholder'), '#94a3b8', 2.8, 0.62);
       plate.position.set(16 + idx * 2.5, 1.75, -12);
       modOverlayGroup.add(plate);
     });

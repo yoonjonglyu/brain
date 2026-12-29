@@ -1,6 +1,8 @@
 // apps/yongyeon/src/renderers/web-play/ui/state.js
 // Shared client state store, HTML escaping, fetch helper, and speech toast for Yongyeon Web Play.
 
+import { t } from '../i18n.js';
+
 export const GAME_SETTINGS_KEY = 'yongyeon_game_settings_v1';
 export const DEFAULT_GAME_SETTINGS = {
   quality: 'balanced',
@@ -10,14 +12,24 @@ export const DEFAULT_GAME_SETTINGS = {
   avatarPolicy: 'all_vrm',
 };
 
-export const MSG_STATUS_LABELS = {
-  sent: '발신',
-  delivered: '전달됨',
-  read: '읽음',
-  awaiting_reply: '응답 대기',
-  replied: '답변 완료',
-  failed: '실패',
-};
+export function getMsgStatusLabel(status) {
+  if (!status) return t('msg.status.sent');
+  const key = `msg.status.${status}`;
+  const val = t(key);
+  return val === key ? String(status) : val;
+}
+
+export const MSG_STATUS_LABELS = new Proxy(
+  {},
+  {
+    get(_target, prop) {
+      if (typeof prop !== 'string') return undefined;
+      const key = `msg.status.${prop}`;
+      const val = t(key);
+      return val === key ? undefined : val;
+    },
+  }
+);
 
 export const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

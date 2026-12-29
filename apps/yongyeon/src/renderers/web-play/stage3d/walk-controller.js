@@ -2,6 +2,7 @@
 // First-person grounded walking controller, camera presets, proximity prompts, and pointer raycasting.
 
 import * as THREE from 'three';
+import { t } from '../i18n.js';
 import { REDUCED_MOTION, ZONE_POS_3D, CAMERA_PRESETS, WALK_CONSTANTS, smoothFactor } from './constants.js';
 
 export function createWalkController({
@@ -223,7 +224,7 @@ export function createWalkController({
     if (activePreset !== 'walk') return null;
     for (const [orbId, mesh] of agentsLayer.getOrbMeshes().entries()) {
       if (Math.hypot(walkPos.x - mesh.position.x, walkPos.z - mesh.position.z) < 3.4) {
-        return { kind: 'orb', orbId, label: '[E] 여의주 빛 모으기 ✨' };
+        return { kind: 'orb', orbId, label: t('stage3d.walk.orb') };
       }
     }
     for (const anchor of modLayer.getModInteractAnchors()) {
@@ -239,7 +240,7 @@ export function createWalkController({
     const ariaPos = agentsLayer.getAriaPosition();
     const dAria = Math.hypot(walkPos.x - ariaPos.x, walkPos.z - ariaPos.z);
     if (dAria < 3.6) {
-      return { kind: 'aria', label: '[E] Aria에게 인사하기', emote: 'wave' };
+      return { kind: 'aria', label: t('stage3d.walk.greetAria'), emote: 'wave' };
     }
     for (const [id, mesh] of agentsLayer.getEntityMeshes().entries()) {
       const ent = mesh.userData?.entity;
@@ -249,7 +250,7 @@ export function createWalkController({
           kind: 'bot',
           botId: id,
           botName: ent.name,
-          label: `[E] ${ent.name}에게 말 걸기 · 협업`,
+          label: t('stage3d.walk.talkBot', { name: ent.name }),
         };
       }
     }

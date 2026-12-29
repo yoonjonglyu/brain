@@ -2,6 +2,8 @@
 // In-World Declarative Mod Play HUD (P2): renders active mod zones, objects, NPCs, static dialogue tree,
 // Quest FSM progress, acquired rewards, and safe disabled-mod placeholders inside the Sanctuary stage.
 
+import { t, onLangChange } from './i18n.js';
+
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -73,9 +75,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
       .map((q) => {
         const done = q.status === 'completed';
         const progressText = done
-          ? isEn()
-            ? 'Completed ✓'
-            : '완료 ✓'
+          ? t('modHud.completed')
           : `${q.completedSteps?.length || 0}/${q.totalSteps} · ${escapeHtml(pick(q.currentPrompt))}`;
         return `<div class="mod-hud-quest ${done ? 'done' : ''}"><strong>${escapeHtml(pick(q.title))}</strong><small>${progressText}</small></div>`;
       })
@@ -105,11 +105,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
         ? `<div class="mod-hud-placeholder">${(overlay.disabledPlaceholders || [])
             .map(
               (p) =>
-                `<div>⏸️ <strong>${escapeHtml(pick(p.title))}</strong> · ${
-                  isEn()
-                    ? `Disabled placeholder (progress preserved: ${p.completedQuests} quest, ${p.inventoryCount} item)`
-                    : `비활성 자리표시자 (진행도 보존됨: 퀘스트 ${p.completedQuests} · 유물 ${p.inventoryCount})`
-                }</div>`
+                `<div>⏸️ <strong>${escapeHtml(pick(p.title))}</strong> · ${escapeHtml(t('modHud.disabledPlaceholder', { quests: p.completedQuests, items: p.inventoryCount }))}</div>`
             )
             .join('')}</div>`
         : '';
@@ -136,7 +132,7 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
 
     el.innerHTML = `
       <div class="mod-hud-head">
-        <span>🧩 ${isEn() ? 'Mod World' : '모드 월드'} (${overlay.activeMods?.length || 0})</span>
+        <span>🧩 ${escapeHtml(t('modHud.title'))} (${overlay.activeMods?.length || 0})</span>
         <button type="button" class="cam-btn" id="btn-mod-hud-toggle">${collapsed ? '▾' : '▴'}</button>
       </div>
       ${
@@ -250,6 +246,10 @@ export function createModPlayHudController({ getLang, onOverlayChange, onRewardT
     }
     return data;
   }
+
+  onLangChange(() => {
+    if (overlay) render();
+  });
 
   return {
     applyOverlay,

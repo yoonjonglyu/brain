@@ -3,6 +3,7 @@
 // bot reactions/speech bubbles, and 3D collaboration beams.
 
 import * as THREE from 'three';
+import { t } from '../i18n.js';
 import { createAriaAvatar } from '../aria-avatar.js';
 import { createAgentChibiAvatar, resolveAgentArchetype } from '../agent-avatars.js';
 import { updateAgentAvatarFrame } from '../agent-avatar-frame.js';
@@ -55,7 +56,7 @@ export function createAgentsLayer({
     return activeAvatar.getStats();
   }
 
-  const ariaNameplate = createNameplateSprite('Aria (청룡)', '평온함 · idle', '#62d8b4', 2.35, 0.62);
+  const ariaNameplate = createNameplateSprite(t('stage3d.ariaName'), `${t('stage3d.calmMood')} · idle`, '#62d8b4', 2.35, 0.62);
   ariaNameplate.position.set(0, 2.25, 0);
   scene.add(ariaNameplate);
 
@@ -281,8 +282,8 @@ export function createAgentsLayer({
       const focusShort = aria.state?.currentFocus ? aria.state.currentFocus.slice(0, 18) : aria.state?.expression || 'idle';
       updateNameplateSprite(
         ariaNameplate,
-        aria.name || 'Aria (청룡)',
-        `${aria.state?.mood || '평온함'} · ${focusShort}`,
+        aria.name || t('stage3d.ariaName'),
+        `${aria.state?.mood || t('stage3d.calmMood')} · ${focusShort}`,
         aria.state?.expression === 'awaiting' ? '#f3c96b' : '#62d8b4'
       );
       if (aria.state?.lastEmoteAt && aria.state.lastEmoteAt !== lastEmoteAt) {
@@ -338,7 +339,7 @@ export function createAgentsLayer({
           mesh.add(fallbackCap);
           const vPlate = createNameplateSprite(
             e.name,
-            isPending ? '승인 대기' : '방문 중',
+            isPending ? t('stage3d.pendingApproval') : t('stage3d.visiting'),
             colorHex,
             2.1,
             0.56
@@ -372,7 +373,7 @@ export function createAgentsLayer({
           }
         });
         const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
-        if (plate) updateNameplateSprite(plate, e.name, isPending ? '승인 대기' : '방문 중', colorHex);
+        if (plate) updateNameplateSprite(plate, e.name, isPending ? t('stage3d.pendingApproval') : t('stage3d.visiting'), colorHex);
       }
       mesh.userData = { ...mesh.userData, entity: e, zoneId: e.zoneId };
     }

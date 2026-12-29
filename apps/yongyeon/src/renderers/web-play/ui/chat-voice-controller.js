@@ -1,23 +1,22 @@
 // apps/yongyeon/src/renderers/web-play/ui/chat-voice-controller.js
 // Sanctuary chat routing (Aria / @bot / @all), composer form, TTS lip-sync voice, and speech dictation.
 
+import { t, onLangChange } from '../i18n.js';
 import { createLipSyncController } from '../lipsync-engine.js';
 import { resolveVoiceParams, isVoiceAvailable } from '../voice-preferences.js';
-import { MSG_STATUS_LABELS } from './state.js';
+import { getMsgStatusLabel } from './state.js';
 
-const LIFECYCLE_LABELS = {
-  registered: '등록됨',
-  connected: '연결됨',
-  idle: '대기 중',
-  working: '작업 중',
-  disconnected: '연결 끊김',
-};
+function lifecycleLabel(st) {
+  const key = `chat.lifecycle.${st}`;
+  const val = t(key);
+  return val === key ? (st || t('chat.lifecycle.registered')) : val;
+}
 
-const MODE_LABELS = {
-  builtin: '내장',
-  persistent: '상주',
-  on_demand: '호출형',
-};
+function modeLabel(mode) {
+  const key = `chat.mode.${mode}`;
+  const val = t(key);
+  return val === key ? (mode || '') : val;
+}
 
 export function createChatVoiceController({
   state,
@@ -62,7 +61,7 @@ export function createChatVoiceController({
       ...resolveVoiceParams(state.sanctuaryVoice),
     });
     if (status && !muted && result.provider !== 'cancelled') {
-      status.textContent = result.ok ? result.provider : 'TTS unavailable';
+      status.textContent = result.ok ? result.provider : t('chat.ttsUnavailable');
     }
   }
 
@@ -101,13 +100,13 @@ export function createChatVoiceController({
     ].filter(Boolean);
     if (selects.length === 0) return;
     const opts = [
-      '<option value="">💬 일반 (Aria)</option>',
-      '<option value="__all__">📢 전체 (@all)</option>',
+      `<option value="">${escapeHtml(t('chat.targetDefault'))}</option>`,
+      `<option value="__all__">${escapeHtml(t('chat.targetAll'))}</option>`,
     ];
     for (const a of state.unifiedAgents) {
-      const st = LIFECYCLE_LABELS[a.lifecycleState] || a.lifecycleState || '등록됨';
-      const mode = MODE_LABELS[a.connectionMode] || a.connectionMode || '';
-      const unread = a.unreadCount > 0 ? ` · 미읽음 ${a.unreadCount}` : '';
+      const st = lifecycleLabel(a.lifecycleState);
+      const mode = modeLabel(a.connectionMode);
+      const unread = a.unreadCount > 0 ? t('chat.unreadBadge', { count: a.unreadCount }) : '';
       opts.push(`<option value="${escapeHtml(a.id)}">@${escapeHtml(a.name)} [${escapeHtml(mode)}·${escapeHtml(st)}${unread}]</option>`);
     }
     const html = opts.join('');
@@ -119,10 +118,10 @@ export function createChatVoiceController({
     state.selectedChatTargetId = selects[0].value;
     const target = state.unifiedAgents.find((a) => a.id === state.selectedChatTargetId);
     const ph = state.selectedChatTargetId === '__all__'
-      ? '전체 캐릭터에게 동시에 메시지 보내기 (@all)...'
+      ? t('chat.placeholderAll')
       : target
-      ? `@${target.name}에게 직접 메시지 보내기 (${target.canReceiveRealtime ? '실시간 가능' : '수신함 보관'})...`
-      : 'Aria에게 바로 말을 걸어보세요...';
+      ? t('chat.placeholderDirect', { name: target.name, delivery: target.canReceiveRealtime ? t('chat.realtimeOk') : t('chat.inboxQueue') })
+      : t('chat.placeholderAria');
     for (const inp of [document.getElementById('stage-chat-input'), document.getElementById('composer-input')]) {
       if (inp) inp.placeholder = ph;
     }
@@ -162,7 +161,7 @@ export function createChatVoiceController({
         body: JSON.stringify({ message: text, clientMessageId }),
       });
       if (!res?.ok) {
-        showSpeech(`⚠️ 전체 메시지 전송 실패: ${res?.error || 'unknown error'}`);
+        showSpeech(t('chat.broadcastFail', { error: res?.error || 'unknown error' }));
         return;
       }
       if (res.world) applyWorld(res.world);
@@ -177,16 +176,16 @@ export function createChatVoiceController({
         body: JSON.stringify({ botId: targetId, message: text, clientMessageId }),
       });
       if (!res?.ok) {
-        showSpeech(`⚠️ 메시지 전송 실패: ${res?.error || 'unknown error'}`);
+        showSpeech(t('chat.directFail', { error: res?.error || 'unknown error' }));
         return;
       }
       if (res.world) applyWorld(res.world);
-      const stLabel = MSG_STATUS_LABELS[res.message?.status] || '발신';
+      const stLabel = getMsgStatusLabel(res.message?.status);
       showSpeech(`[@${res.botName} · ${stLabel}] ${res.reply}`);
       if (state.stage?.mode === '3d') {
         state.stage.reactBot?.(targetId, {
           reaction: res.pendingPeerReply ? 'thinking' : 'speak',
-          bubbleText: res.pendingPeerReply ? '확인 중...' : res.reply,
+          bubbleText: res.pendingPeerReply ? t('chat.pendingCheck') : res.reply,
           lookAtId: 'user',
         });
       }
@@ -236,10 +235,7 @@ export function createChatVoiceController({
     document.getElementById('btn-stage-voice')?.addEventListener('click', toggleSanctuaryVoice);
     document.getElementById('btn-stage-voice-test')?.addEventListener('click', () => {
       void sanctuaryLipSync.unlockAudio();
-      void speakLocalIfEnabled(
-        getLang() === 'en' ? 'Hello. This is a voice test.' : '안녕하세요. 목소리 테스트입니다.',
-        { test: true }
-      );
+      void speakLocalIfEnabled(t('chat.voiceTestSample'), { test: true });
     });
     document.getElementById('btn-voice')?.addEventListener('click', toggleSanctuaryVoice);
 
@@ -250,9 +246,9 @@ export function createChatVoiceController({
         const input = document.getElementById('composer-input');
         if (input) {
           input.placeholder =
-            state.composerMode === 'sim' ? 'What-if 예측 목표를 입력해 보세요...' :
-            state.composerMode === 'action' ? '예: 공방, 둥지, 연못, 관측대, 객청' :
-            'Aria에게 말을 걸거나 성역 행동을 부탁해 보세요...';
+            state.composerMode === 'sim' ? t('chat.composerSimPlaceholder') :
+            state.composerMode === 'action' ? t('chat.composerActionPlaceholder') :
+            t('composer.placeholder');
         }
       });
     });
@@ -290,8 +286,16 @@ export function createChatVoiceController({
         return;
       }
       if (state.composerMode === 'action') {
-        const zoneMap = { 둥지: 'nest', 서고: 'archive', 공방: 'craft', 관측대: 'observatory', 연못: 'pond', 객청: 'courtyard' };
-        const matched = Object.entries(zoneMap).find(([k]) => text.includes(k))?.[1];
+        const lower = text.toLowerCase();
+        const zoneKeywords = [
+          ['둥지', 'nest'], ['nest', 'nest'],
+          ['서고', 'archive'], ['archive', 'archive'],
+          ['공방', 'craft'], ['craft', 'craft'],
+          ['관측대', 'observatory'], ['observatory', 'observatory'],
+          ['연못', 'pond'], ['pond', 'pond'],
+          ['객청', 'courtyard'], ['courtyard', 'courtyard'],
+        ];
+        const matched = zoneKeywords.find(([k]) => lower.includes(k))?.[1];
         if (matched) {
           const res = await api('/api/world/act', {
             method: 'POST',
@@ -309,7 +313,7 @@ export function createChatVoiceController({
     document.getElementById('btn-mic')?.addEventListener('click', (ev) => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
-        showSpeech('이 브라우저에서는 음성 인식을 지원하지 않습니다.');
+        showSpeech(t('chat.micUnsupported'));
         return;
       }
       const btn = ev.currentTarget;
@@ -324,6 +328,10 @@ export function createChatVoiceController({
       rec.onend = () => btn.classList.remove('active');
       rec.onerror = () => btn.classList.remove('active');
       rec.start();
+    });
+
+    onLangChange(() => {
+      renderChatTargetSelect();
     });
   }
 

@@ -47,7 +47,7 @@ test('Yongyeon pure-JSON namespace catalogs have 100% EN/KO parity, placeholder 
   assert.deepEqual(BUNDLE_LOCALES, ['en', 'ko']);
   assert.deepEqual(BUNDLE_MESSAGES.en, merged.en, 'bundle.generated.js (en) out of sync with data/*.en.json');
   assert.deepEqual(BUNDLE_MESSAGES.ko, merged.ko, 'bundle.generated.js (ko) out of sync with data/*.ko.json');
-  assert.ok(Object.keys(merged.en).length >= 450, 'Expected full Phase 3A catalog size');
+  assert.ok(Object.keys(merged.en).length >= 700, 'Expected full Phase 3B catalog size');
 });
 
 test('Yongyeon i18n runtime migrates legacy yongyeon_lang -> brain_locale and notifies subscribers', async () => {
@@ -68,6 +68,8 @@ test('Yongyeon i18n runtime migrates legacy yongyeon_lang -> brain_locale and no
     assert.equal(memStore.get('brain_locale'), 'en', 'Legacy yongyeon_lang must auto-migrate to brain_locale');
     assert.equal(mod.t('collab.rooms.turnRatio', { count: 2, max: 8 }), 'Turn 2/8');
     assert.equal(mod.uiEnumLabel('office.status', 'working'), 'Working');
+    assert.equal(mod.uiEnumLabel('msg.status', 'awaiting_reply'), 'Awaiting Reply');
+    assert.equal(mod.uiEnumLabel('archetype', 'gemini'), 'Gemini');
     assert.equal(mod.formatNumber(12345), '12,345');
 
     const seen = [];

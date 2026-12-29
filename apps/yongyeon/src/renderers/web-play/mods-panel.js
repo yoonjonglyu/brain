@@ -1,6 +1,8 @@
 // apps/yongyeon/src/renderers/web-play/mods-panel.js
 // Modular Yongyeon Mod Manager UI (P1): Owner Bearer bootstrap, .yymod inspect/install preview, enable/disable/rollback/remove.
 
+import { t, onLangChange } from './i18n.js';
+
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -81,32 +83,28 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       )
       .join('');
     const warnHtml = p.requiresUnsignedConfirmation
-      ? `<div class="mod-warn-box">${
-          isEn()
-            ? '⚠️ Local unsigned mod: verify the source and capabilities before confirming installation.'
-            : '⚠️ 서명되지 않은 로컬 모드입니다. 출처와 요청 권한을 확인한 뒤 설치를 확정하세요.'
-        }</div>`
+      ? `<div class="mod-warn-box">${escapeHtml(t('mods.unsignedWarn'))}</div>`
       : '';
 
     box.hidden = false;
     box.innerHTML = `
       <div class="card-head">
         <div>
-          <p class="eyebrow">${isEn() ? 'PRE-INSTALL CAPABILITY PREVIEW' : '설치 전 권한 · 안전 미리보기'}</p>
+          <p class="eyebrow">${escapeHtml(t('mods.previewEyebrow'))}</p>
           <h4>${escapeHtml(title)} <code>${escapeHtml(p.modId)}@${escapeHtml(p.version)}</code></h4>
         </div>
         <span class="status-badge">${escapeHtml(p.license)} · ${escapeHtml(p.trustTier)}</span>
       </div>
       ${warnHtml}
       <p style="font-size:12px;color:var(--muted);margin:6px 0;">
-        ${isEn() ? 'Author' : '제작자'}: <strong>${escapeHtml(p.author)}</strong> ·
+        ${escapeHtml(t('mods.author'))}: <strong>${escapeHtml(p.author)}</strong> ·
         SHA-256: <code>${escapeHtml(String(r.packDigest || '').slice(0, 16))}…</code> ·
         zones=${summary.zones || 0}, objects=${summary.objects || 0}, npcs=${summary.npcs || 0}, quests=${summary.quests || 0}, dialogues=${summary.dialogues || 0}
       </p>
       <ul class="mod-cap-list">${capsHtml}</ul>
       <div class="sim-bar" style="margin-top:10px;">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-mod-confirm-install">${isEn() ? 'Confirm & Install (Disabled by Default)' : '확인 후 설치 (기본 비활성)'}</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-mod-cancel-preview">${isEn() ? 'Cancel' : '취소'}</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-mod-confirm-install">${escapeHtml(t('mods.confirmInstall'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-mod-cancel-preview">${escapeHtml(t('mods.cancel'))}</button>
       </div>
     `;
 
@@ -127,11 +125,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
 
     const mods = lastList.mods || [];
     if (mods.length === 0) {
-      listEl.innerHTML = `<p style="font-size:13px;color:var(--muted);">${
-        isEn()
-          ? 'No mods installed yet. Inspect the official Moon Garden sample or drop a .yymod archive above.'
-          : '설치된 모드가 아직 없습니다. 위에서 공식 달빛 정원 샘플을 미리보거나 .yymod 파일을 끌어다 놓아 보세요.'
-      }</p>`;
+      listEl.innerHTML = `<p style="font-size:13px;color:var(--muted);">${escapeHtml(t('mods.emptyInstalled'))}</p>`;
     } else {
       listEl.innerHTML = mods
         .map((m) => {
@@ -139,8 +133,8 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
           const title = isEn() ? (p.title?.en || m.modId) : (p.title?.ko || m.modId);
           const s = p.summary || {};
           const badge = m.enabled
-            ? `<span class="status-badge badge-ready">${isEn() ? 'ENABLED' : '활성'}</span>`
-            : `<span class="status-badge">${isEn() ? 'INSTALLED' : '비활성'}</span>`;
+            ? `<span class="status-badge badge-ready">${escapeHtml(t('mods.statusEnabled'))}</span>`
+            : `<span class="status-badge">${escapeHtml(t('mods.statusInstalled'))}</span>`;
           return `
             <div class="mod-row" data-mod-id="${escapeHtml(m.modId)}">
               <div class="mod-row-info">
@@ -158,11 +152,11 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
               <div class="mod-row-actions">
                 ${
                   m.enabled
-                    ? `<button type="button" class="btn btn-sm" data-mod-op="disable" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Disable' : '비활성화'}</button>`
-                    : `<button type="button" class="btn btn-primary btn-sm" data-mod-op="enable" data-mod-id="${escapeHtml(m.modId)}" data-mod-version="${escapeHtml(m.version)}" data-mod-digest="${escapeHtml(m.digest)}">${isEn() ? 'Enable' : '활성화'}</button>`
+                    ? `<button type="button" class="btn btn-sm" data-mod-op="disable" data-mod-id="${escapeHtml(m.modId)}">${escapeHtml(t('mods.btnDisable'))}</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm" data-mod-op="enable" data-mod-id="${escapeHtml(m.modId)}" data-mod-version="${escapeHtml(m.version)}" data-mod-digest="${escapeHtml(m.digest)}">${escapeHtml(t('mods.btnEnable'))}</button>`
                 }
-                <button type="button" class="btn btn-ghost btn-sm" data-mod-op="rollback" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Rollback' : '롤백'}</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-mod-op="remove" data-mod-id="${escapeHtml(m.modId)}">${isEn() ? 'Remove' : '제거'}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-mod-op="rollback" data-mod-id="${escapeHtml(m.modId)}">${escapeHtml(t('mods.btnRollback'))}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-mod-op="remove" data-mod-id="${escapeHtml(m.modId)}">${escapeHtml(t('mods.btnRemove'))}</button>
               </div>
             </div>
           `;
@@ -170,7 +164,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
         .join('');
 
       listEl.querySelectorAll('[data-mod-op]').forEach((btn) => {
-        btn.addEventListener('click', () => runModAction(btn.dataset.modOp, btn.dataset.modId, btn.dataset.modVersion, btn.dataset.modDigest).catch((err) => setStatus(err?.message || 'Mod action failed', true)));
+        btn.addEventListener('click', () => runModAction(btn.dataset.modOp, btn.dataset.modId, btn.dataset.modVersion, btn.dataset.modDigest).catch((err) => setStatus(err?.message || t('mods.actionFailed'), true)));
       });
     }
 
@@ -178,7 +172,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       const evs = lastList.events || [];
       eventsEl.innerHTML =
         evs.length === 0
-          ? `<p style="font-size:12px;color:var(--muted);">${isEn() ? 'No mod lifecycle events yet.' : '아직 모드 이력이 없습니다.'}</p>`
+          ? `<p style="font-size:12px;color:var(--muted);">${escapeHtml(t('mods.emptyEvents'))}</p>`
           : evs
               .slice(0, 12)
               .map(
@@ -193,13 +187,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
     const el = document.getElementById('mods-catalog-list');
     const offlineBtn = document.getElementById('btn-mod-offline-toggle');
     if (offlineBtn && lastCatalog) {
-      offlineBtn.textContent = lastCatalog.offlineMode
-        ? isEn()
-          ? '✈️ Offline Simulation ON'
-          : '✈️ 오프라인 시뮬레이션 ON'
-        : isEn()
-          ? '🌐 Online (Offline Simulation OFF)'
-          : '🌐 온라인 (오프라인 시뮬레이션 OFF)';
+      offlineBtn.textContent = lastCatalog.offlineMode ? t('mods.offlineOn') : t('mods.offlineOff');
     }
     if (!el || !lastCatalog) return;
     const items = lastCatalog.items || [];
@@ -210,10 +198,10 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
         const price = isEn() ? item.priceLabel?.en || item.pricingTier : item.priceLabel?.ko || item.pricingTier;
         const entBadge =
           item.entitlementStatus === 'unlocked'
-            ? `<span class="status-badge badge-ready">${isEn() ? 'UNLOCKED' : '해제됨'}</span>`
+            ? `<span class="status-badge badge-ready">${escapeHtml(t('mods.badgeUnlocked'))}</span>`
             : item.entitlementStatus === 'refunded'
-              ? `<span class="status-badge">${isEn() ? 'REFUNDED' : '환불됨'}</span>`
-              : `<span class="status-badge">${isEn() ? 'LOCKED' : '잠금'}</span>`;
+              ? `<span class="status-badge">${escapeHtml(t('mods.badgeRefunded'))}</span>`
+              : `<span class="status-badge">${escapeHtml(t('mods.badgeLocked'))}</span>`;
         const needsTicketRenewal = item.pricingTier === 'paid' && item.entitlementStatus === 'unlocked'
           && (!item.ticket || item.ticket.expired || item.ticket.valid === false);
         const canUnlock = item.pricingTier === 'paid'
@@ -221,7 +209,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
         const canInstall = item.pricingTier === 'free' || item.entitlementStatus === 'unlocked';
         const canRefund = item.pricingTier === 'paid' && item.entitlementStatus === 'unlocked';
         const ticketMeta = item.ticket
-          ? ` · ticket=${item.ticket.expired ? (isEn() ? 'expired' : '만료') : (isEn() ? 'valid' : '유효')}`
+          ? ` · ticket=${item.ticket.expired ? t('mods.ticketExpired') : t('mods.ticketValid')}`
           : '';
         return `
           <div class="mod-row">
@@ -239,17 +227,17 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
             <div class="mod-row-actions">
               ${
                 canUnlock
-                  ? `<button type="button" class="btn btn-primary btn-sm" data-cat-op="unlock" data-cat-sku="${escapeHtml(item.sku)}">${needsTicketRenewal ? (isEn() ? 'Renew Ticket (Mock)' : '\uD2F0\uCF13 \uAC31\uC2E0 (Mock)') : (isEn() ? 'Unlock (Mock)' : '잠금 해제 (Mock)')}</button>`
+                  ? `<button type="button" class="btn btn-primary btn-sm" data-cat-op="unlock" data-cat-sku="${escapeHtml(item.sku)}">${escapeHtml(needsTicketRenewal ? t('mods.btnRenewTicket') : t('mods.btnUnlockMock'))}</button>`
                   : ''
               }
               ${
                 canInstall
-                  ? `<button type="button" class="btn btn-sm" data-cat-op="install" data-cat-sku="${escapeHtml(item.sku)}">${item.installed ? (isEn() ? 'Reinstall & Enable' : '재설치·활성화') : isEn() ? 'Install & Enable' : '설치·활성화'}</button>`
+                  ? `<button type="button" class="btn btn-sm" data-cat-op="install" data-cat-sku="${escapeHtml(item.sku)}">${escapeHtml(item.installed ? t('mods.btnReinstallEnable') : t('mods.btnInstallEnable'))}</button>`
                   : ''
               }
               ${
                 canRefund
-                  ? `<button type="button" class="btn btn-ghost btn-sm" data-cat-op="refund" data-cat-sku="${escapeHtml(item.sku)}">${isEn() ? 'Refund (Mock)' : '환불 (Mock)'}</button>`
+                  ? `<button type="button" class="btn btn-ghost btn-sm" data-cat-op="refund" data-cat-sku="${escapeHtml(item.sku)}">${escapeHtml(t('mods.btnRefundMock'))}</button>`
                   : ''
               }
             </div>
@@ -259,7 +247,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       .join('');
 
     el.querySelectorAll('[data-cat-op]').forEach((btn) => {
-      btn.addEventListener('click', () => runCatalogAction(btn.dataset.catOp, btn.dataset.catSku).catch((err) => setStatus(err?.message || 'Catalog action failed', true)));
+      btn.addEventListener('click', () => runCatalogAction(btn.dataset.catOp, btn.dataset.catSku).catch((err) => setStatus(err?.message || t('mods.actionFailed'), true)));
     });
   }
 
@@ -277,10 +265,10 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       body,
     });
     if (!data?.ok) {
-      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || `Catalog ${op} failed`}`, true);
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || t('mods.catalogActionFail', { op })}`, true);
       return;
     }
-    setStatus(isEn() ? `Catalog ${op} succeeded for ${sku}.` : `${sku}: ${op} 완료`);
+    setStatus(t('mods.catalogActionOk', { sku, op }));
     await refresh();
     await onRegistryChange?.();
   }
@@ -293,18 +281,10 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       body: { offline: nextOffline },
     });
     if (!data?.ok) {
-      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || 'Offline toggle failed'}`, true);
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || t('mods.offlineToggleFail')}`, true);
       return;
     }
-    setStatus(
-      nextOffline
-        ? isEn()
-          ? 'Offline simulation enabled: installed mods continue working locally.'
-          : '오프라인 시뮬레이션 켜짐: 이미 설치된 모드는 로컬에서 계속 실행됩니다.'
-        : isEn()
-          ? 'Online mode restored.'
-          : '온라인 모드로 복귀했습니다.'
-    );
+    setStatus(nextOffline ? t('mods.offlineEnabledMsg') : t('mods.onlineRestoredMsg'));
     await refresh();
   }
 
@@ -324,13 +304,13 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
   }
 
   async function inspectPath(packPath) {
-    setStatus(isEn() ? 'Inspecting mod package...' : '모드 패키지 검증 중...');
+    setStatus(t('mods.inspecting'));
     const data = await modFetchJson('/api/mods/inspect', {
       method: 'POST',
       body: { packPath },
     });
     if (!data?.ok) {
-      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || 'Inspect failed'}`, true);
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || t('mods.inspectFail')}`, true);
       return;
     }
     pendingInspect = { mode: 'path', packPath, result: data };
@@ -340,7 +320,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
 
   async function inspectFile(file) {
     if (!file) return;
-    setStatus(isEn() ? `Inspecting ${file.name}...` : `${file.name} 검증 중...`);
+    setStatus(t('mods.inspectingFile', { name: file.name }));
     const buf = await file.arrayBuffer();
     const res = await fetch('/api/mods/inspect', {
       method: 'POST',
@@ -349,7 +329,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
     });
     const data = await res.json();
     if (!data?.ok) {
-      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || 'Inspect failed'}`, true);
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || t('mods.inspectFail')}`, true);
       return;
     }
     pendingInspect = { mode: 'binary', fileBuffer: buf, result: data };
@@ -361,7 +341,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
     if (!pendingInspect?.result) return;
     const tok = await ensureOwnerToken();
     const expectedDigest = pendingInspect.result.packDigest;
-    setStatus(isEn() ? 'Installing mod atomically...' : '모드 원자적 설치 중...');
+    setStatus(t('mods.installing'));
     let data;
     if (pendingInspect.mode === 'binary') {
       const res = await fetch('/api/mods/install', {
@@ -387,16 +367,12 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       });
     }
     if (!data?.ok) {
-      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || 'Install failed'}`, true);
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || t('mods.installFail')}`, true);
       return;
     }
     pendingInspect = null;
     renderPreview();
-    setStatus(
-      isEn()
-        ? `Installed ${data.modId}@${data.version}. Click Enable to activate it in this world.`
-        : `${data.modId}@${data.version} 설치 완료. [활성화]를 눌러 월드에 적용할 수 있습니다.`
-    );
+    setStatus(t('mods.installedMsg', { modId: data.modId, version: data.version }));
     await refresh();
   }
 
@@ -409,13 +385,13 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
       // and keep the optimistic guard, but do not act on a mod changed by another tab.
       const latest = await modFetchJson('/api/mods');
       if (!latest?.ok) {
-        setStatus(latest?.error || 'Unable to refresh mod state', true);
+        setStatus(latest?.error || t('mods.refreshFail'), true);
         return;
       }
       lastList = latest;
       renderList();
       if (modSelectionFingerprint(latest, modId) !== selected) {
-        setStatus(isEn() ? 'Mod selection changed. Review the refreshed list and try again.' : '\uBAA8\uB4DC \uC0C1\uD0DC\uAC00 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uBAA9\uB85D\uC744 \uD655\uC778\uD558\uACE0 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.', true);
+        setStatus(t('mods.selectionChanged'), true);
         return;
       }
       const expectedSeq = latest.worldSeq;
@@ -439,7 +415,7 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
         setStatus('[' + (data?.code || 'ERROR') + '] ' + (data?.error || op + ' failed'), true);
         return;
       }
-      setStatus(isEn() ? op + ' succeeded for ' + modId + '.' : modId + ': ' + op + ' \uC644\uB8CC');
+      setStatus(t('mods.opSucceeded', { modId, op }));
       await refresh();
       await onRegistryChange?.();
     } finally {
@@ -449,6 +425,11 @@ export function createModsPanelController({ getLang, onRegistryChange }) {
   function init() {
     if (initialized) return;
     initialized = true;
+    onLangChange(() => {
+      renderPreview();
+      renderList();
+      renderCatalog();
+    });
 
     const dropzone = document.getElementById('mod-dropzone');
     const fileInput = document.getElementById('mod-file-input');

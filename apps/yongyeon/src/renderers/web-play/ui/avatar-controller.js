@@ -1,6 +1,8 @@
 // apps/yongyeon/src/renderers/web-play/ui/avatar-controller.js
 // Aria VRM/GLB upload & preset controls, drag-and-drop, GNM local face mirror, and motion clip preview.
 
+import { t, onLangChange } from '../i18n.js';
+
 export function createAvatarController({
   state,
   showSpeech,
@@ -15,14 +17,14 @@ export function createAvatarController({
     const presetBtn = document.getElementById('btn-avatar-preset');
     if (!badge || !resetBtn) return;
     if (meta?.url) {
-      badge.textContent = `${(meta.format || 'vrm').toUpperCase()} 적용됨`;
+      badge.textContent = t('avatar.applied', { format: (meta.format || 'vrm').toUpperCase() });
       badge.className = 'status-badge badge-working';
       resetBtn.hidden = false;
       if (presetBtn) {
         presetBtn.hidden = meta.filename === 'aria-yongyeon-vrm.vrm';
       }
     } else {
-      badge.textContent = '기본 아리아';
+      badge.textContent = t('avatar.defaultAria');
       badge.className = 'status-badge badge-ready';
       resetBtn.hidden = true;
       if (presetBtn) presetBtn.hidden = false;
@@ -37,17 +39,21 @@ export function createAvatarController({
       return;
     }
     const stats = await state.stage.loadCustomAvatar(meta.url, meta.format || 'vrm');
-    showSpeech(`${stats.kind.toUpperCase()} 아바타 로드 완료! (${Math.round((stats.triangles || 0) / 1000)}k tris${stats.hasSpringBones ? ' · 물리 활성' : ''})`);
+    showSpeech(t('avatar.loaded', {
+      kind: stats.kind.toUpperCase(),
+      tris: Math.round((stats.triangles || 0) / 1000),
+      physics: stats.hasSpringBones ? t('avatar.physicsActive') : '',
+    }));
   }
 
   async function uploadAvatarFile(file) {
     if (!file) return;
     const lower = String(file.name || '').toLowerCase();
     if (!lower.endsWith('.vrm') && !lower.endsWith('.glb')) {
-      showSpeech('.vrm 또는 .glb 파일만 업로드할 수 있어요.');
+      showSpeech(t('avatar.onlyVrmGlb'));
       return;
     }
-    showSpeech(`'${file.name}' 업로드 중...`);
+    showSpeech(t('avatar.uploading', { name: file.name }));
     const res = await fetch('/api/world/avatar', {
       method: 'POST',
       headers: {
@@ -58,7 +64,7 @@ export function createAvatarController({
     });
     const data = await res.json().catch(() => ({}));
     if (!data?.ok) {
-      showSpeech(`아바타 업로드 실패: ${data?.error || res.status}`);
+      showSpeech(t('avatar.uploadFail', { error: data?.error || res.status }));
       return;
     }
     renderAvatarStatus(data.avatar);
@@ -68,7 +74,7 @@ export function createAvatarController({
       await applyAvatarToStage(data.avatar);
       state.stage?.walkToAria?.();
     } catch (err) {
-      showSpeech(`아바타 로드 오류: ${err?.message || err}`);
+      showSpeech(t('avatar.loadErr', { error: err?.message || err }));
     }
   }
 
@@ -81,15 +87,14 @@ export function createAvatarController({
     const stageBox = document.getElementById('stage-container');
 
     btnPreset?.addEventListener('click', async () => {
-      const origText = btnPreset.textContent;
       btnPreset.disabled = true;
-      btnPreset.textContent = '⏳ VRM 적용 중...';
-      showSpeech('아리아 VRM 아바타를 준비하고 있습니다...');
+      btnPreset.textContent = t('avatar.presetApplying');
+      showSpeech(t('avatar.presetPreparing'));
       try {
         const res = await fetch('/api/world/avatar/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
         const data = await res.json().catch(() => ({}));
         if (!data?.ok) {
-          showSpeech(`아리아 VRM 적용 실패: ${data?.error || res.status}`);
+          showSpeech(t('avatar.presetFail', { error: data?.error || res.status }));
           return;
         }
         renderAvatarStatus(data.avatar);
@@ -98,10 +103,10 @@ export function createAvatarController({
         await applyAvatarToStage(data.avatar);
         state.stage?.walkToAria?.();
       } catch (err) {
-        showSpeech(`아리아 VRM 적용 오류: ${err?.message || err}`);
+        showSpeech(t('avatar.presetErr', { error: err?.message || err }));
       } finally {
         btnPreset.disabled = false;
-        btnPreset.textContent = origText;
+        btnPreset.textContent = t('rail.avatarPreset');
       }
     });
 
@@ -117,7 +122,7 @@ export function createAvatarController({
       if (data?.ok) {
         renderAvatarStatus(null);
         state.stage?.resetDefaultAvatar?.();
-        showSpeech('기본 아리아 아바타로 복원했습니다.');
+        showSpeech(t('avatar.resetDone'));
       }
     });
 
@@ -143,6 +148,11 @@ export function createAvatarController({
     const GNM_ORIGIN = 'http://127.0.0.1:3399';
     let mirrorEs = null;
 
+    const syncMirrorBtnLabel = () => {
+      if (!btnMirror) return;
+      btnMirror.textContent = mirrorEs ? t('avatar.mirrorOn') : t('avatar.mirrorOff');
+    };
+
     const stopMirror = (notify = false) => {
       if (mirrorEs) {
         mirrorEs.close();
@@ -150,7 +160,7 @@ export function createAvatarController({
       }
       state.stage?.setFaceTrackingFrame?.(null);
       if (btnMirror) {
-        btnMirror.textContent = '🎭 표정 미러 OFF';
+        btnMirror.textContent = t('avatar.mirrorOff');
         btnMirror.classList.remove('btn-primary');
         btnMirror.classList.add('btn-ghost');
       }
@@ -162,7 +172,7 @@ export function createAvatarController({
     btnMirror?.addEventListener('click', async () => {
       if (mirrorEs) {
         stopMirror(true);
-        showSpeech('표정 미러링을 종료하고 카메라를 해제했어요.');
+        showSpeech(t('avatar.mirrorStopped'));
         return;
       }
       btnMirror.disabled = true;
@@ -185,15 +195,15 @@ export function createAvatarController({
         });
         mirrorEs.onerror = () => {
           stopMirror(false);
-          showSpeech('GNM 사이드카 연결이 끊겨 표정 미러링을 껐어요.');
+          showSpeech(t('avatar.mirrorDisconnected'));
         };
-        btnMirror.textContent = '🎭 표정 미러 ON';
+        btnMirror.textContent = t('avatar.mirrorOn');
         btnMirror.classList.remove('btn-ghost');
         btnMirror.classList.add('btn-primary');
-        showSpeech('로컬 표정 미러링이 켜졌어요! (원본 영상 미저장)');
+        showSpeech(t('avatar.mirrorEnabled'));
       } catch {
         stopMirror(false);
-        showSpeech('로컬 GNM 사이드카(127.0.0.1:3399)가 꺼져 있어요. plugins/gnm-perception/sidecar/server.py를 실행해 주세요.');
+        showSpeech(t('avatar.mirrorSidecarOff'));
       } finally {
         btnMirror.disabled = false;
       }
@@ -205,6 +215,16 @@ export function createAvatarController({
     const btnMotionPlay = document.getElementById('btn-motion-play');
     const motionMeta = new Map();
 
+    const refreshMotionOptionLabels = () => {
+      if (!motionSelect) return;
+      for (const opt of motionSelect.options) {
+        const clip = motionMeta.get(opt.value);
+        if (!clip) continue;
+        const badge = clip.category === 'idle' ? t('avatar.motionIdleBadge') : t('avatar.motionEmoteBadge');
+        opt.textContent = `[${badge}] ${clip.name || clip.id}`;
+      }
+    };
+
     if (motionSelect) {
       fetch('/motions/manifest.json')
         .then((res) => (res.ok ? res.json() : null))
@@ -214,7 +234,7 @@ export function createAvatarController({
             motionMeta.set(clip.id, clip);
             const opt = document.createElement('option');
             opt.value = clip.id;
-            const badge = clip.category === 'idle' ? '대기' : '감정';
+            const badge = clip.category === 'idle' ? t('avatar.motionIdleBadge') : t('avatar.motionEmoteBadge');
             opt.textContent = `[${badge}] ${clip.name || clip.id}`;
             motionSelect.appendChild(opt);
           }
@@ -227,15 +247,21 @@ export function createAvatarController({
         const meta = motionMeta.get(clipId);
         const ok = state.stage?.playMotionClip?.(clipId, { once: meta?.category === 'emote' });
         if (ok) {
-          showSpeech(`'${meta?.name || clipId}' 모션을 재생할게요.`);
+          showSpeech(t('avatar.motionPlaying', { name: meta?.name || clipId }));
         } else {
-          showSpeech('아리아 VRM을 적용하면 리타게팅 모션 클립을 재생할 수 있어요.');
+          showSpeech(t('avatar.motionRequiresVrm'));
         }
       };
 
       motionSelect.addEventListener('change', triggerSelectedMotion);
       btnMotionPlay?.addEventListener('click', triggerSelectedMotion);
     }
+
+    onLangChange(() => {
+      renderAvatarStatus(state.currentAvatarMeta);
+      syncMirrorBtnLabel();
+      refreshMotionOptionLabels();
+    });
   }
 
   return {

@@ -2,13 +2,22 @@
 // Canonical 9 LLM-gijinka archetype definitions, resolver, toon gradient, outline, and face CanvasTexture helpers.
 
 import * as THREE from 'three';
+import { t } from '../i18n.js';
+
+export function getArchetypeLabel(archetypeOrId) {
+  const id = typeof archetypeOrId === 'string' ? archetypeOrId : archetypeOrId?.id;
+  if (!id) return '';
+  const key = `archetype.${id}`;
+  const label = t(key);
+  return label === key ? id : label;
+}
 
 export const AGENT_ARCHETYPES = [
   {
     id: 'claude',
     family: 'frontier',
     icon: '📖',
-    ko: '클로드 (Claude)',
+    get ko() { return t('archetype.claude'); },
     en: 'Claude',
     color: '#d97757',
     hairTop: '#d7b896',
@@ -48,7 +57,7 @@ export const AGENT_ARCHETYPES = [
     id: 'gemini',
     family: 'frontier',
     icon: '✦',
-    ko: '제미나이 (Gemini)',
+    get ko() { return t('archetype.gemini'); },
     en: 'Gemini',
     color: '#2dd4bf',
     hairTop: '#f5d97e',
@@ -68,7 +77,7 @@ export const AGENT_ARCHETYPES = [
     id: 'deepseek',
     family: 'open',
     icon: '🐋',
-    ko: '딥시크 (DeepSeek)',
+    get ko() { return t('archetype.deepseek'); },
     en: 'DeepSeek',
     color: '#3b82f6',
     hairTop: '#4a7be0',
@@ -88,7 +97,7 @@ export const AGENT_ARCHETYPES = [
     id: 'llama',
     family: 'open',
     icon: '🦙',
-    ko: '라마 (Llama)',
+    get ko() { return t('archetype.llama'); },
     en: 'Llama',
     color: '#6366f1',
     hairTop: '#f8fafc',
@@ -108,7 +117,7 @@ export const AGENT_ARCHETYPES = [
     id: 'qwen',
     family: 'open',
     icon: '🪭',
-    ko: '큐원 (Qwen)',
+    get ko() { return t('archetype.qwen'); },
     en: 'Qwen',
     color: '#6366f1',
     hairTop: '#5b4ce0',
@@ -128,7 +137,7 @@ export const AGENT_ARCHETYPES = [
     id: 'mistral',
     family: 'open',
     icon: '🧙‍♀️',
-    ko: '미스트랄 (Mistral)',
+    get ko() { return t('archetype.mistral'); },
     en: 'Mistral',
     color: '#dc2626',
     hairTop: '#f5c85c',
@@ -148,7 +157,7 @@ export const AGENT_ARCHETYPES = [
     id: 'gemma',
     family: 'open',
     icon: '💎',
-    ko: '젬마 (Gemma)',
+    get ko() { return t('archetype.gemma'); },
     en: 'Gemma',
     color: '#2dd4bf',
     hairTop: '#f5d97e',
@@ -168,7 +177,7 @@ export const AGENT_ARCHETYPES = [
     id: 'grok',
     family: 'frontier',
     icon: '✕',
-    ko: '그록 (Grok)',
+    get ko() { return t('archetype.grok'); },
     en: 'Grok',
     color: '#c6a56e',
     hairTop: '#f5d391',

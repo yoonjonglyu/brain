@@ -448,7 +448,7 @@ export function buildSteppingPaths(stoneMat, stoneDarkMat, woodMat, inkColor) {
     ['pond', 'archive', false],
     ['pond', 'craft', false],
     ['pond', 'observatory', false],
-    ['pond', 'courtyard', true], // 일주문 (Iljumun security boundary gate)
+    ['pond', 'courtyard', true], // Iljumun security boundary gate
   ];
 
   for (const [aId, bId, isPublic] of causeways) {

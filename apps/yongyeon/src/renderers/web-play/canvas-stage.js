@@ -2,6 +2,7 @@
 // 2D Company Collaboration Office renderer orchestrator delegating to office2d/ layers.
 // Grounded strictly in live `world` state with honest provenance/worldLocal indicators and zero fabricated execution.
 
+import { t } from './i18n.js';
 import {
   LOGICAL_W,
   LOGICAL_H,
@@ -148,7 +149,7 @@ export function createCanvasStage(
       ctx.fillStyle = isNight ? '#94b8b4' : '#3b5755';
       ctx.font = '600 15px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('용연 2D 컴퍼니 오피스를 불러오는 중…', LOGICAL_W / 2, LOGICAL_H / 2);
+      ctx.fillText(t('office.loading'), LOGICAL_W / 2, LOGICAL_H / 2);
       ctx.restore();
       rafId = requestAnimationFrame(draw);
       return;
@@ -325,7 +326,7 @@ export function createCanvasStage(
         fromId,
         toId,
         color: colorHex || '#f59e0b',
-        label: label || '협업',
+        label: label || t('office.hud.collabDefault'),
         createdAt: performance.now(),
       });
     },
