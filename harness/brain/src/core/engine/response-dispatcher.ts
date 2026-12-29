@@ -21,6 +21,7 @@ import { getOutboundAttachments, getTurnRole, snapshotInterruptState } from '../
 import type { StepContext, ActionDispatchResult } from './types.js';
 import proprioceptionMonitor from '../../infra/telemetry/index.js';
 import toolExecutionJournal from '../../infra/tool-execution-journal.js';
+import agentIdentityStore from '../../infra/agent-identity.js';
 import auditLogger from '../../infra/audit-logger.js';
 import {
   canRunReadOnlyInParallel,
@@ -313,6 +314,47 @@ export class ResponseDispatcher {
         riskTier,
         actorId,
       });
+
+      if (actorId) {
+        const idAuth = agentIdentityStore.checkAuthorization(actorId, {
+          skill: tc.skill,
+          skillName: tc.skillName,
+          riskTier,
+          args: tc.args,
+        });
+        if (!idAuth.allowed) {
+          logger.warn(`[Engine] Agent Identity blocked ${tc.skill}.${tc.skillName} (actor=${actorId}): ${idAuth.reason}`);
+          toolExecutionJournal.markOutcome(toolCallId, {
+            status: 'blocked',
+            policyDecision: 'identity_denied',
+            error: idAuth.reason,
+            summary: `Blocked by Agent Identity (${actorId}): ${tc.skill}.${tc.skillName}`,
+          });
+          auditLogger.log({
+            platform: String((ctx.session?.context as any)?.platform || 'cli'),
+            sessionId: ctx.session.sessionId,
+            actionType: 'tool',
+            actionName: `${tc.skill}.${tc.skillName}`,
+            decision: 'deny',
+            detail: `identity_denied actor=${actorId} toolCallId=${toolCallId} reason=${idAuth.reason}`,
+          });
+          return {
+            action: 'continue',
+            nextInput: {
+              kind: 'tool_feedback',
+              toolResults: [{
+                request_id: toolCallId,
+                skill: tc.skill,
+                skillName: tc.skillName,
+                success: false,
+                error: idAuth.reason,
+                summary: `Blocked by Agent Identity (${actorId}): ${tc.skill}.${tc.skillName}`,
+              }],
+              originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
+            },
+          };
+        }
+      }
 
       const activeRole = getTurnRole(ctx.session) as GatewayRole | undefined;
       if (activeRole && !canExecuteTier(activeRole, riskTier)) {

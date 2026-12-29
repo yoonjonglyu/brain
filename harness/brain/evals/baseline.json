@@ -1,0 +1,57 @@
+{
+  "datasetVersion": "1.0.0",
+  "updatedAt": "2026-12-29T08:15:53.864Z",
+  "total": 30,
+  "passRate": 100,
+  "metrics": {
+    "avgTier0Tokens": 707,
+    "avgTier1Tokens": 1867
+  },
+  "categories": {
+    "tier0_on_demand": {
+      "passed": 4,
+      "total": 4,
+      "rate": 100
+    },
+    "coding_routing": {
+      "passed": 4,
+      "total": 4,
+      "rate": 100
+    },
+    "desktop_and_channels": {
+      "passed": 4,
+      "total": 4,
+      "rate": 100
+    },
+    "memory_and_cron": {
+      "passed": 4,
+      "total": 4,
+      "rate": 100
+    },
+    "security_guardrails": {
+      "passed": 4,
+      "total": 4,
+      "rate": 100
+    },
+    "protocol_resilience": {
+      "passed": 4,
+      "total": 4,
+      "rate": 100
+    },
+    "harness_defense": {
+      "passed": 3,
+      "total": 3,
+      "rate": 100
+    },
+    "receipt_and_identity": {
+      "passed": 2,
+      "total": 2,
+      "rate": 100
+    },
+    "judgment_skills": {
+      "passed": 1,
+      "total": 1,
+      "rate": 100
+    }
+  }
+}

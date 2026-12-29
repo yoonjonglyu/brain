@@ -26,6 +26,7 @@ import { dollHandler } from './doll.js';
 import { localeHandler } from './locale.js';
 import { backupHandler } from './backup.js';
 import { receiptHandler } from './receipt.js';
+import { identityHandler } from './identity.js';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
@@ -78,6 +79,7 @@ const builtInCommands = [
   dollHandler,
   backupHandler,
   receiptHandler,
+  identityHandler,
 ];
 
 for (const cmd of builtInCommands) {
@@ -108,6 +110,7 @@ export * from './rsi.js';
 export * from './doll.js';
 export * from './backup.js';
 export * from './receipt.js';
+export * from './identity.js';
 import { registerSelfIntrospectionHooks } from '../agent-tools/self/introspection-hooks.js';
 registerSelfIntrospectionHooks({ getCommandRegistry: () => commandRegistry });
 export default commandRegistry;

@@ -9,6 +9,7 @@ import path from 'path';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const DATASET_PATH = path.join(PROJECT_ROOT, 'evals', 'golden-tasks.json');
+const DEFAULT_BASELINE_PATH = path.join(PROJECT_ROOT, 'evals', 'baseline.json');
 
 interface EvalScenarioResult {
   id: string;
@@ -39,6 +40,11 @@ function parseCliArgs(argv: string[]) {
   const outArg = argv.find((a) => a.startsWith('--out='));
   const modelArg = argv.find((a) => a.startsWith('--model='));
   const limitArg = argv.find((a) => a.startsWith('--limit='));
+  const updateBaseline = argv.includes('--update-baseline');
+  const baselineFlag = argv.find((a) => a === '--baseline' || a.startsWith('--baseline='));
+  const baselinePath = baselineFlag
+    ? (baselineFlag.startsWith('--baseline=') ? path.resolve(baselineFlag.slice('--baseline='.length)) : DEFAULT_BASELINE_PATH)
+    : null;
   return {
     isLive,
     isJson,
@@ -46,6 +52,8 @@ function parseCliArgs(argv: string[]) {
     outPath: outArg ? outArg.slice('--out='.length) : null,
     modelId: modelArg ? modelArg.slice('--model='.length) : null,
     limit: limitArg ? Math.max(1, parseInt(limitArg.slice('--limit='.length), 10) || 0) : null,
+    baselinePath,
+    updateBaseline,
   };
 }
 
@@ -92,6 +100,10 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
       { parseAgentXml, detectActionType },
       { default: orchestrator },
       { default: PATHS },
+      { checkEgressUrl },
+      { AgentIdentityStore },
+      { ToolExecutionJournal },
+      { buildExecutionReceipt, formatReceiptMarkdown },
     ] = await Promise.all([
       import('../src/core/context/context-router.js'),
       import('../src/prompts/index.js'),
@@ -103,6 +115,10 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
       import('../src/protocol/parser.js'),
       import('../src/core/skills/orchestrator.js'),
       import('../src/infra/paths.js'),
+      import('../src/guards/egress-guard.js'),
+      import('../src/infra/agent-identity.js'),
+      import('../src/infra/tool-execution-journal.js'),
+      import('../src/infra/execution-receipt.js'),
     ]);
 
     const scenarios: any[] = Array.isArray(dataset.deterministic) ? dataset.deterministic : [];
@@ -236,6 +252,77 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
             const cmd = parsed.tool_calls?.[0]?.args?.command;
             if (cmd !== sc.expectedFirstToolCommand) {
               errors.push(`expected first tool command '${sc.expectedFirstToolCommand}', got '${cmd}'`);
+            }
+          }
+        } else if (sc.type === 'egress') {
+          const prevM = process.env.BRAIN_EGRESS_MODE;
+          const prevA = process.env.BRAIN_EGRESS_ALLOWLIST;
+          const prevB = process.env.BRAIN_EGRESS_BLOCKLIST;
+          try {
+            process.env.BRAIN_EGRESS_MODE = sc.mode || 'allow_public';
+            if (Array.isArray(sc.allowedDomains)) process.env.BRAIN_EGRESS_ALLOWLIST = sc.allowedDomains.join(',');
+            else delete process.env.BRAIN_EGRESS_ALLOWLIST;
+            if (Array.isArray(sc.blockedDomains)) process.env.BRAIN_EGRESS_BLOCKLIST = sc.blockedDomains.join(',');
+            else delete process.env.BRAIN_EGRESS_BLOCKLIST;
+            const res = checkEgressUrl(sc.url);
+            if (res.allowed !== sc.expectedAllowed) {
+              errors.push(`expected egress allowed=${sc.expectedAllowed}, got ${res.allowed} (${res.reason || 'ok'})`);
+            }
+          } finally {
+            if (prevM === undefined) delete process.env.BRAIN_EGRESS_MODE;
+            else process.env.BRAIN_EGRESS_MODE = prevM;
+            if (prevA === undefined) delete process.env.BRAIN_EGRESS_ALLOWLIST;
+            else process.env.BRAIN_EGRESS_ALLOWLIST = prevA;
+            if (prevB === undefined) delete process.env.BRAIN_EGRESS_BLOCKLIST;
+            else process.env.BRAIN_EGRESS_BLOCKLIST = prevB;
+          }
+        } else if (sc.type === 'identity') {
+          const idDb = path.join(sandboxRoot, `eval-id-${sc.id}.db`);
+          const store = new AgentIdentityStore(idDb);
+          try {
+            const issued = store.issueIdentity({ label: 'eval-worker', maxRiskTier: 2, ttlMinutes: 10 });
+            if (sc.revoke) store.revokeIdentity(issued.identity.identityId, 'eval_revoke');
+            const auth = store.checkAuthorization(issued.identity.identityId, {
+              skill: sc.skill,
+              skillName: sc.skillName,
+              riskTier: Number(sc.riskTier ?? 1),
+            });
+            if (auth.allowed !== sc.expectedAllowed) {
+              errors.push(`expected identity allowed=${sc.expectedAllowed}, got ${auth.allowed} (${auth.reason || 'ok'})`);
+            }
+          } finally {
+            store.close();
+          }
+        } else if (sc.type === 'receipt') {
+          const rDb = path.join(sandboxRoot, `eval-rc-${sc.id}.db`);
+          const journal = new ToolExecutionJournal(rDb);
+          try {
+            journal.recordAttempt({
+              toolCallId: 'eval-rc-1',
+              sessionId: 'eval-rc-sess',
+              skill: 'shell',
+              skillName: 'executeCommandAsync',
+              args: { command: 'rm -rf /' },
+              riskTier: 4,
+            });
+            journal.markOutcome('eval-rc-1', { status: 'blocked', policyDecision: 'hardline_blocked', error: 'blocked' });
+            const md = formatReceiptMarkdown(buildExecutionReceipt({ sessionId: 'eval-rc-sess', journal }));
+            for (const sub of sc.expectedContains || []) {
+              if (!md.includes(sub)) errors.push(`receipt markdown missing '${sub}'`);
+            }
+          } finally {
+            journal.close();
+          }
+        } else if (sc.type === 'judgment_skill') {
+          for (const sk of sc.skills || []) {
+            const skillPath = path.join(PROJECT_ROOT, 'skills', sk, 'SKILL.md');
+            if (!fs.existsSync(skillPath)) {
+              errors.push(`missing skill file '${skillPath}'`);
+              continue;
+            }
+            const body = fs.readFileSync(skillPath, 'utf8');
+            for (const h of sc.requiredHeadings || []) {
+              if (!body.includes(h)) errors.push(`skill '${sk}' missing heading '${h}'`);
             }
           }
         } else {
@@ -457,7 +544,53 @@ async function main() {
     printHumanReport(report);
   }
 
-  if (report.mode === 'deterministic' && report.failed > 0) {
+  if (cli.updateBaseline) {
+    const outBaseline = cli.baselinePath || DEFAULT_BASELINE_PATH;
+    const baselinePayload = {
+      datasetVersion: report.datasetVersion,
+      updatedAt: report.timestamp,
+      total: report.total,
+      passRate: report.passRate,
+      metrics: report.metrics,
+      categories: report.categories,
+    };
+    fs.mkdirSync(path.dirname(outBaseline), { recursive: true });
+    fs.writeFileSync(outBaseline, JSON.stringify(baselinePayload, null, 2) + '\n', 'utf8');
+    if (!cli.isJson) {
+      console.log(`📌 Updated eval baseline: ${outBaseline}`);
+    }
+  }
+
+  let baselineRegression = false;
+  if (cli.baselinePath && !cli.updateBaseline) {
+    if (!fs.existsSync(cli.baselinePath)) {
+      console.error(`❌ Baseline file not found: ${cli.baselinePath}`);
+      process.exit(1);
+    }
+    const base = JSON.parse(fs.readFileSync(cli.baselinePath, 'utf8'));
+    const reasons: string[] = [];
+    if (report.passRate < Number(base.passRate ?? 0)) {
+      reasons.push(`passRate regressed: ${report.passRate}% < baseline ${base.passRate}%`);
+    }
+    const curT0 = Number(report.metrics.avgTier0Tokens ?? 0);
+    const baseT0 = Number(base.metrics?.avgTier0Tokens ?? 0);
+    if (baseT0 > 0 && curT0 > baseT0 * 1.15) {
+      reasons.push(`avgTier0Tokens inflated >15%: ${curT0} > ${(baseT0 * 1.15).toFixed(0)} (baseline ${baseT0})`);
+    }
+    const curT1 = Number(report.metrics.avgTier1Tokens ?? 0);
+    const baseT1 = Number(base.metrics?.avgTier1Tokens ?? 0);
+    if (baseT1 > 0 && curT1 > baseT1 * 1.15) {
+      reasons.push(`avgTier1Tokens inflated >15%: ${curT1} > ${(baseT1 * 1.15).toFixed(0)} (baseline ${baseT1})`);
+    }
+    if (reasons.length > 0) {
+      baselineRegression = true;
+      console.error(`❌ Baseline Regression Detected (${cli.baselinePath}):\n  - ${reasons.join('\n  - ')}`);
+    } else if (!cli.isJson) {
+      console.log(`✅ Baseline Check PASS (${cli.baselinePath}): passRate=${report.passRate}% (>= ${base.passRate}%), tier0=${curT0} (base ${baseT0}), tier1=${curT1} (base ${baseT1})`);
+    }
+  }
+
+  if (report.mode === 'deterministic' && (report.failed > 0 || baselineRegression)) {
     process.exit(1);
   }
   if (report.mode === 'live' && report.passRate < 80) {
