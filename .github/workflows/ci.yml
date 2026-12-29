@@ -127,7 +127,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Rebuild native addons for current Node runtime
-        run: pnpm --filter ryuis-brain rebuild better-sqlite3
+        run: pnpm --filter ryuis-brain --filter @ryuis-brain/api rebuild better-sqlite3
 
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('harness/brain/.env')) fs.copyFileSync('harness/brain/.env.example', 'harness/brain/.env');"
@@ -140,6 +140,9 @@ jobs:
 
       - name: Build production bundle
         run: pnpm run build
+
+      - name: Test workspace apps (API, Gateway, Cockpit, Live Control)
+        run: pnpm run test:apps
 
       - name: Run production dist CLI smoke test
         run: pnpm run test:smoke
