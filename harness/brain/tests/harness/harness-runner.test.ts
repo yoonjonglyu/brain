@@ -129,8 +129,8 @@ async function runTests() {
     );
     assert.ok(
       Array.isArray(session.context.approvedGrants) &&
-      session.context.approvedGrants.includes('shell.executeCommandAsync:node -v') &&
-      !session.context.approvedGrants.includes('shell.executeCommandAsync:bin:node'),
+      session.context.approvedGrants.some((g: string) => g.startsWith('shell.executeCommandAsync:ws=') && g.endsWith(':node -v')) &&
+      !session.context.approvedGrants.some((g: string) => g.endsWith(':bin:node')),
       'Approved shell exact grant must be recorded without wildcard bin:node grant'
     );
     assert.ok(
@@ -325,8 +325,8 @@ async function runTests() {
       'session'
     );
     assert.ok(
-      (session.context.approvedGrants || []).includes('shell.executeCommandAsync:node -v') &&
-      !(session.context.approvedGrants || []).includes('shell.executeCommandAsync:bin:node'),
+      (session.context.approvedGrants || []).some((g: string) => g.startsWith('shell.executeCommandAsync:ws=') && g.endsWith(':node -v')) &&
+      !(session.context.approvedGrants || []).some((g: string) => g.endsWith(':bin:node')),
       'scope=session must store exact command in session without wildcard bin:node grant'
     );
     assert.strictEqual(approvalGrantManager.listGrants().length, 0, 'scope=session must NOT persist to global grants');
