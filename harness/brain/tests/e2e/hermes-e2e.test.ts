@@ -8,7 +8,6 @@ import fs from 'fs';
 import http from 'http';
 import runner from '../../src/core/engine/runner.js';
 import assistant from '../../src/modules/tasks/assistant.js';
-import BrainServer from '../../src/server/server.js';
 import editorSkill from '../../src/agent-tools/editor/index.js';
 import { parseAgentXml, detectActionType } from '../../src/protocol/parser.js';
 import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
@@ -211,67 +210,7 @@ async function runE2ETests() {
     const deleteRes = assistant.deleteTask(task.id);
     assert(deleteRes && deleteRes.id === task.id, 'Task must be deleted and returned');
     console.log(`    ✅ Step 3: Task deleted cleanly from storage`);
-
-    // ══════════════════════════════════════════════════════════════════════════
-    // Phase 3: Web Dashboard & REST Gateway End-to-End API
-    // ══════════════════════════════════════════════════════════════════════════
-    console.log('\n🌐 [E2E Phase 3] Multi-channel Web Dashboard & REST Gateway API...');
-
-    const server = new BrainServer(0);
-    await server.start();
-    const E2E_PORT = server.port;
-    assert.ok(E2E_PORT > 0, 'E2E ephemeral port must be assigned');
-
-    try {
-      // 3-A: Health & Skill Catalog API
-      const healthRes = await fetchJson(`http://localhost:${E2E_PORT}/v1/health`);
-      assert.strictEqual(healthRes.status, 200);
-      assert.strictEqual(healthRes.data.status, 'healthy');
-
-      const skillsRes = await fetchJson(`http://localhost:${E2E_PORT}/v1/skills`);
-      assert.strictEqual(skillsRes.status, 200);
-      assert.ok(skillsRes.data.skills.length >= 7);
-      console.log(`    ✅ Step 1: REST /v1/health & /v1/skills (${skillsRes.data.skills.length} tools) verified`);
-
-      // 3-B: Chat API with Hermes Slash Command Interception
-      const chatRes = await fetchJson(`http://localhost:${E2E_PORT}/v1/sessions/e2e-session/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: { message: '/skills' },
-      });
-      assert.strictEqual(chatRes.status, 200);
-      assert.strictEqual(chatRes.data.isCommand, true);
-      assert(chatRes.data.output.includes('Skill'));
-      console.log('    ✅ Step 2: REST /v1/sessions/:id/chat slash command verified');
-
-      // 3-C: Real Model Interactive Chat Request (Using configured model)
-      console.log('    📡 Step 3: Triggering real model chat request...');
-      const modelChatRes = await fetchJson(`http://localhost:${E2E_PORT}/v1/sessions/e2e-session/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: { message: '[model:mock-fast-e2e] Print a one-line E2E calculator test success message' },
-      });
-      assert.strictEqual(modelChatRes.status, 200);
-      assert(modelChatRes.data.output && modelChatRes.data.output.length > 0, 'Model must return non-empty output');
-      assert(modelChatRes.data.stats && modelChatRes.data.stats.tokens > 0, 'Token usage must be tracked');
-      console.log(`    ✅ Step 3: Real Model response received (${modelChatRes.data.stats.tokens} tokens):`);
-      console.log(`       "${modelChatRes.data.output.trim()}"`);
-
-      // 3-D: Web Dashboard Static HTML & Assets
-      const webRes: any = await new Promise((resolve) => {
-        http.get(`http://localhost:${E2E_PORT}/`, (res: any) => {
-          let text = '';
-          res.on('data', (c: any) => (text += c));
-          res.on('end', () => resolve({ status: res.statusCode, text }));
-        });
-      });
-      assert.strictEqual(webRes.status, 200);
-      assert(webRes.text.includes('Personal AGI') && webRes.text.includes('btn-open-skills'), 'HTML must include Brain Personal AGI dashboard UI');
-      console.log('    ✅ Step 4: Web Dashboard SPA serving verified');
-    } finally {
-      server.stop();
-      console.log('    🛑 Gateway server stopped');
-    }
+    // Phase 3 (HTTP Web Dashboard & REST API) moved to apps/api/tests/routes-integration.test.ts
 
     console.log('\n🎉 [Success] All Real Execution E2E Tests passed 100% cleanly!\n');
   } finally {

@@ -1,0 +1,374 @@
+// src/server/routes/doll-routes.ts
+// REST API for Single-Harness Doll Identity, Drives, Heartbeat, Evolution & Switchable Channel (/v1/dolls/*)
+
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import url from 'url';
+import { dollManager,VALID_SANCTUARY_EVENTS } from 'ryuis-brain/runtime';
+import type { BeliefCategory, DollExpressionState,
+  DollInteractionDensity,
+  DollSanctuaryEvent,
+  DriveId, } from 'ryuis-brain/runtime';
+import { globalEventBus } from 'ryuis-brain/runtime';
+import type { DollActivityPayload } from 'ryuis-brain/runtime';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
+
+const VALID_BELIEF_CATEGORIES: ReadonlySet<string> = new Set([
+  'value',
+  'interest',
+  'habit',
+  'opinion',
+]);
+
+const VALID_INTERACTION_DENSITIES: ReadonlySet<DollInteractionDensity> = new Set([
+  'quiet',
+  'milestone',
+  'expressive',
+]);
+
+function emitDollActivity(payload: Omit<DollActivityPayload, 'timestamp'>): void {
+  globalEventBus.emit<DollActivityPayload>('doll:activity', {
+    ...payload,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+export async function handleDollRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  method: string,
+  _parsedUrl: url.UrlWithParsedQuery
+): Promise<boolean> {
+  if (!pathname.startsWith('/v1/dolls')) {
+    return false;
+  }
+
+  // GET /v1/dolls/status
+  if (pathname === '/v1/dolls/status' && method === 'GET') {
+    const snap = dollManager.getStatusSnapshot();
+    sendJson(res, 200, { success: true, ...snap });
+    return true;
+  }
+
+  // POST /v1/dolls/intentions/cancel
+  if (pathname === '/v1/dolls/intentions/cancel' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot();
+    const goal = snap.intentions.find(i => i.id === body?.id && (i.status === 'active' || i.status === 'blocked'));
+    if (!goal) { sendJson(res, 404, { success: false, error: 'Open intention not found.' }); return true; }
+    const intention = dollManager.store.saveIntention({ ...goal, status: 'cancelled',
+      updatedAt: new Date().toISOString(), nextEligibleAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() });
+    sendJson(res, 200, { success: true, intention });
+    return true;
+  }
+
+  // GET /v1/dolls/stickers
+  if (pathname === '/v1/dolls/stickers' && method === 'GET') {
+    const requestedId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : undefined;
+    const manifest = dollManager.getStickerManifest(requestedId);
+    const snap = dollManager.getStatusSnapshot(requestedId);
+    sendJson(res, 200, {
+      success: true,
+      manifest,
+      interactionDensity: snap.genome?.channel?.interactionDensity || 'expressive',
+      sendStickers: snap.genome?.channel?.sendStickers !== false,
+    });
+    return true;
+  }
+
+  // GET /v1/dolls/stickers/file/:dollId/:filename
+  if (pathname.startsWith('/v1/dolls/stickers/file/') && method === 'GET') {
+    const relParts = pathname.slice('/v1/dolls/stickers/file/'.length).split('/').filter(Boolean);
+    const dollId = decodeURIComponent(relParts[0] || 'aria');
+    const filename = path.basename(decodeURIComponent(relParts[1] || 'idle.png'));
+    const ext = path.extname(filename).toLowerCase();
+    const state = (path.basename(filename, ext) || 'idle') as DollExpressionState;
+    const fmt: 'webp' | 'png' = ext === '.webp' ? 'webp' : 'png';
+    const resolved = dollManager.resolveStickerAsset(state, fmt, dollId);
+    if (!resolved || !fs.existsSync(resolved.filePath)) {
+      sendJson(res, 404, { success: false, error: 'Sticker asset not found.' });
+      return true;
+    }
+    res.writeHead(200, {
+      'Content-Type': fmt === 'webp' ? 'image/webp' : 'image/png',
+      'Cache-Control': 'public, max-age=300',
+    });
+    fs.createReadStream(resolved.filePath).pipe(res);
+    return true;
+  }
+
+  // GET /v1/dolls/export
+  if (pathname === '/v1/dolls/export' && method === 'GET') {
+    const rawDollId = _parsedUrl.query?.dollId;
+    const dollId = typeof rawDollId === 'string' && rawDollId.trim() ? rawDollId.trim() : undefined;
+    const markdown = dollManager.exportMarkdown(dollId);
+    sendJson(res, 200, { success: true, markdown });
+    return true;
+  }
+
+  // POST /v1/dolls/init
+  if (pathname === '/v1/dolls/init' && method === 'POST') {
+    const body = await parseJsonBody(req, { requireContentType: false });
+    const genome = dollManager.initDefaultDoll({
+      id: body?.id,
+      name: body?.name,
+      archetype: body?.archetype,
+      voiceStyle: body?.voiceStyle,
+      userRelation: body?.userRelation,
+    });
+    emitDollActivity({
+      dollId: genome.id,
+      event: 'initialized',
+      version: genome.version,
+      summary: `Initialized Doll ${genome.anchor.name}`,
+    });
+    sendJson(res, 201, { success: true, genome });
+    return true;
+  }
+
+  // POST /v1/dolls/toggle
+  if (pathname === '/v1/dolls/toggle' && method === 'POST') {
+    const body = await parseJsonBody(req, { requireContentType: false });
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    const nextEnabled = typeof body?.enabled === 'boolean' ? body.enabled : !snap.genome.enabled;
+    const updated = dollManager.store.setEnabled(snap.genome.id, nextEnabled);
+    emitDollActivity({
+      dollId: snap.genome.id,
+      event: 'toggled',
+      version: updated?.version,
+      summary: `${nextEnabled ? 'Mounted' : 'Unmounted'} Doll ${snap.genome.anchor.name}`,
+    });
+    sendJson(res, 200, { success: true, genome: updated });
+    return true;
+  }
+
+  // PATCH /v1/dolls/drives/:id
+  const driveMatch = pathname.match(/^\/v1\/dolls\/drives\/([^/]+)$/);
+  if (driveMatch && method === 'PATCH') {
+    const driveId = decodeURIComponent(driveMatch[1]) as DriveId;
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    try {
+      const updated = dollManager.updateDriveConfig(snap.genome.id, driveId, {
+        enabled: body?.enabled,
+        weight: body?.weight,
+      });
+      emitDollActivity({
+        dollId: snap.genome.id,
+        event: 'drive_updated',
+        driveId,
+        version: updated.version,
+        summary: `Updated drive ${driveId}`,
+      });
+      sendJson(res, 200, { success: true, genome: updated });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/beliefs
+  if (pathname === '/v1/dolls/beliefs' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const category = typeof body?.category === 'string' ? body.category.trim() : '';
+    const statement = typeof body?.statement === 'string' ? body.statement.trim() : '';
+    if (!VALID_BELIEF_CATEGORIES.has(category) || !statement) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Valid category (value|interest|habit|opinion) and statement are required.',
+      });
+      return true;
+    }
+    try {
+      const belief = dollManager.recordBeliefEvidence(category as BeliefCategory, statement, body?.dollId, typeof body?.sourceId === 'string' ? body.sourceId : undefined);
+      emitDollActivity({
+        dollId: belief.dollId,
+        event: 'belief_recorded',
+        summary: `Recorded belief evidence (${belief.category}): ${belief.statement.slice(0, 80)}`,
+      });
+      sendJson(res, 201, { success: true, belief });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/anchor/approve
+  if (pathname === '/v1/dolls/anchor/approve' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const proposalId = typeof body?.proposalId === 'string' ? body.proposalId.trim() : '';
+    if (!proposalId) {
+      sendJson(res, 400, { success: false, error: 'proposalId is required.' });
+      return true;
+    }
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    const result = dollManager.evolution.approveAnchorPrinciple(snap.genome.id, proposalId, 'web-hitl');
+    sendJson(res, result.success ? 200 : 404, result);
+    return true;
+  }
+
+  // POST /v1/dolls/heartbeat
+  if (pathname === '/v1/dolls/heartbeat' && method === 'POST') {
+    const body = await parseJsonBody(req, { requireContentType: false });
+    const result = await dollManager.tickHeartbeatIfDueAsync({
+      force: body?.force !== false,
+      dryRun: body?.dryRun === true,
+    });
+    sendJson(res, 200, { success: true, result });
+    return true;
+  }
+
+  // POST /v1/dolls/evolve
+  if (pathname === '/v1/dolls/evolve' && method === 'POST') {
+    const body = await parseJsonBody(req, { requireContentType: false });
+    try {
+      const result = dollManager.runEvolutionCycle(body?.dollId, {
+        force: body?.force === true,
+        traitDeltas: body?.traitDeltas,
+        reason: body?.reason,
+      });
+      sendJson(res, 200, { success: true, result });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/rollback
+  if (pathname === '/v1/dolls/rollback' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    const ver = Number(body?.version);
+    if (!Number.isFinite(ver)) {
+      sendJson(res, 400, { success: false, error: 'Valid snapshot version is required.' });
+      return true;
+    }
+    const rb = dollManager.evolution.rollback(snap.genome.id, ver);
+    sendJson(res, rb.success ? 200 : 404, rb);
+    return true;
+  }
+
+  // POST /v1/dolls/channel
+  if (pathname === '/v1/dolls/channel' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    if (body?.mode !== 'shared' && body?.mode !== 'dedicated') {
+      sendJson(res, 400, { success: false, error: 'mode must be "shared" or "dedicated".' });
+      return true;
+    }
+    try {
+      const updated = dollManager.channelBridge.setChannelMode(snap.genome.id, body.mode, {
+        botTokenEnvKey: body.botTokenEnvKey,
+        allowedChatIds: body.allowedChatIds,
+      });
+      emitDollActivity({
+        dollId: snap.genome.id,
+        event: 'channel_updated',
+        version: updated.version,
+        summary: `Switched Doll channel mode to ${body.mode}`,
+      });
+      sendJson(res, 200, { success: true, genome: updated });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, code: err.code, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/interact — bounded sanctuary interaction ingestion from Yongyeon
+  if (pathname === '/v1/dolls/interact' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const event = typeof body?.event === 'string' ? (body.event.trim() as DollSanctuaryEvent) : ('' as DollSanctuaryEvent);
+    const sourceId = typeof body?.sourceId === 'string' ? body.sourceId.trim() : '';
+    if (!VALID_SANCTUARY_EVENTS.has(event) || !sourceId || sourceId.length > 120) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Valid sanctuary event and non-empty sourceId (<= 120 chars) are required.',
+      });
+      return true;
+    }
+    const rawSummary = typeof body?.summary === 'string' ? body.summary : undefined;
+    const summary = rawSummary
+      ? rawSummary
+          .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+          .replace(/\b(Bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{16,})\b/gi, '[REDACTED]')
+          .trim()
+          .slice(0, 220)
+      : undefined;
+    try {
+      const result = dollManager.recordSanctuaryInteraction(
+        { event, sourceId,
+          summary,
+          metadata: body?.metadata && typeof body.metadata === 'object' ? body.metadata : undefined,
+        },
+        { dollId: typeof body?.dollId === 'string' ? body.dollId : undefined }
+      );
+      if (result.applied) {
+        emitDollActivity({
+          dollId: result.dollId,
+          event: 'sanctuary_interacted',
+          activity: result.state.activity,
+          mood: result.state.mood,
+          summary: summary || `Sanctuary event: ${event}`,
+        });
+      }
+      sendJson(res, 200, { success: true, ...result });
+    } catch (err: any) {
+      const isMissing = /no doll initialized/i.test(String(err?.message || ''));
+      sendJson(res, isMissing ? 404 : 400, { success: false, error: err?.message || 'Interact failed' });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/interaction
+  if (pathname === '/v1/dolls/interaction' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    const density = (body?.interactionDensity || snap.genome.channel?.interactionDensity || 'expressive') as DollInteractionDensity;
+    if (!VALID_INTERACTION_DENSITIES.has(density)) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'interactionDensity must be "quiet", "milestone", or "expressive".',
+      });
+      return true;
+    }
+    try {
+      const updated = dollManager.setInteractionDensity(density, {
+        dollId: snap.genome.id,
+        ...(typeof body?.sendStickers === 'boolean' ? { sendStickers: body.sendStickers } : {}),
+        ...(typeof body?.stickerCooldownMs === 'number' ? { stickerCooldownMs: body.stickerCooldownMs } : {}),
+      });
+      sendJson(res, 200, { success: true, genome: updated });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err.message });
+    }
+    return true;
+  }
+
+  return false;
+}

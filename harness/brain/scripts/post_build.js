@@ -59,6 +59,46 @@ if (fs.existsSync(path.join(workspaceCockpit, 'public', 'index.html'))) {
   console.log(`✅ [Build] Successfully staged Cockpit (${cockpitFiles} file(s)) to dist/bundled-apps/cockpit.`);
 }
 
+// 2b. Stage Unified API app (apps/api) into dist/bundled-apps/api for installed npm consumers.
+const legacyDistServer = path.join(import.meta.dirname, '..', 'dist', 'src', 'server');
+if (fs.existsSync(legacyDistServer)) {
+  fs.rmSync(legacyDistServer, { recursive: true, force: true });
+}
+const workspaceApi = path.resolve(import.meta.dirname, '../../../apps/api');
+const bundledApi = path.resolve(import.meta.dirname, '../dist/bundled-apps/api');
+if (fs.existsSync(path.join(workspaceApi, 'dist', 'server.js'))) {
+  const syncApiDir = (srcDir, dstDir) => {
+    fs.mkdirSync(dstDir, { recursive: true });
+    let count = 0;
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.name.endsWith('.map')) continue;
+      const sPath = path.join(srcDir, entry.name);
+      const dPath = path.join(dstDir, entry.name);
+      if (entry.isDirectory()) {
+        count += syncApiDir(sPath, dPath);
+      } else if (entry.isFile()) {
+        fs.copyFileSync(sPath, dPath);
+        count++;
+      }
+    }
+    return count;
+  };
+  if (fs.existsSync(bundledApi)) {
+    fs.rmSync(bundledApi, { recursive: true, force: true });
+  }
+  fs.mkdirSync(bundledApi, { recursive: true });
+  let apiFiles = 0;
+  for (const meta of ['package.json', 'README.md']) {
+    const srcMeta = path.join(workspaceApi, meta);
+    if (fs.existsSync(srcMeta)) {
+      fs.copyFileSync(srcMeta, path.join(bundledApi, meta));
+      apiFiles++;
+    }
+  }
+  apiFiles += syncApiDir(path.join(workspaceApi, 'dist'), path.join(bundledApi, 'dist'));
+  console.log(`✅ [Build] Successfully staged Unified API (${apiFiles} file(s)) to dist/bundled-apps/api.`);
+}
+
  // 3. Stage official runtime-only plugin assets in dist for installed npm consumers.
 const workspacePlugins = path.resolve(import.meta.dirname, '../../../plugins');
 const bundledPlugins = path.resolve(import.meta.dirname, '../dist/bundled-plugins');

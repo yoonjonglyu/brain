@@ -29,6 +29,13 @@
     "node": ">=22.12.0"
   },
   "main": "index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./runtime": {
+      "types": "./dist/src/runtime.d.ts",
+      "default": "./dist/src/runtime.js"
+    }
+  },
   "directories": {
     "doc": "docs"
   },
@@ -46,6 +53,7 @@
     "docs",
     "skills",
     "scripts/run_gateway.js",
+    "scripts/run_api.js",
     "scripts/run_yongyeon.js",
     "scripts/gateway-service-config.js",
     "tools/nssm.exe",
@@ -64,8 +72,8 @@
     "prepack": "tsc -p tsconfig.build.json && node scripts/post_build.js",
     "doctor": "tsx bin/brain.js doctor",
     "start": "tsx index.ts",
-    "serve": "tsx src/server.ts",
-    "web": "tsx src/server.ts",
+    "serve": "node scripts/run_api.js",
+    "web": "node scripts/run_api.js",
     "test": "tsx scripts/run_all_tests.ts",
     "test:core": "tsx scripts/run_all_tests.ts core",
     "test:protocol": "tsx scripts/run_all_tests.ts protocol",
@@ -76,7 +84,6 @@
     "test:memory": "tsx scripts/run_all_tests.ts memory",
     "test:skills": "tsx scripts/run_all_tests.ts skills",
     "test:harness": "tsx scripts/run_all_tests.ts harness",
-    "test:server": "tsx scripts/run_all_tests.ts server",
     "test:e2e": "tsx scripts/run_all_tests.ts e2e",
     "gateway": "node scripts/run_gateway.js foreground",
     "gateway:start": "node scripts/run_gateway.js start",

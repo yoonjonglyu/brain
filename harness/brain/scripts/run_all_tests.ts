@@ -54,7 +54,6 @@ const KNOWN_CATEGORIES = [
   'memory',
   'skills',
   'harness',
-  'server',
   'e2e',
 ];
 

@@ -708,12 +708,30 @@ export async function main(): Promise<void> {
   let embeddedWebServer: any = null;
   if (gatewayWebOpts.enableApi || gatewayWebOpts.enableCockpit) {
     try {
-      const serverMod = await import('./server/server.js');
-      const BrainServerCtor: any = serverMod.BrainServer || serverMod.default;
-      embeddedWebServer = new BrainServerCtor(gatewayWebOpts.port, gatewayWebOpts.host, {
+      const apiCandidates = [
+        path.resolve(PATHS.packageRoot, '../../apps/api/dist/index.js'),
+        path.resolve(PATHS.packageRoot, 'dist/bundled-apps/api/dist/index.js'),
+        path.resolve(PATHS.packageRoot, '../../apps/api/src/index.ts'),
+      ];
+      let apiEntry = apiCandidates.find((p) => fs.existsSync(p));
+      if (!apiEntry) {
+        throw new Error('@ryuis-brain/api not found. Run `pnpm --filter @ryuis-brain/api run build`.');
+      }
+      if (apiEntry.endsWith('.ts')) {
+        const { register } = await import('tsx/esm/api');
+        register();
+      }
+      const { pathToFileURL } = await import('url');
+      const serverMod: any = await import(pathToFileURL(apiEntry).href);
+      const runtimeMod: any = await import('./runtime.js');
+      const BrainApiServerCtor: any = serverMod.BrainApiServer || serverMod.BrainServer || serverMod.default;
+      embeddedWebServer = new BrainApiServerCtor({
+        port: gatewayWebOpts.port,
+        host: gatewayWebOpts.host,
         enableApi: gatewayWebOpts.enableApi,
         enableCockpit: gatewayWebOpts.enableCockpit,
         skipRuntimeInit: true,
+        runtime: runtimeMod.getBrainRuntime(),
       });
       await embeddedWebServer.start();
       logger.info(

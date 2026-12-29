@@ -269,10 +269,9 @@ const GatewayClass = gatewayMod.HarnessGateway || gatewayMod.default || gatewayM
 const gw = new GatewayClass();
 assert.ok(gw.hasProviders);
 
-const serverMod = await import('../../src/server/server.js');
-const ServerClass = serverMod.BrainServer || serverMod.default || serverMod;
-const srv = new ServerClass(9999);
-assert.strictEqual(srv.port, 9999);
+const runtimeMod = await import('../../src/runtime.js');
+const rt = runtimeMod.getBrainRuntime();
+assert.ok(rt.runner && rt.stateManager, 'runtime facade must expose runner and stateManager');
 
 const indexMod = await import('../../index.js');
 assert.strictEqual(typeof indexMod.main, 'function');

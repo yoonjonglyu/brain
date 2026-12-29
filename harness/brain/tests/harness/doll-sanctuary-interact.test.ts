@@ -10,7 +10,6 @@ import path from 'path';
 import { Readable } from 'stream';
 import url from 'url';
 import dollManager, { DollManager, SANCTUARY_DAILY_CAPS } from '../../src/modules/dolls/index.js';
-import { handleDollRoutes } from '../../src/server/routes/doll-routes.js';
 import { createDecisionEngine } from '../../src/models/decision/index.js';
 
 process.env.BRAIN_TEST_RUN = '1';
@@ -142,49 +141,7 @@ async function runTests() {
     } finally {
       mgr.store.close();
     }
-
-    // 3. HTTP route POST /v1/dolls/interact validation & redaction
-    dollManager.store.close();
-    dollManager.initDefaultDoll({ name: 'Aria' });
-    const badEvent = createMockRes();
-    await handleDollRoutes(
-      createMockReq('POST', '/v1/dolls/interact', { event: 'delete_everything', sourceId: 's1' }),
-      badEvent.res,
-      '/v1/dolls/interact',
-      'POST',
-      url.parse('/v1/dolls/interact', true)
-    );
-    assert.strictEqual(badEvent.status, 400);
-
-    const missingSrc = createMockRes();
-    await handleDollRoutes(
-      createMockReq('POST', '/v1/dolls/interact', { event: 'rest', sourceId: '' }),
-      missingSrc.res,
-      '/v1/dolls/interact',
-      'POST',
-      url.parse('/v1/dolls/interact', true)
-    );
-    assert.strictEqual(missingSrc.status, 400);
-
-    const okRoute = createMockRes();
-    await handleDollRoutes(
-      createMockReq('POST', '/v1/dolls/interact', {
-        event: 'rollout_feedback',
-        sourceId: 'yy-rollout-trace-1',
-        summary: 'Completed with sk-secretvalue12345 redacted',
-      }),
-      okRoute.res,
-      '/v1/dolls/interact',
-      'POST',
-      url.parse('/v1/dolls/interact', true)
-    );
-    assert.strictEqual(okRoute.status, 200);
-    const body = okRoute.json();
-    assert.strictEqual(body.success, true);
-    assert.strictEqual(body.applied, true);
-    assert.ok(body.journalEntry?.summary?.includes('[REDACTED]'), 'Secrets in summary must be redacted');
-    assert.ok(!body.journalEntry?.summary?.includes('sk-secretvalue12345'));
-    console.log('  ✅ 3. POST /v1/dolls/interact route validation & secret redaction verified\n');
+    // HTTP POST /v1/dolls/interact route check moved to apps/api/tests/routes-integration.test.ts
     console.log('🎉 [Doll Sanctuary Interact Suite] All checks passed!');
   } finally {
     dollManager.store.close();

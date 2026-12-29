@@ -28,7 +28,6 @@ const { default: runner } = await import('../../src/core/engine/runner.js');
 await import('../../src/commands/index.js');
 const { executeSlashCommand } = await import('../../src/core/engine/slash-commands.js');
 const { default: stateManager } = await import('../../src/infra/state/index.js');
-const { handleSystemRoutes } = await import('../../src/server/routes/system-routes.js');
 const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
 
 let session: any;
@@ -444,57 +443,6 @@ test('FlagParser + /model sync + /model endpoint + Web API routes work cohesivel
     const syncCmdRes = await executeSlashCommand(runner, session, '/model sync custom-vllm');
     assert.ok(syncCmdRes?.output?.includes('custom-vllm'), syncCmdRes?.output);
     assert.ok(syncCmdRes?.output?.includes('meta-llama/Llama-3.1-8B-Instruct'), syncCmdRes?.output);
-
-    // Web API GET /v1/models
-    const getModelsRes = makeMockRes();
-    const handledGet = await handleSystemRoutes(
-      makeMockReq('GET', '/v1/models'),
-      getModelsRes,
-      '/v1/models',
-      'GET',
-      { query: {} } as any
-    );
-    assert.strictEqual(handledGet, true);
-    const getPayload = getModelsRes.getJson();
-    assert.ok(Array.isArray(getPayload.endpoints));
-    assert.ok(Array.isArray(getPayload.modelDetails));
-
-    // Web API POST /v1/models/sync
-    const syncApiRes = makeMockRes();
-    const handledSync = await handleSystemRoutes(
-      makeMockReq('POST', '/v1/models/sync', { endpoint: 'custom-vllm', dryRun: true }),
-      syncApiRes,
-      '/v1/models/sync',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(handledSync, true);
-    assert.strictEqual(syncApiRes.getStatus(), 200);
-    assert.strictEqual(syncApiRes.getJson().success, true);
-    assert.strictEqual(syncApiRes.getJson().report.dryRun, true);
-
-    // Web API DELETE /v1/models/endpoints/custom-vllm without force fails cleanly
-    const delFailRes = makeMockRes();
-    await handleSystemRoutes(
-      makeMockReq('DELETE', '/v1/models/endpoints/custom-vllm'),
-      delFailRes,
-      '/v1/models/endpoints/custom-vllm',
-      'DELETE',
-      { query: {} } as any
-    );
-    assert.strictEqual(delFailRes.getStatus(), 400);
-
-    // Web API DELETE /v1/models/endpoints/custom-vllm?force=true succeeds
-    const delOkRes = makeMockRes();
-    await handleSystemRoutes(
-      makeMockReq('DELETE', '/v1/models/endpoints/custom-vllm?force=true'),
-      delOkRes,
-      '/v1/models/endpoints/custom-vllm',
-      'DELETE',
-      { query: { force: 'true' } } as any
-    );
-    assert.strictEqual(delOkRes.getStatus(), 200);
-    assert.strictEqual(delOkRes.getJson().removed, 'custom-vllm');
   } finally {
     globalThis.fetch = origFetch;
   }

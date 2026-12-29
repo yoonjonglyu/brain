@@ -12,7 +12,8 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const BUILT_ENTRYPOINTS = [
   'dist/src/main.js',
   'dist/src/gateway.js',
-  'dist/src/server/server.js',
+  'dist/src/runtime.js',
+  'scripts/run_api.js',
 ];
 
 const BUILT_AGENT_TOOLS = [
@@ -86,6 +87,10 @@ function main() {
     fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-apps', 'cockpit', 'src', 'server.js')),
     'Missing bundled Cockpit server: dist/bundled-apps/cockpit/src/server.js'
   );
+  assert.ok(
+    fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-apps', 'api', 'dist', 'server.js')),
+    'Missing bundled Unified API server: dist/bundled-apps/api/dist/server.js'
+  );
   for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table', 'yongyeon-bridge']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-plugins', name, 'index.js')), 'Missing bundled plugin: ' + name);
   }
@@ -93,7 +98,7 @@ function main() {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, yyRel)), `Missing bundled Yongyeon asset: ${yyRel}`);
   }
   const pkgFiles = Array.isArray(pkg.files) ? pkg.files : [];
-  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'scripts/run_yongyeon.js', 'tools/nssm.exe']) {
+  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'scripts/run_api.js', 'scripts/run_yongyeon.js', 'tools/nssm.exe']) {
     assert.ok(pkgFiles.includes(reqFile), `package.json "files" must include '${reqFile}'`);
   }
   for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'docs/STATE.md', 'docs/GATEWAY_OPERATIONS.md', 'scripts/gateway-service-config.js', 'tools/nssm.exe', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {

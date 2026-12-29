@@ -9,11 +9,14 @@ import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
 
-// Gateway management uses the lightweight runner, including the read-only plan.
-if (process.argv[2]?.toLowerCase() === 'gateway') {
+// Gateway, Yongyeon, and unified API launchers run outside the CLI entrypoint.
+const _firstArg = process.argv[2]?.toLowerCase();
+if (_firstArg === 'gateway') {
   await import('../scripts/run_gateway.js');
-} else if (process.argv[2]?.toLowerCase() === 'yongyeon') {
+} else if (_firstArg === 'yongyeon') {
   await import('../scripts/run_yongyeon.js');
+} else if (_firstArg === 'serve' || _firstArg === 'web' || _firstArg === 'api') {
+  await import('../scripts/run_api.js');
 } else {
 // 1. Check whether to run TypeScript source (live dev) or compiled dist (production)
 const distMain = path.join(import.meta.dirname, '..', 'dist', 'src', 'main.js');

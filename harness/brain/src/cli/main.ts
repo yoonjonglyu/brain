@@ -176,13 +176,9 @@ Subcommands:
       process.exit(0);
     }
 
-    // 1. brain serve
-    if (subCmd === 'serve' || subCmd === 'web') {
-      const serverMod = await import('../server/server.js');
-      const BrainServer: any = serverMod.BrainServer || serverMod.default;
-      const port = parseInt(args[1], 10) || Number(process.env.PORT) || config.get('server.port', DEFAULT_SERVER_PORT);
-      const srv = new BrainServer(port);
-      await srv.start();
+    // 1. brain serve | web | api (delegates to unified composable @ryuis-brain/api launcher)
+    if (subCmd === 'serve' || subCmd === 'web' || subCmd === 'api') {
+      await import(pathToFileURL(path.join(PATHS.packageRoot, 'scripts', 'run_api.js')).href);
       return;
     }
 

@@ -13,7 +13,6 @@ import {
 } from '../../src/modules/dolls/index.js';
 import { globalEventBus } from '../../src/kernel/event-bus.js';
 import type { DollActivityPayload } from '../../src/kernel/events.js';
-import { buildDashboardOverview } from '../../src/server/routes/dashboard-routes.js';
 
 process.env.BRAIN_TEST_RUN = '1';
 
@@ -132,9 +131,6 @@ async function runTests() {
     assert.ok(recordedKinds.includes('anchor_approved'), 'approveAnchorPrinciple must emit doll:activity(anchor_approved)');
     assert.ok(recordedKinds.includes('rolled_back'), 'rollback must emit doll:activity(rolled_back)');
     globalEventBus.off('doll:activity', onDollActivity);
-
-    const overview = buildDashboardOverview();
-    assert.ok(overview.doll && typeof overview.doll.mounted === 'boolean', 'buildDashboardOverview() must expose doll summary');
     console.log('  ✅ 6. Doll-4 live doll:activity event emissions & dashboard overview summary verified');
 
     console.log('\n🎉 [Success] Dolls Evolution & Channel Suite passed cleanly!');

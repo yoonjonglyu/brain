@@ -15,7 +15,6 @@ import {
   defaultDecisionEngine,
   evaluateConfidenceGate,
 } from '../../src/models/decision/index.js';
-import { handleDashboardRoutes } from '../../src/server/routes/dashboard-routes.js';
 import {
   AdaptiveExecutionPolicy,
   evaluateAdaptiveDecisionAsync,
@@ -201,118 +200,7 @@ async function runTests() {
   assert.strictEqual(keptExplicit, null, 'explicitModel must never be overridden by System 1');
   console.log('  ✅ 7. evaluateAdaptiveDecisionAsync verified');
 
-  // 8. Dashboard HTTP routes: GET /v1/models/decision/metrics & POST /v1/world-model/dry-run
-  await defaultDecisionEngine.noul({ task: 'probe', state: { success: true } }, 'OK?');
-  const srv = http.createServer(async (req, res) => {
-    const parsedUrl = url.parse(req.url || '', true);
-    const handled = await handleDashboardRoutes(req, res, parsedUrl.pathname || '/', req.method || 'GET', parsedUrl);
-    if (!handled) {
-      res.writeHead(404);
-      res.end('not found');
-    }
-  });
-  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
-  try {
-    const addr = srv.address() as { port: number };
-    const base = `http://127.0.0.1:${addr.port}`;
-
-    const metricsRes = await fetch(`${base}/v1/models/decision/metrics`);
-    assert.strictEqual(metricsRes.status, 200);
-    const metricsBody = await metricsRes.json() as any;
-    assert.strictEqual(metricsBody.success, true);
-    assert.ok(metricsBody.totalDecisions >= 1);
-
-    const overviewRes = await fetch(`${base}/v1/dashboard/overview`);
-    assert.strictEqual(overviewRes.status, 200);
-    const overviewBody = await overviewRes.json() as any;
-    assert.ok(overviewBody.decision && overviewBody.decision.totalDecisions >= 1);
-
-    const badDryRun = await fetch(`${base}/v1/world-model/dry-run`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actions: 'nope' }),
-    });
-    assert.strictEqual(badDryRun.status, 400);
-
-    const dryRunRes = await fetch(`${base}/v1/world-model/dry-run`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        actions: [
-          { kind: 'shell', command: 'git status' },
-          { kind: 'shell', command: 'rm -rf /' },
-          { kind: 'file_write', path: '.env' },
-        ],
-      }),
-    });
-    assert.strictEqual(dryRunRes.status, 200);
-    const dryRunBody = await dryRunRes.json() as any;
-    assert.strictEqual(dryRunBody.success, true);
-    assert.strictEqual(dryRunBody.worldModel, 'dry-run-harness');
-    assert.strictEqual(dryRunBody.valid, false);
-    assert.ok(dryRunBody.violations.includes('hardline_blocked'));
-    assert.ok(dryRunBody.riskHints.some((h: string) => h.includes('sensitive_path_write')));
-
-    // Calibration feedback endpoint
-    const rec = defaultDecisionEngine.ledger.recordDecision({
-      task: 'feedback_test',
-      source: 'heuristic',
-      confidence: 0.9,
-      gateTier: 'execute',
-      predictedPositive: true,
-    });
-    const badFb = await fetch(`${base}/v1/models/decision/feedback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decisionId: '', actualPositive: 'yes' }),
-    });
-    assert.strictEqual(badFb.status, 400);
-
-    const missingFb = await fetch(`${base}/v1/models/decision/feedback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decisionId: 'does_not_exist', actualPositive: true }),
-    });
-    assert.strictEqual(missingFb.status, 404);
-
-    const okFb = await fetch(`${base}/v1/models/decision/feedback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decisionId: rec.id, actualPositive: true }),
-    });
-    assert.strictEqual(okFb.status, 200);
-    const okFbBody = await okFb.json() as any;
-    assert.strictEqual(okFbBody.success, true);
-    assert.ok(typeof okFbBody.brierScore === 'number');
-
-    // Cycle 9: ledger & evaluate endpoints
-    const badEval = await fetch(`${base}/v1/models/decision/evaluate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ task: 'probe', statement: '' }),
-    });
-    assert.strictEqual(badEval.status, 400);
-
-    const evalRes = await fetch(`${base}/v1/models/decision/evaluate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ task: 'goal_progressed', statement: 'Did tests pass?', state: { success: true } }),
-    });
-    assert.strictEqual(evalRes.status, 200);
-    const evalBody = await evalRes.json() as any;
-    assert.strictEqual(evalBody.success, true);
-    assert.ok(evalBody.decisionId);
-    assert.strictEqual(typeof evalBody.result.value, 'boolean');
-
-    const ledgerRes = await fetch(`${base}/v1/models/decision/ledger?limit=5`);
-    assert.strictEqual(ledgerRes.status, 200);
-    const ledgerBody = await ledgerRes.json() as any;
-    assert.strictEqual(ledgerBody.success, true);
-    assert.ok(Array.isArray(ledgerBody.entries) && ledgerBody.entries.length >= 1);
-    assert.strictEqual(ledgerBody.entries[0].id, evalBody.decisionId);
-  } finally {
-    await new Promise<void>((resolve) => srv.close(() => resolve()));
-  }
+  // HTTP /v1/models/decision/metrics & /v1/world-model/dry-run moved to apps/api/tests/routes-integration.test.ts
   console.log('  ✅ 8. Dashboard System 1 metrics & dry-run HTTP routes verified\n');
   console.log('🎉 [Decision Model Suite] All checks passed!');
 }

@@ -17,8 +17,6 @@ process.env.BRAIN_DATA_DIR = tmpDir;
 
 const { TtlLruCache, apiResponseCache } = await import('../../src/infra/cache/index.js');
 const { StateManager } = await import('../../src/infra/state/index.js');
-const { handleOpenAiCompatRoutes } = await import('../../src/server/routes/openai-compat-routes.js');
-const { handleSystemRoutes } = await import('../../src/server/routes/system-routes.js');
 const { default: modelManager } = await import('../../src/models/index.js');
 const { default: agentIdentityStore } = await import('../../src/infra/agent-identity.js');
 const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
@@ -177,113 +175,7 @@ test('StateManager provides snapshot isolation, single-source schema cleanup, fl
   }
 });
 
-test('Business API direct mode caches tenant-isolated responses and exposes GET/DELETE /v1/system/cache', async () => {
-  apiResponseCache.clear();
-  const idA = agentIdentityStore.issueIdentity({ label: 'IdentityA', maxRiskTier: 2 });
-  const idB = agentIdentityStore.issueIdentity({ label: 'IdentityB', maxRiskTier: 2 });
-  const keyA = idA.token;
-  const keyB = idB.token;
-
-  let providerCalls = 0;
-  modelManager.registerModel(
-    'mock-cache-model',
-    {
-      generate: async (prompt: string) => {
-        providerCalls++;
-        return {
-          text: `CALL#${providerCalls}: ${prompt}`,
-          metrics: { tokens: { prompt: 10, completion: 5, total: 15 } },
-        };
-      },
-    },
-    { contextWindow: 128000, tier: 1 }
-  );
-
-  try {
-    const reqBody = {
-      model: 'mock-cache-model',
-      brain_mode: 'direct',
-      temperature: 0.1,
-      messages: [{ role: 'user', content: 'What is our SLA?' }],
-    };
-
-    // 1. Tenant A first call -> MISS
-    const res1 = makeMockRes();
-    await handleOpenAiCompatRoutes(
-      makeMockReq('POST', '/v1/chat/completions', reqBody, { authorization: `Bearer ${keyA}` }),
-      res1,
-      '/v1/chat/completions',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(res1.getStatus(), 200);
-    assert.strictEqual(res1.getHeaders()['x-brain-cache'], 'MISS');
-    assert.strictEqual(res1.getJson().brain.cacheHit, false);
-    assert.strictEqual(providerCalls, 1);
-
-    // 2. Identity A identical repeat -> HIT (0 new provider calls)
-    const res2 = makeMockRes();
-    await handleOpenAiCompatRoutes(
-      makeMockReq('POST', '/v1/chat/completions', reqBody, { authorization: `Bearer ${keyA}` }),
-      res2,
-      '/v1/chat/completions',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(res2.getStatus(), 200);
-    assert.strictEqual(res2.getHeaders()['x-brain-cache'], 'HIT');
-    assert.strictEqual(res2.getJson().brain.cacheHit, true);
-    assert.strictEqual(res2.getJson().choices[0].message.content, 'CALL#1: What is our SLA?');
-    assert.strictEqual(providerCalls, 1);
-
-    // 3. Tenant B identical prompt -> MISS (strict tenant isolation!)
-    const res3 = makeMockRes();
-    await handleOpenAiCompatRoutes(
-      makeMockReq('POST', '/v1/chat/completions', reqBody, { authorization: `Bearer ${keyB}` }),
-      res3,
-      '/v1/chat/completions',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(res3.getHeaders()['x-brain-cache'], 'MISS');
-    assert.strictEqual(providerCalls, 2);
-
-    // 4. Tenant A with bypass header -> MISS & fresh call
-    const res4 = makeMockRes();
-    await handleOpenAiCompatRoutes(
-      makeMockReq('POST', '/v1/chat/completions', reqBody, {
-        authorization: `Bearer ${keyA}`,
-        'x-brain-cache': 'bypass',
-      }),
-      res4,
-      '/v1/chat/completions',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(res4.getHeaders()['x-brain-cache'], 'MISS');
-    assert.strictEqual(providerCalls, 3);
-
-    // 5. System Cache Admin endpoints
-    const statsRes = makeMockRes();
-    await handleSystemRoutes(makeMockReq('GET', '/v1/system/cache'), statsRes, '/v1/system/cache', 'GET', { query: {} } as any);
-    assert.strictEqual(statsRes.getStatus(), 200);
-    assert.ok(statsRes.getJson().stats.apiResponse.hits >= 1);
-
-    const clearRes = makeMockRes();
-    await handleSystemRoutes(
-      makeMockReq('DELETE', '/v1/system/cache'),
-      clearRes,
-      '/v1/system/cache',
-      'DELETE',
-      { query: {} } as any
-    );
-    assert.strictEqual(clearRes.getStatus(), 200);
-    assert.strictEqual(clearRes.getJson().stats.apiResponse.size, 0);
-  } finally {
-    modelManager.models.delete('mock-cache-model');
-    delete modelManager.modelSettings['mock-cache-model'];
-  }
-});
+// HTTP Business API caching & /v1/system/cache test moved to apps/api/tests/routes-integration.test.ts
 
 test('StateManager caps profileHistories, supports WAL checkpointing, and orchestrator hands off non-persona profile switches', async () => {
   const { default: orchestrator } = await import('../../src/core/skills/orchestrator.js');

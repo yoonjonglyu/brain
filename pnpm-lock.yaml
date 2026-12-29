@@ -189,11 +189,14 @@ importers:
 
   .: {}
 
-  apps/agent-backend:
+  apps/api:
     dependencies:
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
+      ryuis-brain:
+        specifier: workspace:*
+        version: link:../../harness/brain
     devDependencies:
       '@types/better-sqlite3':
         specifier: ^9.6.0

@@ -146,8 +146,7 @@ async function run() {
   const { applySelfSetting, revertSelfSetting } = await import('../../src/infra/config/self-registry.js');
   const { default: assistant } = await import('../../src/modules/tasks/index.js');
   const { default: pluginLoader } = await import('../../src/plugins/index.js');
-  const { default: BrainServer } = await import('../../src/server/server.js');
-  const { defaultBrainRuntime } = await import('../../src/composition/brain-runtime.js');
+    const { defaultBrainRuntime } = await import('../../src/composition/brain-runtime.js');
   const { getRunnerFacade } = await import('../../src/kernel/contracts/runner.js');
   const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
 
@@ -217,49 +216,7 @@ async function run() {
       assert.ok(cmdRes && typeof cmdRes.output === 'string' && cmdRes.output.length > 0, `Slash command '${cmd}' returned empty output`);
     }
     console.log('  ✅ Scenario 2: Multi-session persistence & 11 slash commands');
-
-    // ── Scenario 3: Live BrainServer + Auth + Split Sub-Routers + SSE ──
-    server = new BrainServer(0, '127.0.0.1', { skipRuntimeInit: true });
-    await server.start();
-    const addr = server.server.address() as { port: number };
-    const port = addr.port;
-    const authHeaders = { 'x-brain-token': testToken };
-
-    // Health is public; /v1/models requires token
-    const healthRes = await httpRequest(port, '/v1/health');
-    assert.strictEqual(healthRes.status, 200);
-    assert.strictEqual(healthRes.json?.status, 'healthy');
-
-    const unauthRes = await httpRequest(port, '/v1/models');
-    assert.strictEqual(unauthRes.status, 401, 'Unauthenticated /v1/models must return 401 when auth is enabled');
-
-    for (const ep of [
-      '/v1/models',
-      '/v1/models/routing',
-      '/v1/models/decision/metrics',
-      '/v1/skills',
-      '/v1/plugins',
-      '/v1/plugins/catalog',
-      '/v1/profiles',
-      '/v1/dashboard/overview',
-      '/v1/rsi/status',
-      '/v1/rsi/diagnoses',
-      '/v1/dolls/status',
-    ]) {
-      const r = await httpRequest(port, ep, { headers: authHeaders });
-      assert.strictEqual(r.status, 200, `GET ${ep} expected 200, got ${r.status}: ${r.raw.slice(0, 180)}`);
-    }
-
-    const dryRunRes = await httpRequest(port, '/v1/world-model/dry-run', {
-      method: 'POST',
-      headers: authHeaders,
-      body: { actions: ['ls -la'] },
-    });
-    assert.strictEqual(dryRunRes.status, 200, `POST /v1/world-model/dry-run failed: ${dryRunRes.raw}`);
-
-    const ssePayload = await readSseSnapshot(port, testToken);
-    assert.ok(ssePayload.includes('event: snapshot'), 'SSE stream must emit snapshot event');
-    console.log(`  ✅ Scenario 3: Live BrainServer (: ${port}), auth 401/200, 12 routes & SSE snapshot`);
+    // Scenario 3 (Live BrainApiServer) moved to apps/api/tests/routes-integration.test.ts
 
     // ── Scenario 4: Autonomous Task Queue, Worker & Doll Sanctuary Contract ──
     const task = assistant.enqueueTask({
@@ -274,14 +231,7 @@ async function run() {
     assistant.cancelTask(task.id, 'E2E cleanup');
     assistant.startWorker(runner);
     assistant.stopWorker();
-
-    const interactRes = await httpRequest(port, '/v1/dolls/interact', {
-      method: 'POST',
-      headers: authHeaders,
-      body: { eventId: 'e2e-evt-1', type: 'pet', source: 'yongyeon' },
-    });
-    assert.ok([200, 400, 404, 409].includes(interactRes.status), `Unexpected /v1/dolls/interact status: ${interactRes.status}`);
-    console.log('  ✅ Scenario 4: Task queue, worker lifecycle & Doll sanctuary endpoint');
+    console.log('  ✅ Scenario 4: Task queue & worker lifecycle (Doll HTTP check moved to apps/api/tests/routes-integration.test.ts)');
 
     // ── Scenario 5: Plugin Scaffold/Load/Unload & Security Guardrails ──
     const scaffold = pluginLoader.scaffoldPlugin('e2e-temp-plugin', {

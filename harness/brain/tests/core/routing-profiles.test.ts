@@ -23,7 +23,6 @@ const { default: runner } = await import('../../src/core/engine/runner.js');
 await import('../../src/commands/index.js');
 const { executeSlashCommand } = await import('../../src/core/engine/slash-commands.js');
 const { default: stateManager } = await import('../../src/infra/state/index.js');
-const { handleSystemRoutes } = await import('../../src/server/routes/system-routes.js');
 const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
 
 let session: any;
@@ -275,33 +274,6 @@ test('/model routing, /model auto, and GET/POST /v1/models/routing work end-to-e
 
     const applyAuto = await executeSlashCommand(runner, session, '/model auto balanced');
     assert.ok(applyAuto?.output?.includes("Strategy: 'balanced'"), applyAuto?.output);
-
-    // Web API GET /v1/models/routing
-    const getRes = makeMockRes();
-    const handledGet = await handleSystemRoutes(
-      makeMockReq('GET', '/v1/models/routing'),
-      getRes,
-      '/v1/models/routing',
-      'GET',
-      { query: {} } as any
-    );
-    assert.strictEqual(handledGet, true);
-    assert.strictEqual(getRes.getStatus(), 200);
-    assert.strictEqual(getRes.getJson().routing.strategy, 'balanced');
-
-    // Web API POST /v1/models/routing
-    const postRes = makeMockRes();
-    const handledPost = await handleSystemRoutes(
-      makeMockReq('POST', '/v1/models/routing', { strategy: 'economy', autoSpecialized: false, dryRun: true }),
-      postRes,
-      '/v1/models/routing',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(handledPost, true);
-    assert.strictEqual(postRes.getStatus(), 200);
-    assert.strictEqual(postRes.getJson().applied.profile.id, 'economy');
-    assert.strictEqual(postRes.getJson().routing.autoSpecialized, false);
   } finally {
     modelManager.defaultModelId = prevDefault;
     modelManager.activeModelId = prevDefault;

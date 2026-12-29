@@ -14,7 +14,6 @@ import { BrainEngine } from '../../src/core/engine/engine.js';
 import runner from '../../src/core/engine/runner.js';
 import skillLoader from '../../src/core/skills/skill-loader.js';
 import skillTool from '../../src/agent-tools/skill/index.js';
-import { handleSystemRoutes } from '../../src/server/routes/system-routes.js';
 import type { ToolMiddleware } from '../../src/kernel/contracts/middleware.js';
 
 function createMockRes(): {
@@ -249,70 +248,7 @@ test('CLI /plugin, /skills subcommands, and /v1/skills/standard + /v1/plugins RE
 
     const pUnload = await runner.handleSlashCommand(session, `/plugin unload ${cliPluginName}`);
     assert.ok(pUnload?.output.includes('Plugin Unloaded'), pUnload?.output);
-
-    // 3. REST /v1/skills + /v1/skills/standard CRUD
-    const mockGetSkills = createMockRes();
-    await handleSystemRoutes(createJsonReq('GET'), mockGetSkills.res, '/v1/skills', 'GET', { query: {} } as any);
-    assert.strictEqual(mockGetSkills.getStatus(), 200);
-    assert.ok(Array.isArray(mockGetSkills.getJson().skills));
-    assert.ok(Array.isArray(mockGetSkills.getJson().standardSkills));
-
-    const mockPostSkill = createMockRes();
-    await handleSystemRoutes(
-      createJsonReq('POST', {
-        name: restSkillName,
-        description: 'Created over REST',
-        instructions: '# REST Skill\nStep 1: Verify',
-        tools: ['file'],
-        tags: ['rest'],
-      }),
-      mockPostSkill.res,
-      '/v1/skills/standard',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(mockPostSkill.getStatus(), 201);
-
-    const mockPatchSkill = createMockRes();
-    await handleSystemRoutes(
-      createJsonReq('PATCH', {
-        targetText: 'Step 1: Verify',
-        replacementText: 'Step 1: Verified via PATCH',
-      }),
-      mockPatchSkill.res,
-      `/v1/skills/standard/${restSkillName}`,
-      'PATCH',
-      { query: {} } as any
-    );
-    assert.strictEqual(mockPatchSkill.getStatus(), 200);
-    assert.ok(skillLoader.getSkill(restSkillName)?.instructions.includes('Verified via PATCH'));
-
-    // 4. REST /v1/plugins/scaffold, /v1/plugins, /v1/plugins/reload, DELETE /v1/plugins/:name
-    const mockScaffoldPlug = createMockRes();
-    await handleSystemRoutes(
-      createJsonReq('POST', { name: restPluginName, description: 'REST scaffolded plugin' }),
-      mockScaffoldPlug.res,
-      '/v1/plugins/scaffold',
-      'POST',
-      { query: {} } as any
-    );
-    assert.strictEqual(mockScaffoldPlug.getStatus(), 201);
-    assert.strictEqual(mockScaffoldPlug.getJson().loaded, true);
-
-    const mockGetPlugins = createMockRes();
-    await handleSystemRoutes(createJsonReq('GET'), mockGetPlugins.res, '/v1/plugins', 'GET', { query: {} } as any);
-    assert.strictEqual(mockGetPlugins.getStatus(), 200);
-    assert.ok(mockGetPlugins.getJson().plugins.some((p: any) => p.name === restPluginName));
-
-    const mockDelPlugin = createMockRes();
-    await handleSystemRoutes(
-      createJsonReq('DELETE'),
-      mockDelPlugin.res,
-      `/v1/plugins/${restPluginName}`,
-      'DELETE',
-      { query: {} } as any
-    );
-    assert.strictEqual(mockDelPlugin.getStatus(), 200);
+    // REST /v1/skills & /v1/plugins CRUD checks moved to apps/api/tests/routes-integration.test.ts
   } finally {
     await skillTool.removeSkillAsync(cliSkillName, 'local').catch(() => {});
     await skillTool.removeSkillAsync(restSkillName, 'local').catch(() => {});

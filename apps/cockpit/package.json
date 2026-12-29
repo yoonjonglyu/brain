@@ -10,7 +10,7 @@
   },
   "scripts": {
     "serve": "node src/server.js",
-    "test": "node tests/cockpit-assets.test.mjs"
+    "test": "node tests/cockpit-assets.test.mjs && node tests/doll-embodiment.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
