@@ -75,6 +75,7 @@ Tier 4 고위험 도구 실행 감지 시 콘솔에 HITL 승인 배너와 대기
 - `/profile [list|<id>]`: 에이전트 프로파일 전환.
 - `/model [list|help|sync|endpoint|<id>]`: 활성 LLM 모델 조회·변경, 실시간 벤더 카탈로그 동기화 및 엔드포인트 관리.
 - `/status`: 현재 세션, 메모리, 토큰 상태 출력.
+- `/desktop [status|resources|snap|windows|focus|allow|hotkey|type|stop|resume|help]`: 원격 데스크톱 조종석 및 **컴퓨터 자원 모니터**(`resources`: CPU %, RAM, Brain RSS/Heap/WAL, 디스크 볼륨, 선택적 NVIDIA GPU/VRAM/온도, Top 5 RAM/CPU 프로세스).
 - `/mcp catalog|install|list|tools|ping`: [외부 MCP 서버 연결 및 진단](MCP.md).
 - `/locale en|ko|auto` 및 `/locale response en|ko|auto`: [표시·응답 언어의 독립 설정](I18N.md).
 - `/approve [once|session|always]` & `/reject [사유]`: Tier 4 HITL 인터럽트 승인/거절.
@@ -113,7 +114,8 @@ Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Ap
     ├── <HITLApprovalModal> (Tier 4 고위험 작업 승인/거절 팝업)
     ├── <SkillsCatalogModal> (7대 스킬 상세 액션 카드 그리드)
     ├── <AssistantTasksModal> (24/7 비서 태스크 큐 및 브리핑 원장)
-    └── <Harness2Modal> (8대 컴포넌트 및 도메인 지식 라이브러리)
+    ├── <Harness2Modal> (8대 컴포넌트 및 도메인 지식 라이브러리)
+    └── <ResourceMonitor> (`resource-monitor.js`: Mission Control `#ov-resources-card` + Remote Desktop `#desk-resource-strip`, `GET /v1/dashboard/resources`, `GET /v1/desktop/resources`)
 ```
 
 ### 3.2 Web HITL 승인 모달 UX 규격

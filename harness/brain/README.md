@@ -95,7 +95,7 @@ brain yongyeon
 | :--- | :--- |
 | **Biomimetic Architecture & Core Rules** | 1:1 physiological mapping (**Thalamus** routing, **Hippocampus** memory, **Amygdala** guards, **Nociception** fatigue, **Proprioception** host sensing) governed by the 6 [Core Engineering Rules](docs/CORE_RULES.md) and Two-Zone complexity separation ([Visual Atlas](docs/CORE_ARCHITECTURE_ATLAS.md)). |
 | **Typed Internal Boundary (Invariant #6)** | Pure TypeScript DTOs inside `src/core/`; XML serialization occurs strictly at the LLM wire boundary and is CI-locked via `tests/core/invariants.test.ts`. |
-| **Nociception & Proprioception Telemetry** | Multi-turn session fatigue sensing (`src/core/engine/fatigue-monitor.ts`) with clean-turn recovery and live CPU/RAM/WAL/latency host sensing (`src/infra/telemetry/index.ts`) wired into adaptive compaction and `/status`. |
+| **Nociception & Proprioception Telemetry** | Multi-turn session fatigue sensing (`src/core/engine/fatigue-monitor.ts`) with clean-turn recovery and modular host resource collectors (`src/infra/telemetry/{index,cpu-sampler,disk-probe,gpu-probe,process-probe,host-resources}.ts`) covering CPU %, RAM, Disk volumes, optional NVIDIA GPU/VRAM/temp, Top 5 RAM/CPU processes, WAL & latency — surfaced in `/status`, `/desktop resources`, and Web Cockpit (`resource-monitor.js`). |
 | **Single-Harness Dolls Identity (`Aria`)** | Optional mounted self (`src/modules/dolls/`, `dolls.db`) with Zero Core Coupling (`0` tokens unmounted), `<= 280` tok `<doll_identity>`, pluggable drives, fail-closed `dollAllowedTools` Heartbeat sandbox, bounded evolution + rollback, and switchable `shared` / `dedicated` Telegram embodiment. |
 | **Portable Multi-Environment Runtime** | Standalone global binaries (`brain`, `brain-gateway`), cross-platform one-line installers (`install.sh`, `install.ps1`), isolated user home (`~/.brain/`), `brain doctor` self-diagnostics, and Docker/systemd daemon support. |
 | **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
@@ -390,7 +390,7 @@ brain/
 | | `/doctor` | `[--fix]` | Run core/optional runtime (`config/runtime-deps.json`), SQLite, telemetry & API diagnostics |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
 | | `/backup` | `[create \| list \| verify \| storage \| clean]` | Single `.tar.gz` backups (`.env` excluded), SHA-256/SQLite verification & cleanup (`restore`/`reset`/`uninstall` CLI-only) |
-| | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | Remote Desktop Cockpit, Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |
+| | `/desktop` | `[status \| resources \| snap \| windows \| focus \| allow \| stop \| resume \| help]` | Remote Desktop Cockpit, Host Resource Monitor (CPU/RAM/Disk/GPU/Top 5), Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
 | **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
@@ -445,7 +445,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
   - `GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify`: Storage breakdown and safe single `.tar.gz` backup/verify (`.env` excluded; no REST `restore`/`uninstall`).
-  - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection with optional `verifyChange` before/after sampled-pixel or window observation, Scope Lock, and Kill-Switch control.
+  - `GET /v1/desktop/status|resources|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, host resources snapshot (`?fresh=1`), touch/keyboard/hotkey injection with optional `verifyChange` before/after sampled-pixel or window observation, Scope Lock, and Kill-Switch control.
   - `GET /v1/openapi.json`, `POST /v1/chat/completions` (sync & SSE streaming, multimodal `image_url`, `agent` or `direct` mode), `POST /v1/images/generations`: Drop-in OpenAI-compatible AI Service API Gateway with multi-tenant `bk_live_...` auth & token quota metering.
   - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, capability-driven dynamic routing strategies, live vendor catalog sync, and vendor endpoint CRUD.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
@@ -454,7 +454,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
-  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control live telemetry snapshot & real-time SSE stream (`doll_activity`, `agent_activity`).
+  - `GET /v1/dashboard/overview`, `GET /v1/dashboard/resources` & `GET /v1/events/stream`: Mission Control live telemetry snapshot, on-demand host resources (`?fresh=1`, CPU/RAM/Disk/GPU/Top 5), & real-time SSE stream (`doll_activity`, `agent_activity`).
   - `GET /v1/dolls/status`, `GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback,interaction}`, `PATCH /v1/dolls/{traits,drives/:id}`: Single-harness Doll inspection, transparent SD sticker pack serving, reaction density controls, bounded evolution & drive settings.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI boundary, isolated diff proposals & update reconciliation.
   - `GET /v1/skills`: Inspect the 12-tool skillbook catalog and parameter schemas.

@@ -95,7 +95,7 @@ brain yongyeon
 | :--- | :--- |
 | **생체 모사 아키텍처 & 6대 코어룰** | **시상**(라우팅)·**해마**(기억)·**편도체**(가드)·**통각**(피로)·**고유수용감각**(호스트 계측)을 인체 생리에 1:1로 대응시키고, [6대 코어 엔지니어링 룰](docs/CORE_RULES.md)과 Two-Zone 복잡성 경계로 제어([아틀라스](docs/CORE_ARCHITECTURE_ATLAS.md)). |
 | **타입 기반 내부 프로토콜 경계 (Invariant #6)** | `src/core/` 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 `tests/core/invariants.test.ts`로 CI 잠금. |
-| **통각 피로 누적계 & 고유수용감각 텔레메트리** | 멀티턴 피로 누적·회복 감지(`src/core/engine/fatigue-monitor.ts`)와 실시간 CPU/RAM/WAL/지연 계측(`src/infra/telemetry/index.ts`)을 컨텍스트 압박 반사 및 `/status`에 통합. |
+| **통각 피로 누적계 & 고유수용감각 텔레메트리** | 멀티턴 피로 누적·회복 감지(`src/core/engine/fatigue-monitor.ts`)와 모듈형 컴퓨터 자원 계측기(`src/infra/telemetry/{index,cpu-sampler,disk-probe,gpu-probe,process-probe,host-resources}.ts` — CPU %, RAM, 디스크, 선택적 NVIDIA GPU/VRAM/온도, Top 5 RAM/CPU 프로세스, WAL·지연)를 컨텍스트 압박 반사, `/status`, `/desktop resources`, 웹 콕핏(`resource-monitor.js`)에 통합. |
 | **단일 하네스 Dolls 자아 (`Aria`)** | 미장착 시 코어 비용 0인 선택적 자아(`src/modules/dolls/`, `dolls.db`), `<= 280` tok `<doll_identity>`, `dollAllowedTools` fail-closed Heartbeat, 유계 진화·롤백 및 `shared`/`dedicated` 텔레그램 채널 브리지 지원. |
 | **포터블 다중 환경 런타임** | 전역 실행 바이너리(`brain`, `brain-gateway`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 격리된 개인 홈(`~/.brain/`), `brain doctor` 자가 진단, Docker/systemd 데몬 완벽 지원. |
 | **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
@@ -392,7 +392,7 @@ brain/
 | | `/doctor` | `[--fix]` | 필수/선택 런타임(`config/runtime-deps.json`), SQLite, 텔레메트리 및 API 제공자 자가 진단 |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
 | | `/backup` | `[create \| list \| verify \| storage \| clean]` | 단일 `.tar.gz` 백업(`.env` 제외)·검증·용량 확인 및 임시 정리 (`restore`/`reset`/`uninstall`은 CLI 전용) |
-| | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | 원격 데스크톱 조종석, 텔레그램 스냅샷, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
+| | `/desktop` | `[status \| resources \| snap \| windows \| focus \| allow \| stop \| resume \| help]` | 원격 데스크톱 조종석, 컴퓨터 자원 모니터(CPU/RAM/디스크/GPU/Top 5), 텔레그램 스냅샷, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
 | | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
 | | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
 | **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 |
@@ -449,14 +449,14 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `GET/POST/DELETE /v1/models/endpoints`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 역량 기반 동적 라우팅 전략 제어, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
   - `GET/POST /v1/system/update*`: 업데이트 확인, `~/.brain` 안전 동기화(`sync`) 및 자가 업데이트(`apply`).
   - `GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify`: 용량 점검 및 안전한 단일 `.tar.gz` 백업/검증 (`.env` 항상 제외, REST `restore`/`uninstall` 미제공).
-  - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어(`verifyChange` 전후 화면 변화 검증 포함), 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
+  - `GET/POST/PATCH /v1/desktop/*` (`status`, `resources`, `windows`, `frame`, `policy`, `focus`, `input`, `stop`, `resume`): 원격 화면 JPEG/PNG 스트림, 호스트 자원 스냅샷(`?fresh=1`), 터치/드래그/스크롤/유니코드/단축키 제어(`verifyChange` 전후 화면 변화 검증 포함), 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
   - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.
   - `GET/POST/DELETE /v1/profiles*`, `GET /v1/profiles/:id/avatar`: 프로파일/페르소나 CRUD 및 PNG 아바타 서빙.
   - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI 캐릭터 자동 생성 및 Character Card v2/v3 JSON/PNG 가져오기.
   - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
-  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷 및 실시간 SSE 스트림(`doll_activity`, `agent_activity` 포함).
+  - `GET /v1/dashboard/overview`, `GET /v1/dashboard/resources` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷, 즉시 갱신 가능한 컴퓨터 자원 API(`?fresh=1`, CPU/RAM/디스크/GPU/Top 5), 실시간 SSE 스트림(`doll_activity`, `agent_activity` 포함).
   - `GET /v1/dolls/status`, `GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback,interaction}`, `PATCH /v1/dolls/{traits,drives/:id}`: 단일 하네스 Doll 상태, 투명 SD 스티커 팩 서빙, 리액션 밀도 제어, 유계 진화·드라이브·성향 제어.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI 경계, 격리 Diff 제안 승격/거절 및 업스트림 정합성.
   - `GET /v1/skills`: 12대 아토믹 도구 카탈로그 및 스키마 조회.
