@@ -1,12 +1,14 @@
 // apps/yongyeon/src/renderers/web-play/office2d/constants.js
 // Layout constants, palette metadata, and pure geometry/text helpers for the 2D Company Office renderer.
 
+import { t } from '../i18n.js';
+
 export const LOGICAL_W = 1000;
 export const LOGICAL_H = 640;
 
 export const ROOM_META = {
   nest: {
-    officeName: '휴게 라운지',
+    nameKey: 'office.room.nest',
     enTag: 'REST LOUNGE',
     rect: { x: 38, y: 94, w: 288, h: 192 },
     badge: 'PRIVATE',
@@ -14,7 +16,7 @@ export const ROOM_META = {
     accentNight: '#63b3ed',
   },
   archive: {
-    officeName: '리서치·문서 서고',
+    nameKey: 'office.room.archive',
     enTag: 'RESEARCH ARCHIVE',
     rect: { x: 674, y: 94, w: 288, h: 192 },
     badge: 'PRIVATE',
@@ -22,7 +24,7 @@ export const ROOM_META = {
     accentNight: '#b794f4',
   },
   pond: {
-    officeName: '중앙 스탠드업 광장',
+    nameKey: 'office.room.pond',
     enTag: 'STANDUP ATRIUM',
     rect: { x: 356, y: 112, w: 288, h: 286 },
     badge: 'COMMONS',
@@ -30,7 +32,7 @@ export const ROOM_META = {
     accentNight: '#4fd1c5',
   },
   craft: {
-    officeName: '개발·제작 스튜디오',
+    nameKey: 'office.room.craft',
     enTag: 'DEV STUDIO',
     rect: { x: 38, y: 334, w: 288, h: 214 },
     badge: 'PRIVATE',
@@ -38,7 +40,7 @@ export const ROOM_META = {
     accentNight: '#f6ad55',
   },
   observatory: {
-    officeName: '전략·관제 데스크',
+    nameKey: 'office.room.observatory',
     enTag: 'OPS & STRATEGY',
     rect: { x: 674, y: 334, w: 288, h: 214 },
     badge: 'PRIVATE',
@@ -46,10 +48,11 @@ export const ROOM_META = {
     accentNight: '#81e6d9',
   },
   courtyard: {
-    officeName: '외부 게스트 객청',
+    nameKey: 'office.room.courtyard',
     enTag: 'GUEST RECEPTION',
     rect: { x: 368, y: 422, w: 264, h: 126 },
-    badge: 'PUBLIC · 격리',
+    badge: 'PUBLIC',
+    badgeKey: 'office.badge.courtyard',
     accentLight: '#2f855a',
     accentNight: '#68d391',
   },
@@ -64,20 +67,30 @@ export const ROLE_ICON = {
 };
 
 export const STATUS_STYLE = {
-  working: { color: '#10b981', label: '작업중' },
-  collaborating: { color: '#f59e0b', label: '협업중' },
-  waiting: { color: '#fb923c', label: '대기' },
-  idle: { color: '#94a3b8', label: '휴식' },
+  working: { color: '#10b981', labelKey: 'office.status.working' },
+  collaborating: { color: '#f59e0b', labelKey: 'office.status.collaborating' },
+  waiting: { color: '#fb923c', labelKey: 'office.status.waiting' },
+  idle: { color: '#94a3b8', labelKey: 'office.status.idle' },
 };
 
-export const COLLAB_KIND_LABEL = {
-  chat: '대화',
-  huddle: '모임',
-  delegate: '할당',
-  share: '공유',
-  report: '보고',
-  emote: '이모트',
+export function getStatusLabel(statusKey) {
+  const entry = STATUS_STYLE[statusKey] || STATUS_STYLE.idle;
+  return t(entry.labelKey);
+}
+
+const COLLAB_KIND_KEYS = {
+  chat: 'office.collabKind.chat',
+  huddle: 'office.collabKind.huddle',
+  delegate: 'office.collabKind.delegate',
+  share: 'office.collabKind.share',
+  report: 'office.collabKind.report',
+  emote: 'office.collabKind.emote',
 };
+
+export function getCollabKindLabel(kind) {
+  const key = COLLAB_KIND_KEYS[kind];
+  return key ? t(key) : (kind || t('office.hud.collabDefault'));
+}
 
 export function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);

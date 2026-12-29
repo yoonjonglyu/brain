@@ -2,6 +2,8 @@
 // Agent Company Operations popover: 3-tier permissions, task queue, pre-execution audit,
 // Aside Skills CRUD/run, browser handovers, and FallbackRouter model switch timeline.
 
+import { t } from '../i18n.js';
+
 export function createCompanyOpsPopoverController({
   api,
   escapeHtml,
@@ -45,108 +47,108 @@ export function createCompanyOpsPopoverController({
             <div style="display:flex;gap:4px">${tierBtn('read_only', 'Read only')}${tierBtn('guard', 'Guard')}${tierBtn('full_access', 'Full access')}</div>
           </div>`;
         }).join('')
-      : '<p class="office-2d-note">배치된 봇이 아직 없어요.</p>';
+      : `<p class="office-2d-note">${escapeHtml(t('ops.noBots'))}</p>`;
 
-    const taskRows = (c.tasks || []).slice(0, 8).map((t) => {
+    const taskRows = (c.tasks || []).slice(0, 8).map((task) => {
       const actions = [];
-      if (t.status === 'needs_approval') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="approve">승인</button>`);
-      if (t.status === 'queued') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="start">시작</button>`);
-      if (t.status === 'running' || t.status === 'queued') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="pause">정지</button>`);
-      if (t.status === 'paused') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="resume">재개</button>`);
-      if (t.status === 'running') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="complete">완료</button>`);
-      if (t.status === 'succeeded') actions.push(`<button type="button" class="cam-btn" data-comp-distill="${escapeHtml(t.id)}">🧩 Skill로 저장</button>`);
-      if (!['succeeded', 'failed', 'cancelled'].includes(t.status)) actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(t.id)}" data-comp-act="cancel">취소</button>`);
+      if (task.status === 'needs_approval') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(task.id)}" data-comp-act="approve">${escapeHtml(t('ops.actApprove'))}</button>`);
+      if (task.status === 'queued') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(task.id)}" data-comp-act="start">${escapeHtml(t('ops.actStart'))}</button>`);
+      if (task.status === 'running' || task.status === 'queued') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(task.id)}" data-comp-act="pause">${escapeHtml(t('ops.actPause'))}</button>`);
+      if (task.status === 'paused') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(task.id)}" data-comp-act="resume">${escapeHtml(t('ops.actResume'))}</button>`);
+      if (task.status === 'running') actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(task.id)}" data-comp-act="complete">${escapeHtml(t('ops.actComplete'))}</button>`);
+      if (task.status === 'succeeded') actions.push(`<button type="button" class="cam-btn" data-comp-distill="${escapeHtml(task.id)}">${escapeHtml(t('ops.distillBtn'))}</button>`);
+      if (!['succeeded', 'failed', 'cancelled'].includes(task.status)) actions.push(`<button type="button" class="cam-btn" data-comp-task="${escapeHtml(task.id)}" data-comp-act="cancel">${escapeHtml(t('ops.actCancel'))}</button>`);
       return `<div class="office-2d-row" style="flex-direction:column;gap:4px;padding:6px;border:1px solid rgba(15,118,110,0.16);border-radius:8px">
         <div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px">
-          <strong>[${escapeHtml(t.status)}] ${escapeHtml(t.title)}</strong>
-          <span>${escapeHtml(t.botId)} · ${escapeHtml(t.kind)}</span>
+          <strong>[${escapeHtml(task.status)}] ${escapeHtml(task.title)}</strong>
+          <span>${escapeHtml(task.botId)} · ${escapeHtml(task.kind)}</span>
         </div>
         ${actions.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap">${actions.join('')}</div>` : ''}
       </div>`;
-    }).join('') || '<p class="office-2d-note">대기 중인 큐 작업이 없어요.</p>';
+    }).join('') || `<p class="office-2d-note">${escapeHtml(t('ops.queueEmpty'))}</p>`;
 
     const auditRows = (c.auditLog || []).slice(0, 6).map((a) =>
       `<div style="font-size:11px;opacity:0.9">[${escapeHtml(a.phase)}] <strong>${escapeHtml(a.botId)}</strong> · ${escapeHtml(a.action)} (${escapeHtml(a.permissionTier)}${a.durationMs != null ? `, ${a.durationMs}ms` : ''})</div>`
-    ).join('') || '<p class="office-2d-note">선기록 감사 이력이 아직 없어요.</p>';
+    ).join('') || `<p class="office-2d-note">${escapeHtml(t('ops.auditEmpty'))}</p>`;
 
     const switchRows = (c.modelSwitches || []).slice(0, 5).map((s) =>
       `<div style="font-size:11px;opacity:0.9">⚡ <strong>${escapeHtml(s.botId)}</strong>: ${escapeHtml(s.fromModel)} → ${escapeHtml(s.toModel)} (${escapeHtml(s.reason)})${s.note ? ` · ${escapeHtml(s.note)}` : ''}</div>`
-    ).join('') || '<p class="office-2d-note">FallbackRouter 모델 전환 기록이 없어요.</p>';
+    ).join('') || `<p class="office-2d-note">${escapeHtml(t('ops.switchEmpty'))}</p>`;
 
     officePopover.innerHTML = `
       <div class="office-2d-pop-head">
-        <h4>🏢 컴퍼니 운영</h4>
+        <h4>${escapeHtml(t('ops.title'))}</h4>
         <div style="display:flex;gap:6px;align-items:center">
-          <a href="/mobile" target="_blank" rel="noopener" class="btn btn-sm btn-ghost" style="text-decoration:none">📱 모바일 승인</a>
+          <a href="/mobile" target="_blank" rel="noopener" class="btn btn-sm btn-ghost" style="text-decoration:none">${escapeHtml(t('ops.mobileLink'))}</a>
           <button type="button" class="btn btn-sm btn-ghost" id="office-pop-close">✕</button>
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto;padding-right:2px">
         <div>
-          <div style="font-size:11px;font-weight:700;margin-bottom:4px">봇 권한 3단계 (Aside 패턴)</div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">${escapeHtml(t('ops.permHeading'))}</div>
           <div style="display:flex;flex-direction:column;gap:5px">${permRows}</div>
         </div>
         <div>
-          <div style="font-size:11px;font-weight:700;margin-bottom:4px">봇별 작업 큐 (OpenBot 패턴)</div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">${escapeHtml(t('ops.queueHeading'))}</div>
           ${bots.length ? `<form class="office-2d-form" id="company-enqueue-form" style="margin-bottom:6px">
             <div class="office-2d-row">
               <select id="comp-q-bot">${botOptions}</select>
               <select id="comp-q-kind">
-                <option value="read">read (조회)</option>
-                <option value="mutate" selected>mutate (변경)</option>
-                <option value="tool_call">tool_call (외부 도구)</option>
-                <option value="collab">collab (협업)</option>
+                <option value="read">${escapeHtml(t('ops.kindRead'))}</option>
+                <option value="mutate" selected>${escapeHtml(t('ops.kindMutate'))}</option>
+                <option value="tool_call">${escapeHtml(t('ops.kindToolCall'))}</option>
+                <option value="collab">${escapeHtml(t('ops.kindCollab'))}</option>
               </select>
             </div>
             <div class="office-2d-row">
-              <input type="text" id="comp-q-title" placeholder="큐에 등록할 작업 제목" required />
-              <button type="submit" class="btn btn-sm btn-primary">큐 등록</button>
+              <input type="text" id="comp-q-title" placeholder="${escapeHtml(t('ops.queuePlaceholder'))}" required />
+              <button type="submit" class="btn btn-sm btn-primary">${escapeHtml(t('ops.queueSubmit'))}</button>
             </div>
           </form>` : ''}
           <div style="display:flex;flex-direction:column;gap:5px">${taskRows}</div>
         </div>
         <div>
-          <div style="font-size:11px;font-weight:700;margin-bottom:4px">선기록 감사 로그 (Pre-Execution Audit)</div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">${escapeHtml(t('ops.auditHeading'))}</div>
           <div style="display:flex;flex-direction:column;gap:3px">${auditRows}</div>
         </div>
         <div>
-          <div style="font-size:11px;font-weight:700;margin-bottom:4px">🧩 Aside Skill 저장 · 재실행</div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">${escapeHtml(t('ops.skillsHeading'))}</div>
           <form class="office-2d-form" id="company-skill-form" style="margin-bottom:6px">
             <div class="office-2d-row">
-              <input type="text" id="comp-sk-name" placeholder="Skill 이름" required />
-              <input type="text" id="comp-sk-format" placeholder="출력 형식 (예: markdown)" value="markdown" />
+              <input type="text" id="comp-sk-name" placeholder="${escapeHtml(t('ops.skillNamePlaceholder'))}" required />
+              <input type="text" id="comp-sk-format" placeholder="${escapeHtml(t('ops.skillFormatPlaceholder'))}" value="markdown" />
             </div>
             <div class="office-2d-row">
-              <input type="text" id="comp-sk-goal" placeholder="목표 설명" required />
-              <input type="text" id="comp-sk-tools" placeholder="허용 도구 (쉼표 구분)" />
+              <input type="text" id="comp-sk-goal" placeholder="${escapeHtml(t('ops.skillGoalPlaceholder'))}" required />
+              <input type="text" id="comp-sk-tools" placeholder="${escapeHtml(t('ops.skillToolsPlaceholder'))}" />
             </div>
             <div class="office-2d-row">
               ${bots.length ? `<select id="comp-sk-bot">${botOptions}</select>` : ''}
-              <button type="submit" class="btn btn-sm btn-primary">Skill 저장</button>
+              <button type="submit" class="btn btn-sm btn-primary">${escapeHtml(t('ops.skillSaveBtn'))}</button>
             </div>
           </form>
           <div style="display:flex;flex-direction:column;gap:4px">
             ${(c.skills || []).slice(0, 6).map((sk) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;padding:4px 6px;border:1px solid rgba(15,118,110,0.14);border-radius:6px">
-              <div><strong>${escapeHtml(sk.name)}</strong> · ${escapeHtml(sk.outputFormat)} (${sk.runCount}회)</div>
+              <div><strong>${escapeHtml(sk.name)}</strong> · ${escapeHtml(sk.outputFormat)} (${escapeHtml(t('ops.skillRuns', { count: sk.runCount }))})</div>
               <div style="display:flex;gap:4px">
-                <button type="button" class="cam-btn" data-comp-skill-run="${escapeHtml(sk.id)}">재실행</button>
-                <button type="button" class="cam-btn" data-comp-skill-del="${escapeHtml(sk.id)}">삭제</button>
+                <button type="button" class="cam-btn" data-comp-skill-run="${escapeHtml(sk.id)}">${escapeHtml(t('ops.skillRerun'))}</button>
+                <button type="button" class="cam-btn" data-comp-skill-del="${escapeHtml(sk.id)}">${escapeHtml(t('ops.skillDelete'))}</button>
               </div>
-            </div>`).join('') || '<p class="office-2d-note">저장된 Skill이 없어요.</p>'}
+            </div>`).join('') || `<p class="office-2d-note">${escapeHtml(t('ops.skillsEmpty'))}</p>`}
           </div>
         </div>
         <div>
-          <div style="font-size:11px;font-weight:700;margin-bottom:4px">✋ 브라우저 핸드오버 & 외주 MCP (Vault 분리)</div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">${escapeHtml(t('ops.handoverHeading'))}</div>
           <div style="display:flex;flex-direction:column;gap:4px">
             ${(c.handovers || []).filter((h) => h.state === 'control_requested').map((h) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;padding:4px 6px;border:1px solid rgba(220,38,38,0.35);border-radius:6px">
               <div><strong>[${escapeHtml(h.reason.toUpperCase())}] ${escapeHtml(h.botId)}</strong> · ${escapeHtml(h.summary)}</div>
-              <button type="button" class="cam-btn" data-comp-hnd-rel="${escapeHtml(h.id)}">제어 반환</button>
-            </div>`).join('') || '<p class="office-2d-note">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p>'}
+              <button type="button" class="cam-btn" data-comp-hnd-rel="${escapeHtml(h.id)}">${escapeHtml(t('ops.handoverRelease'))}</button>
+            </div>`).join('') || `<p class="office-2d-note">${escapeHtml(t('ops.handoverEmpty'))}</p>`}
             ${(c.browserBridges || []).map((b) => `<div style="font-size:11px;opacity:0.9">🌐 <strong>${escapeHtml(b.name)}</strong> (${escapeHtml(b.adapter)} · ${escapeHtml(b.vaultMode)})</div>`).join('')}
           </div>
         </div>
         <div>
-          <div style="font-size:11px;font-weight:700;margin-bottom:4px">FallbackRouter 모델 전환 타임라인</div>
+          <div style="font-size:11px;font-weight:700;margin-bottom:4px">${escapeHtml(t('ops.switchHeading'))}</div>
           <div style="display:flex;flex-direction:column;gap:3px">${switchRows}</div>
         </div>
       </div>`;
@@ -165,7 +167,7 @@ export function createCompanyOpsPopoverController({
           window.__yongyeonLastCompany = lastCompany;
           getStage()?.setCompanyState?.(lastCompany);
           renderCompanyOpsPopover();
-          showSpeech(`${botId} 권한을 '${tier}'(으)로 변경했어요.`);
+          showSpeech(t('ops.permChanged', { botId, tier }));
         }
       });
     });
@@ -184,10 +186,10 @@ export function createCompanyOpsPopoverController({
         window.__yongyeonLastCompany = lastCompany;
         getStage()?.setCompanyState?.(lastCompany);
         renderCompanyOpsPopover();
-        showSpeech(r.needsApproval ? 'Guard 권한으로 승인 대기 큐에 등록했어요.' : '작업 큐에 등록했어요.');
+        showSpeech(r.needsApproval ? t('ops.queueAddedApproval') : t('ops.queueAdded'));
       } else {
         await refreshCompanyState();
-        showSpeech(r?.error || '권한 정책으로 작업 등록이 차단되었어요.');
+        showSpeech(r?.error || t('ops.queueBlocked'));
       }
     });
     officePopover.querySelectorAll('[data-comp-task]').forEach((btn) => {
@@ -204,7 +206,7 @@ export function createCompanyOpsPopoverController({
           getStage()?.setCompanyState?.(lastCompany);
           renderCompanyOpsPopover();
         } else {
-          showSpeech(r?.error || '큐 상태 전환에 실패했어요.');
+          showSpeech(r?.error || t('ops.queueTransitionFail'));
         }
       });
     });
@@ -219,9 +221,9 @@ export function createCompanyOpsPopoverController({
           lastCompany = r.company;
           window.__yongyeonLastCompany = lastCompany;
           renderCompanyOpsPopover();
-          showSpeech(`완료된 작업을 '${r.skill.name}' Skill로 저장했어요!`);
+          showSpeech(t('ops.distillDone', { name: r.skill.name }));
         } else {
-          showSpeech(r?.error || 'Skill 저장에 실패했어요.');
+          showSpeech(r?.error || t('ops.skillSaveFail'));
         }
       });
     });
@@ -241,9 +243,9 @@ export function createCompanyOpsPopoverController({
         lastCompany = r.company;
         window.__yongyeonLastCompany = lastCompany;
         renderCompanyOpsPopover();
-        showSpeech(`'${r.skill.name}' Skill을 저장했어요.`);
+        showSpeech(t('ops.skillSaved', { name: r.skill.name }));
       } else {
-        showSpeech(r?.error || 'Skill 저장에 실패했어요.');
+        showSpeech(r?.error || t('ops.skillSaveFail'));
       }
     });
     officePopover.querySelectorAll('[data-comp-skill-run]').forEach((btn) => {
@@ -259,9 +261,9 @@ export function createCompanyOpsPopoverController({
           window.__yongyeonLastCompany = lastCompany;
           getStage()?.setCompanyState?.(lastCompany);
           renderCompanyOpsPopover();
-          showSpeech(r.needsApproval ? 'Skill을 승인 대기 큐에 등록했어요.' : 'Skill을 큐에 재실행했어요!');
+          showSpeech(r.needsApproval ? t('ops.skillRunApproval') : t('ops.skillRunDone'));
         } else {
-          showSpeech(r?.error || 'Skill 재실행에 실패했어요.');
+          showSpeech(r?.error || t('ops.skillRunFail'));
         }
       });
     });
@@ -281,14 +283,14 @@ export function createCompanyOpsPopoverController({
         const hndId = btn.dataset.compHndRel;
         const r = await api(`/api/world/company/handovers/${encodeURIComponent(hndId)}/release`, {
           method: 'POST',
-          body: JSON.stringify({ actorId: 'user', note: '오피스에서 제어 반환' }),
+          body: JSON.stringify({ actorId: 'user', note: t('ops.handoverReleaseNote') }),
         });
         if (r?.ok) {
           lastCompany = r.company;
           window.__yongyeonLastCompany = lastCompany;
           getStage()?.setCompanyState?.(lastCompany);
           renderCompanyOpsPopover();
-          showSpeech('브라우저 제어권을 봇에게 반환했어요.');
+          showSpeech(t('ops.handoverReleased'));
         }
       });
     });

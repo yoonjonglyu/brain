@@ -108,35 +108,47 @@
   <body>
     <header>
       <div>
-        <h1>🐉 용연 모바일 승인</h1>
-        <span class="pill" id="conn-pill">연결 중...</span>
+        <h1 data-i18n="mobile.heading">🐉 용연 모바일 승인</h1>
+        <span class="pill" id="conn-pill" data-i18n="mobile.connecting">연결 중...</span>
       </div>
-      <a href="/">데스크톱 오피스 ↗</a>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button type="button" id="btn-mobile-lang" style="flex:0 0 auto;min-width:42px;padding:5px 9px;font-size:12px">EN</button>
+        <a href="/" data-i18n="mobile.desktopLink">데스크톱 오피스 ↗</a>
+      </div>
     </header>
 
     <section class="card">
-      <h2>✋ 브라우저 핸드오버 <span class="pill pill-danger" id="handover-count">0</span></h2>
-      <div id="handover-list"><p class="note">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p></div>
+      <h2 data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버 <span class="pill pill-danger" id="handover-count">0</span></h2>
+      <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p></div>
     </section>
 
     <section class="card">
-      <h2>🛡️ 승인 대기 큐 & 게이트 <span class="pill pill-warn" id="approval-count">0</span></h2>
-      <div id="approval-list"><p class="note">승인 대기 중인 작업이 없어요.</p></div>
+      <h2 data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트 <span class="pill pill-warn" id="approval-count">0</span></h2>
+      <div id="approval-list"><p class="note" data-i18n="mobile.approvalEmpty">승인 대기 중인 작업이 없어요.</p></div>
     </section>
 
     <section class="card">
-      <h2>🎙️ 음성 응답 · 빠른 지시</h2>
+      <h2 data-i18n="mobile.voiceHeading">🎙️ 음성 응답 · 빠른 지시</h2>
       <form class="voice-form" id="voice-form">
-        <input type="text" id="voice-input" placeholder="Aria에게 짧은 지시 또는 음성 입력" autocomplete="off" />
+        <input type="text" id="voice-input" data-i18n-placeholder="mobile.voicePlaceholder" placeholder="Aria에게 짧은 지시 또는 음성 입력" autocomplete="off" />
         <button type="button" id="btn-mic" style="flex:0 0 auto;min-width:48px">🎙️</button>
-        <button type="submit" class="primary" style="flex:0 0 auto;min-width:68px">전송</button>
+        <button type="submit" class="primary" data-i18n="mobile.sendBtn" style="flex:0 0 auto;min-width:68px">전송</button>
       </form>
-      <p class="note" id="voice-reply">승인이나 짧은 음성 지시를 바로 전달할 수 있어요.</p>
+      <p class="note" id="voice-reply" data-i18n="mobile.voiceHint">승인이나 짧은 음성 지시를 바로 전달할 수 있어요.</p>
     </section>
 
     <div id="toast"></div>
 
     <script type="module">
+      import { getLang, t, applyI18n, toggleLang, onLangChange } from '/i18n.js';
+
+      applyI18n(document, { titleKey: 'mobile.pageTitle' });
+      document.getElementById('btn-mobile-lang')?.addEventListener('click', () => toggleLang());
+      onLangChange(() => {
+        applyI18n(document, { titleKey: 'mobile.pageTitle' });
+        refresh();
+      });
+
       const toastEl = document.getElementById('toast');
       const showToast = (msg) => {
         toastEl.textContent = msg;
@@ -162,9 +174,9 @@
         ]);
         const connPill = document.getElementById('conn-pill');
         if (compRes?.ok) {
-          connPill.textContent = '실시간 연결됨';
+          connPill.textContent = t('mobile.connected');
         } else {
-          connPill.textContent = '오프라인';
+          connPill.textContent = t('mobile.offline');
         }
 
         const c = compRes?.company || { tasks: [], handovers: [] };
@@ -177,51 +189,51 @@
                 <div class="item-title">[${esc(h.reason.toUpperCase())}] ${esc(h.botId)}</div>
                 <div class="item-sub">${esc(h.summary)}${h.targetUrl ? `<br/>${esc(h.targetUrl)}` : ''}</div>
                 <div class="btn-row">
-                  <button type="button" class="warn" data-release-id="${esc(h.id)}">✅ 처리 완료 · 제어 반환</button>
+                  <button type="button" class="warn" data-release-id="${esc(h.id)}">${esc(t('mobile.handoverReleaseBtn'))}</button>
                 </div>
               </div>
             `).join('')
-          : '<p class="note">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p>';
+          : `<p class="note">${esc(t('mobile.handoverEmpty'))}</p>`;
 
         hList.querySelectorAll('[data-release-id]').forEach((btn) => {
           btn.addEventListener('click', async () => {
             const id = btn.dataset.releaseId;
             const r = await api(`/api/world/company/handovers/${encodeURIComponent(id)}/release`, {
               method: 'POST',
-              body: JSON.stringify({ actorId: 'user', note: '모바일에서 핸드오버 완료' }),
+              body: JSON.stringify({ actorId: 'user', note: t('mobile.handoverReleasedNote') }),
             });
-            showToast(r?.ok ? '제어권을 봇에게 반환했어요.' : (r?.error || '반환 실패'));
+            showToast(r?.ok ? t('mobile.handoverReleasedToast') : (r?.error || t('mobile.handoverReleaseFail')));
             refresh();
           });
         });
 
-        const guardedTasks = (c.tasks || []).filter((t) => t.status === 'needs_approval');
+        const guardedTasks = (c.tasks || []).filter((task) => task.status === 'needs_approval');
         const worldGates = (worldRes?.world?.pendingApprovals || []).filter((g) => g.status === 'needs_input');
         document.getElementById('approval-count').textContent = String(guardedTasks.length + worldGates.length);
         const aList = document.getElementById('approval-list');
         const rows = [
-          ...guardedTasks.map((t) => `
+          ...guardedTasks.map((task) => `
             <div class="item">
-              <div class="item-title">🤖 ${esc(t.title)}</div>
-              <div class="item-sub">봇: ${esc(t.botId)} · 유형: ${esc(t.kind)}</div>
+              <div class="item-title">🤖 ${esc(task.title)}</div>
+              <div class="item-sub">${esc(t('mobile.taskMeta', { botId: task.botId, kind: task.kind }))}</div>
               <div class="btn-row">
-                <button type="button" class="primary" data-task-id="${esc(t.id)}" data-task-act="approve">승인</button>
-                <button type="button" class="danger" data-task-id="${esc(t.id)}" data-task-act="cancel">거절</button>
+                <button type="button" class="primary" data-task-id="${esc(task.id)}" data-task-act="approve">${esc(t('mobile.btnApprove'))}</button>
+                <button type="button" class="danger" data-task-id="${esc(task.id)}" data-task-act="cancel">${esc(t('mobile.btnReject'))}</button>
               </div>
             </div>
           `),
           ...worldGates.map((g) => `
             <div class="item">
               <div class="item-title">🏮 ${esc(g.title || g.summary || g.id)}</div>
-              <div class="item-sub">성역 승인 게이트</div>
+              <div class="item-sub">${esc(t('mobile.gateSub'))}</div>
               <div class="btn-row">
-                <button type="button" class="primary" data-gate-id="${esc(g.id)}" data-gate-dec="approve">승인</button>
-                <button type="button" class="danger" data-gate-id="${esc(g.id)}" data-gate-dec="reject">거절</button>
+                <button type="button" class="primary" data-gate-id="${esc(g.id)}" data-gate-dec="approve">${esc(t('mobile.btnApprove'))}</button>
+                <button type="button" class="danger" data-gate-id="${esc(g.id)}" data-gate-dec="reject">${esc(t('mobile.btnReject'))}</button>
               </div>
             </div>
           `),
         ];
-        aList.innerHTML = rows.join('') || '<p class="note">승인 대기 중인 작업이 없어요.</p>';
+        aList.innerHTML = rows.join('') || `<p class="note">${esc(t('mobile.approvalEmpty'))}</p>`;
 
         aList.querySelectorAll('[data-task-id]').forEach((btn) => {
           btn.addEventListener('click', async () => {
@@ -229,7 +241,7 @@
               method: 'POST',
               body: JSON.stringify({ action: btn.dataset.taskAct, actorId: 'user' }),
             });
-            showToast(r?.ok ? (btn.dataset.taskAct === 'approve' ? '작업을 승인했어요.' : '작업을 취소했어요.') : (r?.error || '처리 실패'));
+            showToast(r?.ok ? (btn.dataset.taskAct === 'approve' ? t('mobile.taskApprovedToast') : t('mobile.taskCancelledToast')) : (r?.error || t('mobile.actionFailed')));
             refresh();
           });
         });
@@ -240,7 +252,7 @@
               method: 'POST',
               body: JSON.stringify({ decision: btn.dataset.gateDec }),
             });
-            showToast(r?.ok ? '게이트 응답을 반영했어요.' : (r?.error || '처리 실패'));
+            showToast(r?.ok ? t('mobile.gateUpdatedToast') : (r?.error || t('mobile.actionFailed')));
             refresh();
           });
         });
@@ -251,17 +263,17 @@
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       document.getElementById('btn-mic').addEventListener('click', () => {
         if (!SpeechRec) {
-          showToast('이 브라우저에서는 음성 인식을 지원하지 않아요.');
+          showToast(t('mobile.voiceUnsupported'));
           return;
         }
         const rec = new SpeechRec();
-        rec.lang = 'ko-KR';
+        rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
         rec.onresult = (ev) => {
           const text = ev.results?.[0]?.[0]?.transcript || '';
           if (text) voiceInput.value = text;
         };
         rec.start();
-        showToast('듣고 있어요...');
+        showToast(t('mobile.voiceListening'));
       });
 
       document.getElementById('voice-form').addEventListener('submit', async (ev) => {
@@ -269,17 +281,17 @@
         const message = voiceInput.value.trim();
         if (!message) return;
         voiceInput.value = '';
-        voiceReply.textContent = '응답을 기다리는 중...';
+        voiceReply.textContent = t('mobile.voiceWaiting');
         const r = await api('/api/world/chat', {
           method: 'POST',
           body: JSON.stringify({ message }),
         }).catch(() => null);
-        const replyText = r?.reply || r?.error || '응답을 받지 못했어요.';
+        const replyText = r?.reply || r?.error || t('mobile.voiceNoReply');
         voiceReply.textContent = replyText;
         if (r?.reply && 'speechSynthesis' in window) {
           try {
             const u = new SpeechSynthesisUtterance(r.reply.slice(0, 180));
-            u.lang = 'ko-KR';
+            u.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
             window.speechSynthesis.speak(u);
           } catch {}
         }

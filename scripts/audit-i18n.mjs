@@ -243,16 +243,20 @@ function walkWebFiles(dir, out = []) {
 
 function auditYongyeon() {
   const webDir = path.join(ROOT, 'apps/yongyeon/src/renderers/web-play');
+  const dataDir = path.join(webDir, 'i18n/data');
   const en = {};
   const ko = {};
-  const i18nFile = path.join(webDir, 'i18n.js');
-  if (fs.existsSync(i18nFile)) {
-    const src = fs.readFileSync(i18nFile, 'utf8');
-    const pair = extractLocalePairFromSource(src, /const\s+MESSAGES\s*=\s*\{/);
-    Object.assign(en, pair.en);
-    Object.assign(ko, pair.ko);
+  if (fs.existsSync(dataDir)) {
+    mergeJsonCatalogDir(dataDir, en, ko);
+  } else {
+    const i18nFile = path.join(webDir, 'i18n.js');
+    if (fs.existsSync(i18nFile)) {
+      const src = fs.readFileSync(i18nFile, 'utf8');
+      const pair = extractLocalePairFromSource(src, /const\s+MESSAGES\s*=\s*\{/);
+      Object.assign(en, pair.en);
+      Object.assign(ko, pair.ko);
+    }
   }
-  mergeJsonCatalogDir(path.join(webDir, 'i18n/data'), en, ko);
 
   let filesWithI18n = 0;
   let filesWithRawKoOnly = 0;

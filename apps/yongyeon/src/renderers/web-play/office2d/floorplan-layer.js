@@ -245,7 +245,8 @@ export function drawRoomsAndOverlays(ctx, { world, zones, entities, aria, hovere
     const roomTitle = ROOM_META[z.id] ? translate(`office.room.${z.id}`) : meta.officeName;
     ctx.fillText(roomTitle, rect.x + 26, rect.y + 16);
 
-    const badgeText = `${meta.badge}${occupants.length > 0 ? ` · ${occupants.length}` : ''}`;
+    const badgeBase = meta.badgeKey ? translate(meta.badgeKey) : meta.badge;
+    const badgeText = `${badgeBase}${occupants.length > 0 ? ` · ${occupants.length}` : ''}`;
     ctx.font = '600 9.5px "Pretendard", system-ui, sans-serif';
     const badgeW = ctx.measureText(badgeText).width + 12;
     roundRectPath(ctx, rect.x + rect.w - badgeW - 10, rect.y + 8, badgeW, 17, 8);

@@ -1,6 +1,7 @@
 // apps/yongyeon/src/renderers/web-play/ui/collab-hub.js
 // Real-time Collaboration Hub overlay managing Rooms, Task DAG, Shared Artifact BlackBoard, and Runner Kill Switch.
 
+import { t, onLangChange } from '../i18n.js';
 import { renderCollabRoomsTab } from './collab-rooms-view.js';
 import { renderCollabDagTab, renderCollabArtifactsTab } from './collab-dag-view.js';
 
@@ -116,28 +117,28 @@ export function createCollabHubController({
     const activeCount = Number(state.runnerStatus?.activeCount ?? state.runnerStatus?.running?.length ?? 0);
     const queuedCount = Number(state.runnerStatus?.queuedCount ?? state.runnerStatus?.queued ?? 0);
     const runnerPillText = paused
-      ? '🔴 Runner 정지'
-      : `🟢 Runner 활성${activeCount || queuedCount ? ` (${activeCount}/${queuedCount})` : ''}`;
+      ? t('collab.runnerPaused')
+      : `${t('collab.runnerActive')}${activeCount || queuedCount ? ` (${activeCount}/${queuedCount})` : ''}`;
 
     panelEl.innerHTML = `
       <div class="office-2d-pop-head collab-hub-head">
         <div>
-          <h4>🤝 실시간 협업 허브</h4>
+          <h4>${escapeHtml(t('collab.title'))}</h4>
           <div class="collab-runner-bar">
-            <span class="mini-chip">${runnerPillText}</span>
-            <button type="button" class="cam-btn" id="collab-runner-kill">${paused ? '▶ 재개' : '⏸️ 전체 정지'}</button>
+            <span class="mini-chip">${escapeHtml(runnerPillText)}</span>
+            <button type="button" class="cam-btn" id="collab-runner-kill">${escapeHtml(paused ? t('collab.runnerResume') : t('collab.runnerPauseAll'))}</button>
           </div>
         </div>
         <div class="collab-actions">
-          <button type="button" class="cam-btn" id="collab-hub-refresh" title="새로고침">↻</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="collab-hub-close" title="닫기">✕</button>
+          <button type="button" class="cam-btn" id="collab-hub-refresh" title="${escapeHtml(t('collab.refreshTitle'))}">↻</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="collab-hub-close" title="${escapeHtml(t('collab.closeTitle'))}">✕</button>
         </div>
       </div>
 
-      <div class="collab-tabs" role="tablist" aria-label="협업 허브 탭">
-        <button type="button" class="cam-btn${state.activeTab === 'rooms' ? ' active' : ''}" data-collab-tab="rooms" role="tab">🏛️ 회의실 (${state.rooms.length})</button>
-        <button type="button" class="cam-btn${state.activeTab === 'dag' ? ' active' : ''}" data-collab-tab="dag" role="tab">🔀 태스크 DAG (${state.tasks.length})</button>
-        <button type="button" class="cam-btn${state.activeTab === 'artifacts' ? ' active' : ''}" data-collab-tab="artifacts" role="tab">📌 공유 보드 (${state.artifacts.length})</button>
+      <div class="collab-tabs" role="tablist" aria-label="${escapeHtml(t('collab.tabsAria'))}">
+        <button type="button" class="cam-btn${state.activeTab === 'rooms' ? ' active' : ''}" data-collab-tab="rooms" role="tab">${escapeHtml(t('collab.tabRooms', { count: state.rooms.length }))}</button>
+        <button type="button" class="cam-btn${state.activeTab === 'dag' ? ' active' : ''}" data-collab-tab="dag" role="tab">${escapeHtml(t('collab.tabDag', { count: state.tasks.length }))}</button>
+        <button type="button" class="cam-btn${state.activeTab === 'artifacts' ? ' active' : ''}" data-collab-tab="artifacts" role="tab">${escapeHtml(t('collab.tabArtifacts', { count: state.artifacts.length }))}</button>
       </div>
 
       <div class="collab-tab-body" id="collab-tab-body"></div>
@@ -156,10 +157,10 @@ export function createCollabHubController({
       if (r?.ok && r.runner) {
         state.runnerStatus = r.runner;
         soundscape.playChime?.('jade');
-        showSpeech(r.runner.paused ? '피어 Runner 전체를 일시정지했어요.' : '피어 Runner를 재개했어요.');
+        showSpeech(r.runner.paused ? t('collab.runnerPausedToast') : t('collab.runnerResumedToast'));
         render();
       } else {
-        showSpeech(r?.error || 'Runner 제어에 실패했어요.');
+        showSpeech(r?.error || t('collab.runnerFail'));
       }
     });
 
@@ -266,6 +267,9 @@ export function createCollabHubController({
     });
     document.getElementById('btn-hideout-rooms')?.addEventListener('click', () => {
       toggle('rooms').catch(() => {});
+    });
+    onLangChange(() => {
+      if (isOpen()) render();
     });
   }
 

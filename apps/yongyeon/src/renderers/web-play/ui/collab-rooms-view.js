@@ -1,19 +1,14 @@
 // apps/yongyeon/src/renderers/web-play/ui/collab-rooms-view.js
 // Collaboration Rooms sub-tab renderer: quick gather, create room, room list, and turn-limited thread + kill switch.
 
-const ZONE_OPTIONS = [
-  ['pond', '연못 광장 (pond)'],
-  ['nest', '정자 쉼터 (nest)'],
-  ['archive', '문서 서고 (archive)'],
-  ['craft', '제작 공방 (craft)'],
-  ['observatory', '관측소 (observatory)'],
-  ['courtyard', '객청 격리 (courtyard)'],
-];
+import { t, getLang } from '../i18n.js';
+
+const ZONE_IDS = ['pond', 'nest', 'archive', 'craft', 'observatory', 'courtyard'];
 
 function formatTime(iso) {
   if (!iso) return '';
   try {
-    return new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' });
   } catch {
     return '';
   }
@@ -22,7 +17,7 @@ function formatTime(iso) {
 export function renderCollabRoomsTab({ container, state, helpers }) {
   const { api, escapeHtml, getWorld, applyWorld, showSpeech, soundscape, onRefreshRooms, onSelectRoom } = helpers;
   const bots = (getWorld()?.entities || []).filter((e) => e.kind === 'agent_bot');
-  const zoneSelectOptions = ZONE_OPTIONS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+  const zoneSelectOptions = ZONE_IDS.map((id) => `<option value="${id}">${escapeHtml(t(`collab.zone.${id}`))}</option>`).join('');
 
   const participantsHtml = bots.length
     ? `<div class="collab-chips">
@@ -34,8 +29,8 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
         `).join('')}
       </div>`
     : `<div class="collab-empty-inline">
-        <span>배치된 팀원 봇이 없습니다.</span>
-        <button type="button" class="btn btn-sm btn-primary" id="collab-seed-crew">기본 크루 소환</button>
+        <span>${escapeHtml(t('collab.rooms.noBots'))}</span>
+        <button type="button" class="btn btn-sm btn-primary" id="collab-seed-crew">${escapeHtml(t('collab.rooms.seedCrew'))}</button>
       </div>`;
 
   const roomsListHtml = state.rooms.length
@@ -49,13 +44,13 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
             </div>
             <div class="collab-card-meta">
               <span class="mini-chip">${escapeHtml(r.zoneId)}</span>
-              <span class="mini-chip">턴 ${Number(r.turnCount) || 0}/${Number(r.maxTurns) || 8}</span>
-              ${r.currentSpeakerId ? `<span class="mini-chip">다음 @${escapeHtml(r.currentSpeakerId)}</span>` : ''}
+              <span class="mini-chip">${escapeHtml(t('collab.rooms.turnRatio', { count: Number(r.turnCount) || 0, max: Number(r.maxTurns) || 8 }))}</span>
+              ${r.currentSpeakerId ? `<span class="mini-chip">${escapeHtml(t('collab.rooms.nextSpeaker', { id: r.currentSpeakerId }))}</span>` : ''}
             </div>
           </button>
         `;
       }).join('')
-    : '<p class="office-2d-note">열려 있는 협업 회의실이 없습니다.</p>';
+    : `<p class="office-2d-note">${escapeHtml(t('collab.rooms.emptyList'))}</p>`;
 
   const detail = state.selectedRoomDetail;
   let detailHtml = '';
@@ -65,8 +60,8 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
       `<button type="button" class="collab-mention-chip" data-mention-bot="${escapeHtml(pid)}">@${escapeHtml(pid)}</button>`
     ).join('');
     const nextOptions = [
-      '<option value="">자동 라우팅 (@멘션 우선)</option>',
-      ...(detail.participants || []).map((pid) => `<option value="${escapeHtml(pid)}">다음 발언: @${escapeHtml(pid)}</option>`),
+      `<option value="">${escapeHtml(t('collab.rooms.autoRoute'))}</option>`,
+      ...(detail.participants || []).map((pid) => `<option value="${escapeHtml(pid)}">${escapeHtml(t('collab.rooms.nextSpeakerOpt', { id: pid }))}</option>`),
     ].join('');
     const messagesHtml = (detail.messages || []).length
       ? detail.messages.map((m) => `
@@ -81,16 +76,16 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
             <div class="collab-msg-body">${escapeHtml(m.body)}</div>
           </div>
         `).join('')
-      : '<p class="office-2d-note">아직 발언이 없습니다. 첫 안건을 남겨 보세요.</p>';
+      : `<p class="office-2d-note">${escapeHtml(t('collab.rooms.noMessages'))}</p>`;
 
     const controlBtns = [];
     if (detail.status === 'open') {
-      controlBtns.push('<button type="button" class="cam-btn" data-room-control="pause">⏸️ 일시정지</button>');
+      controlBtns.push(`<button type="button" class="cam-btn" data-room-control="pause">${escapeHtml(t('collab.rooms.pause'))}</button>`);
     } else if (detail.status === 'paused') {
-      controlBtns.push('<button type="button" class="cam-btn" data-room-control="resume">▶ 재개</button>');
+      controlBtns.push(`<button type="button" class="cam-btn" data-room-control="resume">${escapeHtml(t('collab.rooms.resume'))}</button>`);
     }
     if (detail.status !== 'closed') {
-      controlBtns.push('<button type="button" class="cam-btn" data-room-control="close">⏹️ 종료</button>');
+      controlBtns.push(`<button type="button" class="cam-btn" data-room-control="close">${escapeHtml(t('collab.rooms.close'))}</button>`);
     }
 
     detailHtml = `
@@ -101,7 +96,7 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
             <div class="collab-card-meta" style="margin-top:3px">
               <span class="collab-badge collab-badge-${escapeHtml(detail.status)}">${escapeHtml(detail.status)}</span>
               <span class="mini-chip">${escapeHtml(detail.zoneId)}</span>
-              <span class="mini-chip">턴 ${Number(detail.turnCount) || 0}/${Number(detail.maxTurns) || 8}</span>
+              <span class="mini-chip">${escapeHtml(t('collab.rooms.turnRatio', { count: Number(detail.turnCount) || 0, max: Number(detail.maxTurns) || 8 }))}</span>
             </div>
           </div>
           <div class="collab-actions">${controlBtns.join('')}</div>
@@ -114,8 +109,8 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
             <select id="collab-msg-next" ${canPost ? '' : 'disabled'}>${nextOptions}</select>
           </div>
           <div class="office-2d-row">
-            <input type="text" id="collab-msg-body" maxlength="300" placeholder="${canPost ? '메시지 입력 (@botId 멘션으로 다음 발언자 지정)...' : `회의실이 ${detail.status} 상태라 발언할 수 없습니다.`}" ${canPost ? 'required' : 'disabled'} />
-            <button type="submit" class="btn btn-primary btn-sm" ${canPost ? '' : 'disabled'}>전송</button>
+            <input type="text" id="collab-msg-body" maxlength="300" placeholder="${escapeHtml(canPost ? t('collab.rooms.msgPlaceholderOpen') : t('collab.rooms.msgPlaceholderClosed', { status: detail.status }))}" ${canPost ? 'required' : 'disabled'} />
+            <button type="submit" class="btn btn-primary btn-sm" ${canPost ? '' : 'disabled'}>${escapeHtml(t('collab.rooms.send'))}</button>
           </div>
         </form>
       </div>
@@ -124,29 +119,29 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
 
   container.innerHTML = `
     <form class="collab-section collab-form" id="collab-gather-form">
-      <div class="collab-sec-title">📍 빠른 집결 (Gather)</div>
+      <div class="collab-sec-title">${escapeHtml(t('collab.rooms.gatherTitle'))}</div>
       <div class="office-2d-row">
         <select id="collab-gather-zone">${zoneSelectOptions}</select>
-        <input type="text" id="collab-gather-topic" maxlength="120" placeholder="집결 주제 (예: 배포 점검)" />
-        <button type="submit" class="btn btn-sm btn-primary">📍 집결</button>
+        <input type="text" id="collab-gather-topic" maxlength="120" placeholder="${escapeHtml(t('collab.rooms.gatherTopicPlaceholder'))}" />
+        <button type="submit" class="btn btn-sm btn-primary">${escapeHtml(t('collab.rooms.gatherBtn'))}</button>
       </div>
     </form>
 
     <details class="collab-section" ${state.rooms.length === 0 ? 'open' : ''}>
-      <summary class="collab-sec-title" style="cursor:pointer">➕ 새 협업 회의실 열기</summary>
+      <summary class="collab-sec-title" style="cursor:pointer">${escapeHtml(t('collab.rooms.createSummary'))}</summary>
       <form class="collab-form" id="collab-room-create-form" style="margin-top:8px">
-        <input type="text" id="collab-room-topic" maxlength="140" placeholder="회의 주제 (필수)" required />
+        <input type="text" id="collab-room-topic" maxlength="140" placeholder="${escapeHtml(t('collab.rooms.topicPlaceholder'))}" required />
         <div class="office-2d-row">
           <select id="collab-room-zone">${zoneSelectOptions}</select>
-          <input type="number" id="collab-room-maxturns" min="1" max="24" value="8" title="최대 턴 수 (1~24)" style="max-width:92px" />
+          <input type="number" id="collab-room-maxturns" min="1" max="24" value="8" title="${escapeHtml(t('collab.rooms.maxTurnsTitle'))}" style="max-width:92px" />
         </div>
         ${participantsHtml}
-        <button type="submit" class="btn btn-sm btn-primary">회의실 생성 &amp; 소집</button>
+        <button type="submit" class="btn btn-sm btn-primary">${escapeHtml(t('collab.rooms.createBtn'))}</button>
       </form>
     </details>
 
     <div class="collab-section">
-      <div class="collab-sec-title">협업 회의실 목록 (${state.rooms.length})</div>
+      <div class="collab-sec-title">${escapeHtml(t('collab.rooms.listHeading', { count: state.rooms.length }))}</div>
       <div class="collab-list">${roomsListHtml}</div>
     </div>
 
@@ -158,17 +153,17 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
     if (r?.ok) {
       applyWorld(r.world);
       soundscape.playChime?.('greet');
-      showSpeech('기본 크루를 오피스에 소환했어요.');
+      showSpeech(t('collab.rooms.seeded'));
       await onRefreshRooms();
     } else {
-      showSpeech(r?.error || '크루 소환에 실패했어요.');
+      showSpeech(r?.error || t('collab.rooms.seedFail'));
     }
   });
 
   container.querySelector('#collab-gather-form')?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const zoneId = container.querySelector('#collab-gather-zone')?.value || 'pond';
-    const topic = container.querySelector('#collab-gather-topic')?.value?.trim() || '함께 모여 협업 논의';
+    const topic = container.querySelector('#collab-gather-topic')?.value?.trim() || t('collab.rooms.gatherDefaultTopic');
     const r = await api('/api/world/hideout/gather', {
       method: 'POST',
       body: JSON.stringify({ zoneId, topic }),
@@ -177,9 +172,10 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
       if (r.world) applyWorld(r.world);
       soundscape.playChime?.('greet');
       const skipCount = (r.skipped || []).length;
-      showSpeech(`${zoneId}에 ${(r.gathered || []).length}명 집결 완료${skipCount ? ` (${skipCount}명 스코프 제외)` : ''}`);
+      const baseMsg = t('collab.rooms.gatherDone', { zone: zoneId, count: (r.gathered || []).length });
+      showSpeech(`${baseMsg}${skipCount ? t('collab.rooms.gatherSkipped', { count: skipCount }) : ''}`);
     } else {
-      showSpeech(r?.error || '집결 요청에 실패했어요.');
+      showSpeech(r?.error || t('collab.rooms.gatherFail'));
     }
   });
 
@@ -198,11 +194,12 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
       if (r.world) applyWorld(r.world);
       soundscape.playChime?.('greet');
       const skipCount = (r.skipped || []).length;
-      showSpeech(`회의실 '${r.room.topic}' 생성됨${skipCount ? ` (${skipCount}명 격리 제외)` : ''}`);
+      const baseMsg = t('collab.rooms.created', { topic: r.room.topic });
+      showSpeech(`${baseMsg}${skipCount ? t('collab.rooms.createdSkipped', { count: skipCount }) : ''}`);
       await onRefreshRooms();
       await onSelectRoom(r.room.id);
     } else {
-      showSpeech(r?.error || '회의실 생성에 실패했어요.');
+      showSpeech(r?.error || t('collab.rooms.createFail'));
     }
   });
 
@@ -222,11 +219,11 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
       });
       if (r?.ok) {
         soundscape.playChime?.('jade');
-        showSpeech(`회의실 상태 → ${r.room?.status || action}`);
+        showSpeech(t('collab.rooms.statusChanged', { status: r.room?.status || action }));
         await onRefreshRooms();
         await onSelectRoom(detail.id);
       } else {
-        showSpeech(r?.error || '회의실 제어에 실패했어요.');
+        showSpeech(r?.error || t('collab.rooms.controlFail'));
       }
     });
   });
@@ -257,11 +254,11 @@ export function renderCollabRoomsTab({ container, state, helpers }) {
     });
     if (r?.ok) {
       soundscape.playChime?.('jade');
-      if (r.autoClosed) showSpeech('최대 턴 예산에 도달해 회의실이 자동 종료되었어요.');
+      if (r.autoClosed) showSpeech(t('collab.rooms.autoClosed'));
       await onRefreshRooms();
       await onSelectRoom(detail.id);
     } else {
-      showSpeech(r?.error || '메시지 전송에 실패했어요.');
+      showSpeech(r?.error || t('collab.rooms.sendFail'));
     }
   });
 

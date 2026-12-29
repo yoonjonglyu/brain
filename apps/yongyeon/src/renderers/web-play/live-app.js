@@ -4,17 +4,13 @@
 import { createLiveStudioStage } from './live-stage.js';
 import { createLipSyncController } from './lipsync-engine.js';
 import { resolveVoiceParams } from './voice-preferences.js';
-import { getLang } from './i18n.js';
+import { getLang, t, applyI18n, toggleLang, onLangChange } from './i18n.js';
 
-const EMOTION_LABELS = {
-  happy: '기쁨',
-  shy: '수줍음',
-  surprised: '깜짝',
-  thoughtful: '사색',
-  teasing: '장난',
-  resting: '편안함',
-  idle: '평온',
-};
+function emotionLabel(emotion) {
+  const key = `live.emotion.${emotion}`;
+  const label = t(key);
+  return label === key ? (emotion || '') : label;
+}
 
 const params = new URLSearchParams(window.location.search);
 const isEmbed = params.get('embed') === '1';
@@ -81,7 +77,7 @@ const lipSync = createLipSyncController({
   },
   onStateChange: ({ provider, speaking }) => {
     if (elTtsBadge && speaking && provider) {
-      elTtsBadge.textContent = `음성 출력: ${provider}`;
+      elTtsBadge.textContent = t('live.ttsSpeaking', { provider });
     }
   },
 });
@@ -119,18 +115,18 @@ function renderChoices(choices = []) {
 function renderChatLog(turns = []) {
   if (!elChatLog) return;
   elChatLog.innerHTML = '';
-  for (const t of turns) {
+  for (const turn of turns) {
     const div = document.createElement('div');
-    div.className = `chat-bubble role-${t.role}`;
+    div.className = `chat-bubble role-${turn.role}`;
     const meta = document.createElement('div');
     meta.className = 'chat-meta';
     const who = document.createElement('span');
-    who.textContent = t.role === 'aria' ? 'Aria · 청룡' : '나';
+    who.textContent = turn.role === 'aria' ? t('live.speakerAria') : t('live.speakerUser');
     const extra = document.createElement('span');
-    extra.textContent = t.role === 'aria' ? (EMOTION_LABELS[t.emotion] || t.emotion || '') : '';
+    extra.textContent = turn.role === 'aria' ? (emotionLabel(turn.emotion) || turn.emotion || '') : '';
     meta.append(who, extra);
     const body = document.createElement('div');
-    body.textContent = t.text;
+    body.textContent = turn.text;
     div.append(meta, body);
     elChatLog.appendChild(div);
   }
@@ -179,24 +175,24 @@ function applyLiveState(next, { speakLatest = false } = {}) {
   const voiceBtn = document.getElementById('btn-live-voice');
   if (voiceBtn) {
     voiceBtn.setAttribute('aria-pressed', String(voiceEnabled));
-    voiceBtn.textContent = voiceEnabled ? '🔊 음성 ON' : '🔇 음성 OFF';
+    voiceBtn.textContent = voiceEnabled ? t('live.voiceOn') : t('live.voiceOff');
   }
   const idleBtn = document.getElementById('btn-live-idle');
   if (idleBtn) {
     idleBtn.setAttribute('aria-pressed', String(idleMonologue));
-    idleBtn.textContent = idleMonologue ? '🫧 자동 멘트 ON' : '🫧 자동 멘트 OFF';
+    idleBtn.textContent = idleMonologue ? t('live.idleOn') : t('live.idleOff');
   }
 
   renderChatLog(next.turns || []);
   renderChoices(next.lastChoices || []);
 
-  const latestAria = [...(next.turns || [])].reverse().find((t) => t.role === 'aria');
+  const latestAria = [...(next.turns || [])].reverse().find((turn) => turn.role === 'aria');
   if (latestAria) {
     activeFullText = latestAria.text;
     lastSpokenText = latestAria.text;
     lastEmotion = latestAria.emotion || 'idle';
     if (elEmotion) {
-      elEmotion.textContent = EMOTION_LABELS[latestAria.emotion] || '평온';
+      elEmotion.textContent = emotionLabel(latestAria.emotion) || t('live.emotion.idle');
     }
     stage?.setExpression?.(latestAria.expression || 'idle');
     if (speakLatest && !document.hidden) {
@@ -259,12 +255,59 @@ function updateLiveConfig(patch) {
     if (revision === configRevision) applyLiveState(res.live, { speakLatest: false });
   });
   pendingConfig.catch(() => {
-    if (revision === configRevision && elTtsBadge) elTtsBadge.textContent = 'Voice settings not saved';
+    if (revision === configRevision && elTtsBadge) elTtsBadge.textContent = t('live.ttsSaveFailed');
   });
   return pendingConfig;
 }
 
+let cachedTtsInfo = null;
+function updateVoiceOptionLabels() {
+  if (elTtsBadge && cachedTtsInfo) {
+    elTtsBadge.textContent = t('live.ttsEngine', { provider: cachedTtsInfo.provider, voice: cachedTtsInfo.voice });
+  }
+  const voiceSelInit = document.getElementById('live-voice-select');
+  const prov = cachedTtsInfo?.providers || null;
+  if (!voiceSelInit || !prov) return;
+  const activeVoice = liveState?.config?.voice || voiceName || 'browser:local';
+  Array.from(voiceSelInit.options).forEach((opt) => {
+    const val = opt.value;
+    let ok = true;
+    let suffix = t('live.voiceAvailOk');
+    if (val === 'browser:local') {
+      ok = true;
+    } else if (val === 'windows-sapi') {
+      ok = Boolean(prov.windowsSapi);
+      if (!ok) suffix = t('live.voiceAvailWinOnly');
+    } else if (val === 'custom-url') {
+      ok = Boolean(prov.customUrl);
+      if (!ok) suffix = t('live.voiceAvailNoUrl');
+    } else if (val === 'custom-cmd') {
+      ok = Boolean(prov.customCmd);
+      if (!ok) suffix = t('live.voiceAvailNoCmd');
+    } else if (val.startsWith('gemini:')) {
+      ok = Boolean(prov.geminiTts);
+      if (!ok) suffix = t('live.voiceAvailApiKey');
+    } else if (val.startsWith('edge:')) {
+      ok = Boolean(prov.edgeTts);
+      if (!ok) suffix = t('live.voiceAvailEdge');
+    }
+    const baseKey = opt.getAttribute('data-i18n');
+    const baseLabel = baseKey ? t(baseKey) : (opt.dataset.baseLabel || opt.textContent);
+    opt.dataset.baseLabel = baseLabel;
+    opt.textContent = `${baseLabel} · ${suffix}`;
+    opt.disabled = !ok && val !== activeVoice;
+  });
+}
+
 async function init() {
+  applyI18n(document, { titleKey: 'live.pageTitle' });
+  document.getElementById('btn-live-lang')?.addEventListener('click', () => toggleLang());
+  onLangChange(() => {
+    applyI18n(document, { titleKey: 'live.pageTitle' });
+    updateVoiceOptionLabels();
+    if (liveState) applyLiveState(liveState, { speakLatest: false });
+  });
+
   const [initial, mvRes] = await Promise.all([
     api('/api/live/state').catch(() => null),
     api('/api/world/metaverse').catch(() => null),
@@ -277,41 +320,9 @@ async function init() {
   const avatarFormat = avatarMeta?.format || 'vrm';
   const initialBackdrop = initial?.live?.config?.backdrop || 'sanctuary_night';
 
-  if (elTtsBadge && initial?.tts) {
-    elTtsBadge.textContent = `TTS 엔진: ${initial.tts.provider} (${initial.tts.voice})`;
-  }
-  const voiceSelInit = document.getElementById('live-voice-select');
-  const prov = initial?.tts?.providers || null;
-  if (voiceSelInit && prov) {
-    const isEn = getLang() === 'en';
-    const activeVoice = initial?.live?.config?.voice || 'browser:local';
-    Array.from(voiceSelInit.options).forEach((opt) => {
-      const val = opt.value;
-      let ok = true;
-      let suffix = isEn ? 'Available' : '사용 가능';
-      if (val === 'browser:local') {
-        ok = true;
-      } else if (val === 'windows-sapi') {
-        ok = Boolean(prov.windowsSapi);
-        if (!ok) suffix = isEn ? 'Windows Only' : 'Windows 전용';
-      } else if (val === 'custom-url') {
-        ok = Boolean(prov.customUrl);
-        if (!ok) suffix = isEn ? 'URL Not Set' : 'URL 미설정';
-      } else if (val === 'custom-cmd') {
-        ok = Boolean(prov.customCmd);
-        if (!ok) suffix = isEn ? 'Cmd Not Set' : '명령 미설정';
-      } else if (val.startsWith('gemini:')) {
-        ok = Boolean(prov.geminiTts);
-        if (!ok) suffix = isEn ? 'API Key Needed' : 'API 키 필요';
-      } else if (val.startsWith('edge:')) {
-        ok = Boolean(prov.edgeTts);
-        if (!ok) suffix = isEn ? 'edge-tts Needed' : 'edge-tts 필요';
-      }
-      const baseLabel = opt.dataset.baseLabel || opt.textContent;
-      opt.dataset.baseLabel = baseLabel;
-      opt.textContent = `${baseLabel} · ${suffix}`;
-      opt.disabled = !ok && val !== activeVoice;
-    });
+  if (initial?.tts) {
+    cachedTtsInfo = initial.tts;
+    updateVoiceOptionLabels();
   }
 
   const canvas = document.getElementById('live-canvas');
@@ -420,7 +431,7 @@ async function init() {
     const orig = btn.textContent;
     try {
       await navigator.clipboard.writeText(url);
-      btn.textContent = '✓ 복사됨';
+      btn.textContent = t('live.copied');
     } catch {
       btn.textContent = url;
     }
@@ -455,7 +466,7 @@ async function init() {
 
   document.getElementById('btn-live-voice-test')?.addEventListener('click', () => {
     void lipSync.unlockAudio();
-    void lipSync.speak(getLang() === 'en' ? 'Hello. This is a voice test.' : '안녕하세요. 목소리 테스트입니다.', { ...resolveVoiceParams(voiceName), lang: getLang() });
+    void lipSync.speak(t('live.voiceTestSample'), { ...resolveVoiceParams(voiceName), lang: getLang() });
   });
   document.getElementById('btn-live-replay')?.addEventListener('click', () => {
     if (!lastSpokenText) return;
@@ -470,8 +481,8 @@ async function init() {
     });
   });
 
-  document.querySelectorAll('.react-btn[data-react]').forEach((btn) => {
-    btn.addEventListener('click', () => sendLiveMessage(btn.dataset.react));
+  document.querySelectorAll('.react-btn[data-react-key]').forEach((btn) => {
+    btn.addEventListener('click', () => sendLiveMessage(t(btn.dataset.reactKey)));
   });
 
   document.getElementById('live-chat-form')?.addEventListener('submit', (ev) => {
@@ -527,7 +538,7 @@ async function init() {
     });
   } else if (micBtn) {
     micBtn.disabled = true;
-    micBtn.title = '이 브라우저는 음성 인식을 지원하지 않습니다';
+    micBtn.title = t('live.micUnsupported');
   }
 
   // Optional Idle Monologue (strictly OFF by default!)

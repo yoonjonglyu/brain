@@ -6,7 +6,8 @@ import {
   LOGICAL_W,
   ROLE_ICON,
   STATUS_STYLE,
-  COLLAB_KIND_LABEL,
+  getStatusLabel,
+  getCollabKindLabel,
   roundRectPath,
   truncateText,
   provenanceTag,
@@ -113,7 +114,7 @@ export function drawCollabBeams(ctx, { world, entities, collabBeams, getEntityRe
     ctx.fill();
     ctx.stroke();
 
-    const tag = b.label || '협업';
+    const tag = b.label || translate('office.hud.collabDefault');
     ctx.font = '700 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
     const tw = ctx.measureText(tag).width + 12;
     roundRectPath(ctx, mx - tw / 2, my - 9, tw, 18, 9);
@@ -305,7 +306,7 @@ export function drawCompanyBots(ctx, { bots, companyState, hoveredBotId, getEnti
           ? '🧩 CAPTCHA'
           : activeHandover.reason === 'login'
             ? '🔑 LOGIN'
-            : '✋ 제어 요청';
+            : translate('office.hud.controlReq');
       ctx.font = '700 8.5px system-ui, sans-serif';
       const hw = ctx.measureText(hLabel).width + 12;
       const hx = bx - hw / 2;
@@ -320,7 +321,7 @@ export function drawCompanyBots(ctx, { bots, companyState, hoveredBotId, getEnti
       const bubbleText =
         bot.state?.lastSpeech ||
         bot.state?.currentTask ||
-        (isHovered ? `${statusInfo.label} · 클릭해서 대화` : '');
+        (isHovered ? translate('office.hud.clickToChat', { status: getStatusLabel(statusKey) }) : '');
       if (bubbleText && (isHovered || statusKey === 'working' || statusKey === 'collaborating' || bot.state?.lastSpeech)) {
         drawBubble(ctx, bx, by - 24, bubbleText, accent, isNight);
       }
@@ -377,7 +378,7 @@ export function drawAria(ctx, { aria, getSticker, getEntityRenderPos, isNight, t
   ctx.fill();
   ctx.stroke();
 
-  const ariaTag = `Aria · ${aria.state?.mood || '평온'}`;
+  const ariaTag = translate('office.hud.ariaTag', { mood: aria.state?.mood || translate('office.hud.defaultMood') });
   ctx.font = '700 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
   const aw = ctx.measureText(ariaTag).width + 16;
   roundRectPath(ctx, ax - aw / 2, ay + 25, aw, 18, 9);
@@ -405,7 +406,7 @@ export function drawTelemetryRibbon(ctx, { world, entities, bots, companyState, 
 
   const latestLog = (world.collabLog || [])[0];
   if (latestLog) {
-    const kindText = COLLAB_KIND_LABEL[latestLog.kind] || latestLog.kind || '협업';
+    const kindText = getCollabKindLabel(latestLog.kind);
     const isLocal = latestLog.worldLocal !== false;
     roundRectPath(ctx, 32, 58, 44, 18, 6);
     ctx.fillStyle = isLocal ? '#64748b' : '#059669';
@@ -416,12 +417,12 @@ export function drawTelemetryRibbon(ctx, { world, entities, bots, companyState, 
     ctx.textBaseline = 'middle';
     ctx.fillText(isLocal ? 'LOCAL' : 'LIVE', 54, 67.5);
 
-    const fromName = entities.find((e) => e.id === latestLog.fromId)?.name || latestLog.fromId || '팀원';
+    const fromName = entities.find((e) => e.id === latestLog.fromId)?.name || latestLog.fromId || translate('office.hud.defaultMember');
     const toName = latestLog.toId
       ? entities.find((e) => e.id === latestLog.toId)?.name || latestLog.toId
       : '';
     const route = toName ? `[${kindText}] ${fromName} → ${toName}: ` : `[${kindText}] ${fromName}: `;
-    const summary = truncateText(latestLog.summary || '협업 활동이 기록되었습니다.', 42);
+    const summary = truncateText(latestLog.summary || translate('office.hud.defaultSummary'), 42);
     ctx.font = '600 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
     ctx.fillStyle = isNight ? '#d9f0ec' : '#1b3436';
     ctx.textAlign = 'left';
@@ -455,7 +456,7 @@ export function drawTelemetryRibbon(ctx, { world, entities, bots, companyState, 
   const activeHandoverCount = Object.keys(companyState?.activeHandoversByBot || {}).length;
   if (activeHandoverCount > 0) {
     pills.push({
-      text: `✋ 핸드오버 ${activeHandoverCount}`,
+      text: translate('office.hud.handoverPill', { count: activeHandoverCount }),
       bg: 'rgba(220, 38, 38, 0.22)',
       fg: isNight ? '#fca5a5' : '#b91c1c',
     });
