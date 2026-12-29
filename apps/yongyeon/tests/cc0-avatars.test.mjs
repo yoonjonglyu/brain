@@ -158,9 +158,10 @@ test('installCc0AvatarBinary writes aria.vrm + avatar.meta.json with SHA-256 and
 test('3D stage & VRM loader include rimLight, MToon ink-wash shadow adaptation, and agent dragon-accessory isolation', () => {
   assert.ok(CURATED_CC0_SOURCES.length >= 3);
   const stageSrc = fs.readFileSync(path.join(APP_ROOT, 'src/renderers/web-play/stage-3d.js'), 'utf8');
+  const agentsLayerSrc = fs.readFileSync(path.join(APP_ROOT, 'src/renderers/web-play/stage3d/agents-layer.js'), 'utf8');
   assert.match(stageSrc, /const rimLight = new THREE\.DirectionalLight/);
-  assert.match(stageSrc, /showDragonAccessories:\s*false/);
-  assert.match(stageSrc, /agentCustomAvatars\.values\(\)/);
+  assert.match(agentsLayerSrc, /showDragonAccessories:\s*false/);
+  assert.match(agentsLayerSrc, /agentCustomAvatars\.values\(\)/);
 
   const vrmSrc = fs.readFileSync(path.join(APP_ROOT, 'src/renderers/web-play/vrm-avatar.js'), 'utf8');
   assert.match(vrmSrc, /__yyBaseShade/);
