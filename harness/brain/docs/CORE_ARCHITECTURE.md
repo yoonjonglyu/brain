@@ -2,7 +2,7 @@
 
 > **문서 버전**: 1.2.1 (Aligned with Brain v2.1.0 / Protocol v2.3.0 / Cognitive Methodology Slot Added)
 > **적용 범위**: `harness/brain` 코어 전체 및 향후 확장 모듈
-> **연계 문서**: 개발 철학·6대 코어룰 [`CORE_RULES.md`](./CORE_RULES.md) · 전신/뇌 SVG & 그래프 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md) · 인지 방법론 규격 [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)
+> **연계 문서**: 개발 철학·6대 코어룰 [`CORE_RULES.md`](./CORE_RULES.md) · 전신/뇌 SVG & 그래프 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md) · 인지 방법론 규격 [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md) · 기억·상태·방법론 정밀 분류표 [`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)
 > **핵심 목적**: (1) 인체 생리·해부학 구조와 Brain 하네스의 1:1 대응 및 미구현 영역(예정)의 구조적 구상, (2) 계통 간 경계면(Membrane/Junction) 규격화, (3) **통합 복잡 영역(Integration Zone)**과 **단일 기능 영역(Atomic Zone)** 사이의 칼같은 경계 규율 수립.
 
 ---
@@ -55,7 +55,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 
 | 뇌 부위 (Brain Region) | 신경학적 기능 | Brain Harness 대응 모듈 | 상태 | 설계 메모 / 향후 구상 |
 | :--- | :--- | :--- | :---: | :--- |
-| **배외측 전전두엽 (DLPFC)** | 목표 유지·다단계 계획·실행 제어 | `src/core/engine/agent-loop.ts`, `plan-coordinator.ts`, `adaptive-execution.ts`, `harness2-loop.ts` | **구현 완료** | `originalGoal` 고정, Plan→Work→Verify 3단계 파이프라인 |
+| **배외측 전전두엽 (DLPFC)** | 목표 유지·다단계 계획·실행 제어 | `src/core/engine/agent-loop.ts`, `plan-coordinator.ts`, `adaptive-execution.ts` | **구현 완료** | `originalGoal` 고정, Plan→Work→Verify 3단계 파이프라인 |
 | **안와전두피질 (OFC)** | 위험도 평가·보상/비용 기반 승인 판단 | `src/guards/approval-grants.ts`, `command-classifier.ts`, `rbac.ts` | **구현 완료** | Risk Tier 1–4 판정, `manual`/`auto`/`turbo` + HITL |
 | **전대상피질 (ACC)** | 오류·모순·반복 교착 감지 및 경보 | `src/core/engine/tool-guardrail-evaluator.ts`, `src/harness/index.ts` (`HarnessGuardrailError`) | **구현 완료** | 중복 호출·폴링 서킷·연속 실패·스키마 위반 시 즉시 개입/차단 |
 | **운동 피질 (Motor Cortex)** | 읽기 병렬/쓰기 직렬 실행 조율 및 도구 발사 | `src/core/engine/response-dispatcher.ts`, `src/core/engine/tool-dispatch-helpers.ts` | **구현 완료** | ACC 판정과 분리된 순수 실행 디스패치·시각 프레임 추출·Pull hydration |
@@ -66,7 +66,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | **브로카 영역 (Broca's Area)** | 내부 사고/데이터를 구조화된 발화 규격으로 인코딩 | `src/prompts/{index,xml-formatters}.ts`, `src/protocol/{builder,renderers}.ts` | **구현 완료** | 내부 순수 DTO → LLM Wire XML 단일 송신 직렬화기 |
 | **베르니케 영역 (Wernicke's Area)** | 외부/모델 발화를 구조화된 내부 의미로 디코딩 | `src/protocol/{parser,validator,schema}.ts`, `src/core/intent/` | **구현 완료** | LLM XML 출력 → Zod 검증 완료 타입 객체 변환 |
 | **기저핵 (Basal Ganglia)** | 행동 선택(Action Gating)·모델/경로 라우팅 | `src/models/{fallback-router,routing-profiles,task-classifier,model-registry-helpers}.ts`, `src/models/decision/` | **구현 완료** | 모델·프로바이더·폴백 홉 순위 결정 |
-| **소뇌 (Cerebellum)** | 절차적 기술(Procedural Skill)·운동 정밀도 보정 | `src/core/skills/skill-loader.ts`, `src/core/middleware/`, `src/modules/recipes/` | **부분 구현** | 스킬 로드·파라미터 정규화 구현. 실행 궤적 기반 미세 파라미터 자동 보정 구상 |
+| **소뇌 (Cerebellum)** | 절차적 기술(Procedural Skill)·운동 정밀도 보정 | `src/core/skills/skill-loader.ts`, `src/core/middleware/` | **부분 구현** | 스킬 로드·파라미터 정규화 구현. 실행 궤적 기반 미세 파라미터 자동 보정 구상 |
 | **뇌간 / 연수 (Brainstem / Medulla)** | 생명 유지·기초 런타임·영속성·회복 탄력성 | `src/kernel/{container,event-bus}.ts`, `src/infra/state/{index,session-schema}.ts`, `sqlite.ts`, `circuit-breaker.ts`, `tpm-pacer.ts` | **구현 완료** | WAL 동시성, DI 컨테이너, 서킷 브레이커 |
 | **시상하부 / 송과체 (Hypothalamus / Pineal)** | 항상성(Homeostasis)·일주기 리듬·예산 균형 | `src/modules/tasks/` (Cron), `src/modules/dolls/` (Heartbeat), `src/core/context/budget.ts`, `src/core/budget/` | **구현 완료** | 토큰/비용 항상성 유지 및 주기적 자율 각성 |
 | **섬엽 & 내측 전전두엽 (Insula / mPFC)** | 내부 감각 통합(Interoception)·자아·역할·연대기 | `src/core/skills/orchestrator.ts`, `src/modules/{chronicle,dolls,character}/`, `src/agent-tools/self/` | **부분 구현** | 장착 자아(`Aria`)·역할 전환·연대기 구현. 실시간 내부 확신도·리소스 압박 체감 지표 구상 |

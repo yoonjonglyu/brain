@@ -36,6 +36,7 @@
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **코어 엔지니어링 룰** | 6대 개발 철학 및 코어룰 (정확성 우선 · Two-Zone 복잡성 경계 · 경계막 무결성 · 검증된 인과 · 예정 슬롯 · 로컬 주권) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **코어 설계 규격** | 생체 모사 대응표, 타입 기반 내부 계약, 경계면·Zone A/B 복잡성 규율, 미구현 예정 슬롯 구분 |
 | **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **인지 방법론 규격 (예정 슬롯)** | L0~L5 정보원·행동 우선순위 사다리(로컬·메모리·스킬·웹·질문), 6대 작업 유형 플레이북, 완료 검증 게이트 및 피로 폐루프 전이 |
+| **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **기억·상태·방법론 정밀 분류표** | 16개 SQLite DB·35개 테이블 기준 6대 직교 평면 전수 해부(세션·캐시·히스토리·메모리·도메인·일대기·Doll·스킬·플러그인·MCP·증빙), Mermaid 그래프 4종 및 다이어트 의사결정 매트릭스 |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **시각 아키텍처 아틀라스** | 전신·뇌 해부도 1:1 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone 지도·Kernel IoC DAG |
 | **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **실전 검증 아키텍처** | 일회용 실전 스테이징 샌드박스 격리, 비용·HITL 하드 캡, 6대 실전 시나리오(S1~S6), 리포트 규격 |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **설계 제안** | 실행 한계, 정보 보존 하한, 비용 예산 분리 및 검증·모노레포 전환 단계 |

@@ -2,7 +2,7 @@
 
 > **문서 버전**: 1.0.0 (Draft / Planned Core Slot — `src/core/methodology/`)
 > **적용 범위**: `harness/brain` Zone A 실행 엔진 (`agent-loop.ts`, `plan-coordinator.ts`, `context-router.ts`, `preturn-router.ts`)
-> **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`HARNESS.md`](./HARNESS.md)
+> **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md) · [`HARNESS.md`](./HARNESS.md)
 > **핵심 목적**: 이미 구축된 Brain의 "하드웨어(도구·가드·기억·통각·고유수용감각)" 위에서 **어떤 상황에 무엇을 먼저 확인하고, 어떤 순서와 검증 기준으로 문제를 풀 것인지**를 결정론적 방법론(Cognitive Kernel)으로 규격화한다.
 
 ---
