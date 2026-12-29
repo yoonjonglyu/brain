@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { sanitizePublicText, transition } from './rules.js';
 import { createInitialWorldState, ZONE_MAP } from './seed.js';
 import { SqliteWorldStore } from '../store/sqlite-store.js';
-import { computePredictionError, simulateRollout } from '../world-model/rollout.js';
+import { computePredictionError, simulateRollout } from './rollout.js';
 
 export class YongyeonKernel {
   constructor({ dbPath, seedOptions } = {}) {
