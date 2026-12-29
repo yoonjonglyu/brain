@@ -219,10 +219,11 @@ export function createXxxController(uiCtx) {
 | :--- | :--- | :--- |
 | `src/server/http-server.js` | ~3,730줄 | **148줄** (선언형 `binaryPostMatchers` + 10개 라우터) |
 | `src/server/routes/peers-passports.js` | 939줄 (단일 파일) | `hideout-messaging.js` (**486줄**) + `peers.js` (**468줄**) 2분할 |
-| `src/renderers/web-play/stage-3d.js` | ~3,410줄 | **338줄** (`stage3d/` 7개 레이어·빌더) |
-| `src/renderers/web-play/app.js` | ~4,190줄 | **450줄** (`ui/` 11개 컨트롤러) |
-| `src/renderers/web-play/style.css` | 2,100줄 (단일 시트) | 6줄 엔트리 + `styles/{tokens,layout,popovers,hud}.css` (236 / 573 / 429 / 862줄) |
+| `src/renderers/web-play/stage-3d.js` | ~3,410줄 | **337줄** (`stage3d/` 9개 레이어·빌더 — `environment-builders.js` 294줄/`terrain-builders.js` 565줄, `agents-layer.js` 637줄/`bot-effects.js` 216줄) |
+| `src/renderers/web-play/app.js` | ~4,190줄 | **301줄** (`ui/` 15개 컨트롤러 — `world-stream.js`, `collab-hub.js`, `collab-rooms-view.js`, `collab-dag-view.js` 포함) |
+| `src/renderers/web-play/style.css` | 2,100줄 (단일 시트) | 6줄 엔트리 + `styles/{tokens,layout,popovers,hud}.css` |
 | `src/cli.js` | ~660줄 (33 KB) | **69줄** (`cli/` 5개 서브커맨드) |
+| `src/server/routes/{collab,peers}.js` | 라우터 순서 의존 | `RESERVED_PEER_SEGMENTS`(`register`, `runner`) + 명시적 프리픽스 가드로 순서 독립 |
 | `src/store/sqlite-store.js` | 1,553줄 (27테이블 단일 파일) | **56줄** 퍼사드 (`paths.js` 20줄 · `schema.js` 392줄 · `repos/{core-world,peers-collab,company}-repo.js` 224/472/401줄, `store/` 외부 의존 **0건**) |
 | `src/kernel/rules.js` & `rollout.js` | 1,257줄 단일 switch + `world-model/` 분리 | **100줄** 디스패처 (`rules/{helpers,world,entities-cards,hideout-collab,quests-games}-actions.js` 117/374/216/275/254줄) + `kernel/rollout.js`(238줄, `world-model/rollout.js` 10줄 호환 배럴) |
 | `src/company/company-service.js` | 1,027줄 단일 서비스 | **122줄** 퍼사드 (`{constants,permissions-audit,task-queue,skills-handovers}.js` 135/265/243/346줄) |
@@ -230,14 +231,13 @@ export function createXxxController(uiCtx) {
 | `src/renderers/web-play/aria-avatar.js` | ~1,418줄 단일 리깅·애니메이터 | **660줄** (`avatars/{aria-face-geometry,aria-rig-animator}.js` 291/337줄) |
 | `src/renderers/web-play/canvas-stage.js` | ~1,334줄 단일 2D 오피스 렌더러 | **344줄** 오케스트레이터 (`office2d/{constants,floorplan-layer,entities-hud-layer}.js` 124/385/488줄) |
 | `src/renderers/web-play/agent-avatars.js` | ~1,039줄 단일 치비·아키타입 | **450줄** 오케스트레이터 (`avatars/{agent-archetypes,agent-chibi-accessories}.js` 393/197줄) |
-| 정적 무결성 (123개 JS) | - | 구문 오류 **0건** · ESM import/export 바인딩 오류 **0건** · 파일 순환 참조 **0건** · `harness/brain/src/` 변경 **0건** |
-| 대형 파일 분포 | 1,000줄 이상 다수 | **900줄 이상 0건** (최대: `stage3d/environment-builders.js` 837줄) |
+| 정적 무결성 (129개 JS) | - | 구문 오류 **0건** · ESM import/export 바인딩 오류 **0건** · 파일 순환 참조 **0건** · `harness/brain/src/` 변경 **0건** |
+| 대형 파일 분포 | 1,000줄 이상 다수 | **725줄 이상 0건** (최대: `voice/tts-engine.js` 724줄) |
 | 디렉터리 상호 의존 | 3쌍 (`kernel↔store`, `kernel↔world-model`, `bridge↔embodiment`) | **0쌍 (`NONE`)** — 전 계층 완전 단방향 DAG 달성 |
-| 회귀 테스트 (`test:yongyeon`) | 누락 E2E 4종 + 회귀 1건 | 18개 용연 스위트 + `plugins/yongyeon-bridge/test.mjs` (**102 / 102 통과**) |
+| 회귀 테스트 (`test:yongyeon`) | 누락 E2E 4종 + 회귀 1건 | 19개 용연 스위트 + `plugins/yongyeon-bridge/test.mjs` (**105 / 105 통과**) |
 
-### 6.2 잔여 선택적 정리 후보 (중형 모듈 · 소규모 폴리시)
+### 6.2 잔여 선택적 정리 후보 (중형 모듈)
 
-대형(900줄 이상) 파일 분해 및 순환 참조 제거는 모두 완료되었다. 아래는 필요 시에만 검토하는 선택적 정리 후보다:
+대형(725줄 이상) 파일 분해, `app.js` 300줄대 경량화, `collab` ↔ `peers` 라우터 순서 독립화, 순환 참조 제거는 모두 완료되었다. 아래는 필요 시에만 검토하는 중형 파일 목록이다:
 
-- **중형 모듈 (650–850줄):** `stage3d/environment-builders.js`(837줄), `stage3d/agents-layer.js`(801줄), `voice/tts-engine.js`(724줄), `peers/peer-gateway.js`(667줄), `renderers/web-play/aria-avatar.js`(660줄).
-- **기타 소규모 정리:** `app.js`(450줄 → `<= 350줄`), `collab` ↔ `peers` 라우터 순서 의존성을 명시적 경로 프리픽스로 완화.
+- **중형 모듈 (600–724줄):** `voice/tts-engine.js`(724줄), `peers/peer-gateway.js`(667줄), `renderers/web-play/aria-avatar.js`(661줄), `renderers/web-play/stage3d/agents-layer.js`(637줄), `renderers/web-play/agent-vrm-kit.js`(608줄).
