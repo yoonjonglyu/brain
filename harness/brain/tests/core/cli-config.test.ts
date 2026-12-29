@@ -2,6 +2,7 @@
 // Verification suite for CLI commands modernization, /setup choice wizard, /model CRUD & presets, /profile switching, and /config management
 
 import assert from 'assert';
+import '../../src/composition/bootstrap.js';
 import runner from '../../src/core/engine/runner.js';
 import modelManager from '../../src/models/index.js';
 import config from '../../src/infra/config/index.js';

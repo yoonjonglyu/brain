@@ -4,6 +4,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
+import '../../src/composition/bootstrap.js';
 import PATHS from '../../src/infra/paths.js';
 import { ensureDir, writeJsonAtomic, readJson } from '../../src/infra/fs-utils.js';
 import {
