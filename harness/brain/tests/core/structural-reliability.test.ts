@@ -198,7 +198,11 @@ async function run() {
         skillName: 'executeCommandAsync',
         args: { command: `powershell -Command "Get-ChildItem -Path 'E:\\docs' -Recurse"` },
       });
-      assert.equal(g1.patternSig, 'shell.executeCommandAsync:read_only:get-childitem');
+      assert.ok(
+        g1.patternSig.startsWith('shell.executeCommandAsync:ws=') &&
+          g1.patternSig.endsWith(':read_only:get-childitem'),
+        `Expected workspace-scoped read_only signature, got: ${g1.patternSig}`
+      );
       assert.equal(g1.patternSig, g2.patternSig);
 
       mgr.recordApproval(

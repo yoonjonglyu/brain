@@ -19,11 +19,9 @@ export function isReadOnlyShellCommand(
   const trimmed = command.trim();
   if (!trimmed) return false;
 
-  // Shared quote-aware classifier handles wrapped PowerShell/cmd read-only pipelines safely
+  // Shared quote-aware classifier is the single SSOT for default policy (handles wrapped & quoted pipes safely)
   if (policy === defaultShellSecurityPolicy) {
-    const cls = classifyShellCommand(trimmed);
-    if (cls.risk === 'read_only') return true;
-    if (cls.risk === 'critical' || cls.risk === 'hardline_blocked') return false;
+    return classifyShellCommand(trimmed).risk === 'read_only';
   }
 
   // Fallback for custom policies (strict syntax + prefix checks)

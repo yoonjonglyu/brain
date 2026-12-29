@@ -6,6 +6,7 @@ import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
 import { classifyShellCommand } from './command-classifier.js';
+import pathGuard from './path-guard.js';
 
 export type ApprovalMode = 'manual' | 'auto' | 'turbo';
 export type ApprovalScope = 'once' | 'session' | 'always';
@@ -178,7 +179,10 @@ export class ApprovalGrantManager {
    * Uses the shared quote-aware command classifier so wrapped PowerShell read-only commands
    * (e.g. `powershell -Command "Get-ChildItem ..."`) reuse session grants safely.
    */
-  public normalizeGrantSignature(tc: { skill: string; skillName: string; args?: any }): GrantSignatures {
+  public normalizeGrantSignature(
+    tc: { skill: string; skillName: string; args?: any },
+    session?: any
+  ): GrantSignatures {
     const skill = String(tc?.skill || '').trim();
     const skillName = String(tc?.skillName || '').trim();
     const args = tc?.args || {};
@@ -186,20 +190,29 @@ export class ApprovalGrantManager {
 
     if (skill === 'shell' && skillName === 'executeCommandAsync') {
       const rawCmd = String(args.command || args.cmd || '').trim().replace(/\s+/g, ' ');
-      const exactSig = `${toolSig}:${rawCmd}`;
+      const wsRaw = String(session?.context?.workspaceRoot || pathGuard.getWorkspaceRoot() || '').trim();
+      const wsScope = wsRaw ? path.resolve(wsRaw).toLowerCase() : '';
+      const scopePrefix = wsScope ? `${toolSig}:ws=${wsScope}` : toolSig;
+      const exactSig = `${scopePrefix}:${rawCmd}`;
       let patternSig = exactSig;
 
       if (rawCmd) {
         const cls = classifyShellCommand(rawCmd);
+        const contextUnsafe =
+          cls.context.cwdChanged ||
+          cls.context.privilegeEscalated ||
+          cls.context.hasSubshell ||
+          cls.context.hasRedirection;
         const SAFE_BIN_PATTERN_EXECUTABLES = new Set(['git']);
-        if (cls.risk === 'read_only' && cls.primaryExecutable) {
-          patternSig = `${toolSig}:read_only:${cls.primaryExecutable}`;
+        if (!contextUnsafe && cls.risk === 'read_only' && cls.primaryExecutable) {
+          patternSig = `${scopePrefix}:read_only:${cls.primaryExecutable}`;
         } else if (
+          !contextUnsafe &&
           cls.risk === 'safe_dev' &&
           cls.primaryExecutable &&
           SAFE_BIN_PATTERN_EXECUTABLES.has(cls.primaryExecutable.toLowerCase())
         ) {
-          patternSig = `${toolSig}:bin:${cls.primaryExecutable}`;
+          patternSig = `${scopePrefix}:bin:${cls.primaryExecutable}`;
         }
       }
 
@@ -271,17 +284,21 @@ export class ApprovalGrantManager {
       return { authorized: true, reason: 'turbo_mode' };
     }
 
-    const { exactSig, patternSig, toolSig } = this.normalizeGrantSignature(tc);
+    const { exactSig, patternSig, toolSig } = this.normalizeGrantSignature(tc, session);
+    const isCriticalShell =
+      tc.skill === 'shell' &&
+      tc.skillName === 'executeCommandAsync' &&
+      classifyShellCommand(String(tc.args?.command || tc.args?.cmd || '').trim()).risk === 'critical';
     const sessionGrants = new Set<string>(
       Array.isArray(ctx?.approvedGrants) ? ctx.approvedGrants.map(String) : []
     );
 
-    if (sessionGrants.has(exactSig) || sessionGrants.has(patternSig) || sessionGrants.has(toolSig)) {
+    if (sessionGrants.has(exactSig) || (!isCriticalShell && (sessionGrants.has(patternSig) || sessionGrants.has(toolSig)))) {
       return { authorized: true, reason: 'session_or_persistent_grant' };
     }
 
     this._ensureLoaded();
-    if (this._grants.has(exactSig) || this._grants.has(patternSig) || this._grants.has(toolSig)) {
+    if (this._grants.has(exactSig) || (!isCriticalShell && (this._grants.has(patternSig) || this._grants.has(toolSig)))) {
       return { authorized: true, reason: 'session_or_persistent_grant' };
     }
 
@@ -314,7 +331,7 @@ export class ApprovalGrantManager {
       return;
     }
 
-    const { exactSig, patternSig } = this.normalizeGrantSignature(tc);
+    const { exactSig, patternSig } = this.normalizeGrantSignature(tc, session);
     const toGrant = [exactSig];
     if (patternSig !== exactSig) {
       toGrant.push(patternSig);
