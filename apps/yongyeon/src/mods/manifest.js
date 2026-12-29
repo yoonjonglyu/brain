@@ -296,9 +296,9 @@ export function validateManifest(raw) {
     }
   }
 
-  // Entries map (world, quests, dialogues, avatars)
+  // Entries map (world, quests, dialogues, avatars, games)
   const entries = {};
-  const allowedEntryKeys = new Set(['world', 'quests', 'dialogues', 'avatars']);
+  const allowedEntryKeys = new Set(['world', 'quests', 'dialogues', 'avatars', 'games']);
   if (!raw.entries || typeof raw.entries !== 'object' || Array.isArray(raw.entries)) {
     throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, 'manifest.entries object is required');
   }

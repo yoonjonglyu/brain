@@ -414,6 +414,7 @@ export class ModRegistry {
         quests: [],
         dialogues: [],
         avatars: [],
+        games: [],
       };
     }
 
@@ -435,6 +436,7 @@ export class ModRegistry {
       quests: [],
       dialogues: [],
       avatars: [],
+      games: [],
     };
 
     for (const modId of order) {
@@ -448,6 +450,7 @@ export class ModRegistry {
       merged.quests.push(...resolved.quests);
       merged.dialogues.push(...resolved.dialogues);
       merged.avatars.push(...resolved.avatars);
+      merged.games.push(...(resolved.games || []));
     }
 
     return merged;
@@ -461,7 +464,7 @@ export class ModRegistry {
 
     const items = installs.map((inst) => {
       const pin = pinByMod.get(inst.modId) || null;
-      let summary = { zones: 0, objects: 0, npcs: 0, quests: 0, dialogues: 0, avatars: 0 };
+      let summary = { zones: 0, objects: 0, npcs: 0, quests: 0, dialogues: 0, avatars: 0, games: 0 };
       try {
         const filesMap = this._loadFilesMapFromBlobs(inst.manifest);
         summary = resolveSingleModContent(inst.manifest, filesMap).summary;

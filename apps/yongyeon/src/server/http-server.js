@@ -148,6 +148,8 @@ export function createYongyeonServer({
     playDomain: ctx.play,
     playProgression: ctx.play.progression,
     gameRegistry: ctx.play.games.registry,
+    photoGallery: ctx.play.photos,
+    sanctuaryLife: ctx.play.life,
     workDomain: ctx.work,
     workItems: ctx.work.items,
     workToPlayProjector: ctx.adapters.workToPlayProjector,

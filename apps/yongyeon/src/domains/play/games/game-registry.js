@@ -2,7 +2,7 @@
 // Declarative GamePlugin registry unifying solo, co-op, and custom sanctuary mini-games.
 // Architectural invariant: MUST NOT import domains/work, peers, or company.
 
-const GAME_ID_RE = /^[a-z0-9_-]{2,48}$/;
+const GAME_ID_RE = /^[a-z0-9_.:-]{2,80}$/;
 const VALID_KINDS = new Set(['solo', 'coop', 'custom']);
 
 function validatePlugin(plugin) {
@@ -187,4 +187,80 @@ export function registerBuiltinSanctuaryGames({ registry, playDomain, coopGames 
   }, { overwrite: true });
 
   return registry;
+}
+
+const syncedModGameIdsByRegistry = new WeakMap();
+
+export function syncDeclarativeModGames({ registry, modGames = [], progression = null } = {}) {
+  let managed = syncedModGameIdsByRegistry.get(registry);
+  if (!managed) {
+    managed = new Set();
+    syncedModGameIdsByRegistry.set(registry, managed);
+  }
+  const activeIds = new Set();
+  for (const g of modGames || []) {
+    if (!g?.id) continue;
+    activeIds.add(g.id);
+    if (managed.has(g.id) && registry.has(g.id)) continue;
+
+    let playCount = 0;
+    let lastOutcome = null;
+    registry.register({
+      id: g.id,
+      kind: 'custom',
+      title: g.title,
+      description: g.description || { ko: '', en: '' },
+      actions: ['play', 'reset'],
+      isActive: () => playCount > 0,
+      getState: () => ({ id: g.id, template: g.template, playCount, lastOutcome }),
+      dispatch(action, payload = {}) {
+        if (action === 'reset') {
+          playCount = 0;
+          lastOutcome = null;
+          return { ok: true, gameId: g.id, state: { playCount, lastOutcome } };
+        }
+        if (action === 'play') {
+          playCount += 1;
+          let outcome = null;
+          let won = true;
+          if (g.template === 'quiz_scroll' && Array.isArray(g.prompts) && g.prompts.length > 0) {
+            const pIdx = Number.isInteger(payload.promptIndex) ? payload.promptIndex % g.prompts.length : (playCount - 1) % g.prompts.length;
+            const p = g.prompts[pIdx];
+            won = Number(payload.choiceIndex) === p.answerIndex;
+            outcome = { prompt: p.prompt, correct: won, answerIndex: p.answerIndex };
+          } else if (Array.isArray(g.outcomes) && g.outcomes.length > 0) {
+            const idx = (Number.isInteger(payload.roll) ? Math.abs(payload.roll) : playCount - 1) % g.outcomes.length;
+            outcome = g.outcomes[idx];
+          }
+          lastOutcome = outcome;
+          const jadeReward = won && g.rewardJade > 0 ? g.rewardJade : 0;
+          if (jadeReward > 0 && progression?.creditReward) {
+            progression.creditReward({
+              sourceRef: `mod_game:${g.id}:${playCount}`,
+              sourceKind: 'mod_game',
+              jadeDelta: jadeReward,
+              codexEntry: {
+                entryId: `mod_game:${g.id}`,
+                category: 'mod_game',
+                title: g.title,
+                rarity: 'rare',
+                score: playCount,
+              },
+            });
+          }
+          return { ok: true, gameId: g.id, template: g.template, outcome, jadeReward, state: { playCount, lastOutcome } };
+        }
+        return { ok: false, statusCode: 400, error: `Unsupported action '${action}'` };
+      },
+    }, { overwrite: true });
+    managed.add(g.id);
+  }
+
+  for (const prevId of Array.from(managed)) {
+    if (!activeIds.has(prevId)) {
+      registry.unregister(prevId);
+      managed.delete(prevId);
+    }
+  }
+  return Array.from(managed);
 }

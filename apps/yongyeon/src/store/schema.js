@@ -446,5 +446,19 @@ export function migrateYongyeonSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_work_item_receipts_source
       ON work_item_receipts (item_source, linked_at DESC);
+
+    CREATE TABLE IF NOT EXISTS play_photo_gallery (
+      id TEXT PRIMARY KEY,
+      caption TEXT NOT NULL,
+      filter TEXT NOT NULL DEFAULT 'clean',
+      zone_id TEXT NOT NULL DEFAULT 'pond',
+      mime_type TEXT NOT NULL,
+      ext TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      sha256 TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_play_photo_gallery_created
+      ON play_photo_gallery (created_at DESC);
   `);
 }

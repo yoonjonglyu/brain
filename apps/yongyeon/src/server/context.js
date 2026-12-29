@@ -273,6 +273,7 @@ export function createServerContext({
 
   const play = createPlayDomain({
     core,
+    dbPath,
     progression: playProgression,
     modStore,
     modRegistry,

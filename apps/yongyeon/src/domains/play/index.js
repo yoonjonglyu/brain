@@ -3,10 +3,13 @@
 // Architectural invariant: MUST NOT import domains/work, peers, or company.
 
 import { createPlayProgressionService } from './progression/progression-service.js';
-import { createGamePluginRegistry, registerBuiltinSanctuaryGames } from './games/game-registry.js';
+import { createGamePluginRegistry, registerBuiltinSanctuaryGames, syncDeclarativeModGames } from './games/game-registry.js';
+import { createPhotoGalleryService } from './social/photo-gallery.js';
+import { createSanctuaryLifeService } from './world/sanctuary-life.js';
 
 export function createPlayDomain({
   core,
+  dbPath = ':memory:',
   progression = null,
   gameRegistry = null,
   modStore,
@@ -28,6 +31,30 @@ export function createPlayDomain({
   });
 
   const registry = gameRegistry || createGamePluginRegistry();
+  const photoGallery = createPhotoGalleryService({
+    db: core.store.db,
+    dbPath,
+    progression: progressionService,
+    eventBus,
+  });
+  const sanctuaryLife = createSanctuaryLifeService({
+    kernel,
+    progression: progressionService,
+    eventBus,
+    modRuntime,
+  });
+  const syncModGames = () => {
+    try {
+      const overlay = modRegistry.getResolvedActiveOverlay();
+      return syncDeclarativeModGames({
+        registry,
+        modGames: overlay?.games || [],
+        progression: progressionService,
+      });
+    } catch {
+      return [];
+    }
+  };
 
   const playDomain = {
     getViewModel({ projectionEnabled = true } = {}) {
@@ -46,6 +73,9 @@ export function createPlayDomain({
         coopGames: coopGames.getState(),
         progression: progressionService.getSnapshot(),
         gamesRegistry: registry.list(),
+        gimmicks: sanctuaryLife.listGimmicks(),
+        npcSchedule: sanctuaryLife.getNpcSchedule(),
+        photoCount: photoGallery.listPhotos({ limit: 50 }).length,
         avatars: {
           aria: avatarStore.getInfo(),
           agents: agentAvatarStore.list(),
@@ -221,6 +251,9 @@ export function createPlayDomain({
     },
 
     progression: progressionService,
+    photos: photoGallery,
+    life: sanctuaryLife,
+    syncModGames,
     mods: {
       store: modStore,
       registry: modRegistry,
@@ -240,6 +273,7 @@ export function createPlayDomain({
   };
 
   registerBuiltinSanctuaryGames({ registry, playDomain, coopGames });
+  syncModGames();
 
   return playDomain;
 }

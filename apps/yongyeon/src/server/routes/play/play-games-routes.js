@@ -10,7 +10,7 @@ export function createPlayGamesRouter(ctx) {
   const { progression } = play;
   const { workToPlayProjector } = adapters;
 
-  return async function handlePlayGamesRoute(req, res, { pathname, method }) {
+  return async function handlePlayGamesRoute(req, res, { pathname, method, parsedUrl }) {
     if (pathname === '/api/play/state' && method === 'GET') {
       sendJson(res, 200, {
         ok: true,
@@ -75,8 +75,69 @@ export function createPlayGamesRouter(ctx) {
       return true;
     }
 
+    // ── Zone Gimmicks & Autonomous NPC Schedule ──
+    if (pathname === '/api/play/world/gimmicks' && method === 'GET') {
+      sendJson(res, 200, { ok: true, gimmicks: play.life.listGimmicks() });
+      return true;
+    }
+
+    if (pathname === '/api/play/world/gimmick' && method === 'POST') {
+      ctx.touchUserActivity();
+      const body = await readJsonBody(req);
+      const result = play.life.triggerGimmick({ zoneId: body?.zoneId, actorId: 'user' });
+      sendJson(res, result.ok ? 200 : (result.statusCode || 400), result);
+      return true;
+    }
+
+    if (pathname === '/api/play/world/schedule' && method === 'GET') {
+      sendJson(res, 200, { ok: true, schedule: play.life.getNpcSchedule() });
+      return true;
+    }
+
+    // ── Persistent Photo Booth Gallery ──
+    if (pathname === '/api/play/photos' && method === 'GET') {
+      const limit = Number(parsedUrl?.searchParams?.get('limit') || 30);
+      sendJson(res, 200, { ok: true, photos: play.photos.listPhotos({ limit }) });
+      return true;
+    }
+
+    if (pathname === '/api/play/photos' && method === 'POST') {
+      ctx.touchUserActivity();
+      const body = await readJsonBody(req, 3 * 1024 * 1024);
+      const result = play.photos.savePhoto(body || {});
+      sendJson(res, result.ok ? 201 : (result.statusCode || 400), result);
+      return true;
+    }
+
+    const photoImgMatch = pathname.match(/^\/api\/play\/photos\/([^/]+)\/image$/);
+    if (photoImgMatch && method === 'GET') {
+      const id = decodeURIComponent(photoImgMatch[1]);
+      const bin = play.photos.getPhotoBinary(id);
+      if (!bin) {
+        sendJson(res, 404, { ok: false, error: 'Photo not found' });
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': bin.mimeType,
+        'Content-Length': String(bin.buffer.length),
+        'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(bin.buffer);
+      return true;
+    }
+
+    const photoDelMatch = pathname.match(/^\/api\/play\/photos\/([^/]+)$/);
+    if (photoDelMatch && method === 'DELETE') {
+      const id = decodeURIComponent(photoDelMatch[1]);
+      const result = play.photos.deletePhoto(id);
+      sendJson(res, result.ok ? 200 : (result.statusCode || 404), result);
+      return true;
+    }
+
     // ── GamePlugin Registry ──
     if (pathname === '/api/play/games/registry' && method === 'GET') {
+      play.syncModGames?.();
       sendJson(res, 200, { ok: true, games: gameRegistry.list() });
       return true;
     }

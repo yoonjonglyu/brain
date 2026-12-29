@@ -143,6 +143,7 @@ export function createModsRouter(ctx) {
         } else {
           result = modRegistry.rollback(modId, { expectedSeq: body?.expectedSeq });
         }
+        ctx.play?.syncModGames?.();
         broadcast('mod_registry', { event: op, modId, worldSeq: result.worldSeq });
         sendJson(res, 200, result);
       } catch (err) {
@@ -170,6 +171,7 @@ export function createModsRouter(ctx) {
           expectedSeq: body?.expectedSeq,
           purgeState: Boolean(body?.purgeState),
         });
+        ctx.play?.syncModGames?.();
         broadcast('mod_registry', { event: 'remove', modId, worldSeq: result.worldSeq });
         sendJson(res, 200, result);
       } catch (err) {
@@ -304,6 +306,7 @@ export function createModsRouter(ctx) {
             reason: body?.reason || 'user_requested_mock_refund',
           });
         }
+        ctx.play?.syncModGames?.();
         broadcast('mod_registry', { event: `catalog_${op}`, sku, modId: result.modId });
         if (op === 'refund' || (op === 'install' && result.enabled)) {
           broadcast('mod_runtime', { event: `catalog_${op}`, modOverlay: modRuntime.getGameplayProjection() });

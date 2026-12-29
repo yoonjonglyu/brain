@@ -122,6 +122,15 @@ export function createBroadcastBoothController({
       a.href = href;
       a.download = `yongyeon-${activePhotoFilter}-${Date.now()}.png`;
       a.click();
+      api('/api/play/photos', {
+        method: 'POST',
+        body: JSON.stringify({
+          dataUrl: href,
+          filter: activePhotoFilter,
+          caption: `Photo Booth (${activePhotoFilter})`,
+          zoneId: getWorld()?.entities?.find((e) => e.id === 'aria')?.zoneId || 'pond',
+        }),
+      }).catch(() => {});
       metaverseHud.awardJade(5, getLang() === 'en' ? 'Photo Booth snap' : '포토부스 촬영');
       showSpeech(getLang() === 'en' ? 'Snapshot saved from Photo Booth! (+5 Jade)' : '포토부스 스냅샷을 저장했어요! (+5 청옥)');
     };

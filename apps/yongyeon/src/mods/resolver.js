@@ -11,6 +11,7 @@ export const CORE_RESERVED_ACTORS = Object.freeze(new Set(['aria', 'doll', 'owne
 export const ALLOWED_AFFORDANCES = Object.freeze(new Set(['inspect', 'interact', 'rest', 'collect', 'talk']));
 export const ALLOWED_QUEST_TRIGGERS = Object.freeze(new Set(['interact', 'visit_zone', 'collect_item', 'dialogue_choice']));
 export const ALLOWED_TRUST_TIERS = Object.freeze(new Set(['private', 'commons', 'public']));
+export const ALLOWED_MOD_GAME_TEMPLATES = Object.freeze(new Set(['dice_fortune', 'memory_chime', 'quiz_scroll']));
 
 // Cross-platform portability guard: reject Web/Three.js-specific fields in declarative mod JSON.
 const FORBIDDEN_PLATFORM_KEYS = new Set([
@@ -469,6 +470,72 @@ export function resolveModDependencies(modManifests) {
   return order;
 }
 
+export function validateGamesContent(modId, gamesJson) {
+  if (!gamesJson || typeof gamesJson !== 'object' || Array.isArray(gamesJson)) {
+    throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, 'games content must be a JSON object');
+  }
+  assertNoForbiddenKeys(gamesJson, 'games');
+  const games = Array.isArray(gamesJson.games) ? gamesJson.games : [];
+  if (games.length > 8) {
+    throw createModError(MOD_ERROR_CODES.ERR_MOD_BUDGET_EXCEEDED, `Too many games (${games.length} > 8)`);
+  }
+  const seen = new Set();
+  const normalized = [];
+  for (const g of games) {
+    const id = assertNamespacedId(modId, g?.id, 'games.games[].id');
+    if (seen.has(id)) {
+      throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `Duplicate game id '${id}'`);
+    }
+    seen.add(id);
+    const title = validateLocalizedText(g.title, `game(${id}).title`);
+    const description = g.description ? validateLocalizedText(g.description, `game(${id}).description`) : { ko: '', en: '' };
+    const template = String(g.template || '').trim();
+    if (!ALLOWED_MOD_GAME_TEMPLATES.has(template)) {
+      throw createModError(
+        MOD_ERROR_CODES.ERR_MOD_SCHEMA,
+        `Unsupported game template '${template}' on '${id}' (allowed: ${[...ALLOWED_MOD_GAME_TEMPLATES].join(', ')})`
+      );
+    }
+    const rewardJade = Number.isInteger(g.rewardJade) ? g.rewardJade : 0;
+    if (rewardJade < 0 || rewardJade > 30) {
+      throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `game(${id}).rewardJade must be an integer between 0 and 30`);
+    }
+    let outcomes = [];
+    if (g.outcomes !== undefined) {
+      if (!Array.isArray(g.outcomes) || g.outcomes.length === 0 || g.outcomes.length > 16) {
+        throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `game(${id}).outcomes must be an array of 1..16 items`);
+      }
+      outcomes = g.outcomes.map((o, idx) => validateLocalizedText(o, `game(${id}).outcomes[${idx}]`));
+    }
+    let prompts = [];
+    if (g.prompts !== undefined) {
+      if (!Array.isArray(g.prompts) || g.prompts.length > 16) {
+        throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `game(${id}).prompts must be an array of <= 16 items`);
+      }
+      prompts = g.prompts.map((p, idx) => {
+        const prompt = validateLocalizedText(p?.prompt, `game(${id}).prompts[${idx}].prompt`);
+        if (!Array.isArray(p?.choices) || p.choices.length < 2 || p.choices.length > 6) {
+          throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `game(${id}).prompts[${idx}].choices must have 2..6 items`);
+        }
+        const choices = p.choices.map((c, ci) => validateLocalizedText(c, `game(${id}).prompts[${idx}].choices[${ci}]`));
+        const answerIndex = Number(p?.answerIndex);
+        if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= choices.length) {
+          throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `game(${id}).prompts[${idx}].answerIndex out of range`);
+        }
+        return { prompt, choices, answerIndex };
+      });
+    }
+    if (template !== 'quiz_scroll' && outcomes.length === 0) {
+      throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `game(${id}) requires at least one outcome`);
+    }
+    if (template === 'quiz_scroll' && prompts.length === 0) {
+      throw createModError(MOD_ERROR_CODES.ERR_MOD_SCHEMA, `quiz_scroll game(${id}) requires at least one prompt`);
+    }
+    normalized.push({ id, title, description, template, rewardJade, outcomes, prompts });
+  }
+  return normalized;
+}
+
 export function resolveSingleModContent(manifest, filesMap) {
   const filePathSet = new Set(manifest.files.map((f) => f.path));
   const caps = new Set(manifest.capabilities);
@@ -524,6 +591,17 @@ export function resolveSingleModContent(manifest, filesMap) {
     avatars = validateAvatarsContent(manifest.id, readJson(manifest.entries.avatars), filePathSet);
   }
 
+  let games = [];
+  if (manifest.entries.games) {
+    if (!caps.has('game.define')) {
+      throw createModError(
+        MOD_ERROR_CODES.ERR_MOD_CAPABILITY_DENIED,
+        `Mod declares entries.games without 'game.define' capability`
+      );
+    }
+    games = validateGamesContent(manifest.id, readJson(manifest.entries.games));
+  }
+
   return {
     zones: world.zones,
     objects: world.objects,
@@ -531,6 +609,7 @@ export function resolveSingleModContent(manifest, filesMap) {
     quests,
     dialogues,
     avatars,
+    games,
     summary: {
       zones: world.zones.length,
       objects: world.objects.length,
@@ -538,6 +617,7 @@ export function resolveSingleModContent(manifest, filesMap) {
       quests: quests.length,
       dialogues: dialogues.length,
       avatars: avatars.length,
+      ...(games.length > 0 ? { games: games.length } : {}),
     },
   };
 }
