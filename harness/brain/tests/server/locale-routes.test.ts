@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Readable } from 'node:stream';
+import '../../src/composition/bootstrap.js';
 import { handleSessionRoutes } from '../../src/server/routes/session-routes.js';
 import stateManager from '../../src/infra/state/index.js';
 import promptBook from '../../src/prompts/index.js';
