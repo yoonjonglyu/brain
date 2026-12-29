@@ -6,7 +6,9 @@ import outputInterceptor from '../../guards/output-interceptor.js';
 import pathGuard from '../../guards/path-guard.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
 import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
 import envSanitizer from '../../core/sandbox/env-sanitizer.js';
+import sandboxManager from '../../core/sandbox/sandbox-manager.js';
 
 export interface TaskLogEntry {
   time: string;
@@ -94,6 +96,26 @@ export const shell = {
       const cwd = pathGuard.getWorkspaceRoot();
       const taskId = `task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const waitLimit = isDaemon ? 500 : Math.max(500, Number(waitMsBeforeAsync) || 10000);
+
+      // 3. Opt-in sandbox shell routing (default host-jail / configured docker or cloud driver)
+      const enforceSandbox =
+        !isDaemon &&
+        (config.get('sandbox.enforceShell', false) === true || process.env.BRAIN_SANDBOX_SHELL === 'true');
+      if (enforceSandbox) {
+        const res = await sandboxManager.execute(command, {
+          cwd,
+          timeoutMs: waitLimit,
+          env: envSanitizer.sanitize(),
+        });
+        if (res.success && (res.exitCode === 0 || res.exitCode === null)) {
+          return res.stdout || res.stderr || 'Command executed successfully (no output).';
+        }
+        const details = [res.stdout?.trim(), res.stderr?.trim(), res.error?.trim()].filter(Boolean).join('\n');
+        if (res.exitCode === null && res.error) {
+          return `Execution Error: ${details}`;
+        }
+        return `Error (Exit Code ${res.exitCode ?? 1}): ${details || 'Command exited with non-zero status.'}`;
+      }
 
       return new Promise<string>((resolve) => {
         let stdoutBuffer = '';

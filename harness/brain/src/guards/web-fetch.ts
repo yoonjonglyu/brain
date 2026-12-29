@@ -6,6 +6,7 @@ import http from 'http';
 import url from 'url';
 import logger from '../infra/log/index.js';
 import { assertSafePublicUrl, createSsrfSafeLookup } from './ssrf-guard.js';
+import { assertEgressAllowed } from './egress-guard.js';
 
 /**
  * Strips scripts, styles, and tags from an HTML string and converts it into readable text/Markdown.
@@ -70,6 +71,7 @@ export async function fetchUrlContentAsync(
   logger.info(`[WebSkill] Fetching content from: ${actualUrl}`);
   try {
     await assertSafePublicUrl(actualUrl);
+    assertEgressAllowed(actualUrl);
   } catch (ssrfErr: any) {
     return {
       url: actualUrl,

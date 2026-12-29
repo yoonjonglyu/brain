@@ -20,12 +20,17 @@ import proprioceptionMonitor, {
   formatResourceSummaryLine,
 } from '../infra/telemetry/index.js';
 import { inspectRuntimeDependencies, formatRuntimeDependenciesLines } from '../infra/runtime-deps.js';
+import {
+  writeIntegrityLockfile,
+  verifyHarnessIntegrity,
+  formatIntegrityReport,
+} from '../guards/integrity-lock.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const doctorHandler: SlashCommandHandler = {
   name: 'doctor',
   aliases: ['diagnostics'],
-  description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status (/doctor [--fix])',
+  description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status (/doctor [--fix|--lock-integrity|--verify-integrity])',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const flags: Record<string, any> = (ctx as any)?.flags || {};
@@ -34,6 +39,31 @@ export const doctorHandler: SlashCommandHandler = {
       Boolean(flags.fix) ||
       args.some((a) => a.toLowerCase() === '--fix' || a.toLowerCase() === 'fix') ||
       rawTokens.some((t) => t.toLowerCase() === '--fix');
+    const lockIntegrity =
+      Boolean(flags['lock-integrity']) ||
+      args.some((a) => a.toLowerCase() === '--lock-integrity') ||
+      rawTokens.some((t) => t.toLowerCase() === '--lock-integrity');
+    const verifyIntegrity =
+      Boolean(flags['verify-integrity']) ||
+      args.some((a) => a.toLowerCase() === '--verify-integrity') ||
+      rawTokens.some((t) => t.toLowerCase() === '--verify-integrity');
+
+    if (lockIntegrity || verifyIntegrity) {
+      const wsRoot = pathGuard.getWorkspaceRoot();
+      const out: string[] = ['🔐 [Brain Harness Integrity]'];
+      if (lockIntegrity) {
+        const res = writeIntegrityLockfile({ workspaceRoot: wsRoot });
+        out.push(
+          `✅ Recorded ${Object.keys(res.lockfile.entries).length} SHA-256 digest(s) to ${res.lockfilePath}`
+        );
+      }
+      if (verifyIntegrity || lockIntegrity) {
+        const report = verifyHarnessIntegrity({ workspaceRoot: wsRoot });
+        out.push(formatIntegrityReport(report));
+      }
+      return { output: out.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
+    }
+
     const lines: string[] = [];
     lines.push(`🩺 [Brain Diagnostics & Doctor Report${fixMode ? ' — Auto-Fix Mode' : ''}]\n`);
 

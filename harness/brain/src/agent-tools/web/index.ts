@@ -9,6 +9,7 @@ import url from 'url';
 import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
 import { assertSafePublicUrl, createSsrfSafeLookup } from '../../guards/ssrf-guard.js';
+import { assertEgressAllowed } from '../../guards/egress-guard.js';
 import { cleanHtml, fetchUrlContentAsync } from '../../guards/web-fetch.js';
 import { registerWebEnrichHooks } from '../../models/runtime-hooks.js';
 
@@ -112,6 +113,7 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string, red
 
   try {
     await assertSafePublicUrl(fileUrl);
+    assertEgressAllowed(fileUrl);
   } catch (ssrfErr: any) {
     return { success: false, status: 403, error: ssrfErr.message };
   }

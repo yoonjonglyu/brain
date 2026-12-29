@@ -6,6 +6,8 @@ import { createRequire } from 'module';
 import { pathToFileURL } from 'url';
 import logger from '../infra/log/index.js';
 import PATHS from '../infra/paths.js';
+import config from '../infra/config/index.js';
+import { verifyPluginDirIntegrity } from '../guards/integrity-lock.js';
 import { ensureDir, writeTextAtomic } from '../infra/fs-utils.js';
 import { kernelCommandRegistry as commandRegistry } from '../kernel/command-registry.js';
 import { defaultToolPipeline } from '../core/middleware/index.js';
@@ -97,6 +99,15 @@ export class PluginLoader {
     if (!fs.existsSync(pluginDir)) return null;
 
     const resolvedDir = path.resolve(pluginDir);
+    if (config.get('security.integrity.enforcePlugins', false) === true) {
+      const check = verifyPluginDirIntegrity(resolvedDir);
+      if (!check.ok) {
+        const msg = `Integrity lock check blocked plugin ${resolvedDir}: ${check.reason}`;
+        logger.error(`[PluginLoader] ${msg}`);
+        this._recordError(resolvedDir, msg);
+        return null;
+      }
+    }
     const manifestPath = path.join(resolvedDir, 'plugin.json');
     const skillManifestPath = path.join(resolvedDir, 'skill.json');
 
