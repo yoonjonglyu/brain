@@ -1,0 +1,235 @@
+/* apps/yongyeon/src/renderers/web-play/style.css */
+/* Aesthetic: 월백 청자 (Moonlit Paper & Celadon Ink) + Claude Duet calm hierarchy */
+
+:root {
+  --bg: #f3f5f1;
+  --bg-accent: #e7ede8;
+  --surface: #ffffff;
+  --surface-soft: #eef2ee;
+  --border: #d5ded8;
+  --ink: #132229;
+  --muted: #5a7078;
+  --celadon: #1a6b78;
+  --celadon-soft: rgba(26, 107, 120, 0.11);
+  --working: #2b6cb0;
+  --working-soft: rgba(43, 108, 176, 0.12);
+  --amber: #b97014;
+  --amber-soft: rgba(197, 123, 26, 0.13);
+  --emerald: #1f7452;
+  --emerald-soft: rgba(33, 122, 87, 0.12);
+  --danger: #b83b3b;
+  --danger-soft: rgba(184, 59, 59, 0.12);
+  --shadow: 0 10px 30px rgba(19, 34, 41, 0.06);
+  --radius: 16px;
+  --serif: "Batang", "Georgia", "Noto Serif KR", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif;
+}
+
+[data-theme="night"] {
+  --bg: #081217;
+  --bg-accent: #0f212a;
+  --surface: #112129;
+  --surface-soft: #172b35;
+  --border: rgba(130, 188, 200, 0.2);
+  --ink: #eaf4f4;
+  --muted: #8fb0ba;
+  --celadon: #56cfe1;
+  --celadon-soft: rgba(86, 207, 225, 0.14);
+  --working: #63b3ed;
+  --working-soft: rgba(99, 179, 237, 0.15);
+  --amber: #f6b94e;
+  --amber-soft: rgba(246, 185, 78, 0.16);
+  --emerald: #57cc99;
+  --emerald-soft: rgba(87, 204, 153, 0.15);
+  --danger: #fc8181;
+  --danger-soft: rgba(252, 129, 129, 0.15);
+  --shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: radial-gradient(circle at 20% 0%, var(--bg-accent) 0%, var(--bg) 65%);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--celadon);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(10px);
+  z-index: 20;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: contain;
+  background: var(--celadon-soft);
+  padding: 2px;
+}
+.brand h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.brand .hanja { font-size: 13px; color: var(--celadon); font-weight: 500; margin-left: 3px; }
+.subtitle { margin: 0; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+.primary-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.nav-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.nav-tab:hover { color: var(--ink); }
+.nav-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(19, 34, 41, 0.08);
+}
+
+.nav-badge {
+  background: var(--amber);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.hud-actions { display: flex; align-items: center; gap: 8px; }
+.pill {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pill.live { color: var(--emerald); border-color: var(--emerald); background: var(--emerald-soft); }
+.pill.mirror { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); }
+
+.btn-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  transition: background 0.15s ease;
+}
+.btn-icon:hover { background: var(--surface-soft); }
+.btn-icon.active { background: var(--celadon-soft); border-color: var(--celadon); }
+
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 7px 13px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+.btn:hover { background: var(--surface-soft); }
+.btn:active { transform: translateY(1px); }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.btn-ghost { background: transparent; }
+.btn-primary {
+  background: var(--celadon);
+  border-color: var(--celadon);
+  color: #fff;
+  font-weight: 600;
+}
+.btn-primary:hover { filter: brightness(1.06); background: var(--celadon); }
+.btn-amber { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); font-weight: 600; }
+.btn-danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+
+.main-container {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.view { display: none; height: 100%; overflow-y: auto; }
+.view.active { display: flex; flex-direction: column; }
+
+/* ── Status Badges (Claude Duet style) ───────────────────────── */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge-working {
+  background: linear-gradient(90deg, var(--working-soft) 0%, rgba(43, 108, 176, 0.28) 50%, var(--working-soft) 100%);
+  background-size: 200% 100%;
+  color: var(--working);
+  animation: shimmer 2.2s infinite linear;
+}
+.badge-needs-input { background: var(--amber-soft); color: var(--amber); }
+.badge-ready { background: var(--emerald-soft); color: var(--emerald); }
+.badge-rejected { background: var(--danger-soft); color: var(--danger); }
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
