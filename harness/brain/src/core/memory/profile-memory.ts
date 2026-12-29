@@ -11,34 +11,38 @@ import config from '../../infra/config/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
-import { runWithAbortTimeout } from '../../infra/async-utils.js';
 import type { ProfileContextSnapshot } from '../../protocol/renderers.js';
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
-import {
-  bufferToFloat32,
-  cosineSimilarity,
-  embedTextAsync,
-  float32ToBuffer,
-  isEmbeddingConfigured,
-  toFloat32Array,
-} from './vector-index.js';
-import modelManager from '../../models/index.js';
 import { tokenizeMemoryQuery, scoreMemoryText } from './profile-memory-scoring.js';
 import {
   buildStoredProfileSummary,
   createDefaultProfileRecord,
   initProfileMemorySchema,
-  mergeProfileRecords,
   rowToMemoryAtom,
   type StoredProfileSummary,
 } from './profile-memory-schema.js';
 import {
   assembleMicroHeaderSnapshot,
-  fuseSemanticAndLexicalAtoms,
-  scoreLexicalAtomCandidate,
   searchProfileRecordFields,
   type MicroHeaderSnapshotOptions,
 } from './profile-memory-snapshot.js';
+import {
+  deleteAtomInDb,
+  indexAtomEmbeddingInDb,
+  listOpenCommitmentsInDb,
+  queryAtomsInDb,
+  queryAtomsSemanticInDb,
+  resolveAtomInDb,
+  setAtomVectorInDb,
+  syncAtomFtsInDb,
+  upsertAtomInDb,
+} from './profile-memory-atoms.js';
+import {
+  autoCompactProfileAsyncOp,
+  autoCompactProfileSyncOp,
+  exportProfileSnapshotOp,
+  importProfileSnapshotOp,
+} from './profile-memory-compaction.js';
 import type {
   MemoryAtomKind,
   MemoryAtomStatus,
@@ -60,8 +64,6 @@ export type {
   ProfileRelationalState,
   ProfileMemoryRecord,
 };
-
-const getModelManager = () => modelManager;
 
 export class ProfileMemoryManager {
   private static readonly AUTO_COMPACT_COOLDOWN_MS = 5 * 60 * 1000;
@@ -293,176 +295,43 @@ export class ProfileMemoryManager {
     return rowToMemoryAtom(row);
   }
 
+  private _atomCtx() {
+    return {
+      getDb: () => this._getDb(),
+      isFtsEnabled: () => this._ftsEnabled,
+      nextMonotonicIso: (prevIso?: string) => this._nextMonotonicIso(prevIso),
+      rowToAtom: (row: any) => this._rowToAtom(row),
+      indexAtomEmbeddingAsync: (atomId: string, text?: string) => this.indexAtomEmbeddingAsync(atomId, text),
+      setAtomVector: (atomId: string, scopeId: string, vector: Float32Array | number[], model?: string) =>
+        this.setAtomVector(atomId, scopeId, vector, model),
+      queryAtoms: (
+        scopeIdOrScopes: string | string[],
+        query?: string,
+        options?: { kinds?: MemoryAtomKind[]; status?: MemoryAtomStatus | 'all'; limit?: number; touchRecall?: boolean }
+      ) => this.queryAtoms(scopeIdOrScopes, query, options),
+    };
+  }
+
   private _syncAtomFts(atom: MemoryAtom): void {
-    if (!this._ftsEnabled) return;
-    try {
-      const db = this._getDb();
-      db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(atom.id);
-      if (atom.status === 'active') {
-        db.prepare(
-          'INSERT INTO memory_atoms_fts (atom_id, scope_id, slot_key, content) VALUES (?, ?, ?, ?)'
-        ).run(atom.id, atom.scopeId, atom.slotKey || '', atom.content);
-      }
-    } catch (err: any) {
-      logger.debug(`[ProfileMemory] FTS sync skipped for [${atom.id}]: ${err?.message || err}`);
-    }
+    syncAtomFtsInDb(this._getDb(), this._ftsEnabled, atom);
   }
 
-  /**
-   * Upsert a structured MemoryAtom into SQLite WAL + FTS5.
-   * When slotKey matches an active atom with differing content, automatically marks the old atom 'superseded'.
-   */
   upsertAtom(input: UpsertAtomInput): MemoryAtom {
-    const scopeId = (input.scopeId || 'developer').trim();
-    const cleanContent = (input.content || '').trim().slice(0, 500);
-    if (!cleanContent) {
-      throw new Error('MemoryAtom content is required.');
-    }
-    const kind: MemoryAtomKind = input.kind || 'fact';
-    const slotKey = input.slotKey ? input.slotKey.trim().slice(0, 120) : undefined;
-    const importance = Math.max(1, Math.min(5, Math.round(input.importance ?? 3)));
-    const status: MemoryAtomStatus = input.status || 'active';
-    const emotionTag = input.emotionTag ? input.emotionTag.trim().slice(0, 40) : undefined;
-    let dueAt = input.dueAt ? input.dueAt.trim() : undefined;
-    if (dueAt) {
-      const parsedDueMs = Date.parse(dueAt);
-      if (Number.isFinite(parsedDueMs)) {
-        dueAt = new Date(parsedDueMs).toISOString();
-      }
-    }
-
-    const db = this._getDb();
-
-    // 1. Slot-based contradiction/update check
-    if (slotKey && status === 'active') {
-      const existingRow = db
-        .prepare('SELECT * FROM memory_atoms WHERE scope_id = ? AND slot_key = ? AND status = ? ORDER BY updated_at DESC LIMIT 1')
-        .get(scopeId, slotKey, 'active') as any | undefined;
-
-      if (existingRow) {
-        const now = this._nextMonotonicIso(existingRow.updated_at);
-        if (String(existingRow.content).trim().toLowerCase() === cleanContent.toLowerCase()) {
-          const nextImp = Math.max(existingRow.importance || 3, importance);
-          db.prepare(
-            'UPDATE memory_atoms SET importance = ?, emotion_tag = COALESCE(?, emotion_tag), due_at = COALESCE(?, due_at), updated_at = ? WHERE id = ?'
-          ).run(nextImp, emotionTag || null, dueAt || null, now, existingRow.id);
-          const refreshed = db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(existingRow.id);
-          return this._rowToAtom(refreshed);
-        }
-
-        // Contradictory/updated value for the same slot -> insert new & supersede old
-        const newId = `atm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-        const insertTx = db.transaction(() => {
-          db.prepare(`
-            INSERT INTO memory_atoms (id, scope_id, kind, slot_key, content, status, superseded_by, importance, emotion_tag, due_at, created_at, updated_at, recall_count)
-            VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0)
-          `).run(newId, scopeId, kind, slotKey, cleanContent, 'active', importance, emotionTag || null, dueAt || null, now, now);
-
-          db.prepare('UPDATE memory_atoms SET status = ?, superseded_by = ?, updated_at = ? WHERE id = ?')
-            .run('superseded', newId, now, existingRow.id);
-        });
-        insertTx();
-
-        const created = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(newId));
-        if (this._ftsEnabled) {
-          try {
-            db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(existingRow.id);
-          } catch (_) {}
-          this._syncAtomFts(created);
-        }
-        try {
-          db.prepare('DELETE FROM memory_atom_vectors WHERE atom_id = ?').run(existingRow.id);
-        } catch (_) {}
-        if (isEmbeddingConfigured() && !isTestEnvironment()) {
-          void this.indexAtomEmbeddingAsync(created.id, `${created.slotKey || ''} ${created.content}`).catch(() => {});
-        }
-        return created;
-      }
-    }
-
-    // 2. Content deduplication for slotless active atoms in same scope+kind
-    if (!slotKey && status === 'active') {
-      const dupRow = db
-        .prepare('SELECT * FROM memory_atoms WHERE scope_id = ? AND kind = ? AND lower(content) = lower(?) AND status = ? LIMIT 1')
-        .get(scopeId, kind, cleanContent, 'active') as any | undefined;
-      if (dupRow) {
-        const now = this._nextMonotonicIso(dupRow.updated_at);
-        const nextImp = Math.max(dupRow.importance || 3, importance);
-        db.prepare(
-          'UPDATE memory_atoms SET importance = ?, emotion_tag = COALESCE(?, emotion_tag), due_at = COALESCE(?, due_at), updated_at = ? WHERE id = ?'
-        ).run(nextImp, emotionTag || null, dueAt || null, now, dupRow.id);
-        return this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(dupRow.id));
-      }
-    }
-
-    const now = this._nextMonotonicIso();
-    const newId = `atm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-    db.prepare(`
-      INSERT INTO memory_atoms (id, scope_id, kind, slot_key, content, status, superseded_by, importance, emotion_tag, due_at, created_at, updated_at, recall_count)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0)
-    `).run(newId, scopeId, kind, slotKey || null, cleanContent, status, importance, emotionTag || null, dueAt || null, now, now);
-
-    const created = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(newId));
-    this._syncAtomFts(created);
-    if (status === 'active' && isEmbeddingConfigured() && !isTestEnvironment()) {
-      void this.indexAtomEmbeddingAsync(created.id, `${created.slotKey || ''} ${created.content}`).catch(() => {});
-    }
-    return created;
+    return upsertAtomInDb(this._atomCtx(), input);
   }
 
-  /**
-   * Transition an atom status ('resolved' | 'superseded' | 'active') or remove it from FTS index when resolved/superseded.
-   */
   resolveAtom(atomId: string, status: MemoryAtomStatus = 'resolved'): MemoryAtom | null {
-    if (!atomId) return null;
-    const db = this._getDb();
-    const existing = db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(atomId) as any | undefined;
-    if (!existing) return null;
-    const now = this._nextMonotonicIso(existing.updated_at);
-    db.prepare('UPDATE memory_atoms SET status = ?, updated_at = ? WHERE id = ?').run(status, now, atomId);
-    const updated = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(atomId));
-    this._syncAtomFts(updated);
-    return updated;
+    return resolveAtomInDb(this._atomCtx(), atomId, status);
   }
 
   deleteAtom(atomId: string): boolean {
-    if (!atomId) return false;
-    const db = this._getDb();
-    const res = db.prepare('DELETE FROM memory_atoms WHERE id = ?').run(atomId);
-    if (this._ftsEnabled) {
-      try {
-        db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(atomId);
-      } catch (_) {}
-    }
-    try {
-      db.prepare('DELETE FROM memory_atom_vectors WHERE atom_id = ?').run(atomId);
-    } catch (_) {}
-    return res.changes > 0;
+    return deleteAtomInDb(this._atomCtx(), atomId);
   }
 
   listOpenCommitments(scopeIdOrScopes: string | string[], dueBeforeIso?: string): MemoryAtom[] {
-    const scopes = (Array.isArray(scopeIdOrScopes) ? scopeIdOrScopes : [scopeIdOrScopes])
-      .map((s) => (s || '').trim())
-      .filter(Boolean);
-    if (scopes.length === 0) return [];
-    const db = this._getDb();
-    const placeholders = scopes.map(() => '?').join(',');
-    const params: any[] = [...scopes, 'commitment', 'active'];
-    let sql = `SELECT * FROM memory_atoms WHERE scope_id IN (${placeholders}) AND kind = ? AND status = ?`;
-    if (dueBeforeIso) {
-      const parsedBeforeMs = Date.parse(dueBeforeIso);
-      const normBefore = Number.isFinite(parsedBeforeMs) ? new Date(parsedBeforeMs).toISOString() : dueBeforeIso;
-      sql += ' AND due_at IS NOT NULL AND due_at <= ?';
-      params.push(normBefore);
-    }
-    sql += ' ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at ASC, updated_at DESC LIMIT 20';
-    const rows = db.prepare(sql).all(...params) as any[];
-    return rows.map((r) => this._rowToAtom(r));
+    return listOpenCommitmentsInDb(this._atomCtx(), scopeIdOrScopes, dueBeforeIso);
   }
 
-  /**
-   * Hybrid retrieval across Memoryset scopes: SQLite FTS5 BM25 + Korean/CJK multi-token match + importance + recency decay + due proximity
-   */
   queryAtoms(
     scopeIdOrScopes: string | string[],
     query: string = '',
@@ -473,137 +342,17 @@ export class ProfileMemoryManager {
       touchRecall?: boolean;
     } = {}
   ): MemoryAtom[] {
-    const scopes = Array.from(new Set(
-      (Array.isArray(scopeIdOrScopes) ? scopeIdOrScopes : [scopeIdOrScopes])
-        .map((s) => (s || '').trim())
-        .filter(Boolean)
-    ));
-    if (scopes.length === 0) return [];
-
-    const db = this._getDb();
-    const q = (query || '').trim().toLowerCase();
-    const tokens = this._tokenizeQuery(q);
-    const limit = Math.max(1, Math.min(100, options.limit ?? 10));
-    const statusFilter = options.status || 'active';
-
-    // 1. Optional FTS5 BM25 lookup
-    const ftsScores = new Map<string, number>();
-    if (this._ftsEnabled && q && (statusFilter === 'active' || statusFilter === 'all')) {
-      const ftsTerms = tokens
-        .map((t) => t.replace(/["*:^()\-]/g, '').trim())
-        .filter((t) => t.length >= 2)
-        .slice(0, 8);
-      if (ftsTerms.length > 0) {
-        const matchExpr = ftsTerms.map((t) => `"${t}"`).join(' OR ');
-        const scopePlaceholders = scopes.map(() => '?').join(',');
-        try {
-          const ftsRows = db.prepare(`
-            SELECT atom_id, bm25(memory_atoms_fts) AS rank
-            FROM memory_atoms_fts
-            WHERE scope_id IN (${scopePlaceholders}) AND memory_atoms_fts MATCH ?
-            ORDER BY rank ASC
-            LIMIT 60
-          `).all(...scopes, matchExpr) as Array<{ atom_id: string; rank: number }>;
-          for (const fr of ftsRows) {
-            const rawRank = typeof fr.rank === 'number' ? fr.rank : -1;
-            const norm = 1 / (1 + Math.exp(rawRank)); // more negative bm25 -> closer to 1.0
-            ftsScores.set(fr.atom_id, Math.max(0.35, norm));
-          }
-        } catch (ftsQueryErr: any) {
-          logger.debug(`[ProfileMemory] FTS5 query skipped: ${ftsQueryErr?.message || ftsQueryErr}`);
-        }
-      }
-    }
-
-    // 2. Fetch scope candidates with optional kind/status filters
-    const scopePlaceholders = scopes.map(() => '?').join(',');
-    const params: any[] = [...scopes];
-    let sql = `SELECT * FROM memory_atoms WHERE scope_id IN (${scopePlaceholders})`;
-    if (statusFilter !== 'all') {
-      sql += ' AND status = ?';
-      params.push(statusFilter);
-    }
-    if (Array.isArray(options.kinds) && options.kinds.length > 0) {
-      const kindPlaceholders = options.kinds.map(() => '?').join(',');
-      sql += ` AND kind IN (${kindPlaceholders})`;
-      params.push(...options.kinds);
-    }
-    sql += ' ORDER BY importance DESC, updated_at DESC LIMIT 200';
-
-    const rows = db.prepare(sql).all(...params) as any[];
-    const nowMs = Date.now();
-    const scored: Array<{ atom: MemoryAtom; score: number }> = [];
-
-    for (const row of rows) {
-      const atom = this._rowToAtom(row);
-      const totalScore = scoreLexicalAtomCandidate(atom, q, tokens, ftsScores.get(atom.id) || 0, nowMs);
-      if (totalScore !== null) {
-        scored.push({ atom, score: totalScore });
-      }
-    }
-
-    scored.sort((a, b) => (b.score - a.score) || b.atom.updatedAt.localeCompare(a.atom.updatedAt));
-    const selected = scored.slice(0, limit).map((s) => s.atom);
-
-    if (options.touchRecall !== false && selected.length > 0) {
-      const recallTs = new Date().toISOString();
-      const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
-      const tx = db.transaction((items: MemoryAtom[]) => {
-        for (const item of items) {
-          stmt.run(recallTs, item.id);
-          item.recallCount += 1;
-          item.lastRecalledAt = recallTs;
-        }
-      });
-      try {
-        tx(selected);
-      } catch (_) {}
-    }
-
-    return selected;
+    return queryAtomsInDb(this._atomCtx(), scopeIdOrScopes, query, options);
   }
 
-  /**
-   * Store a dense float32 vector embedding for a MemoryAtom inside SQLite BLOB storage.
-   */
   setAtomVector(atomId: string, scopeId: string, vector: Float32Array | number[], model: string = 'custom'): void {
-    const f32 = toFloat32Array(vector);
-    if (!atomId || f32.length === 0) return;
-    const db = this._getDb();
-    const buf = float32ToBuffer(f32);
-    const now = new Date().toISOString();
-    db.prepare(`
-      INSERT INTO memory_atom_vectors (atom_id, scope_id, model, dims, vector, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(atom_id) DO UPDATE SET
-        scope_id = excluded.scope_id,
-        model = excluded.model,
-        dims = excluded.dims,
-        vector = excluded.vector,
-        updated_at = excluded.updated_at
-    `).run(atomId, (scopeId || 'developer').trim(), model, f32.length, buf, now);
+    setAtomVectorInDb(this._atomCtx(), atomId, scopeId, vector, model);
   }
 
-  /**
-   * Asynchronously embed a MemoryAtom using configured provider or custom embedder and index its vector.
-   */
   async indexAtomEmbeddingAsync(atomId: string, text?: string): Promise<boolean> {
-    if (!atomId) return false;
-    const db = this._getDb();
-    const row = db.prepare('SELECT id, scope_id, slot_key, content FROM memory_atoms WHERE id = ?').get(atomId) as any | undefined;
-    if (!row) return false;
-    const payload = (text || `${row.slot_key || ''} ${row.content || ''}`).trim();
-    if (!payload) return false;
-    const embedded = await embedTextAsync(payload);
-    if (!embedded) return false;
-    this.setAtomVector(row.id, row.scope_id, embedded.vector, embedded.model);
-    return true;
+    return indexAtomEmbeddingInDb(this._atomCtx(), atomId, text);
   }
 
-  /**
-   * Semantic + Lexical Reciprocal Rank Fusion (RRF) search over structured MemoryAtoms.
-   * Gracefully falls back to lexical FTS5/CJK `queryAtoms()` when no vectors or embedder are present.
-   */
   async queryAtomsSemanticAsync(
     scopeIdOrScopes: string | string[],
     query: string = '',
@@ -613,170 +362,38 @@ export class ProfileMemoryManager {
       limit?: number;
       touchRecall?: boolean;
       queryVector?: Float32Array | number[];
-      queryVectorModel?: string; // Matches stored embedding space; defaults to custom for raw vectors.
+      queryVectorModel?: string;
     } = {}
   ): Promise<MemoryAtom[]> {
-    const cleanQuery = (query || '').trim();
-    const limit = Math.max(1, Math.min(100, options.limit ?? 10));
-    if (!cleanQuery && !options.queryVector) {
-      return this.queryAtoms(scopeIdOrScopes, '', options);
-    }
-
-    const scopes = Array.from(new Set(
-      (Array.isArray(scopeIdOrScopes) ? scopeIdOrScopes : [scopeIdOrScopes])
-        .map((s) => (s || '').trim())
-        .filter(Boolean)
-    ));
-    if (scopes.length === 0) return [];
-
-    const db = this._getDb();
-    const lexicalHits = cleanQuery
-      ? this.queryAtoms(scopes, cleanQuery, { ...options, limit: 40, touchRecall: false })
-      : [];
-
-    const scopePlaceholders = scopes.map(() => '?').join(',');
-    const vecRows = db.prepare(
-      `SELECT v.atom_id, v.vector, v.model FROM memory_atom_vectors v WHERE v.scope_id IN (${scopePlaceholders})`
-    ).all(...scopes) as Array<{ atom_id: string; vector: Buffer; model: string }>;
-
-    if (vecRows.length === 0) {
-      return lexicalHits.slice(0, limit);
-    }
-
-    let qVec: Float32Array | null = options.queryVector ? toFloat32Array(options.queryVector) : null;
-    let queryModel = options.queryVector ? options.queryVectorModel || 'custom' : null;
-    if (!qVec && cleanQuery) {
-      const embedded = await embedTextAsync(cleanQuery);
-      if (embedded) { qVec = embedded.vector; queryModel = embedded.model; }
-    }
-
-    if (!qVec || qVec.length === 0) {
-      return this.queryAtoms(scopes, cleanQuery, options);
-    }
-
-    // Score vector matches for atoms matching status & kind filters
-    const statusFilter = options.status || 'active';
-    const candidateParams: any[] = [...scopes];
-    let candidateSql = `SELECT * FROM memory_atoms WHERE scope_id IN (${scopePlaceholders})`;
-    if (statusFilter !== 'all') {
-      candidateSql += ' AND status = ?';
-      candidateParams.push(statusFilter);
-    }
-    if (Array.isArray(options.kinds) && options.kinds.length > 0) {
-      const kp = options.kinds.map(() => '?').join(',');
-      candidateSql += ` AND kind IN (${kp})`;
-      candidateParams.push(...options.kinds);
-    }
-    const candidateRows = db.prepare(candidateSql).all(...candidateParams) as any[];
-    const candidateMap = new Map<string, MemoryAtom>();
-    for (const r of candidateRows) {
-      candidateMap.set(r.id, this._rowToAtom(r));
-    }
-
-    const vectorScored: Array<{ atom: MemoryAtom; sim: number }> = [];
-    for (const vr of vecRows) {
-      // Different provider/model spaces are never comparable, even with equal dimensions.
-      // Legacy unqualified cloud vectors remain stored and can be reindexed explicitly.
-      if (vr.model !== queryModel) continue;
-      const atom = candidateMap.get(vr.atom_id);
-      if (!atom) continue;
-      const vec = bufferToFloat32(vr.vector);
-      const sim = cosineSimilarity(qVec, vec);
-      if (sim >= 0.25) {
-        vectorScored.push({ atom, sim });
-      }
-    }
-    vectorScored.sort((a, b) => b.sim - a.sim);
-
-    const selected = fuseSemanticAndLexicalAtoms(lexicalHits, vectorScored, candidateMap, limit);
-
-    if (options.touchRecall !== false && selected.length > 0) {
-      const recallTs = new Date().toISOString();
-      const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
-      const tx = db.transaction((items: MemoryAtom[]) => {
-        for (const item of items) {
-          stmt.run(recallTs, item.id);
-          item.recallCount += 1;
-          item.lastRecalledAt = recallTs;
-        }
-      });
-      try {
-        tx(selected);
-      } catch (_) {}
-    }
-
-    return selected;
+    return queryAtomsSemanticInDb(this._atomCtx(), scopeIdOrScopes, query, options);
   }
 
-  /**
-   * Export self-state snapshot (ProfileMemoryRecord + all scope MemoryAtoms) for GrokBot-style portable backup
-   */
   exportSnapshot(profileId: string): ProfileSnapshot {
-    const cleanId = (profileId || 'developer').trim();
-    const memoryRecord = this.load(cleanId);
-    const atoms = this.queryAtoms(cleanId, '', { status: 'all', limit: 200, touchRecall: false });
-    return {
-      version: PACKAGE_VERSION,
-      profileId: cleanId,
-      exportedAt: new Date().toISOString(),
-      memoryRecord: JSON.parse(JSON.stringify(memoryRecord)),
-      atoms,
-    };
+    return exportProfileSnapshotOp(
+      {
+        load: (id) => this.load(id),
+        queryAtoms: (s, q, o) => this.queryAtoms(s, q, o),
+      },
+      profileId
+    );
   }
 
-  /**
-   * Restore or merge a previously exported self-state snapshot into SQLite WAL
-   */
   importSnapshot(snapshot: ProfileSnapshot, options: { merge?: boolean; targetProfileId?: string } = {}): {
     profileId: string;
     importedAtoms: number;
   } {
-    if (!snapshot || !snapshot.memoryRecord) {
-      throw new Error('Invalid snapshot payload: memoryRecord is required.');
-    }
-    const targetId = (options.targetProfileId || snapshot.profileId || snapshot.memoryRecord.profileId || 'developer').trim();
-    const db = this._getDb();
-
-    if (!options.merge) {
-      const existing = db.prepare('SELECT id FROM memory_atoms WHERE scope_id = ?').all(targetId) as Array<{ id: string }>;
-      db.prepare('DELETE FROM memory_atoms WHERE scope_id = ?').run(targetId);
-      try {
-        db.prepare('DELETE FROM memory_atom_vectors WHERE scope_id = ?').run(targetId);
-      } catch (_) {}
-      if (this._ftsEnabled && existing.length > 0) {
-        const delFts = db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?');
-        for (const r of existing) {
-          try { delFts.run(r.id); } catch (_) {}
-        }
-      }
-      const nextRec: ProfileMemoryRecord = {
-        ...snapshot.memoryRecord,
-        profileId: targetId,
-      };
-      this.save(targetId, nextRec);
-    } else {
-      const current = this.load(targetId);
-      this.save(targetId, mergeProfileRecords(current, snapshot.memoryRecord));
-    }
-
-    let importedAtoms = 0;
-    const rawAtoms = Array.isArray(snapshot.atoms) ? snapshot.atoms : [];
-    for (const atm of rawAtoms) {
-      if (!atm || !atm.content || atm.status === 'superseded') continue;
-      this.upsertAtom({
-        scopeId: targetId,
-        kind: atm.kind || 'fact',
-        slotKey: atm.slotKey,
-        content: atm.content,
-        importance: atm.importance,
-        emotionTag: atm.emotionTag,
-        dueAt: atm.dueAt,
-        status: atm.status || 'active',
-      });
-      importedAtoms++;
-    }
-
-    return { profileId: targetId, importedAtoms };
+    return importProfileSnapshotOp(
+      {
+        getDb: () => this._getDb(),
+        isFtsEnabled: () => this._ftsEnabled,
+        load: (id) => this.load(id),
+        save: (id, rec) => this.save(id, rec),
+        queryAtoms: (s, q, o) => this.queryAtoms(s, q, o),
+        upsertAtom: (input) => this.upsertAtom(input),
+      },
+      snapshot,
+      options
+    );
   }
 
   /**
@@ -964,97 +581,24 @@ export class ProfileMemoryManager {
     });
   }
 
-  /**
-   * Episode auto-compaction: replace older episodes with a rollup summary
-   */
   autoCompact(profileId: string, maxEpisodes: number = 15): void {
-    const record = this.load(profileId);
-    if (record.episodes.length <= maxEpisodes) return;
-
-    const keptEpisodes = record.episodes.slice(0, maxEpisodes);
-    const olderEpisodes = record.episodes.slice(maxEpisodes);
-
-    const rollupSummary = `[Rollup ${olderEpisodes.length} past tasks]: ` +
-      olderEpisodes.map((e) => e.summary.slice(0, 40)).join('; ').slice(0, 200);
-
-    if (!Array.isArray(record.archivedRollups)) record.archivedRollups = [];
-    record.archivedRollups.unshift(rollupSummary);
-    if (record.archivedRollups.length > 5) record.archivedRollups.pop();
-
-    record.episodes = keptEpisodes;
-    this.save(profileId, record);
-    logger.info(`[ProfileMemory] Auto-compacted ${olderEpisodes.length} older episodes for profile '${profileId}'.`);
+    autoCompactProfileSyncOp({ load: (id) => this.load(id), save: (id, rec) => this.save(id, rec) }, profileId, maxEpisodes);
   }
 
-  /**
-   * Episode async semantic compaction: compress older episodes into a milestone summary via LLM.
-   * Guarded by an in-flight lock and a cooldown window to prevent redundant concurrent/rapid LLM bursts.
-   */
   async autoCompactAsync(profileId: string, maxEpisodes: number = 15, options?: { force?: boolean }): Promise<void> {
-    if (this._compactingProfiles.has(profileId)) return;
-
-    const record = this.load(profileId);
-    if (record.episodes.length <= maxEpisodes) return;
-
-    const now = Date.now();
-    const lastCompacted = this._lastCompactedAt.get(profileId) || 0;
-    const isBurstBacklog = record.episodes.length > maxEpisodes + 10;
-    if (!options?.force && !isBurstBacklog && lastCompacted > 0 && now - lastCompacted < ProfileMemoryManager.AUTO_COMPACT_COOLDOWN_MS) {
-      return;
-    }
-
-    this._compactingProfiles.add(profileId);
-    const keptEpisodes = record.episodes.slice(0, maxEpisodes);
-    const olderEpisodes = record.episodes.slice(maxEpisodes);
-
-    try {
-      const modelMgr = getModelManager();
-      if (modelMgr && typeof modelMgr.generate === 'function') {
-        const episodesList = olderEpisodes
-          .map((e, idx) => `${idx + 1}. [${e.timestamp}] ${e.summary}`)
-          .join('\n');
-        const prompt = `Summarize these completed past episodes into a single concise milestone sentence (under 120 characters) describing the cumulative accomplishments:\n${episodesList}`;
-
-        const rollupTimeoutMs = config.get('memory.rollupTimeoutMs', 10000);
-        const res = await runWithAbortTimeout(
-          (signal) => modelMgr.generate(prompt, {
-            system: 'You are an autobiographical memory synthesizer. Distill past work into a concise milestone statement.',
-            sessionId: `profile-rollup:${profileId}`,
-            signal,
-          }),
-          rollupTimeoutMs,
-          `Rollup timed out after ${rollupTimeoutMs}ms`
-        );
-
-        const summaryText = (res as any)?.text || (typeof res === 'string' ? res : '');
-        if (summaryText && summaryText.trim().length > 5) {
-          // Reload latest record in case new episodes arrived while LLM compaction was awaiting
-          const latest = this.load(profileId);
-          const newlyAddedCount = Math.max(0, latest.episodes.length - record.episodes.length);
-          const preservedEpisodes = newlyAddedCount > 0
-            ? [...latest.episodes.slice(0, newlyAddedCount), ...keptEpisodes].slice(0, maxEpisodes + newlyAddedCount)
-            : keptEpisodes;
-          const rollupSummary = `[Milestone Rollup ${olderEpisodes.length} tasks]: ${summaryText.trim().slice(0, 150)}`;
-          if (!Array.isArray(latest.archivedRollups)) latest.archivedRollups = [];
-          latest.archivedRollups.unshift(rollupSummary);
-          if (latest.archivedRollups.length > 5) latest.archivedRollups.pop();
-
-          latest.episodes = preservedEpisodes;
-          this.save(profileId, latest);
-          this._lastCompactedAt.set(profileId, Date.now());
-          logger.info(`[ProfileMemory] Generatively auto-compacted ${olderEpisodes.length} older episodes for '${profileId}'.`);
-          return;
-        }
-      }
-    } catch (err: any) {
-      logger.debug(`[ProfileMemory] Generative autoCompact notice: ${err.message}. Using deterministic fallback.`);
-    } finally {
-      this._compactingProfiles.delete(profileId);
-    }
-
-    // Fallback: deterministic slicing rollup
-    this.autoCompact(profileId, maxEpisodes);
-    this._lastCompactedAt.set(profileId, Date.now());
+    await autoCompactProfileAsyncOp(
+      {
+        load: (id) => this.load(id),
+        save: (id, rec) => this.save(id, rec),
+        autoCompact: (id, max) => this.autoCompact(id, max),
+        compactingProfiles: this._compactingProfiles,
+        lastCompactedAt: this._lastCompactedAt,
+        cooldownMs: ProfileMemoryManager.AUTO_COMPACT_COOLDOWN_MS,
+      },
+      profileId,
+      maxEpisodes,
+      options
+    );
   }
 
   /**

@@ -1,3 +1,4 @@
+import '../../src/composition/bootstrap.js';
 import { runDesktopOperation } from '../../src/modules/desktop/operation-context.js';
 // tests/skills/desktop-computer-use.test.ts
 // Comprehensive verification suite for App-Agnostic Multimodal Vision Pipeline,
