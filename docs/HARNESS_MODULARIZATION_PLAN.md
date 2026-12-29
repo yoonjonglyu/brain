@@ -81,3 +81,17 @@
 3. `npx tsx harness/brain/tests/core/invariants.test.ts` (Invariant #1–#6 통과)
 4. 영향 범위 테스트 (`test:infra` / `test:server` / `test:core` / `test:context` / `test:memory`)
 5. 정적 점검: `FILE_CYCLES=0`, 대상 디렉터리 상호 의존 쌍 감소 및 `dist/src/server/web/` 파리티 유지
+
+---
+
+## 5. Phase 1 완료 실측 결과 (`2026-12-29`)
+
+| 지표 | Phase 1 전 | Phase 1 후 |
+| :--- | ---: | ---: |
+| 총 소스 파일 (`harness/brain/src/`) | 399개 | **401개** (`kernel/contracts/prompt.ts`, `kernel/command-registry.ts` 추가) |
+| 파일 단위 순환 참조 (`FILE_CYCLES`) | 0건 | **0건** |
+| 디렉터리 상호 의존 쌍 (`DIR_MUTUAL_PAIRS`) | **8쌍** | **4쌍** (`commands↔wizards`, `commands↔plugins`, `core↔prompts`, `commands↔core` 제거) |
+| 잔여 상호 의존 쌍 | - | `agent-tools↔core`, `agent-tools↔modules`, `composition↔server`, `core↔harness` |
+| 검증 결과 | - | `build` PASS · `invariants` **#1–#6 PASS** · `harness-runner` PASS · `routing-profiles` **5/5** · `slash-flags` **6/6** · `vendor-sync` **6/6** · `test:context` **4/4** · `test:infra` **3/3** |
+
+- **적용 전략:** `kernelCommandRegistry` (Layer-0 공유 백킹 스토어) + `CommandRegistry(backing)` 위임, `PromptBookContract` (Layer-0 구조 인터페이스), `core/engine/slash-commands.ts`의 정적/동적 `commands` 역방향 결합 완전 제거 (테스트 `invariants`, `harness-runner`, `routing-profiles`, `slash-flags`, `vendor-sync`에 명시적 부트스트랩/커맨드 등록 반영).
