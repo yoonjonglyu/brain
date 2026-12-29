@@ -6,7 +6,8 @@
     <a href="../../README.ko.md">Brain 루트</a> ·
     <a href="../../docs/YONGYEON_ARCHITECTURE.md">아키텍처 설계서</a> ·
     <a href="../../docs/YONGYEON_VIRTUAL_OFFICE.md">버추얼 오피스</a> ·
-    <a href="#aria-live-studio">Aria Live Studio</a>
+    <a href="#aria-live-studio">Aria Live Studio</a> ·
+    <a href="./CHANGELOG.md">CHANGELOG</a>
   </p>
   <img src="../website/public/yongyeon-sanctuary-3d.png" alt="용연(龍淵) 1인칭 3D 수묵 성역" width="100%" />
 </div>
@@ -92,8 +93,8 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
   - **공동작업 포모도로 & 청옥 보상 루프 (`⏱️` · `💎`)**: `5m / 25m / 50m` 집중 세션(집중 오라 + 아리아 작업 모션), 완주·협업·촬영 보상 **청옥 포인트(`localStorage` 영속)**, 칭호 성장, 6종 해금 상점(벚꽃 꽃잎·별빛 등불·황금 말차·오로라 필터·축포 스타버스트·수호자 칭호), 버튜버 응원 리액션 파티클 레이어를 제공합니다.
   - **인월드 공간 화이트보드 (`📋`)**: 3D/2D 어디서나 팀원·외부 에이전트 실시간 작업과 협업 현황을 보고 스티키 노트를 붙일 수 있습니다(`SQLite` `world_meta` 영구 저장).
   - **신사 내 통합 방송 부스 (`🎙️` 또는 Radial 휠 `라이브`)**: 탭 전환이나 iframe 없이 3D 신사 안에서 바로 아리아 클로즈업 ON AIR 프레이밍, 실시간 청옥 카운터, 마이크 말하기(STT → 즉시 응답·립싱크), 음성 응답 토글, 퀵 응원 리액션, `↗ OBS (/live?obs=1)` 바로가기를 사용합니다.
-  - **팀원·외부 에이전트 8종 LLM 모에화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 3종(`📚 Claude`, `🎧 Codex(GPT)`, `✦ Gemini`)과 오픈 웨이트 5종(`🐋 DeepSeek`, `🦙 Llama`, `📜 Qwen`, `🌬️ Mistral`, `💎 Gemma`)을 다운로드 없이 자동 매칭·즉시 렌더링합니다(`agent-avatars.js`). 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), CC0 VRM 프리셋 원클릭 생성(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
-  - **인게임 그래픽 · 아바타 설정 패널 (`⚙️`)**: 원본 VRM 퀄리티를 떨어뜨리지 않으면서 로컬 사양에 맞춰 직접 선택할 수 있도록 4단계 그래픽 품질 프리셋(`저사양 / 균형 / 고화질 / 울트라`), 실시간 그림자·입자 토글, `FPS · 드로우콜 HUD`, VRChat식 3D 아바타 표시 정책(`전원 풀 VRM` · `아리아 VRM + 동료 치비` · `전원 3D 치비`), **동료 8종 아키타입 원클릭 옷장**을 제공합니다.
+  - **팀원·외부 에이전트 9종 LLM 모에화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 4종(`📚 Claude`, `🎧 Codex(GPT)`, `✦ Gemini`, `Grok`)과 오픈 웨이트 5종(`🐋 DeepSeek`, `🦙 Llama`, `📜 Qwen`, `🌬️ Mistral`, `💎 Gemma`)을 다운로드 없이 자동 매칭·즉시 렌더링합니다(`agent-avatars.js`). 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), VRM 프리셋 원클릭 생성(기존 CC0 베이스 및 Grok CC BY 4.0 완성 모델)(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
+  - **인게임 그래픽 · 아바타 설정 패널 (`⚙️`)**: 원본 VRM 퀄리티를 떨어뜨리지 않으면서 로컬 사양에 맞춰 직접 선택할 수 있도록 4단계 그래픽 품질 프리셋(`저사양 / 균형 / 고화질 / 울트라`), 실시간 그림자·입자 토글, `FPS · 드로우콜 HUD`, VRChat식 3D 아바타 표시 정책(`전원 풀 VRM` · `아리아 VRM + 동료 치비` · `전원 3D 치비`), **동료 9종 아키타입 원클릭 옷장**을 제공합니다.
   - **공간 네임플레이트 · 근접 상호작용(`[E]`) · 인월드 빠른 채팅**: 화면을 벗어나지 않고 바로 이동·대화·감정 표현.
 - **`아리아 라이브` (`/live` 및 `/live?obs=1`)**: `📺 OBS 오버레이` 모드(`chroma_green` 자동 전환 + 좌상단 `LIVE` 티커 + 하단 자막/립싱크 파형)와 `📋 OBS URL` 원클릭 복사를 지원합니다. 음성 입출력(STT `ko-KR`/`en-US`, 브라우저 로컬 TTS, Windows SAPI, Edge Neural 영어 음성 `en-US-AriaNeural`/`en-US-JennyNeural`, Gemini TTS 연기 프롬프트)이 KO/EN 언어에 맞춰 자동 연동되며 각 음성 엔진의 실시간 사용 가능 여부 배지가 표시됩니다.
 - **`동행 피드`**: 시간대별 신사 브리핑 카드, 첫 실행 **빠른 시작 체크리스트**(Brain 연결·팀원 소환·아바타/음성 점검), 인라인 HITL 승인 게이트, 이중 입력 컴포저.
@@ -185,7 +186,7 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 
 ## 모드 플랫폼 (P0–P3 · 선언형 `.yymod` 실플레이 · 무료/유료 카탈로그 Mock)
 
-용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 5테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`, `mod_entitlements`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD), 그리고 **P3 로컬 카탈로그·권한 엔진**(`catalog.js`, `/api/mods/catalog*`, SKU↔digest 분리 HMAC-SHA256 만료형 티켓, 멱등 잠금 해제/환불, 비파괴 환불 세이브 보존, 오프라인 시뮬레이션)을 제공합니다. 공식 무료 확장 모드(`examples/mods/moon-garden` v0.2.0, CC0-1.0 · 북동쪽 3구역·소품 8·NPC 3·퀘스트 3), 공식 무료 아바타 팩(`examples/mods/ai-companions`, `ryuislabs.ai-companions.free`, CC0-1.0 · Gemini 02 포함), 그리고 공식 프리미엄 Mock 확장 모드(`examples/mods/jade-academy` v1.1.0, `Commercial-All-Rights-Reserved` · 북서쪽 3구역·소품 9·NPC 3·퀘스트 3)가 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
+용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 5테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`, `mod_entitlements`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD), 그리고 **P3 로컬 카탈로그·권한 엔진**(`catalog.js`, `/api/mods/catalog*`, SKU↔digest 분리 HMAC-SHA256 만료형 티켓, 멱등 잠금 해제/환불, 비파괴 환불 세이브 보존, 오프라인 시뮬레이션)을 제공합니다. 공식 무료 확장 모드(`examples/mods/moon-garden` v0.2.0, CC0-1.0 · 북동쪽 3구역·소품 8·NPC 3·퀘스트 3), 공식 무료 아바타 팩(`examples/mods/ai-companions`, `ryuislabs.ai-companions.free` v1.2.0, CC BY 4.0 · GPT/Codex·Claude·Grok·DeepSeek·Gemini 5종 포함), 그리고 공식 프리미엄 Mock 확장 모드(`examples/mods/jade-academy` v1.1.0, `Commercial-All-Rights-Reserved` · 북서쪽 3구역·소품 9·NPC 3·퀘스트 3)가 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
 
 ```bash
 # 새 크리에이터 모드 스캐폴딩 (가이드: apps/yongyeon/docs/MOD_CREATOR_GUIDE.md)

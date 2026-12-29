@@ -53,7 +53,7 @@ my-tea-house/
 3. `content/avatars.json`에 항목을 추가합니다.
    - `"archetype"` **생략**: 좌측 모드 HUD에서 착용 시 메인(Aria) 아바타를 교체합니다.
    - `"archetype"` **지정** (예: `"gemini"`, `"claude"`, `"codex"`): Aria를 건드리지 않고 해당 AI 에이전트 슬롯을 교체합니다. (`all_vrm` 정책 기준 우선순위: `개별 업로드 > 활성 모드 archetype > 기본 VRoid 프리셋`)
-4. 공식 무료 아바타 팩 예시: `apps/yongyeon/examples/mods/ai-companions` (`ryuislabs.ai-companions.free`, CC0-1.0, `Gemini 02` 포함).
+4. 공식 무료 아바타 팩 예시: `apps/yongyeon/examples/mods/ai-companions` (`ryuislabs.ai-companions.free` v1.2.0, CC BY 4.0, GPT/Codex·Claude·Grok·DeepSeek·Gemini VRM 5종 포함).
 
 ## 5. 플랫폼 중립성 및 보안 규칙
 
