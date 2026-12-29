@@ -1,6 +1,7 @@
 // src/commands/council.ts
 // Multi-Profile Collaboration & Worktree Handoff Slash Command: /council
 
+import { t } from '../infra/i18n/index.js';
 import councilOrchestrator from '../modules/council/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -46,9 +47,9 @@ export const councilHandler: SlashCommandHandler = {
     if (!topic) {
       return {
         output:
-          `=== 🏛️ Multi-Profile Council Orchestrator ===\n` +
-          `Aliases: /roundtable, /collab | Available profiles: /profile list\n` +
-          `Usage:\n` +
+          `${t('cmd.council.header')}\n` +
+          `${t('cmd.council.aliases')}\n` +
+          `${t('cmd.council.usage')}\n` +
           `  • Engineering Handoff (architect → developer → reviewer):\n` +
           `      /council Implement rate-limit backoff helper --worktree\n` +
           `  • Custom Roundtable Debate / Group Chat:\n` +
@@ -66,19 +67,19 @@ export const councilHandler: SlashCommandHandler = {
 
     const formattedTurns = result.turns
       .map(
-        (t) =>
-          `### [${t.stage.toUpperCase()}] ${t.profileName} (${t.profileId}) · ${(t.durationMs / 1000).toFixed(1)}s\n${t.output}`
+        (turn) =>
+          `### [${turn.stage.toUpperCase()}] ${turn.profileName} (${turn.profileId}) · ${(turn.durationMs / 1000).toFixed(1)}s\n${turn.output}`
       )
       .join('\n\n---\n\n');
 
     const wtFooter = result.worktreeBranch
-      ? `\n\n🌿 Isolated Worktree Branch: \`${result.worktreeBranch}\` (review with \`/worktree diff ${result.worktreeBranch}\` or \`/worktree merge ${result.worktreeBranch}\`)`
+      ? `\n\n${t('cmd.council.wtFooter', { branch: result.worktreeBranch })}`
       : '';
 
     return {
       output:
-        `=== 🏛️ Council (${result.mode}) [${result.profiles.join(' → ')}] ===\n` +
-        `Topic: ${result.topic}\n\n` +
+        `${t('cmd.council.runHeader', { mode: result.mode, profiles: result.profiles.join(' → ') })}\n` +
+        `${t('cmd.council.topic', { topic: result.topic })}\n\n` +
         `${formattedTurns}${wtFooter}`,
       stats: { apiCalls: result.turns.length, tokens: 0 },
     };

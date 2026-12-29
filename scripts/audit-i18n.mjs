@@ -170,7 +170,8 @@ function auditHarness() {
   }
 
   const cmdDir = path.join(ROOT, 'harness/brain/src/commands');
-  const excluded = new Set(['index.ts', 'types.ts', 'registry.ts', 'locale-messages.ts']);
+  // ingest.ts is a pure alias delegator to memory.ts with no output strings of its own.
+  const excluded = new Set(['index.ts', 'types.ts', 'registry.ts', 'locale-messages.ts', 'ingest.ts']);
   const commandsWithI18n = [];
   const commandsRawOnly = [];
   if (fs.existsSync(cmdDir)) {

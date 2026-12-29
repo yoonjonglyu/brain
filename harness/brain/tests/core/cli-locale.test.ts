@@ -101,3 +101,82 @@ test('Phase 1A core status, doctor, receipt, identity, budget, approval, sandbox
   assert.match(ko.sandbox, /\/sandbox driver <host-jail\|docker\|cloud>/);
   assert.match(ko.workspace, /\/workspace reset/);
 });
+
+test('Phase 1B remaining CLI commands localize cleanly with EN/KO parity and preserved tokens', async () => {
+  const backupHandler = commandRegistry.get('backup')!;
+  const updateHandler = commandRegistry.get('update')!;
+  const logsHandler = commandRegistry.get('logs')!;
+  const desktopHandler = commandRegistry.get('desktop')!;
+  const rsiHandler = commandRegistry.get('rsi')!;
+  const pluginHandler = commandRegistry.get('plugin')!;
+  const skillsHandler = commandRegistry.get('skills')!;
+  const councilHandler = commandRegistry.get('council')!;
+  const memoryHandler = commandRegistry.get('memory')!;
+  const dollHandler = commandRegistry.get('doll')!;
+  const tasksHandler = commandRegistry.get('tasks')!;
+  const cronHandler = commandRegistry.get('cron')!;
+
+  const sessionCtx = (rawInput: string) => ({ rawInput, session: { sessionId: 'locale-test-1b', context: {}, history: [] } }) as any;
+
+  const [en, ko] = await Promise.all((['en', 'ko'] as const).map((locale) => withLocale(locale, async () => {
+    const backup = await backupHandler.execute(['help'], sessionCtx('/backup help'));
+    const update = await updateHandler.execute(['help'], sessionCtx('/update help'));
+    const logs = await logsHandler.execute([], sessionCtx('/logs'));
+    const desktop = await desktopHandler.execute(['help'], sessionCtx('/desktop help'));
+    const rsi = await rsiHandler.execute(['help'], sessionCtx('/rsi help'));
+    const plugin = await pluginHandler.execute(['catalog'], sessionCtx('/plugin catalog'));
+    const skills = await skillsHandler.execute([], sessionCtx('/skills'));
+    const council = await councilHandler.execute([], sessionCtx('/council'));
+    const memory = await memoryHandler.execute([], sessionCtx('/memory'));
+    const doll = await dollHandler.execute(['help'], sessionCtx('/doll help'));
+    const tasks = await tasksHandler.execute([], sessionCtx('/tasks'));
+    const cron = await cronHandler.execute([], sessionCtx('/cron'));
+    assert.ok(backup && update && logs && desktop && rsi && plugin && skills && council && memory && doll && tasks && cron);
+    return {
+      backup: backup.output,
+      update: update.output,
+      logs: logs.output,
+      desktop: desktop.output,
+      rsi: rsi.output,
+      plugin: plugin.output,
+      skills: skills.output,
+      council: council.output,
+      memory: memory.output,
+      doll: doll.output,
+      tasks: tasks.output,
+      cron: cron.output,
+    };
+  })));
+
+  assert.match(en.backup, /Brain Backup & Storage Commands/);
+  assert.match(ko.backup, /Brain 백업 및 저장소 명령/);
+  assert.match(en.update, /Brain Update & Sync Guide/);
+  assert.match(ko.update, /Brain 업데이트 및 동기화 가이드/);
+  assert.match(en.logs, /Brain Data Directory & Log Status/);
+  assert.match(ko.logs, /Brain 데이터 디렉터리 및 로그 현황/);
+  assert.match(en.desktop, /Remote Desktop Cockpit/);
+  assert.match(ko.desktop, /원격 데스크톱 콕핏/);
+  assert.match(en.rsi, /Brain RSI Command Guide/);
+  assert.match(ko.rsi, /Brain RSI 명령 가이드/);
+  assert.match(en.plugin, /Official Brain Plugin Catalog/);
+  assert.match(ko.plugin, /공식 Brain 플러그인 카탈로그/);
+  assert.match(en.skills, /Brain Skill Ecosystem/);
+  assert.match(ko.skills, /Brain 스킬 생태계/);
+  assert.match(en.council, /Multi-Profile Council Orchestrator/);
+  assert.match(ko.council, /멀티 프로파일 카운슬 오케스트레이터/);
+  assert.match(en.memory, /Brain Long-Term Memory/);
+  assert.match(ko.memory, /Brain 장기 기억/);
+  assert.match(en.doll, /Doll Autonomous Identity Commands/);
+  assert.match(ko.doll, /Doll 자율 정체성 명령/);
+  assert.match(en.tasks, /24\/7 Assistant Task Queue/);
+  assert.match(ko.tasks, /24\/7 자율 비서 작업 큐/);
+  assert.match(en.cron, /24\/7 Scheduled Cronjobs/);
+  assert.match(ko.cron, /24\/7 예약 크론잡/);
+
+  // Command tokens preserved verbatim in Korean mode
+  assert.match(ko.backup, /\/backup verify <path>/);
+  assert.match(ko.update, /\/update apply/);
+  assert.match(ko.desktop, /\/desktop resources/);
+  assert.match(ko.plugin, /\/plugin install all/);
+  assert.match(ko.doll, /\/doll init/);
+});

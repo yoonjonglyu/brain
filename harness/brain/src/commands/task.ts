@@ -2,6 +2,7 @@
 // Task & Automation Slash Commands: /tasks, /task, /briefing, /cron, /goal, /project
 // HITL approval commands (/approve, /reject, /yolo) are modularized in ./approval.ts.
 
+import { t } from '../infra/i18n/index.js';
 import assistant, { projectOrchestrator } from '../modules/tasks/index.js';
 import { isValidCron, getNextCronOccurrence, formatNextRun } from '../infra/cron-utils.js';
 import pathGuard from '../guards/path-guard.js';
@@ -19,18 +20,18 @@ export const tasksHandler: SlashCommandHandler = {
     const filterStatus = args[0] ? args[0].toLowerCase() : null;
     if (filterStatus && !validStatuses.has(filterStatus)) {
       return {
-        output: `❌ Unknown task status filter '${args[0]}'. Valid filters: all, pending, running, completed, failed, cancelled.`,
+        output: t('cmd.task.badFilter', { filter: args[0] }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     const allTasks = assistant.listTasks(filterStatus && filterStatus !== 'all' ? { status: filterStatus as any } : {});
     const list = allTasks.slice(0, 15);
-    const rows = list.map((t: any) => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
+    const rows = list.map((taskItem: any) => `• [${taskItem.status.toUpperCase()}] (${taskItem.priority}) ${taskItem.title}\n   └ ID: ${taskItem.id}`).join('\n');
     return {
-      output: `=== 24/7 Assistant Task Queue${filterStatus ? ` (${filterStatus})` : ''} ===\n` +
-        `• Worker Status: ${status.workerRunning ? '🟢 Running' : '⚪ Idle'}\n` +
-        `• Pending: ${status.pending} | Running: ${status.running} | Completed: ${status.completed} | Failed: ${status.failed}\n\n` +
-        `[Task List (${list.length} of ${allTasks.length} shown)]\n${rows || 'No tasks in this status.'}\n\n` +
+      output: `${t('cmd.task.queueHeader', { suffix: filterStatus ? ` (${filterStatus})` : '' })}\n` +
+        `${t('cmd.task.workerState', { state: status.workerRunning ? t('cmd.task.workerRunning') : t('cmd.task.workerIdle') })}\n` +
+        `${t('cmd.task.queueCounts', { pending: status.pending, running: status.running, completed: status.completed, failed: status.failed })}\n\n` +
+        `${t('cmd.task.listSubheader', { shown: list.length, total: allTasks.length })}\n${rows || t('cmd.task.listEmpty')}\n\n` +
         `Commands: /task <title> | <prompt> [--wt] | /task status <id> | /task run <id> | /task cancel <id> | /task delete <id> | /task clear`,
       stats: { apiCalls: 0, tokens: 0 },
     };
@@ -62,12 +63,12 @@ export const taskHandler: SlashCommandHandler = {
       const task = assistant.getTask(targetId);
       if (!task) {
         return {
-          output: `❌ Task [${targetId}] not found. (Check list with /tasks)`,
+          output: t('cmd.task.notFound', { id: targetId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const lines = [
-        `=== 📋 Task Details [${task.id}] ===`,
+        t('cmd.task.detailsHeader', { id: task.id }),
         `• Title: ${task.title}`,
         `• Status: ${task.status.toUpperCase()}${task.metadata?.interrupted ? ' (⚠️ Awaiting HITL approval)' : ''}`,
         `• Priority: ${task.priority} | Profile: ${task.profileId}`,
@@ -99,13 +100,13 @@ export const taskHandler: SlashCommandHandler = {
       const task = assistant.getTask(targetId);
       if (!task) {
         return {
-          output: `❌ Task [${targetId}] not found. (Check list with /tasks)`,
+          output: t('cmd.task.notFound', { id: targetId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       if (task.status === 'running') {
         return {
-          output: `⚠️ Task [${task.id}] ("${task.title}") is already running.`,
+          output: t('cmd.task.alreadyRunning', { id: task.id, title: task.title }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -119,7 +120,7 @@ export const taskHandler: SlashCommandHandler = {
       assistant.store.saveTask(task);
       const execRes = await assistant.executeTask(task);
       return {
-        output: `🚀 [Immediate Task Execution Complete] [${task.id}] "${task.title}" (Status: ${task.status.toUpperCase()})\n\n${execRes?.output || task.error || '(No output)'}`,
+        output: `${t('cmd.task.runDone', { id: task.id, title: task.title, status: task.status.toUpperCase() })}\n\n${execRes?.output || task.error || '(No output)'}`,
         stats: execRes?.stats || { apiCalls: 0, tokens: 0 },
       };
     }
@@ -135,12 +136,12 @@ export const taskHandler: SlashCommandHandler = {
       const task = assistant.cancelTask(targetId, args.slice(2).join(' ') || 'Cancelled by user request');
       if (task) {
         return {
-          output: `🛑 [Task Cancelled] Task [${task.id}] ("${task.title}") has been stopped and cancelled.`,
+          output: t('cmd.task.cancelled', { id: task.id, title: task.title }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
         return {
-          output: `❌ Task [${targetId}] not found. (Check list with /tasks)`,
+          output: t('cmd.task.notFound', { id: targetId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -157,12 +158,12 @@ export const taskHandler: SlashCommandHandler = {
       const deleted = assistant.deleteTask(targetId);
       if (deleted) {
         return {
-          output: `🗑️ [Task Deleted] Task [${deleted.id}] ("${deleted.title}") permanently deleted from the queue.`,
+          output: t('cmd.task.deleted', { id: deleted.id, title: deleted.title }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
         return {
-          output: `❌ Task [${targetId}] not found. (Check list with /tasks)`,
+          output: t('cmd.task.notFound', { id: targetId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -171,7 +172,7 @@ export const taskHandler: SlashCommandHandler = {
     if (sub === 'clear' || sub === 'clean' || sub === 'purge') {
       const count = assistant.clearTasks(['completed', 'cancelled', 'failed']);
       return {
-        output: `🧹 [Tasks Cleared] ${count} completed/cancelled/failed tasks removed from the queue.`,
+        output: t('cmd.task.cleared', { count }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -212,7 +213,7 @@ export const taskHandler: SlashCommandHandler = {
     const rest = rawArgs.join(' ').trim();
     if (!rest) {
       return {
-        output: `=== 24/7 Assistant Task Commands ===\n` +
+        output: `${t('cmd.task.helpHeader')}\n` +
           `• Enqueue:    /task <task title> | <prompt> [--wt] (or /task add ...)\n` +
           `• Inspect:    /task status <taskId>\n` +
           `• Run now:    /task run <taskId>\n` +
@@ -240,7 +241,7 @@ export const taskHandler: SlashCommandHandler = {
     });
 
     return {
-      output: `📋 [Assistant Task Queued] Task added to the queue.\n• ID: ${task.id}\n• Title: ${task.title}\n• Profile: ${task.profileId}\n• Priority: ${task.priority}${isolateWorktree ? '\n• Isolation: Isolated git worktree' : ''}\n\nIt will execute autonomously in the background. Status: /tasks | Details: /task status ${task.id} | Cancel: /task cancel ${task.id}`,
+      output: `${t('cmd.task.queued')}\n• ID: ${task.id}\n• Title: ${task.title}\n• Profile: ${task.profileId}\n• Priority: ${task.priority}${isolateWorktree ? '\n• Isolation: Isolated git worktree' : ''}\n\nIt will execute autonomously in the background. Status: /tasks | Details: /task status ${task.id} | Cancel: /task cancel ${task.id}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -296,11 +297,11 @@ export const worktreeHandler: SlashCommandHandler = {
 
     const wts = await worktreeManager.listSubagentWorktrees(process.cwd());
     if (wts.length === 0) {
-      return { output: 'ℹ️ No active isolated worktrees found.', stats: { apiCalls: 0, tokens: 0 } };
+      return { output: t('cmd.worktree.none'), stats: { apiCalls: 0, tokens: 0 } };
     }
     const listStr = wts.map((w, idx) => `[${idx + 1}] ${w.branch}\n   └ Path: ${w.path}\n   └ HEAD: ${w.head.substring(0, 7)}`).join('\n');
     return {
-      output: `=== 🌿 Active Isolated Worktrees ===\n${listStr}\n\nCommands: /worktree diff <branch> | /worktree merge <branch> | /worktree prune <branch>`,
+      output: `${t('cmd.worktree.listHeader')}\n${listStr}\n\nCommands: /worktree diff <branch> | /worktree merge <branch> | /worktree prune <branch>`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -314,13 +315,13 @@ export const briefingHandler: SlashCommandHandler = {
     const briefings = assistant.getBriefings(5);
     if (briefings.length === 0) {
       return {
-        output: `📋 No assistant task briefings recorded.`,
+        output: t('cmd.briefing.empty'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     const list = briefings.map((b: any) => `• [${b.timestamp.slice(11, 19)}] ${b.title} (${b.status}): ${b.summary.slice(0, 120)}... (🪙 ${b.tokens} tokens)`).join('\n');
     return {
-      output: `=== 24/7 Assistant Completion Briefings ===\n${list}`,
+      output: `${t('cmd.briefing.header')}\n${list}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -346,12 +347,12 @@ export const cronHandler: SlashCommandHandler = {
       const removed = assistant.removeCronJob(targetId);
       if (removed) {
         return {
-          output: `🛑 [Cronjob Removed] Cronjob [${removed.id}] ("${removed.title}") has been removed.`,
+          output: t('cmd.cron.removed', { id: removed.id, title: removed.title }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
         return {
-          output: `❌ Cronjob '${targetId}' not found. (Check with /cron list)`,
+          output: `${t('cmd.cron.notFound', { id: targetId })} (/cron list)`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -368,12 +369,12 @@ export const cronHandler: SlashCommandHandler = {
       const paused = assistant.pauseCronJob(targetId);
       if (paused) {
         return {
-          output: `⏸️ [Cronjob Paused] Cronjob [${paused.id}] ("${paused.title}") paused.\nResume with: /cron resume ${paused.id}`,
+          output: `${t('cmd.cron.paused', { id: paused.id, title: paused.title })}\nResume with: /cron resume ${paused.id}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
         return {
-          output: `❌ Cronjob '${targetId}' not found.`,
+          output: t('cmd.cron.notFound', { id: targetId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -390,12 +391,12 @@ export const cronHandler: SlashCommandHandler = {
       const resumed = assistant.resumeCronJob(targetId);
       if (resumed) {
         return {
-          output: `▶️ [Cronjob Resumed] Cronjob [${resumed.id}] ("${resumed.title}") resumed.\nNext scheduled run: ${resumed.scheduledAt}`,
+          output: `${t('cmd.cron.resumed', { id: resumed.id, title: resumed.title })}\nNext scheduled run: ${resumed.scheduledAt}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
         return {
-          output: `❌ Cronjob '${targetId}' not found.`,
+          output: t('cmd.cron.notFound', { id: targetId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -480,7 +481,7 @@ export const cronHandler: SlashCommandHandler = {
         Boolean(gwCtx?.platform) || /^(telegram|slack|discord)-/i.test(session.sessionId || '');
       if (isRemoteGatewaySession && script) {
         return {
-          output: `⛔ Security Policy: Registering arbitrary shell scripts (--script) via remote messenger channels (${gwCtx?.platform || 'gateway'}) is restricted.\nPlease register directly from the local CLI console or use LLM agent mode.`,
+          output: `${t('cmd.cron.remoteScriptBlocked', { platform: gwCtx?.platform || 'gateway' })}\nPlease register directly from the local CLI console or use LLM agent mode.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -501,7 +502,7 @@ export const cronHandler: SlashCommandHandler = {
       const nextRun = getNextCronOccurrence(schedule, new Date(), timezone);
 
       return {
-        output: `⏰ [Cronjob Scheduled] New recurring task registered.\n` +
+        output: `${t('cmd.cron.scheduled')}\n` +
           `• ID: ${task.id}\n` +
           `• Name: ${name}\n` +
           `• Schedule: ${schedule}\n` +
@@ -518,8 +519,7 @@ export const cronHandler: SlashCommandHandler = {
     const jobs = assistant.listCronJobs();
     if (jobs.length === 0) {
       return {
-        output: `=== ⏰ 24/7 Scheduled Cronjobs ===\n` +
-          `No recurring cronjobs scheduled.\n\n` +
+        output: `${t('cmd.cron.emptyHeader')}\n\n` +
           `👉 Example: /cron add "0 8 * * *" "Daily Morning Briefing" --deliver telegram\n` +
           `👉 Commands: /cron add | /cron remove <id> | /cron run <id>`,
         stats: { apiCalls: 0, tokens: 0 },
@@ -540,7 +540,7 @@ export const cronHandler: SlashCommandHandler = {
     }).join('\n\n');
 
     return {
-      output: `=== ⏰ 24/7 Scheduled Cronjobs (${jobs.length} registered) ===\n\n${rows}\n\n` +
+      output: `${t('cmd.cron.listHeader', { count: jobs.length })}\n\n${rows}\n\n` +
         `👉 Schedule: /cron add "<schedule>" <name> [| <prompt>] [--deliver <channel>]\n` +
         `👉 Pause / Resume: /cron pause <id> | /cron resume <id>\n` +
         `👉 Remove / Run: /cron remove <id> | /cron run <id>`,

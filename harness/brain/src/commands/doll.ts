@@ -1,6 +1,7 @@
 // src/commands/doll.ts
 // Single-Harness Autonomous Identity Slash Command: /doll
 
+import { t } from '../infra/i18n/index.js';
 import dollManager from '../modules/dolls/index.js';
 import type { BeliefCategory, DollInteractionDensity, DriveId } from '../modules/dolls/types.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -11,8 +12,8 @@ const VALID_DENSITIES = new Set<DollInteractionDensity>(['quiet', 'milestone', '
 
 export function buildDollHelpText(): string {
   return [
-    '=== 🐉 Doll Autonomous Identity Commands (/doll) ===',
-    'Single-harness autonomous identity plugin (Zero Core Coupling when unmounted).',
+    t('cmd.doll.helpHeader'),
+    t('cmd.doll.helpIntro'),
     '',
     '[Lifecycle & Status]',
     '  • /doll | /doll status           - Show mounted Doll, activity, mood, energy, attachment & daily budget',
@@ -64,7 +65,7 @@ export const dollHandler: SlashCommandHandler = {
       const genome = dollManager.initDefaultDoll({ name });
       return {
         output:
-          `✅ Doll initialized & mounted: **${genome.anchor.name}** (\`${genome.id}\`, v${genome.version})\n` +
+          `${t('cmd.doll.inited', { name: genome.anchor.name, id: genome.id, ver: genome.version })}\n` +
           `• Channel mode: \`${genome.channel.mode}\` | Drives: curiosity, care, craft, order\n` +
           `👉 Inspect: \`/doll status\` · \`/doll export --md\``,
         stats: { apiCalls: 0, tokens: 0 },
@@ -82,8 +83,8 @@ export const dollHandler: SlashCommandHandler = {
       const updated = dollManager.store.setEnabled(snap.genome.id, sub === 'on');
       return {
         output: updated?.enabled
-          ? `🟢 Doll **${updated.anchor.name}** (\`${updated.id}\`) is now MOUNTED across the harness.`
-          : `⚪ Doll **${snap.genome.anchor.name}** (\`${snap.genome.id}\`) is now UNMOUNTED (Zero Core Coupling active).`,
+          ? t('cmd.doll.mounted', { name: updated.anchor.name, id: updated.id })
+          : t('cmd.doll.unmounted', { name: snap.genome.anchor.name, id: snap.genome.id }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -92,7 +93,7 @@ export const dollHandler: SlashCommandHandler = {
       const snap = dollManager.getStatusSnapshot();
       if (!snap.genome || !snap.state) {
         return {
-          output: '⚪ No Doll mounted (`Zero Core Coupling`). Initialize with `/doll init [name]`.',
+          output: t('cmd.doll.notMounted'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -102,7 +103,7 @@ export const dollHandler: SlashCommandHandler = {
       const pendingHitl = snap.beliefs.filter((b) => b.status === 'pending_hitl').length;
       return {
         output:
-          `=== 🤖 Doll Identity Status: ${g.anchor.name} (\`${g.id}\` v${g.version}) ===\n` +
+          `${t('cmd.doll.statusHeader', { name: g.anchor.name, id: g.id, ver: g.version })}\n` +
           `• Mounted: ${g.enabled ? '🟢 YES' : '⚪ NO'} | Channel: \`${g.channel.mode}\`\n` +
           `• Activity: \`${s.activity}\` | Mood: \`${s.mood}\` | Energy: ${s.energy.toFixed(2)} | Attachment: ${s.attachment}/100\n` +
           `• Autonomy Today: ${s.dailyRunsUsed}/${g.autonomy.maxDailyAutonomousRuns} runs · ${s.dailyTokensUsed}/${g.autonomy.dailyTokenBudget} tokens\n` +
@@ -114,35 +115,35 @@ export const dollHandler: SlashCommandHandler = {
 
     if (sub === 'intentions') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
       if (args[1] === 'cancel') {
         const goal = snap.intentions.find(i => i.id === args[2] && (i.status === 'active' || i.status === 'blocked'));
         if (!goal) return { output: 'Open intention not found.', stats: { apiCalls: 0, tokens: 0 } };
         dollManager.store.saveIntention({ ...goal, status: 'cancelled', updatedAt: new Date().toISOString(), nextEligibleAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() });
         return { output: 'Intention cancelled: ' + goal.focus, stats: { apiCalls: 0, tokens: 0 } };
       }
-      return { output: snap.intentions.map(i => '[' + i.status + '] ' + i.id + ' / ' + i.focus + '\n  ' + i.checkpoint + (i.nextAction ? '\n  Next: ' + i.nextAction : '')).join('\n') || 'No intentions yet.', stats: { apiCalls: 0, tokens: 0 } };
+      return { output: snap.intentions.map(i => '[' + i.status + '] ' + i.id + ' / ' + i.focus + '\n  ' + i.checkpoint + (i.nextAction ? '\n  Next: ' + i.nextAction : '')).join('\n') || t('cmd.doll.intentionsEmpty'), stats: { apiCalls: 0, tokens: 0 } };
     }
 
     if (sub === 'traits') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
-      const t = snap.genome.traits;
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
+      const tr = snap.genome.traits;
       return {
         output:
-          `=== 🧬 Trait Vector (${snap.genome.anchor.name} v${snap.genome.version}) ===\n` +
-          `• warmth: ${t.warmth.toFixed(2)}\n` +
-          `• directness: ${t.directness.toFixed(2)}\n` +
-          `• curiosity: ${t.curiosity.toFixed(2)}\n` +
-          `• playfulness: ${t.playfulness.toFixed(2)}\n` +
-          `• initiative: ${t.initiative.toFixed(2)}`,
+          `${t('cmd.doll.traitsHeader', { name: snap.genome.anchor.name, ver: snap.genome.version })}\n` +
+          `• warmth: ${tr.warmth.toFixed(2)}\n` +
+          `• directness: ${tr.directness.toFixed(2)}\n` +
+          `• curiosity: ${tr.curiosity.toFixed(2)}\n` +
+          `• playfulness: ${tr.playfulness.toFixed(2)}\n` +
+          `• initiative: ${tr.initiative.toFixed(2)}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (sub === 'beliefs') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
       if ((args[1] || '').toLowerCase() === 'add') {
         const cat = (args[2] || 'interest').toLowerCase() as BeliefCategory;
         const stmt = args.slice(3).join(' ').trim();
@@ -159,7 +160,7 @@ export const dollHandler: SlashCommandHandler = {
         };
       }
       if (snap.beliefs.length === 0) {
-        return { output: 'No beliefs recorded yet.', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.doll.beliefsEmpty'), stats: { apiCalls: 0, tokens: 0 } };
       }
       return {
         output: snap.beliefs
@@ -171,7 +172,7 @@ export const dollHandler: SlashCommandHandler = {
 
     if (sub === 'drives') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
       const targetDrive = (args[1] || '').toLowerCase() as DriveId;
       if (targetDrive && VALID_DRIVES.has(targetDrive)) {
         const action = (args[2] || '').toLowerCase();
@@ -204,7 +205,7 @@ export const dollHandler: SlashCommandHandler = {
       }
       return {
         output:
-          `=== ⚡ Pluggable Drives (${snap.genome.anchor.name}) ===\n` +
+          `${t('cmd.doll.drivesHeader', { name: snap.genome.anchor.name })}\n` +
           Object.entries(snap.genome.drives)
             .map(([id, cfg]) => `• ${id}: ${cfg.enabled ? 'ON' : 'OFF'} (weight=${cfg.weight.toFixed(2)}, cooldown=${cfg.cooldownMinutes}m)`)
             .join('\n'),
@@ -214,10 +215,10 @@ export const dollHandler: SlashCommandHandler = {
 
     if (sub === 'journal') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
       const limit = parseInt(args[1] || '10', 10) || 10;
       const entries = dollManager.store.listJournal(snap.genome.id, limit);
-      if (entries.length === 0) return { output: 'No journal entries yet.', stats: { apiCalls: 0, tokens: 0 } };
+      if (entries.length === 0) return { output: t('cmd.doll.journalEmpty'), stats: { apiCalls: 0, tokens: 0 } };
       return {
         output: entries
           .map((e) => `• [${e.createdAt.slice(0, 16)}] (${e.driveId}/${e.kind}) ${e.summary}`)
@@ -231,18 +232,18 @@ export const dollHandler: SlashCommandHandler = {
       const res = await dollManager.tickHeartbeatIfDueAsync({ force: true, dryRun });
       if (res.dryRun) {
         return {
-          output: `🔍 [Doll Heartbeat Dry-Run]\n• Drive: ${res.selectedDrive} (score=${res.score})\n• Focus: ${res.focus}\n• Workspace: ${res.workspaceDir}`,
+          output: `${t('cmd.doll.hbDry')}\n• Drive: ${res.selectedDrive} (score=${res.score})\n• Focus: ${res.focus}\n• Workspace: ${res.workspaceDir}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       if (!res.executed) {
         return {
-          output: `⏸️ Heartbeat skipped: ${res.skippedReason || 'not_eligible'}`,
+          output: t('cmd.doll.hbSkipped', { reason: res.skippedReason || 'not_eligible' }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       return {
-        output: `💓 Heartbeat executed (${res.selectedDrive}, tokens=${res.tokensUsed}, shared=${res.sharedWithUser}): ${res.journalEntry?.summary || ''}`,
+        output: t('cmd.doll.hbRan', { drive: res.selectedDrive, tokens: res.tokensUsed, shared: res.sharedWithUser, summary: res.journalEntry?.summary || '' }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -252,10 +253,10 @@ export const dollHandler: SlashCommandHandler = {
       try {
         const res = dollManager.runEvolutionCycle(undefined, { force });
         if (!res.evolved) {
-          return { output: `ℹ️ Evolution skipped: ${res.skippedReason}`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: t('cmd.doll.evolveSkip', { reason: res.skippedReason }), stats: { apiCalls: 0, tokens: 0 } };
         }
         return {
-          output: `🧬 Evolved '${res.dollId}' v${res.fromVersion} -> v${res.toVersion} (snapshot=${res.snapshotId}, promoted=${res.promotedBeliefs.length})`,
+          output: t('cmd.doll.evolveDone', { id: res.dollId, from: res.fromVersion, to: res.toVersion, snap: res.snapshotId, promoted: res.promotedBeliefs.length }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
@@ -265,8 +266,8 @@ export const dollHandler: SlashCommandHandler = {
 
     if (sub === 'history') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
-      if (snap.snapshots.length === 0) return { output: 'No evolution snapshots recorded yet.', stats: { apiCalls: 0, tokens: 0 } };
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
+      if (snap.snapshots.length === 0) return { output: t('cmd.doll.snapshotsEmpty'), stats: { apiCalls: 0, tokens: 0 } };
       return {
         output: snap.snapshots
           .map((s) => `• v${s.version} [${s.id}] (${s.createdAt.slice(0, 19)}, by=${s.approvedBy}): ${s.reason}`)
@@ -279,7 +280,7 @@ export const dollHandler: SlashCommandHandler = {
       const ver = parseInt(args[1] || '', 10);
       const snap = dollManager.getStatusSnapshot();
       if (!snap.genome || !Number.isFinite(ver)) {
-        return { output: 'Usage: /doll rollback <version>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.doll.rollbackUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       const rb = dollManager.evolution.rollback(snap.genome.id, ver);
       return { output: rb.success ? `⏪ ${rb.message}` : `❌ ${rb.message}`, stats: { apiCalls: 0, tokens: 0 } };

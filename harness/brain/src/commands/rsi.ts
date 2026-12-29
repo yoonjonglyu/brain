@@ -1,6 +1,7 @@
 // src/commands/rsi.ts
 // RSI Diagnostics, Boundary Inspection & Isolated Proposal Review Slash Command: /rsi
 
+import { t } from '../infra/i18n/index.js';
 import selfBoundaryGuard from '../guards/rsi-boundary.js';
 import rsiProposalEngine from '../modules/rsi/propose-engine.js';
 import rsiPromotionEngine from '../modules/rsi/promoter.js';
@@ -90,8 +91,8 @@ function truncateAtLineBoundary(text: string, maxChars: number): { text: string;
 
 function buildRsiHelpText(): string {
   return (
-    `=== 🧬 Brain RSI Command Guide ===\n` +
-    `Tip: Use list numbers (e.g., 1) or short ID prefixes instead of typing full proposal IDs.\n\n` +
+    `${t('cmd.rsi.helpHeader')}\n` +
+    `${t('cmd.rsi.helpTip')}\n\n` +
     `• /rsi [status|inspect]                 - Self-diagnostics + numbered actionable proposals\n` +
     `• /rsi list [all|<status>]              - Actionable proposals by default (or 'all' / specific status)\n` +
     `• /rsi diagnoses [open|all|<status>]    - Queued failure-cluster diagnoses awaiting review\n` +
@@ -136,18 +137,18 @@ export const rsiHandler: SlashCommandHandler = {
       const findingsText =
         report.findings.length > 0
           ? report.findings.map((f) => `• [${f.severity.toUpperCase()}] ${f.code} (Tier ${f.suggestedTier}): ${f.summary}`).join('\n')
-          : '• No active anomalies detected.';
+          : t('cmd.rsi.noAnomalies');
 
       const actionableBlock =
         actionable.length > 0
-          ? `\n\nActionable Proposals (${actionable.length}):\n` +
+          ? `\n\n${t('cmd.rsi.actionableHeader', { count: actionable.length })}\n` +
             actionable.map((p, i) => formatProposalRow(p, i)).join('\n\n')
           : '';
 
       return {
         output:
-          `=== 🧬 Brain RSI Self-Diagnostics (${report.status.toUpperCase()}) ===\n` +
-          `• Findings: ${report.findingCount} | Pending Proposals: ${pendingCount}\n\n` +
+          `${t('cmd.rsi.statusHeader', { status: report.status.toUpperCase() })}\n` +
+          `${t('cmd.rsi.statusCounts', { findings: report.findingCount, pending: pendingCount })}\n\n` +
           `${findingsText}${actionableBlock}\n\n` +
           (actionable.length > 0
             ? `👉 Next: /rsi show 1 | /rsi promote 1 | /rsi reject 1 [reason] | /rsi list all | /rsi help`
@@ -168,7 +169,7 @@ export const rsiHandler: SlashCommandHandler = {
       const label = status ? status : 'all';
       if (items.length === 0) {
         return {
-          output: `=== 🧬 RSI Failure-Cluster Diagnoses (${label}) ===\nNo diagnosis items found.`,
+          output: t('cmd.rsi.diagEmpty', { label }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -178,7 +179,7 @@ export const rsiHandler: SlashCommandHandler = {
           `    └ Error: ${d.sampleError.replace(/\r?\n/g, ' ').slice(0, 120)}`
       );
       return {
-        output: `=== 🧬 RSI Failure-Cluster Diagnoses (${label}: ${items.length}) ===\n\n${rows.join('\n\n')}`,
+        output: `${t('cmd.rsi.diagHeader', { label, count: items.length })}\n\n${rows.join('\n\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -202,7 +203,7 @@ export const rsiHandler: SlashCommandHandler = {
         const hiddenCount = allRecent.length - items.length;
         headerLabel = `RSI Actionable Proposals (${items.length})`;
         if (hiddenCount > 0) {
-          footerHint = `\nℹ️ ${hiddenCount} historical proposal(s) hidden — run '/rsi list all' to view.`;
+          footerHint = `\n${t('cmd.rsi.hiddenHint', { count: hiddenCount })}`;
         }
       }
 
@@ -214,7 +215,7 @@ export const rsiHandler: SlashCommandHandler = {
             ? ''
             : ' requiring action';
         return {
-          output: `=== 🧬 ${headerLabel} ===\nNo proposals found${emptySuffix}.${footerHint}`,
+          output: `=== 🧬 ${headerLabel} ===\n${t('cmd.rsi.listEmpty', { suffix: emptySuffix })}${footerHint}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -234,7 +235,7 @@ export const rsiHandler: SlashCommandHandler = {
       const ref = rest.find((a) => !a.startsWith('--')) || '';
       if (!ref) {
         return {
-          output: 'Usage: /rsi show <no|proposalId> [--full]',
+          output: t('cmd.rsi.showUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -269,7 +270,7 @@ export const rsiHandler: SlashCommandHandler = {
       const ref = (args[1] || '').trim();
       if (!ref) {
         return {
-          output: 'Usage: /rsi promote <no|proposalId>',
+          output: t('cmd.rsi.promoteUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -292,7 +293,7 @@ export const rsiHandler: SlashCommandHandler = {
       const ref = (args[1] || '').trim();
       if (!ref) {
         return {
-          output: 'Usage: /rsi reject <no|proposalId> [reason]',
+          output: t('cmd.rsi.rejectUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -321,9 +322,9 @@ export const rsiHandler: SlashCommandHandler = {
       });
       const icon = res.success ? '🔄' : '⚠️';
       const lines = [
-        `${icon} [RSI Update Reconciler] (${res.mode})`,
+        t('cmd.rsi.reconcileHeader', { icon, mode: res.mode }),
         `• Upstream Ref: ${upstreamRef}`,
-        `• Reapplied: ${res.reapplied.length} | Superseded (Auto-Graduated): ${res.superseded.length} | Needs Re-Adapt: ${res.needsReadapt.length}`,
+        t('cmd.rsi.reconcileCounts', { reapplied: res.reapplied.length, superseded: res.superseded.length, needsReadapt: res.needsReadapt.length }),
         `• Summary: ${res.message}`,
       ];
       const totalChanges = res.reapplied.length + res.superseded.length + res.needsReadapt.length;
@@ -340,17 +341,17 @@ export const rsiHandler: SlashCommandHandler = {
       const targetPath = (args[1] || '').trim();
       if (!targetPath) {
         return {
-          output: 'Usage: /rsi boundary <repoRelativeOrAbsPath>',
+          output: t('cmd.rsi.boundaryUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const cls = selfBoundaryGuard.classifyPath(targetPath);
       return {
         output:
-          `🛡️ [RSI Boundary Classification]\n` +
+          `${t('cmd.rsi.boundaryHeader')}\n` +
           `• Path: ${cls.relativePath}\n` +
           `• Tier: Tier ${cls.tier} (${cls.tierLabel})\n` +
-          `• Mutable in RSI: ${cls.mutableInRsi ? 'YES' : 'NO (Immutable Core)'}\n` +
+          `${t('cmd.rsi.boundaryMutable', { val: cls.mutableInRsi ? t('common.yes').toUpperCase() : t('cmd.rsi.immutableCore') })}\n` +
           `• Requires HITL: ${cls.requiresHitl ? 'YES' : 'NO'} | Requires Regression Test: ${cls.requiresRegressionTest ? 'YES' : 'NO'}\n` +
           `• Rule: ${cls.matchedRule}\n` +
           `• Reason: ${cls.reason}`,

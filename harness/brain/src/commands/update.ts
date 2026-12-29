@@ -1,6 +1,7 @@
 // src/commands/update.ts
 // Self-Update & ~/.brain Config/Profile Sync Slash Command: /update [check|apply|sync]
 
+import { t } from '../infra/i18n/index.js';
 import brainUpdater, {
   type ApplyUpdateResult,
   type HomeSyncResult,
@@ -14,17 +15,16 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 function formatCheckResult(res: UpdateCheckResult): string {
   const lines: string[] = [];
-  lines.push('🔄 [Brain Update Status]');
-  lines.push(`• Current Version : v${res.currentVersion}`);
+  lines.push(t('cmd.update.statusHeader'));
+  lines.push(t('cmd.update.currentVer', { ver: res.currentVersion }));
   lines.push(
-    `• Latest Version  : ${res.latestVersion ? `v${res.latestVersion}` : 'Unknown'}${
-      res.remoteCommit && res.localCommit
-        ? ` (local ${res.localCommit} vs remote ${res.remoteCommit})`
-        : ''
-    }`
+    t('cmd.update.latestVer', {
+      ver: res.latestVersion ? `v${res.latestVersion}` : t('common.unknown'),
+      detail: res.remoteCommit && res.localCommit ? ` (local ${res.localCommit} vs remote ${res.remoteCommit})` : '',
+    })
   );
-  lines.push(`• Install Mode    : ${res.installMode}`);
-  lines.push(`• Check Source    : ${res.source}${res.fromCache ? ' (12h cache)' : ''}`);
+  lines.push(t('cmd.update.installMode', { mode: res.installMode }));
+  lines.push(t('cmd.update.source', { source: res.source, cache: res.fromCache ? ' (12h cache)' : '' }));
 
   if (res.gitBranch) {
     lines.push(
@@ -42,14 +42,14 @@ function formatCheckResult(res: UpdateCheckResult): string {
 
   lines.push('');
   if (res.updateAvailable) {
-    lines.push('⬆️  A new Brain update is available!');
-    lines.push('👉 Run `/update apply` (or `brain update apply`) to upgrade runtime + sync `~/.brain`.');
+    lines.push(t('cmd.update.available'));
+    lines.push(t('cmd.update.applyTip'));
     if (res.dirtyWorkingTree) {
-      lines.push('💡 Uncommitted git changes detected — pass `/update apply --stash` to stash/pop automatically.');
+      lines.push(t('cmd.update.stashTip'));
     }
   } else {
-    lines.push('✅ Brain is up to date.');
-    lines.push('👉 Run `/update sync` anytime to merge built-in models/policies/profiles into `~/.brain` without upgrading runtime.');
+    lines.push(t('cmd.update.upToDate'));
+    lines.push(t('cmd.update.syncTip'));
   }
 
   return lines.join('\n');
@@ -57,7 +57,7 @@ function formatCheckResult(res: UpdateCheckResult): string {
 
 function formatSyncResult(sync: HomeSyncResult): string {
   const lines: string[] = [];
-  lines.push('🗂️  [Brain Home Config & Profile Sync]');
+  lines.push(t('cmd.update.syncHeader'));
   lines.push(`• User Home         : ${sync.userHome}`);
   lines.push(`• Models Added      : ${sync.modelsAdded.length > 0 ? sync.modelsAdded.join(', ') : 'None'}`);
   lines.push(`• Endpoints Added   : ${sync.endpointsAdded.length > 0 ? sync.endpointsAdded.join(', ') : 'None'}`);
@@ -87,17 +87,17 @@ function formatSyncResult(sync: HomeSyncResult): string {
 function formatApplyResult(res: ApplyUpdateResult): string {
   const lines: string[] = [];
   const header = res.dryRun
-    ? '🧪 [Brain Self-Update Dry Run]'
+    ? t('cmd.update.applyDry')
     : res.success
-    ? '🎉 [Brain Self-Update Complete]'
-    : '❌ [Brain Self-Update Failed]';
+    ? t('cmd.update.applyOk')
+    : t('cmd.update.applyFail');
   lines.push(header);
   lines.push(`• Install Mode : ${res.installMode}`);
   lines.push(`• Version      : v${res.previousVersion} ➔ v${res.newVersion}`);
 
   if (res.steps.length > 0) {
     lines.push('');
-    lines.push('Steps:');
+    lines.push(t('cmd.update.steps'));
     for (const s of res.steps) {
       const icon = s.status === 'ok' ? '✅' : s.status === 'skipped' ? '⏭️' : '❌';
       lines.push(`  ${icon} ${s.step}${s.detail ? ` — ${s.detail}` : ''}`);
@@ -106,7 +106,7 @@ function formatApplyResult(res: ApplyUpdateResult): string {
 
   if (res.homeSync) {
     lines.push('');
-    lines.push(`• ~/.brain Sync: ${res.homeSync.summary}`);
+    lines.push(t('cmd.update.syncSummary', { summary: res.homeSync.summary }));
   }
   if (res.dependencyReport) {
     lines.push('');
@@ -117,7 +117,7 @@ function formatApplyResult(res: ApplyUpdateResult): string {
     lines.push(`\n❌ Error: ${res.error}`);
   }
   if (res.success && !res.dryRun && res.restartRequired) {
-    lines.push('\n🔁 Note: Restart active CLI/Web/Gateway processes to load the newly built runtime.');
+    lines.push(`\n${t('cmd.update.restartNote')}`);
   }
 
   return lines.join('\n');
@@ -148,14 +148,14 @@ export const updateHandler: SlashCommandHandler = {
     if (sub === 'help' || hasOpt('help', 'h')) {
       return {
         output:
-          `=== 🔄 Brain Update & Sync Guide ===\n` +
-          `  • /update [status]               - View cached update status\n` +
-          `  • /update plan                   - Read-only plan showing running gateway & stale build check\n` +
-          `  • /update check [--force]        - Force live check against git/npm/GitHub\n` +
-          `  • /update sync [--overwrite-builtins] [--no-backup]\n` +
-          `                                   - Config/asset merge ONLY: sync built-in models/policy/profiles into ~/.brain (no pull/build)\n` +
-          `  • /update apply [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]\n` +
-          `                                   - Full upgrade: pull/install latest Brain, rebuild runtime, then run sync`,
+          `${t('cmd.update.helpHeader')}\n` +
+          `${t('cmd.update.helpStatus')}\n` +
+          `${t('cmd.update.helpPlan')}\n` +
+          `${t('cmd.update.helpCheck')}\n` +
+          `${t('cmd.update.helpSync')}\n` +
+          `${t('cmd.update.helpSyncDesc')}\n` +
+          `${t('cmd.update.helpApply')}\n` +
+          t('cmd.update.helpApplyDesc'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

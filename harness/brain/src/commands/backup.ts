@@ -2,6 +2,7 @@
 // Safe Backup, Verification, Storage Stats & Ephemeral Cleanup Slash Command: /backup
 // Destructive operations (restore, reset, uninstall) are restricted to local CLI only.
 
+import { t } from '../infra/i18n/index.js';
 import dataManager, { formatBytes } from '../infra/data-manager.js';
 import {
   ALL_BACKUP_SCOPES,
@@ -14,17 +15,17 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export function buildBackupHelpText(): string {
   return [
-    '=== 💾 Brain Backup & Storage Commands (/backup) ===',
-    'Creates single .tar.gz archives (WAL-safe SQLite snapshots). .env secrets are ALWAYS excluded.',
+    t('cmd.backup.helpHeader'),
+    t('cmd.backup.helpIntro'),
     '',
-    '[Safe Commands (CLI / Telegram / Web)]',
-    '  • /backup | /backup list         - List available .tar.gz backup archives',
-    '  • /backup create [--workspace]   - Create a single backup archive in ~/.brain/backups/',
-    '  • /backup verify <path>          - Verify SHA-256 checksums & SQLite integrity',
-    '  • /backup storage                - Show disk usage breakdown across data categories',
-    '  • /backup clean                  - Clean expired logs & temporary media files',
+    t('cmd.backup.helpSafe'),
+    t('cmd.backup.helpList'),
+    t('cmd.backup.helpCreate'),
+    t('cmd.backup.helpVerify'),
+    t('cmd.backup.helpStorage'),
+    t('cmd.backup.helpClean'),
     '',
-    '[CLI-Only Destructive / Migration Commands]',
+    t('cmd.backup.helpCliOnly'),
     '  • brain backup restore <archive> [--scopes=a,b] [--dry-run] [--remap-paths]',
     '  • brain data reset <scope> [--backup] [--dry-run] [--yes]',
     '  • brain uninstall [--purge-data] [--dry-run]',
@@ -46,7 +47,7 @@ export const backupHandler: SlashCommandHandler = {
     if (sub === 'restore' || sub === 'reset' || sub === 'uninstall') {
       return {
         output:
-          `🛡️ '${sub}' is restricted to local CLI for safety.\n` +
+          `${t('cmd.backup.restricted', { sub })}\n` +
           `• Restore   : \`brain backup restore <archive.tar.gz> [--dry-run] [--remap-paths]\`\n` +
           `• Reset     : \`brain data reset <scope> [--backup] [--dry-run]\`\n` +
           `• Uninstall : \`brain uninstall [--purge-data] [--dry-run]\``,
@@ -72,16 +73,16 @@ export const backupHandler: SlashCommandHandler = {
         });
         return {
           output:
-            `✅ Backup archive created (secrets/.env excluded)\n` +
-            `• File   : \`${res.archivePath}\`\n` +
-            `• Size   : ${formatBytes(res.bytes)} (${res.manifest.files.length} files)\n` +
-            `• Scopes : ${res.manifest.scopes.join(', ')}\n` +
-            `• Verify : \`/backup verify ${res.archivePath}\``,
+            `${t('cmd.backup.created')}\n` +
+            `${t('cmd.backup.file', { path: res.archivePath })}\n` +
+            `${t('cmd.backup.size', { size: formatBytes(res.bytes), count: res.manifest.files.length })}\n` +
+            `${t('cmd.backup.scopes', { scopes: res.manifest.scopes.join(', ') })}\n` +
+            t('cmd.backup.verifyTip', { path: res.archivePath }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
         return {
-          output: `❌ Backup failed: ${err?.message || err}`,
+          output: t('cmd.backup.failed', { error: err?.message || err }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -91,7 +92,7 @@ export const backupHandler: SlashCommandHandler = {
       const items = listBackupArchives();
       if (items.length === 0) {
         return {
-          output: 'ℹ️ No backup archives found in `~/.brain/backups/`. Run `/backup create` to create one.',
+          output: t('cmd.backup.empty'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -99,7 +100,7 @@ export const backupHandler: SlashCommandHandler = {
         (b) => `• \`${b.fileName}\` — ${formatBytes(b.bytes)} (${b.createdAt.slice(0, 19)})`
       );
       return {
-        output: `=== 💾 Brain Backup Archives (${items.length}) ===\n${rows.join('\n')}`,
+        output: `${t('cmd.backup.listHeader', { count: items.length })}\n${rows.join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -107,21 +108,21 @@ export const backupHandler: SlashCommandHandler = {
     if (sub === 'verify') {
       const target = args.slice(1).join(' ').trim();
       if (!target) {
-        return { output: 'Usage: /backup verify <archive-path>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.backup.verifyUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       const res = verifyBackupArchive(target);
       if (res.valid) {
         return {
           output:
-            `✅ Backup archive is valid!\n` +
-            `• Version : v${res.manifest?.brainVersion || '?'} (format v${res.manifest?.formatVersion})\n` +
-            `• Checked : ${res.checkedFiles} files (SHA-256 + SQLite integrity OK)\n` +
-            `• Secrets : excluded`,
+            `${t('cmd.backup.valid')}\n` +
+            `${t('cmd.backup.version', { ver: res.manifest?.brainVersion || '?', fmt: res.manifest?.formatVersion })}\n` +
+            `${t('cmd.backup.checked', { count: res.checkedFiles })}\n` +
+            t('cmd.backup.secretsExcl'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       return {
-        output: `❌ Backup verification failed:\n${res.errors.map((e) => `  • ${e}`).join('\n')}`,
+        output: `${t('cmd.backup.verifyFail')}\n${res.errors.map((e) => `  • ${e}`).join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -132,7 +133,7 @@ export const backupHandler: SlashCommandHandler = {
         ([k, v]) => `  • ${k.padEnd(14)} : ${v.formatted} (${v.fileCount} files)`
       );
       return {
-        output: `=== 💽 Brain Storage Usage (${st.totalFormatted}) ===\nRoot: \`${st.root}\`\n${lines.join('\n')}`,
+        output: `${t('cmd.backup.storageHeader', { total: st.totalFormatted })}\n${t('cmd.backup.storageRoot', { root: st.root })}\n${lines.join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -142,15 +143,15 @@ export const backupHandler: SlashCommandHandler = {
       const mediaRes = dataManager.cleanOldMedia(7, 200);
       return {
         output:
-          `🧹 Cleaned ephemeral files:\n` +
-          `• Logs  : ${logsRes.deletedFiles} files (${logsRes.freedFormatted})\n` +
-          `• Media : ${mediaRes.deletedFiles} files (${mediaRes.freedFormatted})`,
+          `${t('cmd.backup.cleaned')}\n` +
+          `${t('cmd.backup.cleanLogs', { count: logsRes.deletedFiles, freed: logsRes.freedFormatted })}\n` +
+          t('cmd.backup.cleanMedia', { count: mediaRes.deletedFiles, freed: mediaRes.freedFormatted }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     return {
-      output: `❓ Unknown /backup subcommand: '${sub}'\n\n${buildBackupHelpText()}`,
+      output: `${t('cmd.backup.unknown', { sub })}\n\n${buildBackupHelpText()}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

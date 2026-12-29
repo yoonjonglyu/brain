@@ -152,7 +152,7 @@ scripts/audit-i18n.mjs        # Phase 0 (전 워크스페이스 패리티·커�
 | 단계 | 범위 | 완료 기준 (검증 게이트) |
 | :--- | :--- | :--- |
 | **Phase 0 (완료)** | 본 설계서(`docs/I18N_ARCHITECTURE.md`) + 상호 링크 + [`scripts/audit-i18n.mjs`](../scripts/audit-i18n.mjs) (`pnpm run audit:i18n`) | 전 앱 기준선 자동 계측, EN/KO 키 패리티·`{param}`·HTML 태그 검증 동작 |
-| **Phase 1** | Harness `src/infra/i18n/catalogs/` 구축 + 미적용 21개 커맨드(`session`/`/status`·`/info`, `doctor`, `receipt`, `identity`, `memory`, `doll`, `desktop`, `rsi`, `backup`, `update`, `budget`, `plugin`, `skill`, `task`, `council` 등) & `cli/main.ts --help` 전면 전환 | CLI 커맨드 **26/26** 다국어 적용, `cli-locale.test.ts` 확장 통과, `audit:i18n` 통과 |
+| **Phase 1 (완료)** | Harness `src/infra/i18n/catalogs/` (6개 모듈) 구축 + 미적용 21개 커맨드 전체 및 `cli/main.ts --help` 전면 전환 | CLI 커맨드 **25/25** 다국어 적용 (`commandsRawOnly=0`, `ingest.ts`는 순수 alias 위임), `cli-locale.test.ts` 통과, `audit:i18n` 통과 |
 | **Phase 2** | Cockpit `locales/data/` Pure JSON 분할 + `t()=0`인 6개 핵심 뷰(`cockpit-views`, `cockpit-inspector`, `cockpit-rsi`, `resource-monitor`, `companion-ui`, `store`) + `modals-memory/profiles` 전환 + `onLangChange()` 리렌더 | Cockpit 전 뷰·모달 실시간 EN/KO 전환, `static-i18n.js` 신규 셀렉터 **0건** |
 | **Phase 3** | Yongyeon `i18n/{index.js,data/*.json}` 분할 + `brain_locale` 통일(`yongyeon_lang` 자동 이관) + 미적용 24개 파일 전환 | **Yongyeon v2 Play/Work 구조 분리와 합류**, 원시 한국어 하드코딩 대규모 해소 |
 | **Phase 4** | Live Control `web/i18n/` 도입 + Gateway 카탈로그 정리 + Website `brain-site-locale` → `brain_locale` 연동 + `audit:i18n` CI 래칫(ratchet) 잠금 | `pnpm run audit:i18n`을 `test:all`/CI에 편입해 신규 하드코딩 회귀 차단 |

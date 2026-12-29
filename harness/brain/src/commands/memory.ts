@@ -1,6 +1,7 @@
 // src/commands/memory.ts
 // Memory & Reflection Slash Commands: /memory, /memories, /remember, /forget, /chronicle
 
+import { t } from '../infra/i18n/index.js';
 import longTermMemory from '../core/memory/long-term-memory.js';
 import profileMemory, { type MemoryAtomKind } from '../core/memory/profile-memory.js';
 import domainLibrary from '../core/memory/domain-library.js';
@@ -48,8 +49,8 @@ async function executeIngestSubcommand(args: string[], ctx: CommandContext): Pro
   if (!sub || sub === 'status' || sub === 'help') {
     return {
       output:
-        `=== 📥 Knowledge Inbox & Ingestion Pipeline ===\n` +
-        `• Auto-Watch Inbox Directory: ${inboxIngestor.getInboxDir()}\n\n` +
+        `${t('cmd.memory.ingestHeader')}\n` +
+        `${t('cmd.memory.ingestDir', { dir: inboxIngestor.getInboxDir() })}\n\n` +
         `Usage:\n` +
         `  • Scan inbox now:  /memory ingest scan\n` +
         `  • Ingest file:     /memory ingest docs/ARCHITECTURE.md [--domain=devops] [--scope=developer]\n` +
@@ -63,10 +64,10 @@ async function executeIngestSubcommand(args: string[], ctx: CommandContext): Pro
     const summary = await inboxIngestor.scanInboxAsync({ scopeId, moveProcessed: true });
     const lines = summary.files.length > 0
       ? summary.files.map((f) => `  • ${f.file}: ${f.skipped ? 'skipped' : `${f.atomsAdded} atoms`}${f.error ? ` (error: ${f.error})` : ''}`).join('\n')
-      : '  (No pending documents in inbox.)';
+      : t('cmd.memory.ingestEmpty');
     return {
       output:
-        `=== 📂 Inbox Scan Complete ===\n` +
+        `${t('cmd.memory.ingestScanHeader')}\n` +
         `• Directory: ${summary.inboxDir}\n` +
         `• Scanned: ${summary.scanned} | Ingested: ${summary.ingested} | Skipped: ${summary.skipped}\n${lines}`,
       stats: { apiCalls: 0, tokens: 0 },
@@ -80,7 +81,7 @@ async function executeIngestSubcommand(args: string[], ctx: CommandContext): Pro
 
   if (!res.success) {
     return {
-      output: `❌ Ingestion failed (${target}): ${res.error || 'Unknown error'}`,
+      output: t('cmd.memory.ingestFail', { target, error: res.error || t('common.unknown') }),
       stats: { apiCalls: 0, tokens: 0 },
     };
   }
@@ -88,8 +89,8 @@ async function executeIngestSubcommand(args: string[], ctx: CommandContext): Pro
   const preview = res.atoms.map((a, idx) => `  [${idx + 1}] (${a.kind}) ${a.content}`).join('\n');
   return {
     output:
-      `✅ [Knowledge Ingested] ${res.source}\n` +
-      `• Scope: ${res.scopeId} | Domain: ${res.domain} | Atoms Added: ${res.atoms.length} | Domain Lesson: ${res.lessonRecorded ? 'Yes' : 'No'}\n${preview}`,
+      `${t('cmd.memory.ingested', { source: res.source })}\n` +
+      `• Scope: ${res.scopeId} | Domain: ${res.domain} | Atoms Added: ${res.atoms.length} | Domain Lesson: ${res.lessonRecorded ? t('common.yes') : t('common.no')}\n${preview}`,
     stats: { apiCalls: 0, tokens: 0 },
   };
 }
@@ -106,7 +107,7 @@ async function executeChronicleSubcommand(args: string[], ctx: CommandContext): 
     const out = parts.length > 1 ? parts.slice(1).join('|').trim() : undefined;
     if (!ev) {
       return {
-        output: `Usage: /memory chronicle add <event/task> [| <outcome/deliverable>]`,
+        output: t('cmd.memory.chronicleUsage'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -117,7 +118,7 @@ async function executeChronicleSubcommand(args: string[], ctx: CommandContext): 
       significance: 'milestone',
     });
     return {
-      output: `📖 [Agent Chronicle Recorded] Saved to the agent journey log.\n• Event: ${ev}\n• Outcome: ${out || 'Done'} (Mode: ${profileId})`,
+      output: `${t('cmd.memory.chronicleSaved')}\n• Event: ${ev}\n• Outcome: ${out || 'Done'} (Mode: ${profileId})`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   }
@@ -130,10 +131,10 @@ async function executeChronicleSubcommand(args: string[], ctx: CommandContext): 
         const sigTag = ep.significance === 'milestone' ? ' ⭐ [Milestone]' : '';
         return `[${idx + 1}]${sigTag}${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.event}\n   └ Outcome: ${ep.outcome || 'Done'}`;
       }).join('\n\n')
-    : '  (No chronicle entries recorded yet.)';
+    : t('cmd.memory.chronicleEmpty');
 
   return {
-    output: `=== 📖 Agent Chronicle ===\n` +
+    output: `${t('cmd.memory.chronicleHeader')}\n` +
       `• Agent: ${chronicle.agentId}\n` +
       `• Active Profile Mode: ${profileId}\n` +
       `• Total Episodes: ${chronicle.episodes.length}\n\n` +
@@ -220,7 +221,7 @@ export const memoryHandler: SlashCommandHandler = {
           content,
         });
         return {
-          output: `✅ [MemoryAtom Saved] ${atom.id} (${atom.kind}${atom.slotKey ? `:${atom.slotKey}` : ''}) in [${atom.scopeId}]\n• ${atom.content}${atom.dueAt ? ` [due: ${atom.dueAt}]` : ''}`,
+          output: `${t('cmd.memory.atomSaved', { id: atom.id, kind: `${atom.kind}${atom.slotKey ? `:${atom.slotKey}` : ''}`, scope: atom.scopeId })}\n• ${atom.content}${atom.dueAt ? ` [due: ${atom.dueAt}]` : ''}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -233,7 +234,7 @@ export const memoryHandler: SlashCommandHandler = {
         const targetStatus = action === 'supersede' ? 'superseded' : 'resolved';
         const atom = profileMemory.resolveAtom(atomId, targetStatus);
         if (!atom) {
-          return { output: `❌ MemoryAtom '${atomId}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: t('cmd.memory.atomNotFound', { id: atomId }), stats: { apiCalls: 0, tokens: 0 } };
         }
         return {
           output: `✅ [MemoryAtom ${atom.status}] ${atom.id}: ${atom.content}`,
@@ -249,8 +250,8 @@ export const memoryHandler: SlashCommandHandler = {
         const removed = profileMemory.deleteAtom(atomId);
         return {
           output: removed
-            ? `🗑️ [MemoryAtom Deleted] ${atomId}`
-            : `❌ MemoryAtom '${atomId}' not found.`,
+            ? t('cmd.memory.atomDeleted', { id: atomId })
+            : t('cmd.memory.atomNotFound', { id: atomId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -259,12 +260,12 @@ export const memoryHandler: SlashCommandHandler = {
       const atoms = profileMemory.queryAtoms(activeProfileId, q, { limit: 15, status: 'active', touchRecall: false });
       const rows = atoms.length > 0
         ? atoms.map((a, idx) => `[${idx + 1}] ${a.id} (${a.kind}${a.slotKey ? `:${a.slotKey}` : ''} ★${a.importance}) ${a.content}${a.dueAt ? ` [due: ${a.dueAt.slice(0, 10)}]` : ''}`).join('\n')
-        : '  (No structured MemoryAtoms matched in this profile scope.)';
+        : t('cmd.memory.atomsEmpty');
       const typoHint = atoms.length === 0 && /^(ad|upser|resolv|don|supersed|delet|remov|rmv)\b/i.test(action)
         ? `\n⚠️ Did you mean a subcommand? Valid actions: add | upsert | resolve | done | supersede | delete`
         : '';
       return {
-        output: `=== 🧬 Structured MemoryAtoms [${activeProfileId}]${q ? ` (q="${q}")` : ''} ===\n\n${rows}${typoHint}\n\nCommands: /memory atoms add [kind] <text> [--slot=k] [--due=ISO] [--imp=1..5] | /memory atoms resolve|done|supersede <id> | /memory atoms delete <id>`,
+        output: `${t('cmd.memory.atomsHeader', { scope: activeProfileId, q: q ? ` (q="${q}")` : '' })}\n\n${rows}${typoHint}\n\nCommands: /memory atoms add [kind] <text> [--slot=k] [--due=ISO] [--imp=1..5] | /memory atoms resolve|done|supersede <id> | /memory atoms delete <id>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -277,7 +278,7 @@ export const memoryHandler: SlashCommandHandler = {
         const rec = profileMemory.load(activeProfileId);
         return {
           output:
-            `=== ⚙️ MemoryPolicy [${activeProfileId}] ===\n` +
+            `${t('cmd.memory.policyHeader', { scope: activeProfileId })}\n` +
             `• enablePresence: ${Boolean(pol.enablePresence)}\n` +
             `• enableConsolidation: ${Boolean(pol.enableConsolidation)}\n` +
             `• enableProactive: ${Boolean(pol.enableProactive)}\n` +
@@ -351,7 +352,7 @@ export const memoryHandler: SlashCommandHandler = {
         ctx.session.profile.memoryPolicy = updated.memoryPolicy;
       }
       return {
-        output: `✅ [MemoryPolicy Updated] [${updated.profileId}]\n\`\`\`json\n${JSON.stringify(updated.memoryPolicy, null, 2)}\n\`\`\``,
+        output: `${t('cmd.memory.policyUpdated', { scope: updated.profileId })}\n\`\`\`json\n${JSON.stringify(updated.memoryPolicy, null, 2)}\n\`\`\``,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -366,9 +367,9 @@ export const memoryHandler: SlashCommandHandler = {
       });
       const summary = impulses.length > 0
         ? impulses.map((imp, idx) => `[${idx + 1}] (${imp.type}) ${imp.message}`).join('\n')
-        : '  (No due commitments, emotional care follow-ups, or absence impulses triggered right now.)';
+        : t('cmd.memory.probeEmpty');
       return {
-        output: `=== 🔔 Companion Impulse Probe [${targetId}] ===\n\n${summary}`,
+        output: `${t('cmd.memory.probeHeader', { scope: targetId })}\n\n${summary}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -377,10 +378,10 @@ export const memoryHandler: SlashCommandHandler = {
       domainLibrary.refreshFromDb();
       const domains = Array.from(domainLibrary.cache.keys());
       return {
-        output: `=== 📚 Domain Knowledge Library ===\n` +
+        output: `${t('cmd.memory.domainsHeader')}\n` +
           (domains.length > 0
             ? domains.map((d) => `• [${d}]: ${domainLibrary.getDomainGuidance(d).length} lesson(s) accumulated`).join('\n')
-            : 'No domains accumulated yet.') +
+            : t('cmd.memory.domainsEmpty')) +
           `\n\nInspect: /memory guidance <domain>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -390,10 +391,10 @@ export const memoryHandler: SlashCommandHandler = {
       const domain = (args[1] || 'general').trim();
       const guidance = domainLibrary.getDomainGuidance(domain, 10);
       return {
-        output: `=== 📚 Domain Guidance for [${domain}] ===\n` +
+        output: `${t('cmd.memory.guidanceHeader', { domain })}\n` +
           (guidance.length > 0
             ? guidance.map((g: any, idx: number) => `${idx + 1}. ${g}`).join('\n')
-            : 'No lessons registered for this domain.'),
+            : t('cmd.memory.guidanceEmpty')),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -405,7 +406,7 @@ export const memoryHandler: SlashCommandHandler = {
       const lesson = parts.length > 1 ? parts.slice(1).join('|').trim() : text.trim();
       if (!lesson) {
         return {
-          output: `Usage: /memory reflect <domain> | <success pattern or lesson to record>`,
+          output: t('cmd.memory.reflectUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -416,7 +417,7 @@ export const memoryHandler: SlashCommandHandler = {
         domain,
       });
       return {
-        output: `✅ [DomainLibrary Reflection] Lesson persisted to domain [${domain}].\n• Content: ${lesson}`,
+        output: `${t('cmd.memory.reflectSaved', { domain })}\n• Content: ${lesson}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -435,9 +436,9 @@ export const memoryHandler: SlashCommandHandler = {
                   `[${ev.createdAt.slice(0, 16).replace('T', ' ')}] (${ev.channel}/${ev.role}) ${ev.content}`
               )
               .join('\n')
-          : '  (No cross-channel timeline events recorded yet.)';
+          : t('cmd.memory.timelineEmpty');
       return {
-        output: `=== 🔀 Cross-Channel Continuity Timeline [${targetId}] ===\n\n${rows}`,
+        output: `${t('cmd.memory.timelineHeader', { scope: targetId })}\n\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -451,7 +452,7 @@ export const memoryHandler: SlashCommandHandler = {
         ? `${rawJson.slice(0, 3500)}\n... (truncated at 3500 of ${rawJson.length} chars; preview only)`
         : rawJson;
       return {
-        output: `=== 📦 Self-State Memory Snapshot [${targetId}] ===\n` +
+        output: `${t('cmd.memory.snapshotHeader', { scope: targetId })}\n` +
           `• Exported: ${snapshot.exportedAt}\n` +
           `• Episodes: ${snapshot.memoryRecord.episodes.length} | User Facts: ${factCount} | MemoryAtoms: ${snapshot.atoms.length}\n\n` +
           preview,
@@ -461,8 +462,8 @@ export const memoryHandler: SlashCommandHandler = {
 
     const memoryContent = longTermMemory.loadMemory();
     return {
-      output: `=== 🧠 Brain Long-Term Memory (.brain/memories.md) ===\n\n` +
-        (memoryContent || '(No long-term memories stored.)') +
+      output: `${t('cmd.memory.ltmHeader')}\n\n` +
+        (memoryContent || t('cmd.memory.ltmEmpty')) +
         `\n\nSubcommands: /remember <rule> | /memory atoms [add|resolve|delete|q] | /memory policy [...] | /memory timeline [profileId] | /memory probe [profileId] | /memory snapshot [profileId] | /memory ingest [status|scan|<file|url>] | /memory chronicle [list|add <event> | <outcome>]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
@@ -477,13 +478,13 @@ export const rememberHandler: SlashCommandHandler = {
     const text = args.join(' ').trim();
     if (!text) {
       return {
-        output: `Usage: /remember <guideline or knowledge to remember>\nExample: /remember Always execute unit tests before deployment`,
+        output: t('cmd.memory.rememberUsage'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     longTermMemory.appendEntry('User Preferences & Guidelines', text);
     return {
-      output: `✅ [Memory Saved] Persistent across future sessions.\n• Saved: "${text}"`,
+      output: `${t('cmd.memory.rememberSaved')}\n• Saved: "${text}"`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -497,20 +498,20 @@ export const forgetHandler: SlashCommandHandler = {
     const keyword = args.join(' ').trim();
     if (!keyword) {
       return {
-        output: `Usage: /forget <keyword to remove>\nExample: /forget deployment script`,
+        output: t('cmd.memory.forgetUsage'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     const res = longTermMemory.forget(keyword);
     if (res.removed > 0) {
       return {
-        output: `🗑️ [Memory Deleted] ${res.removed} items removed permanently.\n` +
+        output: `${t('cmd.memory.forgetRemoved', { count: res.removed })}\n` +
           res.removedEntries.map((e: string) => `  • ${e}`).join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     } else {
       return {
-        output: `⚠️ No long-term memory entries found matching '${keyword}'.`,
+        output: t('cmd.memory.forgetNone', { keyword }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

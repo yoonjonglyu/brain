@@ -1,6 +1,7 @@
 // src/commands/plugin.ts
 // Runtime Plugin Management, Official Catalog Installer & Scaffolding Slash Command
 
+import { t } from '../infra/i18n/index.js';
 import fs from 'fs';
 import path from 'path';
 import PATHS from '../infra/paths.js';
@@ -25,12 +26,12 @@ export const pluginHandler: SlashCommandHandler = {
     if (sub === 'catalog' || sub === 'available' || sub === 'store') {
       const loadedNames = new Set(pluginLoader.getPluginDetails().map((p) => p.name));
       const catalog = listOfficialPluginCatalog(pluginsRoot);
-      const lines = [`=== 📦 Official Brain Plugin Catalog (${catalog.length} plugins) ===`];
+      const lines = [t('cmd.plugin.catalogHeader', { count: catalog.length })];
       for (const item of catalog) {
         const badge = loadedNames.has(item.name) ? '🟢 loaded' : item.installed ? '🟡 installed' : item.available ? '⚪ available' : '🔴 missing-src';
         lines.push(`  • ${item.name} [${item.category}] (${badge}) — ${item.description}`);
       }
-      lines.push('\n💡 Install one: /plugin install <name>  |  Install all: /plugin install all');
+      lines.push(`\n${t('cmd.plugin.catalogTip')}`);
       return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
     }
 
@@ -39,7 +40,7 @@ export const pluginHandler: SlashCommandHandler = {
       const force = args.includes('--force') || args.includes('-f');
       if (!target) {
         return {
-          output: 'Usage: /plugin install <plugin-name | all> [--force]\nRun /plugin catalog to view official plugins.',
+          output: t('cmd.plugin.installUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -56,14 +57,14 @@ export const pluginHandler: SlashCommandHandler = {
         if (loaded) {
           okCount++;
           const statusNote = res.alreadyInstalled ? 'already installed, reloaded' : 'installed & loaded';
-          lines.push(`  • ✅ ${loaded.name} (v${loaded.version}) — ${statusNote} (tools: [${(loaded.tools || []).map((t) => t.name).join(', ')}])`);
+          lines.push(`  • ✅ ${loaded.name} (v${loaded.version}) — ${statusNote} (tools: [${(loaded.tools || []).map((tl) => tl.name).join(', ')}])`);
         } else {
           const err = pluginLoader.getLastErrors().slice(-1)[0]?.error || 'Load failed';
           lines.push(`  • ⚠️ ${name}: installed at ${res.installDir} but failed to load (${err})`);
         }
       }
       return {
-        output: `📦 [Plugin Installer] ${okCount}/${targets.length} plugin(s) ready:\n${lines.join('\n')}`,
+        output: `${t('cmd.plugin.installerHeader', { ok: okCount, total: targets.length })}\n${lines.join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -71,14 +72,14 @@ export const pluginHandler: SlashCommandHandler = {
     if (sub === 'uninstall' || sub === 'delete') {
       const target = (args[1] || '').trim();
       if (!target) {
-        return { output: 'Usage: /plugin uninstall <plugin-name>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.plugin.uninstallUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       await pluginLoader.unloadPlugin(target);
       const removed = uninstallBundledPlugin(target, pluginsRoot);
       return {
         output: removed.removed
-          ? `🗑️ [Plugin Uninstalled] '${target}' unloaded and removed from ${removed.dir}.`
-          : `❌ Plugin directory '${target}' was not found under ${pluginsRoot}.`,
+          ? t('cmd.plugin.uninstalled', { name: target, dir: removed.dir })
+          : t('cmd.plugin.notFoundDir', { name: target, dir: pluginsRoot }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -87,7 +88,7 @@ export const pluginHandler: SlashCommandHandler = {
       const name = args[1];
       if (!name) {
         return {
-          output: 'Usage: /plugin create <kebab-name> [description...]',
+          output: t('cmd.plugin.createUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -95,16 +96,16 @@ export const pluginHandler: SlashCommandHandler = {
       const res = pluginLoader.scaffoldPlugin(name, { description });
       if (!res.success || !res.pluginDir) {
         return {
-          output: `❌ Failed to scaffold plugin '${name}': ${res.error}`,
+          output: t('cmd.plugin.scaffoldFail', { name, error: res.error }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const loaded = await pluginLoader.loadFromDirectory(res.pluginDir);
       return {
         output:
-          `🎉 [Plugin Scaffolded] '${res.pluginName}' created at ${res.pluginDir}\n` +
+          `${t('cmd.plugin.scaffolded', { name: res.pluginName, dir: res.pluginDir })}\n` +
           `• Files: ${(res.files || []).map((f) => path.basename(f)).join(', ')}\n` +
-          `• Loaded Status: ${loaded ? `Active (v${loaded.version}, tools: [${(loaded.tools || []).map((t) => t.name).join(', ')}])` : 'Created on disk (load failed — check logs)'}`,
+          `• Loaded Status: ${loaded ? `Active (v${loaded.version}, tools: [${(loaded.tools || []).map((tl) => tl.name).join(', ')}])` : 'Created on disk (load failed — check logs)'}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -113,7 +114,7 @@ export const pluginHandler: SlashCommandHandler = {
       const target = args[1];
       if (!target) {
         return {
-          output: 'Usage: /plugin load <plugin-name | directory-path>',
+          output: t('cmd.plugin.loadUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -123,7 +124,7 @@ export const pluginHandler: SlashCommandHandler = {
       }
       if (!fs.existsSync(targetDir)) {
         return {
-          output: `❌ Plugin directory not found: ${targetDir}`,
+          output: t('cmd.plugin.dirNotFound', { dir: targetDir }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -131,14 +132,14 @@ export const pluginHandler: SlashCommandHandler = {
       if (!loaded) {
         const latestErr = pluginLoader.getLastErrors().slice(-1)[0]?.error || 'Unknown import/manifest error';
         return {
-          output: `❌ Failed to load plugin from '${targetDir}': ${latestErr}`,
+          output: t('cmd.plugin.loadFail', { dir: targetDir, error: latestErr }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       return {
         output:
-          `✅ [Plugin Loaded] '${loaded.name}' (v${loaded.version})\n` +
-          `• Tools: [${(loaded.tools || []).map((t) => t.name).join(', ') || 'none'}]\n` +
+          `${t('cmd.plugin.loaded', { name: loaded.name, ver: loaded.version })}\n` +
+          `• Tools: [${(loaded.tools || []).map((tl) => tl.name).join(', ') || 'none'}]\n` +
           `• Commands: [${(loaded.commands || []).map((c) => `/${c.name}`).join(', ') || 'none'}]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -151,12 +152,12 @@ export const pluginHandler: SlashCommandHandler = {
         if (!reloaded) {
           const latestErr = pluginLoader.getLastErrors().slice(-1)[0]?.error || 'Plugin not found or failed to reload';
           return {
-            output: `❌ Failed to reload plugin '${target}': ${latestErr}`,
+            output: t('cmd.plugin.reloadFail', { name: target, error: latestErr }),
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
         return {
-          output: `🔄 [Plugin Reloaded] '${reloaded.name}' (v${reloaded.version})`,
+          output: t('cmd.plugin.reloaded', { name: reloaded.name, ver: reloaded.version }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -167,7 +168,7 @@ export const pluginHandler: SlashCommandHandler = {
           pluginLoader.getLastErrors().slice(-res.failed.length).map((e) => `  • ${e.source}: ${e.error}`).join('\n')
         : '';
       return {
-        output: `🔄 [Plugins Reloaded] Loaded ${res.loaded.length} plugin(s) from ${pluginsRoot}${errDetails}`,
+        output: t('cmd.plugin.reloadedAll', { count: res.loaded.length, dir: pluginsRoot, err: errDetails }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -176,15 +177,15 @@ export const pluginHandler: SlashCommandHandler = {
       const target = args[1];
       if (!target) {
         return {
-          output: 'Usage: /plugin unload <plugin-name>',
+          output: t('cmd.plugin.unloadUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const removed = await pluginLoader.unloadPlugin(target);
       return {
         output: removed
-          ? `🗑️ [Plugin Unloaded] '${target}' unloaded cleanly (commands, tools, and middlewares removed).`
-          : `❌ Plugin '${target}' is not currently loaded.`,
+          ? t('cmd.plugin.unloaded', { name: target })
+          : t('cmd.plugin.notLoaded', { name: target }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -197,9 +198,9 @@ export const pluginHandler: SlashCommandHandler = {
     const unloadedDirs = diskDirs.filter((d) => !details.some((p) => p.name === d));
     const errors = pluginLoader.getLastErrors();
 
-    const lines = [`=== 🔌 Brain Plugin System (loaded: ${details.length}) ===`, `Plugins directory: ${pluginsRoot}`];
+    const lines = [t('cmd.plugin.listHeader', { count: details.length }), t('cmd.plugin.listDir', { dir: pluginsRoot })];
     if (details.length === 0) {
-      lines.push('⚪ No plugins currently loaded.');
+      lines.push(t('cmd.plugin.listEmpty'));
     } else {
       for (const p of details) {
         lines.push(
@@ -209,10 +210,10 @@ export const pluginHandler: SlashCommandHandler = {
       }
     }
     if (unloadedDirs.length > 0) {
-      lines.push(`\n📁 Unloaded folders in plugins dir: [${unloadedDirs.join(', ')}] (run /plugin load <name>)`);
+      lines.push(`\n${t('cmd.plugin.unloadedDirs', { dirs: unloadedDirs.join(', ') })}`);
     }
     if (errors.length > 0) {
-      lines.push(`\n⚠️ Recent Load Errors:`);
+      lines.push(`\n${t('cmd.plugin.recentErrs')}`);
       for (const e of errors.slice(-5)) {
         lines.push(`  • ${e.source}: ${e.error}`);
       }

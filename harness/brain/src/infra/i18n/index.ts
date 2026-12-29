@@ -5,6 +5,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { COMMON_CATALOG } from './catalogs/common.js';
 import { CLI_CORE_CATALOG } from './catalogs/cli-core.js';
 import { COMMANDS_TRUST_CATALOG } from './catalogs/commands-trust.js';
+import { COMMANDS_OPS_CATALOG } from './catalogs/commands-ops.js';
+import { COMMANDS_EXT_CATALOG } from './catalogs/commands-ext.js';
+import { COMMANDS_AI_CATALOG } from './catalogs/commands-ai.js';
 
 export type SupportedLocale = 'en' | 'ko';
 
@@ -16,11 +19,17 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
     ...COMMON_CATALOG.en,
     ...CLI_CORE_CATALOG.en,
     ...COMMANDS_TRUST_CATALOG.en,
+    ...COMMANDS_OPS_CATALOG.en,
+    ...COMMANDS_EXT_CATALOG.en,
+    ...COMMANDS_AI_CATALOG.en,
   },
   ko: {
     ...COMMON_CATALOG.ko,
     ...CLI_CORE_CATALOG.ko,
     ...COMMANDS_TRUST_CATALOG.ko,
+    ...COMMANDS_OPS_CATALOG.ko,
+    ...COMMANDS_EXT_CATALOG.ko,
+    ...COMMANDS_AI_CATALOG.ko,
   },
 };
 

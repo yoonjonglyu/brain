@@ -1,6 +1,7 @@
 // src/commands/skill.ts
 // Skill & Tool Ecosystem Slash Commands: /skills, /skill-install, /skill-uninstall
 
+import { t } from '../infra/i18n/index.js';
 import FlagParser from '../infra/flag-parser.js';
 import skillLoader from '../core/skills/skill-loader.js';
 import skillInstaller from '../core/skills/skill-installer.js';
@@ -29,7 +30,7 @@ export const skillsHandler: SlashCommandHandler = {
 
       if (!source) {
         return {
-          output: `=== 📥 Brain Standard Skill Download & Installation Guide ===\n` +
+          output: `${t('cmd.skill.installHeader')}\n` +
             `Usage: /skills install <URL or path> [options]\n` +
             `       /skill-install <URL or path> [-g|--global]\n\n` +
             `Options:\n` +
@@ -56,17 +57,17 @@ export const skillsHandler: SlashCommandHandler = {
         const res = await skillInstaller.install(source, { scope: scope as any, name: customName });
         const tools = res.metadata?.tools && res.metadata.tools.length > 0 ? `\n• Required Tools: [${res.metadata.tools.join(', ')}]` : '';
         return {
-          output: `🎉 [Skill Installed] Skill '${res.skillName}' installed successfully!\n` +
+          output: `${t('cmd.skill.installed', { name: res.skillName })}\n` +
             `• Version: ${res.metadata.version || '1.0.0'}\n` +
             `• Description: ${res.metadata.description || 'None'}${tools}\n` +
             `• File Path: ${res.filePath}\n` +
             `• Scope: ${res.scope}\n\n` +
-            `💡 Tip: Ready to use immediately without restarting! Invoke with [skill:${res.skillName}] or natural language.`,
+            t('cmd.skill.installTip', { name: res.skillName }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
         return {
-          output: `❌ Skill installation failed: ${err.message}`,
+          output: t('cmd.skill.installFail', { error: err.message }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -77,7 +78,7 @@ export const skillsHandler: SlashCommandHandler = {
       const targetName = rawArgs[0];
       if (!targetName) {
         return {
-          output: `Usage: /skills uninstall <skill-name> (or /skill-uninstall <skill-name>)`,
+          output: t('cmd.skill.uninstallUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -85,7 +86,7 @@ export const skillsHandler: SlashCommandHandler = {
       const res = skillInstaller.uninstall(targetName, { scope: 'all' });
       if (res.success) {
         return {
-          output: `🗑️ [Skill Removed] Skill '${targetName}' safely uninstalled.\n• Removed from: ${res.removed.join(', ')}`,
+          output: t('cmd.skill.uninstalled', { name: targetName, paths: res.removed.join(', ') }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
@@ -101,7 +102,7 @@ export const skillsHandler: SlashCommandHandler = {
       const diffs = listModifiedBundledSkills();
       if (diffs.length === 0) {
         return {
-          output: 'ℹ️ No user-level skills found in ~/.brain/skills/.',
+          output: t('cmd.skill.noUserSkills'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -109,7 +110,7 @@ export const skillsHandler: SlashCommandHandler = {
       const userOnly = diffs.filter((d) => d.status === 'user-only');
       const identical = diffs.filter((d) => d.status === 'identical');
       const lines = [
-        `=== 🧩 User Skill Diff Summary (${diffs.length} total) ===`,
+        t('cmd.skill.diffHeader', { count: diffs.length }),
         `• Modified bundled : ${modified.length}`,
         `• User-only custom : ${userOnly.length}`,
         `• Identical bundled: ${identical.length}`,
@@ -132,16 +133,16 @@ export const skillsHandler: SlashCommandHandler = {
     if (rawCmd === '/skills' && subCmd === 'show') {
       const targetName = args[1];
       if (!targetName) {
-        return { output: 'Usage: /skills show <skill-name>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.skill.showUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       skillLoader.ensureFresh();
       const skill = skillLoader.getSkill(targetName);
       if (!skill) {
-        return { output: `❌ Skill '${targetName}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.skill.notFound', { name: targetName }), stats: { apiCalls: 0, tokens: 0 } };
       }
       return {
         output:
-          `=== 📦 Skill: ${skill.name} (v${skill.version}) ===\n` +
+          `${t('cmd.skill.showHeader', { name: skill.name, ver: skill.version })}\n` +
           `• Description: ${skill.description}\n` +
           `• Tools: [${(skill.tools || []).join(', ')}]\n` +
           `• Tags: [${(skill.tags || []).join(', ')}]\n` +
@@ -181,7 +182,7 @@ export const skillsHandler: SlashCommandHandler = {
         lines.push(`  ${vRes.success ? '✅' : '❌'} ${s.name} v${s.version}${errText}${warnText}`);
       }
       return {
-        output: `=== 🔍 Skill Validation Summary (${passed}/${all.length} passed) ===\n${lines.join('\n')}`,
+        output: `${t('cmd.skill.valSummary', { passed, total: all.length })}\n${lines.join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -191,7 +192,7 @@ export const skillsHandler: SlashCommandHandler = {
       const parts = rawSpec.split('|').map((p) => p.trim());
       if (parts.length < 3 || !parts[0] || !parts[2]) {
         return {
-          output: 'Usage: /skills create <name> | <description> | <instructions>',
+          output: t('cmd.skill.createUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -199,8 +200,8 @@ export const skillsHandler: SlashCommandHandler = {
       const created = await createSkillAsync(name, description, instrParts.join(' | '), ['file', 'shell', 'editor'], [name], 'local', false);
       return {
         output: created.success
-          ? `🎉 [Skill Created] '${created.skillName}' at ${created.filePath}`
-          : `❌ Skill creation failed: ${created.error}`,
+          ? t('cmd.skill.created', { name: created.skillName, path: created.filePath })
+          : t('cmd.skill.createFail', { error: created.error }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -222,13 +223,13 @@ export const skillsHandler: SlashCommandHandler = {
     }).join('\n');
 
     return {
-      output: `=== 📦 Brain Skill Ecosystem (Pull-First SKILL.md Catalog) ===\n` +
+      output: `${t('cmd.skill.catalogHeader')}\n` +
         `Standard skill directory: skills/<name>/SKILL.md\n\n` +
         `${standardSkillList}\n\n` +
-        `=== 🛠️ Core Atomic Tools ===\n` +
-        `Active profile [${session.profile?.profileId || 'developer'}] bound tools: [${activeSkills.join(', ')}]\n\n` +
+        `${t('cmd.skill.toolsHeader')}\n` +
+        `${t('cmd.skill.boundTools', { profile: session.profile?.profileId || 'developer', tools: activeSkills.join(', ') })}\n\n` +
         `${toolList}\n\n` +
-        `💡 Tips:\n` +
+        `${t('cmd.skill.tipsHeader')}\n` +
         `  • Inspect / validate / diff: /skills show <name> | /skills validate [name] | /skills list-modified\n` +
         `  • Create skill: /skills create <name> | <description> | <instructions>\n` +
         `  • Download/install skill: /skills install <url> (e.g., /skill-install <url> [-g])\n` +

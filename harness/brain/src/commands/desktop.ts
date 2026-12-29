@@ -1,6 +1,7 @@
 // src/commands/desktop.ts
 // /desktop — Remote Desktop & App-Agnostic Computer Use Control Command
 
+import { t } from '../infra/i18n/index.js';
 import { desktopDriver, computerUseGuard, remoteTunnel } from '../modules/desktop/index.js';
 import { runDesktopOperation } from '../modules/desktop/operation-context.js';
 import config from '../infra/config/index.js';
@@ -29,22 +30,22 @@ export const desktopHandler: SlashCommandHandler = {
       return {
         handled: true,
         output: [
-          `=== 🖥️ /desktop (aliases: /cu, /remote) ===`,
-          `Remote Desktop Cockpit, Host Resource Monitor & Computer Use control.`,
-          ``,
-          `• \`/desktop [status]\` — Platform, host resources 1-line summary, interactive session health, active window, Kill-Switch, Scope Lock, remote endpoints`,
-          `• \`/desktop resources\` (aliases: \`res\`, \`stats\`, \`sys\`) — Detailed host resources (CPU %, RAM, Brain RSS/Heap/WAL, Disk volumes, optional NVIDIA GPU/VRAM/temp, Top 5 RAM & CPU processes)`,
-          `• \`/desktop snap [window]\` — Capture desktop or window screenshot`,
-          `• \`/desktop windows [filter]\` — List visible windows`,
-          `• \`/desktop focus <title|process|handle>\` — Focus a window`,
-          `• \`/desktop allow <app1,app2|clear>\` — Set or clear Window Scope Lock`,
-          `• \`/desktop hotkey <combo>\` — Send keyboard shortcut (e.g. \`ctrl+s\`)`,
-          `• \`/desktop type <text>\` — Type Unicode text into active window`,
-          `• \`/desktop stop [reason]\` — Engage desktop Kill-Switch`,
-          `• \`/desktop resume\` — Clear Kill-Switch and resume automation`,
-          ``,
-          `Web Cockpit: Mission Control card (#ov-resources-card) · Remote Desktop strip (#desk-resource-strip)`,
-          `HTTP API: \`GET /v1/dashboard/resources[?fresh=1]\` · \`GET /v1/desktop/resources[?fresh=1]\``,
+          t('cmd.desktop.helpHeader'),
+          t('cmd.desktop.helpIntro'),
+          '',
+          t('cmd.desktop.helpStatus'),
+          t('cmd.desktop.helpRes'),
+          t('cmd.desktop.helpSnap'),
+          t('cmd.desktop.helpWin'),
+          t('cmd.desktop.helpFocus'),
+          t('cmd.desktop.helpAllow'),
+          t('cmd.desktop.helpHotkey'),
+          t('cmd.desktop.helpType'),
+          t('cmd.desktop.helpStop'),
+          t('cmd.desktop.helpResume'),
+          '',
+          'Web Cockpit: Mission Control card (#ov-resources-card) · Remote Desktop strip (#desk-resource-strip)',
+          'HTTP API: `GET /v1/dashboard/resources[?fresh=1]` · `GET /v1/desktop/resources[?fresh=1]`',
         ].join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -78,7 +79,7 @@ export const desktopHandler: SlashCommandHandler = {
       } catch (err: any) {
         return {
           handled: true,
-          output: `❌ **화면 캡처 실패**\n${err?.message || String(err)}`,
+          output: `${t('cmd.desktop.snapFail')}\n${err?.message || String(err)}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -86,7 +87,7 @@ export const desktopHandler: SlashCommandHandler = {
         const hint = cap.remediation ? `\n• **Fix:** \`${cap.remediation}\`` : '';
         return {
           handled: true,
-          output: `❌ **화면 캡처 실패**\n${cap.error || 'Screen capture failed'}${hint}`,
+          output: `${t('cmd.desktop.snapFail')}\n${cap.error || 'Screen capture failed'}${hint}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -95,7 +96,7 @@ export const desktopHandler: SlashCommandHandler = {
         : 'Desktop';
       return {
         handled: true,
-        output: `📸 **데스크톱 스냅샷 캡처 완료** (${cap.width}x${cap.height})\n• **Active Window:** ${winLabel}`,
+        output: `${t('cmd.desktop.snapOk', { w: cap.width, h: cap.height })}\n• **Active Window:** ${winLabel}`,
         attachments: cap.base64
           ? [
               {
@@ -115,7 +116,7 @@ export const desktopHandler: SlashCommandHandler = {
       const policy = computerUseGuard.engageKillSwitch(rest || 'Engaged via /desktop stop');
       return {
         handled: true,
-        output: `🛑 **Desktop Kill-Switch Engaged**\nAll GUI clicks, typing, hotkeys, and desktop automation loops are paused.\n• Updated: \`${policy.killSwitchUpdatedAt}\`\n• Resume with: \`/desktop resume\``,
+        output: t('cmd.desktop.stopped', { ts: policy.killSwitchUpdatedAt }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -124,7 +125,7 @@ export const desktopHandler: SlashCommandHandler = {
       const policy = computerUseGuard.resumeKillSwitch();
       return {
         handled: true,
-        output: `▶️ **Desktop Automation Resumed**\nKill-Switch cleared at \`${policy.killSwitchUpdatedAt}\`.`,
+        output: t('cmd.desktop.resumed', { ts: policy.killSwitchUpdatedAt }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -134,7 +135,7 @@ export const desktopHandler: SlashCommandHandler = {
         computerUseGuard.setAllowApps([]);
         return {
           handled: true,
-          output: `🔓 **Window Scope Lock Cleared**\nDesktop control can now target any visible non-sensitive window.`,
+          output: t('cmd.desktop.allowCleared'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -142,7 +143,7 @@ export const desktopHandler: SlashCommandHandler = {
       const updated = computerUseGuard.setAllowApps(apps);
       return {
         handled: true,
-        output: `🔒 **Window Scope Lock Updated**\nAllowed apps/titles: \`${updated.allowApps.join(', ')}\``,
+        output: t('cmd.desktop.allowUpdated', { apps: updated.allowApps.join(', ') }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -155,8 +156,8 @@ export const desktopHandler: SlashCommandHandler = {
       return {
         handled: true,
         output: wins.length > 0
-          ? `🪟 **Visible Desktop Windows (${wins.length})**\n\n${lines.join('\n')}`
-          : '🪟 No matching visible windows found.',
+          ? `${t('cmd.desktop.winHeader', { count: wins.length })}\n\n${lines.join('\n')}`
+          : t('cmd.desktop.winNone'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -169,8 +170,8 @@ export const desktopHandler: SlashCommandHandler = {
       return {
         handled: true,
         output: res.success
-          ? `🎯 Focused window: **${res.window?.processName || 'app'}** — ${res.window?.title || rest}`
-          : `❌ Focus failed: ${res.error}`,
+          ? t('cmd.desktop.focused', { proc: res.window?.processName || 'app', title: res.window?.title || rest })
+          : t('cmd.desktop.focusFail', { error: res.error }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -182,7 +183,7 @@ export const desktopHandler: SlashCommandHandler = {
       const res = await runDesktopOperation(owner, 'hotkey', () => desktopDriver.sendHotkey(rest));
       return {
         handled: true,
-        output: res.success ? `⌨️ Sent hotkey: \`${rest}\`` : `❌ Blocked/Failed: ${res.error}`,
+        output: res.success ? t('cmd.desktop.hotkeyOk', { combo: rest }) : t('cmd.desktop.blockedFail', { error: res.error }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -194,7 +195,7 @@ export const desktopHandler: SlashCommandHandler = {
       const res = await runDesktopOperation(owner, 'type', () => desktopDriver.typeText(rest));
       return {
         handled: true,
-        output: res.success ? `⌨️ Typed ${rest.length} character(s).` : `❌ Blocked/Failed: ${res.error}`,
+        output: res.success ? t('cmd.desktop.typeOk', { count: rest.length }) : t('cmd.desktop.blockedFail', { error: res.error }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -217,23 +218,23 @@ export const desktopHandler: SlashCommandHandler = {
 
     const sessionLine = sessionHealth
       ? sessionHealth.interactive
-        ? `🟢 Interactive (Session #${sessionHealth.sessionId ?? '?'}, ${sessionHealth.userName})`
-        : `🔴 Isolated (Session #${sessionHealth.sessionId ?? 0}, ${sessionHealth.userName} — GUI 차단됨)`
-      : '(unknown)';
+        ? t('cmd.desktop.sessionInteractive', { id: sessionHealth.sessionId ?? '?', user: sessionHealth.userName })
+        : t('cmd.desktop.sessionIsolated', { id: sessionHealth.sessionId ?? 0, user: sessionHealth.userName })
+      : `(${t('common.unknown')})`;
 
     const out = [
-      `🖥️ **Remote Desktop & Computer Use Status**`,
+      t('cmd.desktop.statusHeader'),
       `• **Platform:** \`${process.platform}\`${screen ? ` (${screen.virtualWidth}x${screen.virtualHeight}, DPI ${screen.dpiScale}x)` : ''}`,
       `• **Resources:** ${formatResourceSummaryLine(resources)}`,
       `• **Desktop Session:** ${sessionLine}`,
       ...(sessionHealth && !sessionHealth.interactive && sessionHealth.remediation
         ? [`• **Fix:** \`${sessionHealth.remediation}\``]
         : []),
-      `• **Active Window:** ${activeWin ? `**${activeWin.processName || 'app'}** — ${activeWin.title}` : '(unknown)'}`,
-      `• **Kill-Switch:** ${policy.killSwitchEngaged ? '🛑 ENGAGED (Stopped)' : '🟢 Ready'}`,
-      `• **Scope Lock (allowApps):** ${policy.allowApps.length ? `\`${policy.allowApps.join(', ')}\`` : '(unrestricted)'}`,
+      `• **Active Window:** ${activeWin ? `**${activeWin.processName || 'app'}** — ${activeWin.title}` : `(${t('common.unknown')})`}`,
+      `• **Kill-Switch:** ${policy.killSwitchEngaged ? t('cmd.desktop.killEngaged') : t('cmd.desktop.killReady')}`,
+      `• **Scope Lock (allowApps):** ${policy.allowApps.length ? `\`${policy.allowApps.join(', ')}\`` : t('cmd.desktop.unrestricted')}`,
       `• **Web Cockpit:** Open dashboard -> Click **Remote (🖥️)** button`,
-      ...(urlLines.length ? [`\n📡 **Phone / Remote Access Endpoints (port ${port})**\n${urlLines.join('\n')}`] : []),
+      ...(urlLines.length ? [`\n${t('cmd.desktop.endpoints', { port })}\n${urlLines.join('\n')}`] : []),
       `\nCommands: \`/desktop resources\`, \`/desktop snap\`, \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\`, \`/desktop help\``,
     ].join('\n');
 
