@@ -168,14 +168,14 @@
 | `agent-tools <-> modules` | `kernel/introspection-hooks.ts` 승격(`agent-tools/self/introspection-hooks.ts`는 배럴), `infra/abort-context.ts`로 abort/kill-switch 훅 이동, `guards/web-fetch.ts`로 `cleanHtml`·`fetchUrlContentAsync` 이동(`agent-tools/web/index.ts`는 재내보내기) |
 | `agent-tools <-> core` | `kernel/tool-facade.ts` 라이브 Proxy 파사드 도입(`agent-tools/index.ts`가 `registerToolFacade(skills)`), `core/{context/context-router,engine/engine,engine/response-dispatcher,engine/runner}.ts` 전환 및 `engine.ts`의 abort 컨텍스트를 `infra/abort-context.ts`로 교체 |
 
-- **동적 `import()` 전용 잔여 엣지 참고:** 베이스라인 정적 감사 기준 `DIR_MUTUAL_PAIRS=0`을 달성했습니다. 동적 `import(...)`까지 포함한 확장 스캐너에서는 기존 코드의 지연 로드 엣지 2건(`gateway/index.ts:767 -> agent-tools/voice/index.ts`, `models/metadata-enricher.ts:470 -> agent-tools/web/index.ts`)이 확인되었으며, 정적 의존성/순환 참조가 아니므로 추후 선택 과제로 기록합니다.
+- **동적 `import()` 전용 엣지까지 완전 해소 (`2026-12-29` 추가 마감):** 기존 지연 로드 2건(`gateway/index.ts:767 -> agent-tools/voice/index.ts`, `models/metadata-enricher.ts:470 -> agent-tools/web/index.ts`)도 `infra/abort-context.ts`(`registerKillSwitchTrigger`/`getKillSwitchTrigger`) 및 `models/runtime-hooks.ts`(`registerWebEnrichHooks`/`getWebEnrichHooks`) 훅으로 전환해 **정적+동적 통합 `DIR_MUTUAL_PAIRS=0`**을 달성했습니다.
 
 ### 검증 결과
 - **빌드 & 불변식**: `build` PASS (`dist/src/server/web` 39개 에셋 동기화) · `invariants` **#1–#6 PASS**
-- **회귀 테스트**: `test:protocol` **4/4 PASS** · `test:context` **4/4 PASS** · `test:memory` **8/8 PASS** · `test:server` **9/9 PASS** · `core/kernel` **PASS** · `harness-runner` **PASS** · `dolls-v2` **PASS** · `test:skills` **13/14 PASS**
+- **회귀 테스트**: `test:protocol` **4/4 PASS** · `test:context` **4/4 PASS** · `test:memory` **8/8 PASS** · `test:server` **9/9 PASS** · `test:skills` **14/14 PASS** · `env-wizard` **PASS** · `model-enrichment-and-ratelimit` **PASS** · `core/kernel` **PASS** · `harness-runner` **PASS** · `dolls-v2` **PASS**
   - `tool-contracts.test.ts`는 모듈형 재내보내기(`export *`, `export { ... } from`, `import`/`export { ... }`) AST 추적을 지원하도록 보완해 **PASS**.
   - 단독 실행 테스트 13개(`desktop-computer-use`, `remote-desktop-hardening`, `parallel-tool-calling`, `agent-chronicle`, `character-isolation`, `memory-system`, `phase-a-companion`, `gateways`, `server`, `server-remote-security`, `web-ui-parity`, `plugin-and-mcp-hardening`, `skill-installer`)에 명시적 `import '../../src/composition/bootstrap.js';` 보완. (프로덕션 진입점 `src/cli/main.ts:10`, `src/gateway.ts:11`은 이미 import 중)
-  - `voice-and-live-control.test.ts` 테스트 2는 이 호스트의 `voice.stt.customCmd` 설정으로 인한 기존 환경 이슈(`custom-stt` vs `windows-sapi-stt`)이며 Phase 4 변경과 무관합니다.
+  - 호스트 환경 의존 테스트 2건(`voice-and-live-control.test.ts`: `voice.stt.cmd`/`voice.stt.customCmd` 런타임 초기화, `env-wizard.test.ts`: 로컬 `tools/stt/.venv` 자동 감지 프롬프트 응답 `'n'`)도 보강해 모두 **PASS**.
 
 ---
 
@@ -187,6 +187,6 @@
 | **1,000줄 이상 대형 파일 (`OVER_1000`)** | **10개** | **0개** | **-100% 해소** |
 | **700줄 이상 중·대형 파일 (`OVER_700`)** | **30개** | **21개** | **-30%** |
 | 파일 단위 순환 참조 (`FILE_CYCLES`) | 0건 | **0건** | 무결성 유지 |
-| 디렉터리 상호 의존 쌍 (정적 기준) | **8쌍** | **0쌍** | **-100% 해소** |
+| 디렉터리 상호 의존 쌍 (정적+동적 통합) | **8쌍** | **0쌍** | **-100% 해소** |
 | Zone B 순수성 위반 (`src/infra/` → 상위) | 0건 | **0건** | 무결성 유지 |
 | 아키텍처 불변식 (`invariants.test.ts`) | #1–#6 | **#1–#6 PASS** | 전 단계 통과 |
