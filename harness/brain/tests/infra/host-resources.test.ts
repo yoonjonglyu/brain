@@ -17,6 +17,8 @@ import {
   formatResourceReportMarkdown,
 } from '../../src/infra/telemetry/index.js';
 import { desktopHandler } from '../../src/commands/desktop.js';
+import { helpHandler } from '../../src/commands/system.js';
+import { commandRegistry } from '../../src/commands/registry.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Host Resource Monitor Tests...\n');
@@ -187,7 +189,7 @@ async function runTests() {
     console.log('  ✅ HostResourceCollector TTL cache & formatters verified.');
   }
 
-  // 6. /desktop resources & /desktop status CLI output
+  // 6. /desktop resources, /desktop status & /help desktop CLI output
   {
     const resCmd = await desktopHandler.execute(['resources'], { session: { sessionId: 'test-cli' } } as any);
     assert.strictEqual(resCmd.handled, true);
@@ -199,7 +201,25 @@ async function runTests() {
     assert.strictEqual(statusCmd.handled, true);
     assert.ok(statusCmd.output.includes('**Resources:**'));
     assert.ok(statusCmd.output.includes('/desktop resources'));
-    console.log('  ✅ /desktop resources & /desktop status outputs verified.\n');
+    assert.ok(statusCmd.output.includes('/desktop help'));
+
+    const deskHelp = await desktopHandler.execute(['help'], { session: { sessionId: 'test-cli' } } as any);
+    assert.strictEqual(deskHelp.handled, true);
+    assert.ok(deskHelp.output.includes('/desktop resources'));
+    assert.ok(deskHelp.output.includes('Top 5'));
+    assert.ok(deskHelp.output.includes('GPU'));
+    assert.ok(deskHelp.output.includes('Disk'));
+
+    if (!commandRegistry.get('desktop')) {
+      commandRegistry.register(desktopHandler);
+    }
+    const globalHelp = await helpHandler.execute([], { session: { sessionId: 'test-cli' } } as any);
+    assert.ok(globalHelp.output.includes('/desktop [status|resources|'));
+
+    const delegatedHelp = await helpHandler.execute(['desktop'], { session: { sessionId: 'test-cli' } } as any);
+    assert.strictEqual(delegatedHelp.handled, true);
+    assert.ok(delegatedHelp.output.includes('/desktop resources'));
+    console.log('  ✅ /desktop resources, /desktop status, /desktop help & /help desktop verified.\n');
   }
 }
 

@@ -220,7 +220,7 @@ export const helpHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      if (handler.name === 'doll' || handler.name === 'model' || handler.name === 'update' || handler.name === 'backup' || handler.name === 'rsi') {
+      if (handler.name === 'doll' || handler.name === 'model' || handler.name === 'update' || handler.name === 'backup' || handler.name === 'rsi' || handler.name === 'desktop') {
         return handler.execute(['help'], ctx);
       }
       const aliasText = handler.aliases?.length ? ` (${cliLabel("aliases", "별칭")}: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
@@ -286,9 +286,9 @@ export const helpHandler: SlashCommandHandler = {
         cliMessage("  • /briefing | /goal <objective>    - 브리핑 확인 또는 5단계 프로젝트 목표 실행\n")`  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         cliMessage("  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² 재귀 지식\n")`  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
         cliMessage("  • /gate [list [status]|status|delete] - Harness 배포 게이트 확인·삭제\n")`  • /gate [list [status]|status|delete] - Inspect or delete Harness deployment gates\n` +
-        cliMessage("  • /desktop [status|snap|windows|focus|allow|stop|resume] - 원격 데스크톱 제어 및 긴급 중단\n")`  • /desktop [status|snap|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
+        cliMessage("  • /desktop [status|resources|snap|windows|focus|allow|stop|resume|help] - 원격 데스크톱 제어, 시스템 자원 모니터링 및 긴급 중단\n")`  • /desktop [status|resources|snap|windows|focus|allow|stop|resume|help] - Remote Desktop Cockpit, Host Resources & Kill-Switch\n` +
         cliMessage("  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - 사용자 승인 제어\n\n")`  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
-        cliMessage("💡 자세한 사용법은 /help <command> (예: /help model, /help doll, /help update, /help backup, /help rsi)에서 확인하세요.")`💡 Tip: Run /help <command> (e.g., /help model, /help doll, /help update, /help backup, /help rsi) for detailed usage.`,
+        cliMessage("💡 자세한 사용법은 /help <command> (예: /help model, /help desktop, /help doll, /help update, /help backup, /help rsi)에서 확인하세요.")`💡 Tip: Run /help <command> (e.g., /help model, /help desktop, /help doll, /help update, /help backup, /help rsi) for detailed usage.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

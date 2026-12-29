@@ -115,7 +115,7 @@ Management & Services:
   brain setup                  Interactive setup wizard (model/pipeline/keys)
   brain doctor                 System health and API key diagnostics
   brain update [check|apply|sync] Check for updates, self-update & sync ~/.brain
-  brain desktop [status|windows|focus|stop|resume] Remote desktop cockpit & Computer Use
+  brain desktop [status|resources|windows|focus|stop|resume|help] Remote desktop cockpit, host resources & Computer Use
   brain serve [port]           Start web dashboard server (default: 3199)
   brain gateway <cmd>          Control 24/7 gateway daemon (setup|plan|start|stop|restart|status|startup|shutdown)
 

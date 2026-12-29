@@ -16,13 +16,39 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const desktopHandler: SlashCommandHandler = {
   name: 'desktop',
   aliases: ['cu', 'remote'],
-  description: 'Remote Desktop & Computer Use control (/desktop [status|resources|snap|windows|focus|stop|resume|allow|hotkey|type])',
+  description: 'Remote Desktop, Host Resources & Computer Use control (/desktop [status|resources|snap|windows|focus|stop|resume|allow|hotkey|type|help])',
+  usage: '[status|resources|snap|windows|focus|allow|hotkey|type|stop|resume|help]',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const owner = `session:${ctx.session?.sessionId || "desktop-cli"}`;
     const sub = (args[0] || 'status').toLowerCase();
     const rest = args.slice(1).join(' ').trim();
     const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
+
+    if (sub === 'help' || sub === '-h' || sub === '--help') {
+      return {
+        handled: true,
+        output: [
+          `=== 🖥️ /desktop (aliases: /cu, /remote) ===`,
+          `Remote Desktop Cockpit, Host Resource Monitor & Computer Use control.`,
+          ``,
+          `• \`/desktop [status]\` — Platform, host resources 1-line summary, interactive session health, active window, Kill-Switch, Scope Lock, remote endpoints`,
+          `• \`/desktop resources\` (aliases: \`res\`, \`stats\`, \`sys\`) — Detailed host resources (CPU %, RAM, Brain RSS/Heap/WAL, Disk volumes, optional NVIDIA GPU/VRAM/temp, Top 5 RAM & CPU processes)`,
+          `• \`/desktop snap [window]\` — Capture desktop or window screenshot`,
+          `• \`/desktop windows [filter]\` — List visible windows`,
+          `• \`/desktop focus <title|process|handle>\` — Focus a window`,
+          `• \`/desktop allow <app1,app2|clear>\` — Set or clear Window Scope Lock`,
+          `• \`/desktop hotkey <combo>\` — Send keyboard shortcut (e.g. \`ctrl+s\`)`,
+          `• \`/desktop type <text>\` — Type Unicode text into active window`,
+          `• \`/desktop stop [reason]\` — Engage desktop Kill-Switch`,
+          `• \`/desktop resume\` — Clear Kill-Switch and resume automation`,
+          ``,
+          `Web Cockpit: Mission Control card (#ov-resources-card) · Remote Desktop strip (#desk-resource-strip)`,
+          `HTTP API: \`GET /v1/dashboard/resources[?fresh=1]\` · \`GET /v1/desktop/resources[?fresh=1]\``,
+        ].join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (sub === 'resources' || sub === 'res' || sub === 'stats' || sub === 'sys') {
       const snap = await hostResourceCollector.collect({
@@ -208,7 +234,7 @@ export const desktopHandler: SlashCommandHandler = {
       `• **Scope Lock (allowApps):** ${policy.allowApps.length ? `\`${policy.allowApps.join(', ')}\`` : '(unrestricted)'}`,
       `• **Web Cockpit:** Open dashboard -> Click **Remote (🖥️)** button`,
       ...(urlLines.length ? [`\n📡 **Phone / Remote Access Endpoints (port ${port})**\n${urlLines.join('\n')}`] : []),
-      `\nCommands: \`/desktop resources\`, \`/desktop snap\`, \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\``,
+      `\nCommands: \`/desktop resources\`, \`/desktop snap\`, \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\`, \`/desktop help\``,
     ].join('\n');
 
     return {
