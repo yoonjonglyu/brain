@@ -46,8 +46,8 @@ export function createYongyeonServer({
     agentVrmCacheDir,
   });
 
-  // Route modules are evaluated in order; collab precedes peers so
-  // /api/world/peers/runner/* matches before /api/world/peers/:botId.
+  // collab and peers use disjoint prefix/segment guards (RESERVED_PEER_SEGMENTS)
+  // so route matching is order-independent.
   const routers = [
     createModsRouter(ctx),
     createWorldRouter(ctx),

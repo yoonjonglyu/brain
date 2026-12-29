@@ -8,6 +8,16 @@ export function createCollabRouter(ctx) {
   const { kernel, peerGateway, peerRunner, collabRooms, collabDag, broadcast } = ctx;
 
   return async function handleCollabRoute(req, res, { pathname, method, parsedUrl }) {
+    if (
+      pathname !== '/api/world/hideout/gather' &&
+      !pathname.startsWith('/api/world/artifacts') &&
+      !pathname.startsWith('/api/world/dag/') &&
+      !pathname.startsWith('/api/world/rooms') &&
+      !pathname.startsWith('/api/world/peers/runner/')
+    ) {
+      return false;
+    }
+
     if (pathname === '/api/world/hideout/gather' && method === 'POST') {
       ctx.touchUserActivity();
       const body = await readJsonBody(req);

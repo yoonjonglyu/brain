@@ -5,10 +5,14 @@ import { buildWorldObservationDigest } from '../../embodiment/mapper.js';
 import { sanitizePublicText } from '../../kernel/rules.js';
 import { readJsonBody, sendJson } from '../http-utils.js';
 
+const RESERVED_PEER_SEGMENTS = new Set(['register', 'runner']);
+
 export function createPeersRouter(ctx) {
   const { kernel, peerGateway, sseClients, broadcast } = ctx;
 
   return async function handlePeersRoute(req, res, { pathname, method, parsedUrl }) {
+    if (!pathname.startsWith('/api/world/peers')) return false;
+
     if (pathname === '/api/world/peers' && method === 'GET') {
       sendJson(res, 200, { ok: true, peers: peerGateway.listPeers() });
       return true;
@@ -47,6 +51,7 @@ export function createPeersRouter(ctx) {
     const peerDeleteMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)$/);
     if (peerDeleteMatch && method === 'DELETE') {
       const botId = decodeURIComponent(peerDeleteMatch[1]);
+      if (RESERVED_PEER_SEGMENTS.has(botId)) return false;
       const removed = peerGateway.removePeer(botId);
       if (kernel.getState().entities.some((e) => e.id === botId && e.kind === 'agent_bot')) {
         kernel.act({ type: 'remove_bot', actorId: 'system', botId });
@@ -58,6 +63,7 @@ export function createPeersRouter(ctx) {
     const peerWbMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/whiteboard$/);
     if (peerWbMatch && method === 'POST') {
       const botId = decodeURIComponent(peerWbMatch[1]);
+      if (RESERVED_PEER_SEGMENTS.has(botId)) return false;
       const auth = peerGateway.authenticate(botId, req.headers.authorization);
       if (!auth.ok) {
         sendJson(res, auth.status, { ok: false, error: auth.error });
@@ -93,6 +99,7 @@ export function createPeersRouter(ctx) {
     const peerQuestMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/quests(?:\/([^/]+))?$/);
     if (peerQuestMatch) {
       const botId = decodeURIComponent(peerQuestMatch[1]);
+      if (RESERVED_PEER_SEGMENTS.has(botId)) return false;
       const questId = peerQuestMatch[2] ? decodeURIComponent(peerQuestMatch[2]) : null;
       const auth = peerGateway.authenticate(botId, req.headers.authorization);
       if (!auth.ok) {
@@ -181,6 +188,7 @@ export function createPeersRouter(ctx) {
     const peerEventsMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/events$/);
     if (peerEventsMatch && method === 'GET') {
       const botId = decodeURIComponent(peerEventsMatch[1]);
+      if (RESERVED_PEER_SEGMENTS.has(botId)) return false;
       const auth = peerGateway.authenticate(botId, req.headers.authorization);
       if (!auth.ok) {
         sendJson(res, auth.status, { ok: false, error: auth.error });
@@ -227,6 +235,7 @@ export function createPeersRouter(ctx) {
     const peerReadMsgMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/messages\/([^/]+)\/read$/);
     if (peerReadMsgMatch && method === 'POST') {
       const botId = decodeURIComponent(peerReadMsgMatch[1]);
+      if (RESERVED_PEER_SEGMENTS.has(botId)) return false;
       const msgId = decodeURIComponent(peerReadMsgMatch[2]);
       const auth = peerGateway.authenticate(botId, req.headers.authorization);
       if (!auth.ok) {
@@ -245,6 +254,7 @@ export function createPeersRouter(ctx) {
     const peerActionMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/(observe|inbox|thread|heartbeat|act|feedback|reply)$/);
     if (peerActionMatch) {
       const botId = decodeURIComponent(peerActionMatch[1]);
+      if (RESERVED_PEER_SEGMENTS.has(botId)) return false;
       const sub = peerActionMatch[2];
       const auth = peerGateway.authenticate(botId, req.headers.authorization);
       if (!auth.ok) {

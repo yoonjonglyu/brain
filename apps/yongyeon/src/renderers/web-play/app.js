@@ -16,6 +16,7 @@ import { createMetaverseHudController } from './ui/metaverse-hud.js';
 import { createBroadcastBoothController } from './ui/broadcast-booth.js';
 import { createZoneDrawerController } from './ui/zone-drawer.js';
 import { createOfficePopoversController } from './ui/office-popovers.js';
+import { connectWorldStream } from './ui/world-stream.js';
 
 const state = createAppState();
 const soundscape = createSanctuarySoundscape();
@@ -273,113 +274,6 @@ officePopovers = createOfficePopoversController({
   zoneDrawer,
 });
 
-function connectWorldStream() {
-  const es = new EventSource('/api/world/stream');
-  es.addEventListener('delta', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (data.state) applyWorld(data.state, data.bridge);
-    } catch {}
-  });
-  es.addEventListener('company', () => {
-    if (typeof window.__yongyeonRefreshCompany === 'function') {
-      window.__yongyeonRefreshCompany().catch(() => {});
-    }
-  });
-  es.addEventListener('avatar', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      avatarCtrl.renderAvatarStatus(data.avatar || null);
-      if (state.stage?.mode === '3d') avatarCtrl.applyAvatarToStage(data.avatar || null).catch(() => {});
-    } catch {}
-  });
-  es.addEventListener('agent_avatar', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (!data?.botId) return;
-      if (data.avatar?.url) state.agentVrmMap[data.botId] = data.avatar;
-      else delete state.agentVrmMap[data.botId];
-      stageCtrl.syncAgentVrmsToStage();
-      hideoutPanel.renderSpiritsRail();
-    } catch {}
-  });
-  es.addEventListener('choreography', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (data?.motionClip && state.stage?.mode === '3d') {
-        state.stage.playMotionClip?.(data.motionClip, { once: data.motionClip.startsWith('emote_') });
-      }
-      if (data?.emote === 'celebrate' || data?.emote === 'sparkle') soundscape.playChime('celebrate');
-      else if (data?.emote === 'wave' || data?.emote === 'tea') soundscape.playChime('greet');
-    } catch {}
-  });
-  es.addEventListener('peer_state', () => {
-    void chatVoice.refreshUnifiedAgents();
-  });
-  es.addEventListener('character_react', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (!data?.botId) return;
-      if (state.stage?.mode === '3d') {
-        state.stage.reactBot?.(data.botId, {
-          reaction: data.reaction || 'speak',
-          bubbleText: data.bubbleText || '',
-          lookAtId: data.lookAtId || 'user',
-          durationMs: data.durationMs || 6000,
-        });
-      }
-      if (data.reaction === 'speak' || data.reaction === 'celebrate') {
-        soundscape.playChime?.(data.reaction === 'celebrate' ? 'celebrate' : 'greet');
-      }
-      if (state.selectedChatTargetId && state.selectedChatTargetId === data.botId) {
-        void chatVoice.refreshSelectedBotThread(state.selectedChatTargetId);
-      }
-      void chatVoice.refreshUnifiedAgents();
-    } catch {}
-  });
-  es.addEventListener('collab', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (data?.fromId && data?.toId) {
-        state.stage?.triggerCollabBeam?.(data.fromId, data.toId, data.kind === 'task_assigned' ? 0xfbbf24 : 0x62d8b4);
-        if (state.stage?.mode === '3d' && data.fromId !== 'user' && data.fromId !== 'aria') {
-          state.stage.reactBot?.(data.fromId, {
-            reaction: data.kind === 'result_reported' ? 'celebrate' : data.kind === 'task_assigned' ? 'working' : 'speak',
-            bubbleText: data.summary || '',
-            lookAtId: data.toId,
-            durationMs: 5500,
-          });
-        }
-      }
-      soundscape.playChime('jade');
-    } catch {}
-  });
-  es.addEventListener('mod_registry', () => {
-    if (state.activeTab === 'mods') modsPanel.refresh().catch(() => {});
-    modPlayHud.refresh().catch(() => {});
-  });
-  es.addEventListener('mod_runtime', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (data?.modOverlay) {
-        modPlayHud.applyOverlay(data.modOverlay);
-        if (state.world) {
-          state.world = { ...state.world, modOverlay: data.modOverlay };
-          state.stage?.update?.(state.world);
-          stageCtrl.syncAgentVrmsToStage();
-        }
-      }
-    } catch {}
-  });
-  es.addEventListener('coop_game', (ev) => {
-    try {
-      const data = JSON.parse(ev.data);
-      if (data?.state) coopGameHud.applyState(data.state);
-      if (data?.beaconId) state.stage?.pulseCoopBeacon?.(data.beaconId);
-    } catch {}
-  });
-}
-
 async function boot() {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -415,7 +309,18 @@ async function boot() {
     });
   }
 
-  connectWorldStream();
+  connectWorldStream({
+    state,
+    soundscape,
+    applyWorld,
+    avatarCtrl,
+    stageCtrl,
+    hideoutPanel,
+    chatVoice,
+    modsPanel,
+    modPlayHud,
+    coopGameHud,
+  });
   void chatVoice.refreshUnifiedAgents();
   modPlayHud.refresh().catch(() => {});
 
