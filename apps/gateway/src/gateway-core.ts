@@ -1,4 +1,4 @@
-import type { SupportedLocale } from '../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
 /**
  * Multi-Channel Messaging Gateway (Telegram, Slack, Discord)
@@ -6,18 +6,18 @@ import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
  */
 
 import path from 'path';
-import { stopLocalVoice } from '../infra/local-voice.js';
-import { getKillSwitchTrigger } from '../infra/abort-context.js';
+import { stopLocalVoice } from 'ryuis-brain/runtime';
+import { getKillSwitchTrigger } from 'ryuis-brain/runtime';
 import net from 'net';
 import fs from 'fs';
-import TelegramProvider, { TelegramOptions } from './providers/telegram.js';
+import { TelegramBotProvider as TelegramProvider, type TelegramOptions } from './providers/telegram.js';
 import SlackProvider, { SlackOptions } from './providers/slack.js';
 import DiscordProvider, { DiscordOptions } from './providers/discord.js';
 import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types.js';
 import { findMissingKey } from './utils.js';
-import { DEFAULT_IPC_PIPE_NAME } from '../infra/defaults.js';
-import PATHS from '../infra/paths.js';
-import logger from '../infra/log/index.js';
+import { DEFAULT_IPC_PIPE_NAME } from 'ryuis-brain/runtime';
+import { PATHS } from 'ryuis-brain/runtime';
+import { logger } from 'ryuis-brain/runtime';
 
 export interface HarnessGatewayOptions {
   dataDir?: string;
@@ -562,9 +562,7 @@ export class HarnessGateway {
 
     if (action === 'kill_switch') {
       if (this._killSwitchHandler) {
-        return await this._killSwitchHandler(gateId, userName, targetId, platform, {
-          userId,
-          userName,
+        return await this._killSwitchHandler(gateId, userName, targetId, platform, { userId, userName,
           platform,
           locale: event.locale,
         });
@@ -601,9 +599,7 @@ export class HarnessGateway {
             ? 'session'
             : undefined);
       if (this._hitlHandler) {
-        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform, resolvedScope, {
-          userId,
-          userName,
+        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform, resolvedScope, { userId, userName,
           platform,
           locale: event.locale,
         });

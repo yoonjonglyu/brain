@@ -2,17 +2,15 @@
 // Zone B (Atomic Functional): Gateway web option parsing, per-session FIFO execution queue
 // with cancel-epoch invalidation, and incoming session/locale resolution.
 
-import {
-  extractPlatformAndTarget,
-  resolveGatewaySessionId,
+import { extractPlatformAndTarget, resolveGatewaySessionId,
   type GatewayPlatform,
   type GatewaySessionScope,
 } from './providers/types.js';
-import type { SupportedLocale } from '../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
-import config from '../infra/config/index.js';
-import stateManager from '../infra/state/index.js';
-import logger from '../infra/log/index.js';
+import { config } from 'ryuis-brain/runtime';
+import { stateManager } from 'ryuis-brain/runtime';
+import { logger } from 'ryuis-brain/runtime';
 
 export interface GatewayWebOptions {
   enableApi: boolean;
@@ -45,9 +43,7 @@ export function resolveGatewayWebOptions(
   const rawPort = env.BRAIN_GATEWAY_PORT || cfgGet('gateway.web.port');
   const parsedPort = rawPort !== undefined && rawPort !== '' ? Number(rawPort) : undefined;
   const host = (env.BRAIN_GATEWAY_HOST || cfgGet('gateway.web.host') || '').toString().trim() || undefined;
-  return {
-    enableApi,
-    enableCockpit,
+  return { enableApi, enableCockpit,
     ...(typeof parsedPort === 'number' && Number.isFinite(parsedPort) && parsedPort > 0 ? { port: parsedPort } : {}),
     ...(host ? { host } : {}),
   };

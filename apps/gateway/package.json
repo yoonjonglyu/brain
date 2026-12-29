@@ -1,0 +1,32 @@
+{
+  "name": "@ryuis-brain/gateway",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Standalone 24/7 Messenger & IPC Gateway Daemon (Telegram, Slack Socket Mode, Discord Gateway WS v10, media attachments, companion hooks) consuming ryuis-brain/runtime in-process.",
+  "license": "GPL-3.0-or-later",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "serve": "tsx src/daemon.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx scripts/run_tests.ts"
+  },
+  "dependencies": {
+    "node-telegram-bot-api": "^1.1.2",
+    "ryuis-brain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -5,7 +5,26 @@
 import './composition/bootstrap.js';
 
 import config, { ENV_DEFINITIONS } from './infra/config/index.js';
-import { DEFAULT_SERVER_PORT } from './infra/defaults.js';
+import { DEFAULT_IPC_PIPE_NAME, DEFAULT_SERVER_PORT } from './infra/defaults.js';
+import { ensureBrainHomeInitialized } from './infra/bootstrap.js';
+import { getBuildStamp } from './infra/build-stamp.js';
+import { stopLocalVoice, runLocalVoice } from './infra/local-voice.js';
+import { getKillSwitchTrigger } from './infra/abort-context.js';
+import {
+  inferVideoMimeType,
+  isVideoAttachment,
+  inferAudioMimeType,
+  isAudioAttachment,
+  setMediaSttRunnerForTest,
+  setAudioFetchForTest,
+  detectConfiguredCloudSttProvider,
+  transcribeAudioFilePathAsync,
+  analyzeVideoFilePathAsync,
+  type MediaSttCommandRunner,
+  type AudioTranscriptionResult,
+  type AudioTranscriptionOptions,
+  type VideoAnalysisResult,
+} from './infra/media-transcriber.js';
 import PATHS, {
   isMainModule,
   isTestEnvironment,
@@ -33,7 +52,13 @@ import {
   resolveSelfConfigRiskTier,
   revertSelfSetting,
 } from './infra/config/self-registry.js';
-import { getScopedLocale, withLocale } from './infra/i18n/index.js';
+import {
+  getScopedLocale,
+  normalizeLocale,
+  resolveLocale,
+  withLocale,
+  type SupportedLocale,
+} from './infra/i18n/index.js';
 import { configuredLocale, resolveSessionLocale } from './infra/i18n/session-locale.js';
 import {
   checkpointAllSqliteDatabases,
@@ -47,15 +72,21 @@ import {
   type RuntimeLifecycleBridge,
 } from './kernel/bootstrap.js';
 import { globalEventBus } from './kernel/event-bus.js';
-import type { DollActivityPayload } from './kernel/events.js';
+import type { AgentActivityPayload, DollActivityPayload } from './kernel/events.js';
+import { normalizeAllowedIds, type GatewayPlatform, type GatewaySessionScope } from './kernel/contracts/gateway.js';
 
 import pathGuard from './guards/path-guard.js';
 import approvalGrantManager from './guards/approval-grants.js';
 import selfBoundaryGuard from './guards/rsi-boundary.js';
 import { assertSafePublicUrl } from './guards/ssrf-guard.js';
+import {
+  canApproveGate,
+  canRunSlashCommand,
+  resolveSenderRole,
+} from './guards/rbac.js';
 
 import modelManager from './models/index.js';
-import { defaultCircuitBreaker } from './models/circuit-breaker.js';
+import { CircuitBreaker, defaultCircuitBreaker } from './models/circuit-breaker.js';
 import {
   defaultDecisionEngine,
   defaultDryRunWorldModel,
@@ -80,9 +111,25 @@ import domainLib from './core/memory/domain-library.js';
 import unifiedTimeline from './core/memory/unified-timeline.js';
 import worktreeManager from './core/sandbox/worktree.js';
 import checkpointManager from './core/checkpoints/checkpoint-manager.js';
+import agentLoop from './core/engine/agent-loop.js';
+import planCoordinator from './core/engine/plan-coordinator.js';
+import { setTurnRole } from './core/session/turn-scope.js';
+
+import commandRegistry from './commands/index.js';
+import { dollHandler } from './commands/doll.js';
 
 import skillTool from './agent-tools/skill/index.js';
 import { inspectSelfAsync } from './agent-tools/self/index.js';
+import {
+  abortActiveSession,
+  analyzeVideoFileAsync,
+  getVoiceStatusAsync,
+  registerSessionAbortController,
+  synthesizeAudioFileAsync,
+  transcribeAudioFileAsync,
+  triggerKillSwitchAsync,
+  unregisterSessionAbortController,
+} from './agent-tools/voice/index.js';
 
 import pluginLoader, {
   listOfficialPluginCatalog,
@@ -91,7 +138,7 @@ import pluginLoader, {
 } from './plugins/index.js';
 import { mcpClientManager } from './plugins/mcp/mcp-client.js';
 
-import assistant, { projectOrchestrator } from './modules/tasks/index.js';
+import assistant, { formatHitlRequestMessage, projectOrchestrator } from './modules/tasks/index.js';
 import proactiveSensor from './modules/tasks/proactive-sensor.js';
 import councilOrchestrator from './modules/council/index.js';
 import inboxIngestor from './modules/knowledge/inbox-ingestor.js';
@@ -106,9 +153,24 @@ import { runDesktopOperation } from './modules/desktop/operation-context.js';
 import rsiProposalEngine from './modules/rsi/propose-engine.js';
 import rsiPromotionEngine from './modules/rsi/promoter.js';
 import rsiUpdateReconciler from './modules/rsi/update-reconciler.js';
-import dollManager, { VALID_SANCTUARY_EVENTS } from './modules/dolls/index.js';
+import dollManager, {
+  DEFAULT_EXPRESSION_STATES,
+  DollManager,
+  StickerPackManager,
+  VALID_SANCTUARY_EVENTS,
+  beginTurnOnTracker,
+  createTurnStickerTracker,
+  isInQuietHours,
+  recordStickerDispatched,
+  resolveDollExpression,
+  shouldDispatchSticker,
+  type ProgressSignal,
+  type TurnStickerTracker,
+} from './modules/dolls/index.js';
+import { emitAgentActivityFromSignal } from './modules/dolls/activity-emitter.js';
 import type {
   BeliefCategory,
+  DollExpressionResolution,
   DollExpressionState,
   DollInteractionDensity,
   DollSanctuaryEvent,
@@ -172,6 +234,21 @@ export {
   config,
   ENV_DEFINITIONS,
   DEFAULT_SERVER_PORT,
+  DEFAULT_IPC_PIPE_NAME,
+  ensureBrainHomeInitialized,
+  getBuildStamp,
+  stopLocalVoice,
+  runLocalVoice,
+  getKillSwitchTrigger,
+  inferVideoMimeType,
+  isVideoAttachment,
+  inferAudioMimeType,
+  isAudioAttachment,
+  setMediaSttRunnerForTest,
+  setAudioFetchForTest,
+  detectConfiguredCloudSttProvider,
+  transcribeAudioFilePathAsync,
+  analyzeVideoFilePathAsync,
   PATHS,
   isMainModule,
   isTestEnvironment,
@@ -196,6 +273,8 @@ export {
   resolveSelfConfigRiskTier,
   revertSelfSetting,
   getScopedLocale,
+  normalizeLocale,
+  resolveLocale,
   withLocale,
   configuredLocale,
   resolveSessionLocale,
@@ -207,13 +286,18 @@ export {
   ensureCompositionBootstrapped,
   getRuntimeLifecycle,
   globalEventBus,
+  normalizeAllowedIds,
   // Guards
   pathGuard,
   approvalGrantManager,
   selfBoundaryGuard,
   assertSafePublicUrl,
+  canApproveGate,
+  canRunSlashCommand,
+  resolveSenderRole,
   // Models
   modelManager,
+  CircuitBreaker,
   defaultCircuitBreaker,
   defaultDecisionEngine,
   defaultDryRunWorldModel,
@@ -235,9 +319,23 @@ export {
   unifiedTimeline,
   worktreeManager,
   checkpointManager,
+  agentLoop,
+  planCoordinator,
+  setTurnRole,
+  // Commands
+  commandRegistry,
+  dollHandler,
   // Agent Tools
   skillTool,
   inspectSelfAsync,
+  abortActiveSession,
+  analyzeVideoFileAsync,
+  getVoiceStatusAsync,
+  registerSessionAbortController,
+  synthesizeAudioFileAsync,
+  transcribeAudioFileAsync,
+  triggerKillSwitchAsync,
+  unregisterSessionAbortController,
   // Plugins
   pluginLoader,
   listOfficialPluginCatalog,
@@ -246,6 +344,7 @@ export {
   mcpClientManager,
   // Modules
   assistant,
+  formatHitlRequestMessage,
   projectOrchestrator,
   proactiveSensor,
   councilOrchestrator,
@@ -261,7 +360,17 @@ export {
   rsiPromotionEngine,
   rsiUpdateReconciler,
   dollManager,
+  DEFAULT_EXPRESSION_STATES,
+  DollManager,
+  StickerPackManager,
   VALID_SANCTUARY_EVENTS,
+  emitAgentActivityFromSignal,
+  beginTurnOnTracker,
+  createTurnStickerTracker,
+  isInQuietHours,
+  recordStickerDispatched,
+  resolveDollExpression,
+  shouldDispatchSticker,
   extractCharaJsonFromPng,
   generateCharacterDraftAsync,
   getProfileAvatarPath,
@@ -274,10 +383,21 @@ export {
 
 export type {
   RuntimeLifecycleBridge,
+  AgentActivityPayload,
   DollActivityPayload,
+  GatewayPlatform,
+  GatewaySessionScope,
   BeliefCategory,
+  DollExpressionResolution,
   DollExpressionState,
   DollInteractionDensity,
   DollSanctuaryEvent,
   DriveId,
+  ProgressSignal,
+  TurnStickerTracker,
+  SupportedLocale,
+  MediaSttCommandRunner,
+  AudioTranscriptionResult,
+  AudioTranscriptionOptions,
+  VideoAnalysisResult,
 };

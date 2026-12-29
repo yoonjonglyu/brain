@@ -1,12 +1,9 @@
 // tests/gateway/outbound-voice.test.ts
 import assert from 'assert';
 import { test } from 'node:test';
-import {
-  synthesizeAudioFileAsync,
-  getVoiceStatusAsync,
-} from '../../src/agent-tools/voice/index.js';
-import TelegramProvider from '../../src/gateway/providers/telegram.js';
-import HarnessGateway from '../../src/gateway/index.js';
+import { synthesizeAudioFileAsync, getVoiceStatusAsync, } from 'ryuis-brain/runtime';
+import TelegramProvider from '../src/providers/telegram.js';
+import HarnessGateway from '../src/index.js';
 
 test('synthesizeAudioFileAsync respects disabled mode and keeps browser:local offline without silent cloud fallback', async () => {
   const disabled = await synthesizeAudioFileAsync('안녕하세요', { provider: 'disabled' });

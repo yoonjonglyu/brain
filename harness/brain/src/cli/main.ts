@@ -19,37 +19,10 @@ import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
 import ui from './ui.js';
 import handlers from './cli-handlers.js';
 import commandRegistry from '../commands/index.js';
-import HarnessGateway from '../gateway/index.js';
 import { ensureBrainHomeInitialized } from '../infra/bootstrap.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
 import { DEFAULT_MODEL_ID } from '../core/seeds/index.js';
 import { resolveHistoryLimit } from '../core/profile/profile-utils.js';
-
-let _gatewayInstance: HarnessGateway | null = null;
-function getGateway(): HarnessGateway {
-  if (!_gatewayInstance) {
-    _gatewayInstance = new HarnessGateway({
-      dataDir: PATHS.gateway,
-      telegram: {
-        botToken: config.get('gateway.telegram.botToken'),
-        chatId: config.get('gateway.telegram.chatId'),
-        allowedChatIds: config.get('gateway.telegram.allowedChatIds'),
-      },
-      slack: {
-        botToken: config.get('gateway.slack.botToken'),
-        appToken: config.get('gateway.slack.appToken'),
-        channelId: config.get('gateway.slack.channelId'),
-        allowedChannelIds: config.get('gateway.slack.allowedChannelIds'),
-      },
-      discord: {
-        botToken: config.get('gateway.discord.botToken'),
-        channelId: config.get('gateway.discord.channelId'),
-        allowedChannelIds: config.get('gateway.discord.allowedChannelIds'),
-      },
-    });
-  }
-  return _gatewayInstance;
-}
 
 export interface CliContext {
   currentSessionId: string;
@@ -57,13 +30,11 @@ export interface CliContext {
 }
 
 export const command = async (input: string, context: CliContext): Promise<string> => {
-  const isGateCmd = input.trim().toLowerCase().startsWith('/gate');
   const updates = await handlers.handleCommand(input, {
     session: context.session,
     currentSessionId: context.currentSessionId,
     stateManager,
     ui,
-    gateway: isGateCmd ? getGateway() : undefined,
   });
 
   if (updates.session) context.session = updates.session;
@@ -196,12 +167,6 @@ Subcommands:
         const { runWizard } = await import('../wizards/index.js');
         await runWizard('gateway', { initialPlatform });
         process.exit(0);
-      }
-      if (gwAction === 'foreground' || gwAction === 'run' || args.includes('--foreground') || args.includes('-f')) {
-        const gatewayMod: any = await import('../gateway.js');
-        const gwMain = gatewayMod.main || gatewayMod.default?.main;
-        await gwMain();
-        return;
       }
       await import(pathToFileURL(path.join(PATHS.packageRoot, 'scripts', 'run_gateway.js')).href);
       return;

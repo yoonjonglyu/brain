@@ -10,7 +10,7 @@ import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/path
 import modelManager from '../models/index.js';
 import approvalGrants, { type ApprovalMode } from '../guards/approval-grants.js';
 import { verifyGatewayConnection } from './gateway-wizard.js';
-import type { GatewayPlatform } from '../gateway/providers/types.js';
+import type { GatewayPlatform } from '../kernel/contracts/gateway.js';
 
 export interface EnvWizardOptions {
   existingRl?: readline.Interface;

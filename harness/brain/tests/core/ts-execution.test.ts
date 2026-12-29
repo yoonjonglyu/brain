@@ -264,10 +264,10 @@ const cliHandlersMod = await import('../../src/cli/cli-handlers.js');
 const cliHandlersInst = cliHandlersMod.default || cliHandlersMod;
 assert.ok(cliHandlersInst.commands['/help']);
 
-const gatewayMod = await import('../../src/gateway/index.js');
-const GatewayClass = gatewayMod.HarnessGateway || gatewayMod.default || gatewayMod;
-const gw = new GatewayClass();
-assert.ok(gw.hasProviders);
+const transcriberMod = await import('../../src/infra/media-transcriber.js');
+assert.strictEqual(typeof transcriberMod.transcribeAudioFilePathAsync, 'function');
+const activityMod = await import('../../src/modules/dolls/activity-emitter.js');
+assert.strictEqual(typeof activityMod.emitAgentActivityFromSignal, 'function');
 
 const runtimeMod = await import('../../src/runtime.js');
 const rt = runtimeMod.getBrainRuntime();

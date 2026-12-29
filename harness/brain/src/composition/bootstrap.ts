@@ -36,7 +36,12 @@ import { desktopDriver } from '../modules/desktop/desktop-driver.js';
 import computerUseGuard from '../modules/desktop/computer-use-guard.js';
 import { isDesktopTool, runDesktopOperation } from '../modules/desktop/operation-context.js';
 import { registerSelfIntrospectionHooks } from '../agent-tools/self/introspection-hooks.js';
-import { registerEngineDesktopHooks, registerEngineRsiHooks } from '../core/engine/runtime-hooks.js';
+import {
+  registerEngineActivityEmitter,
+  registerEngineDesktopHooks,
+  registerEngineRsiHooks,
+} from '../core/engine/runtime-hooks.js';
+import { emitAgentActivityFromSignal } from '../modules/dolls/activity-emitter.js';
 import { defaultBrainRuntime } from './brain-runtime.js';
 import { registerCharacterListeners } from '../modules/character/index.js';
 import { agentChronicle, registerChronicleListeners } from '../modules/chronicle/index.js';
@@ -174,6 +179,9 @@ export function bootstrapBrainComposition(): void {
   });
   registerEngineRsiHooks({
     startDiagnosisObserver: () => startRsiDiagnosisObserver(),
+  });
+  registerEngineActivityEmitter((sessionId, signal) => {
+    emitAgentActivityFromSignal(sessionId, signal);
   });
 
   // 8. Unified BrainRuntime disposal services (lazy dispose-only; no eager start side-effects)

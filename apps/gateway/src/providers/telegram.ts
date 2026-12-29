@@ -1,5 +1,5 @@
 import { gatewayLabel, gatewayReplyLocale } from '../locale.js';
-import type { SupportedLocale } from '../../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 /**
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
@@ -8,9 +8,7 @@ import dns from 'dns';
 import fs from 'fs';
 import path from 'path';
 import TelegramBot from 'node-telegram-bot-api';
-import {
-  buildHitlPromptMessage,
-  normalizeAllowedIds,
+import { buildHitlPromptMessage, normalizeAllowedIds,
   splitMessageChunks,
   type GatewayProvider,
 } from './types.js';

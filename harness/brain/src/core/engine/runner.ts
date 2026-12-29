@@ -26,8 +26,7 @@ import preturnMemoryRouter from '../memory/preturn-router.js';
 import pathGuard from '../../guards/path-guard.js';
 import longTermMemory from '../memory/long-term-memory.js';
 import { stripXmlAndCdata } from '../../protocol/parser.js';
-import { getEngineRsiHooks } from './runtime-hooks.js';
-import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
+import { getEngineActivityEmitter, getEngineRsiHooks } from './runtime-hooks.js';
 import {
   defaultSessionRuntime,
   setLastTurnFailed,
@@ -292,10 +291,10 @@ export class BrainRunner {
         metadata: { activeWindow },
       };
       await defaultTurnPipeline.runBeforeTurn(turnHookCtx);
-      emitAgentActivityFromSignal(runSessionId, { type: 'thinking', iteration: 1 });
+      getEngineActivityEmitter()(runSessionId, { type: 'thinking', iteration: 1 });
       const wrappedProgress: ProgressCallback = (evt: any) => {
         if (evt) {
-          emitAgentActivityFromSignal(runSessionId, evt);
+          getEngineActivityEmitter()(runSessionId, evt);
         }
         if (onProgress) {
           onProgress(evt);
@@ -305,17 +304,17 @@ export class BrainRunner {
       try {
         const result: EngineResult = await engine.run(session, userInput, history, wrappedProgress);
         if (result?.interrupted) {
-          emitAgentActivityFromSignal(runSessionId, { type: 'interrupt' });
+          getEngineActivityEmitter()(runSessionId, { type: 'interrupt' });
         } else if (result?.error) {
-          emitAgentActivityFromSignal(runSessionId, { type: 'error', isError: true });
+          getEngineActivityEmitter()(runSessionId, { type: 'error', isError: true });
         } else {
-          emitAgentActivityFromSignal(runSessionId, { type: 'final_response' });
+          getEngineActivityEmitter()(runSessionId, { type: 'final_response' });
         }
         const finalized = this._finalizeRunResult(session, userInput, result, activeWindow);
         await defaultTurnPipeline.runAfterTurn(turnHookCtx, finalized);
         return finalized;
       } catch (error: any) {
-        emitAgentActivityFromSignal(runSessionId, { type: 'error', isError: true, message: error?.message });
+        getEngineActivityEmitter()(runSessionId, { type: 'error', isError: true, message: error?.message });
         await defaultTurnPipeline.runOnError(turnHookCtx, error);
         return this._handleExecutionError(session, error);
       } finally {

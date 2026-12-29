@@ -12,6 +12,8 @@ export interface EngineRsiHooks {
   startDiagnosisObserver: () => void;
 }
 
+export type EngineActivityEmitter = (sessionId: string, signal: any) => void;
+
 let desktopHooks: EngineDesktopHooks = {
   isKillSwitchEngaged: () => false,
   isDesktopTool: () => false,
@@ -21,6 +23,8 @@ let desktopHooks: EngineDesktopHooks = {
 let rsiHooks: EngineRsiHooks = {
   startDiagnosisObserver: () => {},
 };
+
+let activityEmitter: EngineActivityEmitter = () => {};
 
 export function registerEngineDesktopHooks(hooks: Partial<EngineDesktopHooks>): void {
   desktopHooks = { ...desktopHooks, ...hooks };
@@ -36,4 +40,12 @@ export function registerEngineRsiHooks(hooks: Partial<EngineRsiHooks>): void {
 
 export function getEngineRsiHooks(): EngineRsiHooks {
   return rsiHooks;
+}
+
+export function registerEngineActivityEmitter(fn: EngineActivityEmitter): void {
+  activityEmitter = fn;
+}
+
+export function getEngineActivityEmitter(): EngineActivityEmitter {
+  return activityEmitter;
 }

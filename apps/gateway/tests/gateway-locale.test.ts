@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadGatewaySession } from '../../src/gateway.js';
-import stateManager from '../../src/infra/state/index.js';
-import { gatewayChannelLocale, gatewayReplyLocale } from '../../src/gateway/locale.js';
-import { localizeGatewayDollExpression } from '../../src/gateway/doll-companion-hook.js';
-import { resolveDollExpression } from '../../src/modules/dolls/expression-mapper.js';
-import { GatewayProgressStreamer } from '../../src/gateway/progress-updater.js';
-import { buildHitlPromptMessage } from '../../src/gateway/providers/types.js';
-import TelegramBotProvider from '../../src/gateway/providers/telegram.js';
-import SlackBotProvider from '../../src/gateway/providers/slack.js';
-import DiscordBotProvider from '../../src/gateway/providers/discord.js';
+import { loadGatewaySession } from '../src/index.js';
+import { stateManager } from 'ryuis-brain/runtime';
+import { gatewayChannelLocale, gatewayReplyLocale } from '../src/locale.js';
+import { localizeGatewayDollExpression } from '../src/doll-companion-hook.js';
+import { resolveDollExpression } from 'ryuis-brain/runtime';
+import { GatewayProgressStreamer } from '../src/progress-updater.js';
+import { buildHitlPromptMessage } from '../src/providers/types.js';
+import TelegramBotProvider from '../src/providers/telegram.js';
+import SlackBotProvider from '../src/providers/slack.js';
+import DiscordBotProvider from '../src/providers/discord.js';
 
 test('gateway locale resolves per session, preserves explicit override and never leaks into another channel', () => {
   const tgKo = { platform: 'telegram', targetId: 'locale-ko-test', from: { language_code: 'ko-KR' } };
@@ -40,8 +40,7 @@ test('gateway locale resolves per session, preserves explicit override and never
 test('concurrent gateway progress and approval controls use their own locale and stable action IDs', async () => {
   const messages: Record<string, string[]> = { en: [], ko: [] };
   await Promise.all((['en', 'ko'] as const).map(async locale => {
-    const streamer = new GatewayProgressStreamer({
-      locale, minIntervalMs: 200, killSwitchSessionId: 'test-session',
+    const streamer = new GatewayProgressStreamer({ locale, minIntervalMs: 200, killSwitchSessionId: 'test-session',
       sendMessage: async text => { messages[locale].push(text); return 1; },
       updateMessage: async (_id, text) => { messages[locale].push(text); },
     });

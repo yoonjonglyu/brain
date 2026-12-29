@@ -1,11 +1,9 @@
 import { gatewayLabel, gatewayReplyLocale } from '../locale.js';
-import type { SupportedLocale } from '../../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 // src/gateway/providers/slack.ts
 // SlackBotProvider - Slack Web API + Socket Mode WebSocket provider (Zero external SDK dependency)
 
-import {
-  buildHitlPromptMessage,
-  createRuntimeWebSocket,
+import { buildHitlPromptMessage, createRuntimeWebSocket,
   normalizeAllowedIds,
   splitMessageChunks,
   type GatewayCallbackEvent,
@@ -408,27 +406,21 @@ export class SlackBotProvider implements GatewayProvider {
   }
 
   async updateMessage(channel: string, ts: string, text: string, blocks: any[] = []): Promise<any> {
-    return this._callApi('chat.update', {
-      channel,
-      ts,
+    return this._callApi('chat.update', { channel, ts,
       text,
       blocks,
     });
   }
 
   async deleteMessage(channel: string, ts: string): Promise<any> {
-    return this._callApi('chat.delete', {
-      channel,
-      ts,
+    return this._callApi('chat.delete', { channel, ts,
     });
   }
 
   async addReaction(channel: string, timestamp: string, emojiName: string): Promise<any> {
     const cleanEmoji = String(emojiName || '').replace(/^:|:$/g, '').trim();
     if (!cleanEmoji || !timestamp) return null;
-    return this._callApi('reactions.add', {
-      channel,
-      timestamp,
+    return this._callApi('reactions.add', { channel, timestamp,
       name: cleanEmoji,
     });
   }
@@ -497,9 +489,7 @@ export class SlackBotProvider implements GatewayProvider {
     }
 
     try {
-      const extUrl = await this._callApi('files.getUploadURLExternal', {
-        filename,
-        length: buf.byteLength,
+      const extUrl = await this._callApi('files.getUploadURLExternal', { filename, length: buf.byteLength,
       });
       if (extUrl?.upload_url && extUrl?.file_id) {
         const upRes = await fetch(extUrl.upload_url, {

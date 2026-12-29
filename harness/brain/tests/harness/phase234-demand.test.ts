@@ -7,12 +7,6 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { resolveGatewaySessionId } from '../../src/gateway/providers/types.js';
-import { GatewayProgressStreamer } from '../../src/gateway/progress-updater.js';
-import {
-  extractAttachmentsFromMessage,
-  formatAttachmentPromptContext,
-} from '../../src/gateway/media-handler.js';
 import {
   canApproveGate,
   canExecuteTier,
@@ -38,31 +32,7 @@ async function run() {
   };
 
   try {
-    // 1. Thread-scoped session ID & Progress Streamer & Attachments
-    assert.strictEqual(resolveGatewaySessionId('slack', 'C01', '1700.123', 'channel'), 'slack-C01');
-    assert.strictEqual(resolveGatewaySessionId('slack', 'C01', '1700.123', 'thread'), 'slack-C01-1700.123');
-
-    const edited: Array<{ id: string | number; text: string }> = [];
-    const streamer = new GatewayProgressStreamer({
-      minIntervalMs: 200,
-      sendMessage: async () => 'msg-1',
-      updateMessage: async (id, text) => {
-        edited.push({ id, text });
-      },
-    });
-    await streamer.start();
-    await streamer.pushStep('Searching files');
-    await streamer.flush();
-    await streamer.finish('✅ Done.');
-    assert(edited.some((e) => e.text.includes('Searching files')));
-    assert(edited.some((e) => e.text === '✅ Done.'));
-
-    const slackAtts = extractAttachmentsFromMessage('slack', {
-      files: [{ id: 'F1', name: 'error.log', mimetype: 'text/plain', size: 120, url_private_download: 'https://slack/f1' }],
-    });
-    assert.strictEqual(slackAtts.length, 1);
-    assert(formatAttachmentPromptContext(slackAtts).includes('error.log'));
-    console.log('  ✅ 1. Thread session isolation, Live Progress Streamer & Attachment extraction verified');
+    // Gateway session/streamer/attachment checks moved to apps/gateway/tests/gateway-providers-integration.test.ts
 
     // 2. RBAC & AuditLogger
     delete process.env.GATEWAY_ADMIN_USERS;

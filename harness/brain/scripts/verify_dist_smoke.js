@@ -11,9 +11,9 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 
 const BUILT_ENTRYPOINTS = [
   'dist/src/main.js',
-  'dist/src/gateway.js',
   'dist/src/runtime.js',
   'scripts/run_api.js',
+  'scripts/run_gateway.js',
 ];
 
 const BUILT_AGENT_TOOLS = [
@@ -90,6 +90,10 @@ function main() {
   assert.ok(
     fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-apps', 'api', 'dist', 'server.js')),
     'Missing bundled Unified API server: dist/bundled-apps/api/dist/server.js'
+  );
+  assert.ok(
+    fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-apps', 'gateway', 'dist', 'daemon.js')),
+    'Missing bundled Gateway daemon: dist/bundled-apps/gateway/dist/daemon.js'
   );
   for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table', 'yongyeon-bridge']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-plugins', name, 'index.js')), 'Missing bundled plugin: ' + name);

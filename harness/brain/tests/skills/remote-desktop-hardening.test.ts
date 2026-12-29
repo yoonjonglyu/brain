@@ -26,8 +26,6 @@ import harness from '../../src/harness/index.js';
 import modelManager from '../../src/models/index.js';
 import { BudgetCompactor } from '../../src/core/context/budget/compactor.js';
 import { DEFAULT_BUDGET_CONFIG } from '../../src/core/seeds/index.js';
-import HarnessGateway from '../../src/gateway/index.js';
-import TelegramBotProvider from '../../src/gateway/providers/telegram.js';
 import runner from '../../src/core/engine/runner.js';
 import PATHS from '../../src/infra/paths.js';
 import pathGuard from '../../src/guards/path-guard.js';
@@ -351,88 +349,7 @@ async function runHardeningTests() {
       async getUiTree() { return []; },
     };
 
-    desktopDriver.setCustomExecutor(mockExec);
-    try {
-      const gw = new HarnessGateway({
-        dataDir: tempGwDir,
-        telegram: { botToken: 'tg-tok', chatId: '12345', allowedChatIds: ['12345'] },
-      });
-      const tg = gw.Providers.telegram as TelegramBotProvider;
-      const recordedHitl: any[] = [];
-      gw.setHitlHandler(async (approved, id, _user, _chat, _platform, scope) => {
-        recordedHitl.push({ approved, id, scope });
-        return { success: true };
-      });
-
-      // 7a. HITL keyboard includes 1회 승인 & 세션 승인 within 64-byte Telegram callback limit
-      await tg.sendHitlKeyboard('11111111-2222-4333-8444-555555555555', 'Approve test?');
-      const kbCall = fetchLog.find((c) => c.url.endsWith('/sendMessage') && c.body?.reply_markup);
-      assert.ok(kbCall, 'sendHitlKeyboard should send inline_keyboard');
-      const flatButtons = kbCall!.body.reply_markup.inline_keyboard.flat();
-      assert.ok(flatButtons.some((b: any) => b.callback_data.startsWith('hitl_approve_once:')));
-      assert.ok(flatButtons.some((b: any) => b.callback_data.startsWith('hitl_approve_session:')));
-      assert.ok(flatButtons.some((b: any) => b.callback_data.startsWith('hitl_reject:')));
-      for (const b of flatButtons) {
-        assert.ok(Buffer.byteLength(b.callback_data, 'utf8') <= 64, `Callback exceeds 64B: ${b.callback_data}`);
-      }
-
-      // 7b. handleTelegramCallback routes once/session scope cleanly
-      await gw.handleTelegramCallback({
-        id: 'cb-1',
-        data: 'hitl_approve_once:int-1',
-        from: { id: 12345, username: 'tester' },
-        message: { chat: { id: 12345 }, message_id: 50 },
-      });
-      await gw.handleTelegramCallback({
-        id: 'cb-2',
-        data: 'hitl_approve_session:int-2',
-        from: { id: 12345, username: 'tester' },
-        message: { chat: { id: 12345 }, message_id: 51 },
-      });
-      assert.deepStrictEqual(recordedHitl[0], { approved: true, id: 'int-1', scope: 'once' });
-      assert.deepStrictEqual(recordedHitl[1], { approved: true, id: 'int-2', scope: 'session' });
-
-      // 7c. /desktop snap produces photo attachment & Telegram webhook sends sendPhoto + no duplicate reasoning bubble
-      const sess = await runner.initialize();
-      const snapRes = await runner.handleSlashCommand(sess, '/desktop snap');
-      assert.ok(snapRes && snapRes.output.includes('스냅샷 캡처 완료'));
-      assert.ok(Array.isArray(snapRes.attachments) && snapRes.attachments.length === 1);
-      assert.strictEqual(snapRes.attachments[0].type, 'photo');
-
-      const botHooks: { message?: (msg: any) => Promise<void> } = {};
-      tg.bot = {
-        on: (ev: string, fn: (msg: any) => Promise<void>) => {
-          if (ev === 'message') botHooks.message = fn;
-        },
-        stopPolling: async () => {},
-      };
-      tg.webhook(
-        async () => ({ output: 'Final reply ok' }),
-        async () => ({ output: snapRes.output, attachments: snapRes.attachments })
-      );
-      assert.ok(botHooks.message, 'Telegram webhook must register message handler');
-
-      const beforeCmdIdx = fetchLog.length;
-      await botHooks.message!({ chat: { id: 12345 }, from: { id: 12345, username: 'tester' }, text: '/desktop snap' });
-      const cmdCalls = fetchLog.slice(beforeCmdIdx);
-      assert.ok(cmdCalls.some((c) => c.url.endsWith('/sendMessage')), 'Command reply text should be sent');
-      assert.ok(cmdCalls.some((c) => c.url.endsWith('/sendPhoto') && c.isFormData), 'Command photo attachment should use FormData /sendPhoto');
-
-      const beforeChatIdx = fetchLog.length;
-      await botHooks.message!({ chat: { id: 12345 }, from: { id: 12345, username: 'tester' }, text: 'hello' });
-      const chatCalls = fetchLog.slice(beforeChatIdx);
-      assert.ok(
-        !chatCalls.some((c) => String(c.body?.text || '').includes('Agent is reasoning')),
-        'TelegramBotProvider must not emit duplicate fixed reasoning message'
-      );
-
-      await gw.close();
-    } finally {
-      desktopDriver.setCustomExecutor(null);
-      globalThis.fetch = origFetch;
-      try { fs.rmSync(tempGwDir, { recursive: true, force: true }); } catch {}
-    }
-    console.log('    ✅ Telegram sendPhoto, HITL scope buttons, progress dedupe & /desktop snap verified');
+    // Telegram sendPhoto/HITL scope checks moved to apps/gateway/tests/gateway-providers-integration.test.ts
   }
 
   // ── 8. Strict On-Demand Routing, Global Screenshots, Auto-Photo & Cross-Vendor Fallback ─

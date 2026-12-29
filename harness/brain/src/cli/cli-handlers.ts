@@ -52,12 +52,6 @@ export class CommandHandler {
         }
       }
     }
-
-    // CLI-specific /gate handler overrides (when a live gateway daemon instance is provided)
-    this.commands['/gate'] = {
-      description: 'Manage Harness deployment gates (/gate [list|status <id>|approve <id>|reject <id>|delete <id>])',
-      handler: this.handleGate.bind(this),
-    };
   }
 
   async handleCommand(input: string, context: CommandContext = {}): Promise<any> {
@@ -67,12 +61,7 @@ export class CommandHandler {
     const [cmdName, ...args] = trimmed.split(/\s+/);
     const cleanCmd = cmdName.toLowerCase();
 
-    // 1. Check for specific gateway daemon operation
-    if (cleanCmd === '/gate' && context.gateway) {
-      return this.handleGate(args, context);
-    }
-
-    // 2. Delegate to Runner / CommandRegistry as single source of truth
+    // Delegate to Runner / CommandRegistry as single source of truth
     const slashInput = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
     const runnerRes = await runner.handleSlashCommand(context.session, slashInput);
 
@@ -112,86 +101,6 @@ export class CommandHandler {
       return { message: res.output, session: context.session, currentSessionId: context.currentSessionId };
     }
     return { message: '' };
-  }
-
-  // --- CLI-only Live Gateway daemon special handler ---
-  async handleGate(args: string[], { session, ui, gateway }: CommandContext): Promise<any> {
-    const [action, ...rest] = args;
-    if (!gateway) {
-      const fullCmd = args && args.length > 0 ? `/gate ${args.join(' ')}` : '/gate';
-      const res = await runner.handleSlashCommand(session, fullCmd);
-      if (res && res.output) {
-        ui?.printMessage(res.output, 'info');
-        return { message: res.output };
-      }
-      return { message: '' };
-    }
-
-    if (!action || action === 'list') {
-      const gates = gateway.listGates(rest[0]);
-      if (gates.length === 0) {
-        ui?.printMessage('No gates found.', 'info');
-        return { message: 'No gates found.' };
-      }
-      const listText = gates.map((g: any) => `• ${g.gateId} [${g.status}] - ${g.pipelineName}/${g.stageName}`).join('\n');
-      ui?.printMessage(`\nGates:\n${listText}\n`, 'info');
-      return { message: listText };
-    }
-
-    if (action === 'status' || action === 'info') {
-      const gateId = rest[0];
-      if (!gateId) {
-        ui?.printMessage('Usage: /gate status <gateId>', 'error');
-        return { message: 'Usage: /gate status <gateId>' };
-      }
-      const gate = gateway.getGateStatus(gateId);
-      if (!gate) {
-        ui?.printMessage(`Gate ${gateId} not found.`, 'error');
-        return { message: `Gate ${gateId} not found.` };
-      }
-      ui?.printMessage(`Gate [${gateId}] Status: ${gate.status}`, 'info');
-      return { message: `Gate [${gateId}] Status: ${gate.status}` };
-    }
-
-    if (action === 'approve') {
-      const gateId = rest[0];
-      if (!gateId) return { message: 'Usage: /gate approve <gateId> [comment]' };
-      try {
-        const gate = await gateway.approveGate(gateId, 'CLI User', rest.slice(1).join(' '));
-        const msg = `✅ Gate [${gate.gateId}] approved.`;
-        ui?.printMessage(msg, 'success');
-        return { message: msg };
-      } catch (err: any) {
-        ui?.printMessage(`❌ ${err.message}`, 'error');
-        return { message: `❌ ${err.message}` };
-      }
-    }
-
-    if (action === 'reject') {
-      const gateId = rest[0];
-      if (!gateId) return { message: 'Usage: /gate reject <gateId> [reason]' };
-      try {
-        const gate = await gateway.rejectGate(gateId, 'CLI User', rest.slice(1).join(' '));
-        const msg = `🛑 Gate [${gate.gateId}] rejected.`;
-        ui?.printMessage(msg, 'info');
-        return { message: msg };
-      } catch (err: any) {
-        ui?.printMessage(`❌ ${err.message}`, 'error');
-        return { message: `❌ ${err.message}` };
-      }
-    }
-
-    if (action === 'delete' || action === 'del') {
-      const gateId = rest[0];
-      if (!gateId) return { message: 'Usage: /gate delete <gateId>' };
-      const deleted = gateway.deleteGate(gateId);
-      const msg = deleted ? `🗑️ Gate [${gateId}] deleted.` : `Gate ${gateId} not found.`;
-      ui?.printMessage(msg, deleted ? 'info' : 'error');
-      return { message: msg };
-    }
-
-    ui?.printMessage('Usage: /gate [list|status <id>|approve <id>|reject <id>|delete <id>]', 'error');
-    return { message: 'Usage: /gate [list|status <id>|approve <id>|reject <id>|delete <id>]' };
   }
 }
 

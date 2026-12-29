@@ -99,29 +99,27 @@ function getNewestSrcMtimeMs(dir) {
 }
 
 function resolveGatewayEntry() {
-  const distGateway = path.join(PROJECT_ROOT, 'dist', 'src', 'gateway.js');
-  const tsGateway = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
-  const jsBridge = path.join(PROJECT_ROOT, 'src', 'gateway.js');
+  const pkgRoot = PROJECT_ROOT;
+  const workspaceDist = path.resolve(pkgRoot, '../../apps/gateway/dist/daemon.js');
+  const workspaceSrc = path.resolve(pkgRoot, '../../apps/gateway/src/daemon.ts');
+  const bundledDist = path.resolve(pkgRoot, 'dist/bundled-apps/gateway/dist/daemon.js');
+  const forceProd = process.env.BRAIN_DEV === '0' || process.env.NODE_ENV === 'production';
 
-  let useTs = false;
-  if (fs.existsSync(tsGateway)) {
-    if (!fs.existsSync(distGateway)) {
-      useTs = true;
-    } else {
-      try {
-        const newestSrc = Math.max(
-          fs.statSync(tsGateway).mtimeMs,
-          getNewestSrcMtimeMs(path.join(PROJECT_ROOT, 'src'))
-        );
-        if (newestSrc > fs.statSync(distGateway).mtimeMs || process.env.BRAIN_DEV === '1') {
-          useTs = true;
-        }
-      } catch {}
-    }
+  if (!forceProd && fs.existsSync(workspaceDist)) {
+    const srcDir = path.resolve(pkgRoot, '../../apps/gateway/src');
+    try {
+      const newestSrc = getNewestSrcMtimeMs(srcDir);
+      if (newestSrc > fs.statSync(workspaceDist).mtimeMs && fs.existsSync(workspaceSrc)) {
+        return workspaceSrc;
+      }
+    } catch {}
+    return workspaceDist;
   }
-  if (!useTs && fs.existsSync(distGateway)) return distGateway;
-  if (fs.existsSync(jsBridge)) return jsBridge;
-  return distGateway;
+  if (!forceProd && fs.existsSync(workspaceSrc)) return workspaceSrc;
+  if (fs.existsSync(bundledDist)) return bundledDist;
+  if (fs.existsSync(workspaceDist)) return workspaceDist;
+  if (fs.existsSync(workspaceSrc)) return workspaceSrc;
+  return bundledDist;
 }
 
 function resolveGatewayWizardEntry() {

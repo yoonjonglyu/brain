@@ -59,7 +59,9 @@ function readGitShortCommit(rootDir: string): string | null {
 
 function readDistEntryMtimeMs(rootDir: string): number | null {
   const candidates = [
-    path.join(rootDir, 'dist', 'src', 'gateway.js'),
+    path.join(rootDir, 'dist', 'bundled-apps', 'gateway', 'dist', 'daemon.js'),
+    path.resolve(rootDir, '../../apps/gateway/dist/daemon.js'),
+    path.join(rootDir, 'dist', 'src', 'runtime.js'),
     path.join(rootDir, 'dist', 'src', 'main.js'),
   ];
   let latest: number | null = null;

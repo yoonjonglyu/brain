@@ -10,7 +10,6 @@ import { isChatCapableModelId } from '../../src/models/vendor-sync.js';
 import { classifyShellCommand } from '../../src/guards/command-classifier.js';
 import { ApprovalGrantManager } from '../../src/guards/approval-grants.js';
 import { OutputInterceptor } from '../../src/guards/output-interceptor.js';
-import { TelegramBotProvider } from '../../src/gateway/providers/telegram.js';
 
 function test(name: string, fn: () => void | Promise<void>) {
   return { name, fn };
@@ -248,28 +247,6 @@ async function run() {
       );
     }),
 
-    test('Telegram editMessageText stops retrying dead MESSAGE_ID_INVALID messages', async () => {
-      const provider = new TelegramBotProvider({ botToken: 'test-token', chatId: '123' });
-      let fetchCalls = 0;
-      const origFetch = globalThis.fetch;
-      globalThis.fetch = (async () => {
-        fetchCalls++;
-        return {
-          ok: false,
-          status: 400,
-          json: async () => ({ ok: false, description: 'Bad Request: MESSAGE_ID_INVALID' }),
-        } as any;
-      }) as typeof fetch;
-
-      try {
-        await provider.editMessageText('123', 999, 'first');
-        const skipped = await provider.editMessageText('123', 999, 'second');
-        assert.equal(fetchCalls, 1, 'Dead messageId must not trigger a second HTTP edit');
-        assert.equal(skipped?.skipped, true);
-      } finally {
-        globalThis.fetch = origFetch;
-      }
-    }),
   ];
 
   let passed = 0;

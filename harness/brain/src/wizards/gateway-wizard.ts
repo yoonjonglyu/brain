@@ -3,7 +3,7 @@
 
 import readline from 'readline';
 import config from '../infra/config/index.js';
-import type { GatewayPlatform } from '../gateway/providers/types.js';
+import type { GatewayPlatform } from '../kernel/contracts/gateway.js';
 
 export interface GatewayWizardOptions {
   existingRl?: readline.Interface;

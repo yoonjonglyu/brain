@@ -2,7 +2,7 @@
 // Debounced Live Progress Message Updater with Remote Kill-Switch Support for Gateway Channels
 
 import { gatewayLabel, gatewayLocale } from './locale.js';
-import type { SupportedLocale } from '../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 
 export interface ProgressMessageMeta {
   showKillSwitch?: boolean;

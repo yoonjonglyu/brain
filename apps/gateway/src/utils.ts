@@ -40,9 +40,7 @@ export function escapeMarkdown(text: string): string {
   return String(text).replace(/([_*\[\]()~`>#+\-=|{}.!])/g, '\\$1');
 }
 
-const utils = {
-  safeJsonParse,
-  generateId,
+const utils = { safeJsonParse, generateId,
   findMissingKey,
   escapeMarkdown,
 };

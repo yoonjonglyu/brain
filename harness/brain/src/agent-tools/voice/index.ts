@@ -20,7 +20,7 @@ import {
   analyzeVideoFilePathAsync,
   detectConfiguredCloudSttProvider,
   transcribeAudioFilePathAsync,
-} from '../../gateway/media-handler.js';
+} from '../../infra/media-transcriber.js';
 
 export { getActiveAbortSignal, registerLiveKillSwitchHook, runWithActiveAbortSignal };
 

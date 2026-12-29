@@ -2,17 +2,14 @@
 // Multi-gateway provider common specification, session ID resolver, and message chunking utilities
 
 import { createRequire } from 'module';
-import type { SupportedLocale } from '../../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayLocale } from '../locale.js';
-import { formatHitlRequestMessage } from '../../modules/tasks/assistant.js';
+import { formatHitlRequestMessage } from 'ryuis-brain/runtime';
 
 const _cjsRequire = createRequire(import.meta.url);
 
-import {
-  normalizeAllowedIds,
-  type GatewayPlatform,
-  type GatewaySessionScope,
-} from '../../kernel/contracts/gateway.js';
+import { normalizeAllowedIds, type GatewayPlatform,
+  type GatewaySessionScope, } from 'ryuis-brain/runtime';
 
 export { normalizeAllowedIds, type GatewayPlatform, type GatewaySessionScope };
 
@@ -121,9 +118,7 @@ export function extractPlatformAndTarget(
     defaultTargets[platform] ??
     'default';
 
-  return {
-    platform,
-    targetId: String(rawTarget),
+  return { platform, targetId: String(rawTarget),
   };
 }
 

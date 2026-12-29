@@ -5,27 +5,23 @@ import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import dollManager, {
-  DEFAULT_EXPRESSION_STATES,
+import { dollManager, DEFAULT_EXPRESSION_STATES,
   DollManager,
   StickerPackManager,
   beginTurnOnTracker,
   createTurnStickerTracker,
   recordStickerDispatched,
   resolveDollExpression,
-  shouldDispatchSticker,
-} from '../../src/modules/dolls/index.js';
-import {
-  createGatewayDollCompanionHook,
-  emitAgentActivityFromSignal,
+  shouldDispatchSticker, } from 'ryuis-brain/runtime';
+import { createGatewayDollCompanionHook, emitAgentActivityFromSignal,
   resetSessionStickerTrackers,
-} from '../../src/gateway/doll-companion-hook.js';
-import { GatewayProgressStreamer } from '../../src/gateway/progress-updater.js';
-import { CircuitBreaker } from '../../src/models/circuit-breaker.js';
-import { inspectSelfAsync } from '../../src/agent-tools/self/index.js';
-import { globalEventBus } from '../../src/kernel/event-bus.js';
-import { TelegramBotProvider } from '../../src/gateway/providers/telegram.js';
-import { dollHandler } from '../../src/commands/doll.js';
+} from '../src/doll-companion-hook.js';
+import { GatewayProgressStreamer } from '../src/progress-updater.js';
+import { CircuitBreaker } from 'ryuis-brain/runtime';
+import { inspectSelfAsync } from 'ryuis-brain/runtime';
+import { globalEventBus } from 'ryuis-brain/runtime';
+import { TelegramBotProvider } from '../src/providers/telegram.js';
+import { dollHandler } from 'ryuis-brain/runtime';
 
 process.env.BRAIN_TEST_RUN = '1';
 

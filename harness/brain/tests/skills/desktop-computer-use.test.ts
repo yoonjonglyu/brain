@@ -18,7 +18,6 @@ import { AnthropicProvider } from '../../src/models/providers/anthropic.js';
 import harness from '../../src/harness/index.js';
 import contextRouter from '../../src/core/context/context-router.js';
 import { extractAndStripVisionImages } from '../../src/core/engine/response-dispatcher.js';
-import { downloadGatewayAttachment, extractVisionImagesFromAttachments } from '../../src/gateway/media-handler.js';
 import {
   desktopDriver,
   computerUseGuard,
@@ -464,27 +463,7 @@ async function runDesktopComputerUseSuite() {
         arrayBuffer: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'),
       };
     };
-    let downloadedPath: string | undefined;
-    try {
-      const dlAtt = await downloadGatewayAttachment(
-        { platform: 'telegram', name: 'shot.png', mimeType: 'image/png', fileId: 'FILE_123' },
-        'tg-test-sess',
-        {},
-        { telegramBotToken: 'SECRET_BOT_TOKEN' }
-      );
-      assert.ok(dlAtt.localPath && fs.existsSync(dlAtt.localPath), 'Telegram attachment must download to scratch');
-      downloadedPath = dlAtt.localPath;
-      assert.ok(!String(dlAtt.url || '').includes('SECRET_BOT_TOKEN'), 'Bot token must not leak into attachment metadata');
-      const vImgs = extractVisionImagesFromAttachments([dlAtt]);
-      assert.strictEqual(vImgs.length, 1);
-      assert.strictEqual(vImgs[0].mimeType, 'image/png');
-      assert.ok(vImgs[0].base64.length > 10);
-    } finally {
-      globalThis.fetch = savedFetch;
-      if (downloadedPath && fs.existsSync(downloadedPath)) {
-        fs.rmSync(path.dirname(downloadedPath), { recursive: true, force: true });
-      }
-    }
+    // Gateway attachment download check moved to apps/gateway/tests/gateway-providers-integration.test.ts
     console.log('    ✅ Audit hardening checks verified');
 
     // ── 7. Live Bridge, Profile Skill Isolation, Feedback XML & Repeat Loop Breaker ──

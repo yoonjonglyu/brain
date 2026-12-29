@@ -1,11 +1,43 @@
 // src/modules/tasks/delivery.ts
 // Multi-channel Task Result & HITL Delivery Service (Telegram, Webhook, Local)
 
+import fs from 'fs';
+import path from 'path';
+import { pathToFileURL } from 'url';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
-import { isTestEnvironment } from '../../infra/paths.js';
 import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 import type { AssistantTask } from './types.js';
+
+export type DeliveryProviderLoader = (platform: 'telegram' | 'slack' | 'discord') => Promise<any>;
+
+let customDeliveryProviderLoader: DeliveryProviderLoader | null = null;
+
+export function registerDeliveryProviderLoader(loader: DeliveryProviderLoader | null): void {
+  customDeliveryProviderLoader = loader;
+}
+
+async function loadGatewayProviderCtor(platform: 'telegram' | 'slack' | 'discord'): Promise<any> {
+  if (customDeliveryProviderLoader) {
+    return customDeliveryProviderLoader(platform);
+  }
+  const candidates = [
+    path.resolve(PATHS.packageRoot, `../../apps/gateway/dist/providers/${platform}.js`),
+    path.resolve(PATHS.packageRoot, `dist/bundled-apps/gateway/dist/providers/${platform}.js`),
+    path.resolve(PATHS.packageRoot, `../../apps/gateway/src/providers/${platform}.ts`),
+  ];
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) {
+    throw new Error(`@ryuis-brain/gateway provider '${platform}' not found. Run \`pnpm --filter @ryuis-brain/gateway run build\`.`);
+  }
+  if (found.endsWith('.ts')) {
+    const { register } = await import('tsx/esm/api');
+    register();
+  }
+  const mod: any = await import(pathToFileURL(found).href);
+  return mod.default || mod;
+}
 
 /**
  * Formats a standard HITL approval request message for Telegram and notification channels
@@ -131,10 +163,9 @@ export async function dispatchDelivery(
     }
 
     const gatewaySpecs: Array<{
-      prefix: string;
+      prefix: 'telegram' | 'slack' | 'discord';
       tokenConfigPath: string;
       defaultTargetConfigPath: string;
-      providerModule: string;
       targetOptionKey: string;
       label: string;
     }> = [
@@ -142,7 +173,6 @@ export async function dispatchDelivery(
         prefix: 'telegram',
         tokenConfigPath: 'gateway.telegram.botToken',
         defaultTargetConfigPath: 'gateway.telegram.chatId',
-        providerModule: '../../gateway/providers/telegram',
         targetOptionKey: 'chat_id',
         label: 'Telegram chat',
       },
@@ -150,7 +180,6 @@ export async function dispatchDelivery(
         prefix: 'slack',
         tokenConfigPath: 'gateway.slack.botToken',
         defaultTargetConfigPath: 'gateway.slack.channelId',
-        providerModule: '../../gateway/providers/slack',
         targetOptionKey: 'channel',
         label: 'Slack channel',
       },
@@ -158,7 +187,6 @@ export async function dispatchDelivery(
         prefix: 'discord',
         tokenConfigPath: 'gateway.discord.botToken',
         defaultTargetConfigPath: 'gateway.discord.channelId',
-        providerModule: '../../gateway/providers/discord',
         targetOptionKey: 'channel_id',
         label: 'Discord channel',
       },
@@ -172,8 +200,7 @@ export async function dispatchDelivery(
       const botToken = config.get(spec.tokenConfigPath);
 
       if (botToken && targetId) {
-        const ProviderMod = await import(`${spec.providerModule}.js`);
-        const ProviderCtor = ProviderMod.default || ProviderMod;
+        const ProviderCtor = await loadGatewayProviderCtor(spec.prefix);
         const provider = new ProviderCtor({ botToken, [spec.targetOptionKey === 'chat_id' ? 'chatId' : 'channelId']: targetId });
 
         if (task.metadata?.interrupted && task.metadata?.interruptId) {

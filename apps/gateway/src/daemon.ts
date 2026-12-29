@@ -4,56 +4,50 @@
 
 import path from 'path';
 import fs from 'fs';
-import { isMainModule, resolveDefaultGlobalWorkspace } from './infra/paths.js';
-import { ensureBrainHomeInitialized } from './infra/bootstrap.js';
-import pathGuard from './guards/path-guard.js';
-import runner from './core/engine/runner.js';
-import './composition/bootstrap.js';
-import HarnessGateway from './gateway/index.js';
-import {
-  buildHitlPromptMessage,
-  extractPlatformAndTarget,
+import { fileURLToPath } from 'url';
+import { getBrainRuntime, getRuntimeLifecycle, resolveDefaultGlobalWorkspace } from 'ryuis-brain/runtime';
+import { ensureBrainHomeInitialized } from 'ryuis-brain/runtime';
+import { pathGuard } from 'ryuis-brain/runtime';
+import { runner } from 'ryuis-brain/runtime';
+import HarnessGateway from './gateway-core.js';
+import { buildHitlPromptMessage, extractPlatformAndTarget,
   resolveGatewaySessionId,
   type GatewayPlatform,
   type GatewaySessionScope,
-} from './gateway/providers/types.js';
-import {
-  analyzeVideoAttachmentsAsync,
-  downloadGatewayAttachment,
+} from './providers/types.js';
+import { analyzeVideoAttachmentsAsync, downloadGatewayAttachment,
   extractAttachmentsFromMessage,
   extractVisionImagesFromAttachments,
   formatAttachmentPromptContext,
   transcribeAudioAttachmentsAsync,
-} from './gateway/media-handler.js';
-import type { SupportedLocale } from './infra/i18n/index.js';
-import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './gateway/locale.js';
-import { GatewayProgressStreamer } from './gateway/progress-updater.js';
-import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
-import { synthesizeAudioFileAsync, triggerKillSwitchAsync } from './agent-tools/voice/index.js';
-import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
-import { setTurnRole } from './core/session/turn-scope.js';
-import approvalGrantManager from './guards/approval-grants.js';
-import auditLogger from './infra/audit-logger.js';
-import config from './infra/config/index.js';
-import stateManager from './infra/state/index.js';
-import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from './infra/sqlite.js';
-import logger from './infra/log/index.js';
-import assistant from './modules/tasks/index.js';
-import PATHS from './infra/paths.js';
-import { PACKAGE_VERSION } from './infra/version.js';
-import { getBuildStamp } from './infra/build-stamp.js';
-import { desktopDriver } from './modules/desktop/index.js';
-import { resolveHistoryLimit } from './modules/character/index.js';
-import commandRegistry from './commands/index.js';
-import {
-  bumpSessionCancelEpoch,
-  cancelledGatewayLocale,
+} from './media-handler.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
+import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
+import { GatewayProgressStreamer } from './progress-updater.js';
+import { createGatewayDollCompanionHook } from './doll-companion-hook.js';
+import { synthesizeAudioFileAsync, triggerKillSwitchAsync } from 'ryuis-brain/runtime';
+import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-brain/runtime';
+import { setTurnRole } from 'ryuis-brain/runtime';
+import { approvalGrantManager } from 'ryuis-brain/runtime';
+import { auditLogger } from 'ryuis-brain/runtime';
+import { config } from 'ryuis-brain/runtime';
+import { stateManager } from 'ryuis-brain/runtime';
+import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from 'ryuis-brain/runtime';
+import { logger } from 'ryuis-brain/runtime';
+import { assistant } from 'ryuis-brain/runtime';
+import { PATHS } from 'ryuis-brain/runtime';
+import { PACKAGE_VERSION } from 'ryuis-brain/runtime';
+import { getBuildStamp } from 'ryuis-brain/runtime';
+import { desktopDriver } from 'ryuis-brain/runtime';
+import { resolveHistoryLimit } from 'ryuis-brain/runtime';
+import { commandRegistry } from 'ryuis-brain/runtime';
+import { bumpSessionCancelEpoch, cancelledGatewayLocale,
   enqueueSessionTask,
   loadGatewaySession,
   resolveGatewayWebOptions,
   resolveIncomingSessionKey,
   type GatewayWebOptions,
-} from './gateway/session-queue.js';
+} from './session-queue.js';
 
 export { resolveGatewayWebOptions, loadGatewaySession, type GatewayWebOptions };
 
@@ -152,9 +146,7 @@ export async function main(): Promise<void> {
         const senderId = actor?.userId || userName;
         const senderRole = resolveSenderRole(senderId, actor?.platform || platform);
         if (!canApproveGate(senderRole)) {
-          auditLogger.log({
-            platform,
-            userId: String(senderId || ''),
+          auditLogger.log({ platform, userId: String(senderId || ''),
             userName: String(userName || ''),
             role: senderRole,
             sessionId: resolveGatewaySessionId(platform, targetId),
@@ -174,9 +166,7 @@ export async function main(): Promise<void> {
         console.log(
           `[Gateway Runner] HITL decision received (${platform}) from @${userName} (${senderRole}): approved=${approved}, interruptId=${interruptId}`
         );
-        auditLogger.log({
-          platform,
-          userId: String(senderId || ''),
+        auditLogger.log({ platform, userId: String(senderId || ''),
           userName: String(userName || ''),
           role: senderRole,
           sessionId: resolveGatewaySessionId(platform, targetId),
@@ -332,9 +322,7 @@ export async function main(): Promise<void> {
         const senderId = actor?.userId || userName;
         const senderRole = resolveSenderRole(senderId, actor?.platform || platform);
         if (!canApproveGate(senderRole)) {
-          auditLogger.log({
-            platform,
-            userId: String(senderId || ''),
+          auditLogger.log({ platform, userId: String(senderId || ''),
             userName: String(userName || ''),
             role: senderRole,
             sessionId: targetSessionId || resolveGatewaySessionId(platform, targetId),
@@ -357,9 +345,7 @@ export async function main(): Promise<void> {
           targetSessionId || undefined,
           `${platform}-remote-kill-switch:@${userName}`
         );
-        auditLogger.log({
-          platform,
-          userId: String(senderId || ''),
+        auditLogger.log({ platform, userId: String(senderId || ''),
           userName: String(userName || ''),
           role: senderRole,
           sessionId: targetSessionId || resolveGatewaySessionId(platform, targetId),
@@ -390,9 +376,7 @@ export async function main(): Promise<void> {
           const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
           const role = resolveSenderRole(senderId, platform);
 
-          auditLogger.log({
-            platform,
-            userId: String(senderId),
+          auditLogger.log({ platform, userId: String(senderId),
             userName: String(senderName),
             role,
             sessionId,
@@ -655,9 +639,7 @@ export async function main(): Promise<void> {
           const role = resolveSenderRole(senderId, platform);
 
           if (!canRunSlashCommand(role, cmdInput)) {
-            auditLogger.log({
-              platform,
-              userId: String(senderId),
+            auditLogger.log({ platform, userId: String(senderId),
               userName: String(senderName),
               role,
               sessionId,
@@ -669,9 +651,7 @@ export async function main(): Promise<void> {
             return gatewayLabel(locale, `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`, `⛔ [RBAC] 권한 부족: '${role}' 역할은 '${cmdInput.split(/\s+/)[0]}' 명령을 실행할 수 없습니다.`);
           }
 
-          auditLogger.log({
-            platform,
-            userId: String(senderId),
+          auditLogger.log({ platform, userId: String(senderId),
             userName: String(senderName),
             role,
             sessionId,
@@ -723,7 +703,6 @@ export async function main(): Promise<void> {
       }
       const { pathToFileURL } = await import('url');
       const serverMod: any = await import(pathToFileURL(apiEntry).href);
-      const runtimeMod: any = await import('./runtime.js');
       const BrainApiServerCtor: any = serverMod.BrainApiServer || serverMod.BrainServer || serverMod.default;
       embeddedWebServer = new BrainApiServerCtor({
         port: gatewayWebOpts.port,
@@ -731,7 +710,7 @@ export async function main(): Promise<void> {
         enableApi: gatewayWebOpts.enableApi,
         enableCockpit: gatewayWebOpts.enableCockpit,
         skipRuntimeInit: true,
-        runtime: runtimeMod.getBrainRuntime(),
+        runtime: getBrainRuntime(),
       });
       await embeddedWebServer.start();
       logger.info(
@@ -809,8 +788,8 @@ export async function main(): Promise<void> {
       }
       assistant.stopWorker();
       assistant.close();
-      const { defaultBrainRuntime } = await import('./composition/brain-runtime.js');
-      await defaultBrainRuntime.shutdown();
+      await getRuntimeLifecycle()?.shutdown();
+      // runtime shutdown invoked above
       await gateway.close();
       stateManager.close();
       closeAllSqliteDatabases();
@@ -894,7 +873,8 @@ export async function main(): Promise<void> {
   await keepAlive();
 }
 
-if (isMainModule(import.meta.filename)) {
+const isEntry = (() => { try { return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
+if (isEntry) {
   main().catch((err) => {
     console.error('[Gateway Runner] Fatal error:', err);
     process.exit(1);

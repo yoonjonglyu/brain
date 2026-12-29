@@ -1,8 +1,7 @@
 // tests/gateway/gateway-web-toggles.test.ts
-import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import { test } from 'node:test';
-import { resolveGatewayWebOptions } from '../../src/gateway.js';
+import { resolveGatewayWebOptions } from '../src/index.js';
 
 test('resolveGatewayWebOptions defaults to messenger-bots-only (both API and Cockpit disabled)', () => {
   const defaults = resolveGatewayWebOptions({}, () => undefined);

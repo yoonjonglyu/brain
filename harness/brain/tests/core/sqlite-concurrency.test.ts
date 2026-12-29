@@ -7,8 +7,6 @@ import fs from 'fs';
 import { TaskStore } from '../../src/modules/tasks/task-store.js';
 import { AssistantEngine, TaskStatus } from '../../src/modules/tasks/assistant.js';
 import { isReadOnlyShellCommand } from '../../src/core/engine/engine.js';
-import TelegramProvider from '../../src/gateway/providers/telegram.js';
-import HarnessGateway from '../../src/gateway/index.js';
 
 async function runVerification() {
   console.log('🧪 [Test Suite] Starting SQLite Multi-Process Concurrency & HITL Idempotency Tests...\n');
@@ -119,19 +117,7 @@ async function runVerification() {
     assert.strictEqual(crons.length, 1, 'Cronjobs must not duplicate on name');
     console.log('  ✅ Cronjob deduplication and active cron lookup verified.');
 
-    // ── 4. Telegram Security ChatId Whitelist ────────────────────────────────
-    console.log('\n▶ 4. Testing Telegram Provider ChatId Security Whitelist (Phase 0)...');
-    const telegram = new TelegramProvider({
-      botToken: 'dummy_token',
-      chatId: '1000000001',
-      allowedChatIds: '1000000001, 12345678',
-    });
-
-    assert.strictEqual(telegram.isChatAllowed('1000000001'), true, 'Configured chatId must be allowed');
-    assert.strictEqual(telegram.isChatAllowed(12345678), true, 'Secondary whitelisted chatId must be allowed');
-    assert.strictEqual(telegram.isChatAllowed('99999999'), false, 'Attacker chatId must be blocked');
-    assert.strictEqual(telegram.isChatAllowed(''), false, 'Empty chatId must be blocked');
-    console.log('  ✅ Telegram unauthorized caller rejection verified.');
+    // Telegram whitelist check moved to apps/gateway/tests/gateway-providers-integration.test.ts
 
     // ── 5. AssistantEngine Integration with TaskStore ────────────────────────
     console.log('\n▶ 5. Testing AssistantEngine lifecycle with SQLite...');

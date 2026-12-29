@@ -16,9 +16,8 @@ import {
   setAudioFetchForTest,
   setMediaSttRunnerForTest,
   type GatewayAttachment,
-} from '../../src/gateway/media-handler.js';
-import pathGuard from '../../src/guards/path-guard.js';
-import { analyzeVideoFileAsync, transcribeAudioFileAsync } from '../../src/agent-tools/voice/index.js';
+} from '../src/media-handler.js';
+import { analyzeVideoFileAsync, pathGuard, transcribeAudioFileAsync } from 'ryuis-brain/runtime';
 
 test('inferAudioMimeType normalizes Telegram voice (.ogg/.opus) and music (.mp3/.m4a/.flac/.wav) extensions', () => {
   assert.strictEqual(inferAudioMimeType('voice.ogg'), 'audio/ogg');

@@ -99,6 +99,46 @@ if (fs.existsSync(path.join(workspaceApi, 'dist', 'server.js'))) {
   console.log(`✅ [Build] Successfully staged Unified API (${apiFiles} file(s)) to dist/bundled-apps/api.`);
 }
 
+// 2c. Stage Messenger & IPC Gateway app (apps/gateway) into dist/bundled-apps/gateway for installed npm consumers.
+for (const legacy of ['dist/src/gateway', 'dist/src/gateway.js']) {
+  const lp = path.join(import.meta.dirname, '..', legacy);
+  if (fs.existsSync(lp)) fs.rmSync(lp, { recursive: true, force: true });
+}
+const workspaceGateway = path.resolve(import.meta.dirname, '../../../apps/gateway');
+const bundledGateway = path.resolve(import.meta.dirname, '../dist/bundled-apps/gateway');
+if (fs.existsSync(path.join(workspaceGateway, 'dist', 'daemon.js'))) {
+  const syncGwDir = (srcDir, dstDir) => {
+    fs.mkdirSync(dstDir, { recursive: true });
+    let count = 0;
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.name.endsWith('.map')) continue;
+      const sPath = path.join(srcDir, entry.name);
+      const dPath = path.join(dstDir, entry.name);
+      if (entry.isDirectory()) {
+        count += syncGwDir(sPath, dPath);
+      } else if (entry.isFile()) {
+        fs.copyFileSync(sPath, dPath);
+        count++;
+      }
+    }
+    return count;
+  };
+  if (fs.existsSync(bundledGateway)) {
+    fs.rmSync(bundledGateway, { recursive: true, force: true });
+  }
+  fs.mkdirSync(bundledGateway, { recursive: true });
+  let gwFiles = 0;
+  for (const meta of ['package.json', 'README.md']) {
+    const srcMeta = path.join(workspaceGateway, meta);
+    if (fs.existsSync(srcMeta)) {
+      fs.copyFileSync(srcMeta, path.join(bundledGateway, meta));
+      gwFiles++;
+    }
+  }
+  gwFiles += syncGwDir(path.join(workspaceGateway, 'dist'), path.join(bundledGateway, 'dist'));
+  console.log(`✅ [Build] Successfully staged Gateway (${gwFiles} file(s)) to dist/bundled-apps/gateway.`);
+}
+
  // 3. Stage official runtime-only plugin assets in dist for installed npm consumers.
 const workspacePlugins = path.resolve(import.meta.dirname, '../../../plugins');
 const bundledPlugins = path.resolve(import.meta.dirname, '../dist/bundled-plugins');

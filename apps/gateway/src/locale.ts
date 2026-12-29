@@ -1,6 +1,6 @@
 // Locale is resolved per gateway turn, not stored in a provider-global variable.
-import config from '../infra/config/index.js';
-import { normalizeLocale, resolveLocale, type SupportedLocale } from '../infra/i18n/index.js';
+import { config } from 'ryuis-brain/runtime';
+import { normalizeLocale, resolveLocale, type SupportedLocale } from 'ryuis-brain/runtime';
 
 export function gatewayChannelLocale(platform: string, message: any): SupportedLocale | undefined {
   const raw = platform === 'telegram' ? message?.from?.language_code

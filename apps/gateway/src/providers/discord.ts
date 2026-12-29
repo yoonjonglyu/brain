@@ -1,11 +1,9 @@
 import { gatewayChannelLocale, gatewayLabel, gatewayReplyLocale } from '../locale.js';
-import type { SupportedLocale } from '../../infra/i18n/index.js';
+import type { SupportedLocale } from 'ryuis-brain/runtime';
 // src/gateway/providers/discord.ts
 // DiscordBotProvider - Discord REST API v10 + Gateway WebSocket v10 provider (Zero external SDK dependency)
 
-import {
-  buildHitlPromptMessage,
-  createRuntimeWebSocket,
+import { buildHitlPromptMessage, createRuntimeWebSocket,
   normalizeAllowedIds,
   splitMessageChunks,
   type GatewayCallbackEvent,
@@ -113,9 +111,7 @@ export class DiscordBotProvider implements GatewayProvider {
     endpoint: string,
     body?: Record<string, any> | any[]
   ): Promise<any> {
-    const res = await fetch(`${this.apiBaseUrl}${endpoint}`, {
-      method,
-      headers: {
+    const res = await fetch(`${this.apiBaseUrl}${endpoint}`, { method, headers: {
         Authorization: `Bot ${this.botToken}`,
         'Content-Type': 'application/json',
       },

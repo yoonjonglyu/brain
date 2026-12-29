@@ -8,30 +8,21 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import test from 'node:test';
-import { splitMessageChunks } from '../../src/gateway/providers/types.js';
-import {
-  DEFAULT_DISCORD_SLASH_COMMANDS,
-  DiscordBotProvider,
-} from '../../src/gateway/providers/discord.js';
-import { SlackBotProvider } from '../../src/gateway/providers/slack.js';
-import { TelegramBotProvider } from '../../src/gateway/providers/telegram.js';
-import { HarnessGateway } from '../../src/gateway/index.js';
-import { GatewayProgressStreamer } from '../../src/gateway/progress-updater.js';
-import {
-  extractAttachmentsFromMessage,
-  setMediaSttRunnerForTest,
+import { splitMessageChunks } from '../src/providers/types.js';
+import { DEFAULT_DISCORD_SLASH_COMMANDS, DiscordBotProvider,
+} from '../src/providers/discord.js';
+import { SlackBotProvider } from '../src/providers/slack.js';
+import { TelegramBotProvider } from '../src/providers/telegram.js';
+import { HarnessGateway } from '../src/index.js';
+import { GatewayProgressStreamer } from '../src/progress-updater.js';
+import { extractAttachmentsFromMessage, setMediaSttRunnerForTest,
   transcribeAudioAttachmentsAsync,
-} from '../../src/gateway/media-handler.js';
-import {
-  createGatewayDollCompanionHook,
-  resetSessionStickerTrackers,
-} from '../../src/gateway/doll-companion-hook.js';
-import {
-  registerSessionAbortController,
-  unregisterSessionAbortController,
-} from '../../src/agent-tools/voice/index.js';
-import dollManager, { DollManager } from '../../src/modules/dolls/index.js';
-import { dollHandler } from '../../src/commands/doll.js';
+} from '../src/media-handler.js';
+import { createGatewayDollCompanionHook, resetSessionStickerTrackers,
+} from '../src/doll-companion-hook.js';
+import { registerSessionAbortController, unregisterSessionAbortController, } from 'ryuis-brain/runtime';
+import { dollManager,DollManager } from 'ryuis-brain/runtime';
+import { dollHandler } from 'ryuis-brain/runtime';
 
 // ── Track 3: Code-fence-aware safe message splitting ─────────────────────────
 test('splitMessageChunks closes and re-opens Markdown code fences across chunks', () => {
@@ -349,7 +340,7 @@ test('abortActiveSession cascades to child sessions and aborts AgentLoop + PlanC
   registerSessionAbortController(childId, childCtrl, [parentId]);
 
   try {
-    const { abortActiveSession } = await import('../../src/agent-tools/voice/index.js');
+    const { abortActiveSession } = await import('ryuis-brain/runtime');
     const aborted = abortActiveSession(parentId, 'inline-stop-test');
     assert.ok(aborted.includes(parentId));
     assert.ok(aborted.includes(childId));
@@ -357,7 +348,7 @@ test('abortActiveSession cascades to child sessions and aborts AgentLoop + PlanC
     assert.strictEqual(childCtrl.signal.aborted, true);
 
     // AgentLoop.runStep must exit immediately with isAborted: true without invoking model/tools
-    const { default: agentLoop } = await import('../../src/core/engine/agent-loop.js');
+    const { agentLoop } = await import('ryuis-brain/runtime');
     const abortedSession: any = {
       sessionId: parentId,
       context: { _activeAbortSignal: parentCtrl.signal, layer: {}, cache: {} },
@@ -375,15 +366,15 @@ test('abortActiveSession cascades to child sessions and aborts AgentLoop + PlanC
       {
         executeTool: async () => { throw new Error('Should not execute tool after abort'); },
         isReadOnlyShellCommand: () => true,
-        formatOutput: (t) => t,
-        truncateForHistory: (t) => t,
+        formatOutput: (t: any) => t,
+        truncateForHistory: (t: any) => t,
       }
     );
     assert.strictEqual(loopRes.isAborted, true);
     assert.strictEqual(loopRes.stats.apiCalls, 0);
 
     // PlanCoordinator.executeStepsAndVerify must stop before executing remaining steps or verifier
-    const { default: planCoordinator } = await import('../../src/core/engine/plan-coordinator.js');
+    const { planCoordinator } = await import('ryuis-brain/runtime');
     let stepCalls = 0;
     const planRes = await planCoordinator.executeStepsAndVerify({
       session: abortedSession,
