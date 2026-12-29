@@ -14,6 +14,7 @@ import { createLiveVoiceRouter } from './routes/live-voice.js';
 import { createCompanyRouter } from './routes/company.js';
 import { createPlayGamesRouter } from './routes/play/play-games-routes.js';
 import { createWorkHideoutRouter } from './routes/work/work-hideout-routes.js';
+import { createWorkItemsRouter } from './routes/work/work-items-routes.js';
 import { createCollabRouter } from './routes/collab.js';
 import { createHideoutMessagingRouter } from './routes/hideout-messaging.js';
 import { createPeersRouter } from './routes/peers.js';
@@ -56,6 +57,7 @@ export function createYongyeonServer({
     createCompanyRouter(ctx),
     createPlayGamesRouter(ctx),
     createWorkHideoutRouter(ctx),
+    createWorkItemsRouter(ctx),
     createCollabRouter(ctx),
     createHideoutMessagingRouter(ctx),
     createPeersRouter(ctx),
@@ -147,6 +149,7 @@ export function createYongyeonServer({
     playProgression: ctx.play.progression,
     gameRegistry: ctx.play.games.registry,
     workDomain: ctx.work,
+    workItems: ctx.work.items,
     workToPlayProjector: ctx.adapters.workToPlayProjector,
     ownerToken: ctx.ownerAuth.getToken(),
     start,

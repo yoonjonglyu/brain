@@ -4,6 +4,7 @@
 import { t, onLangChange } from '../i18n.js';
 import { renderCollabRoomsTab } from './collab-rooms-view.js';
 import { renderCollabDagTab, renderCollabArtifactsTab } from './collab-dag-view.js';
+import { renderWorkBoardTab } from '../work/task-board.js';
 
 export function createCollabHubController({
   api,
@@ -22,6 +23,10 @@ export function createCollabHubController({
     selectedRoomId: null,
     selectedRoomDetail: null,
     tasks: [],
+    workItems: [],
+    workBoard: null,
+    boardView: 'kanban',
+    boardSourceFilter: 'all',
     dagStatusFilter: 'all',
     artifacts: [],
     draftParentArtifact: null,
@@ -87,8 +92,17 @@ export function createCollabHubController({
     if (isOpen()) render();
   }
 
+  async function refreshWorkItems() {
+    const r = await api('/api/work/items').catch(() => null);
+    if (r?.ok && Array.isArray(r.items)) {
+      state.workItems = r.items;
+      state.workBoard = r.board || null;
+    }
+    if (isOpen()) render();
+  }
+
   async function refreshAll() {
-    await Promise.all([refreshRooms(), refreshDag(), refreshArtifacts(), refreshRunner()]);
+    await Promise.all([refreshRooms(), refreshDag(), refreshArtifacts(), refreshRunner(), refreshWorkItems()]);
     if (state.selectedRoomId) {
       await selectRoom(state.selectedRoomId);
     }
@@ -137,6 +151,7 @@ export function createCollabHubController({
 
       <div class="collab-tabs" role="tablist" aria-label="${escapeHtml(t('collab.tabsAria'))}">
         <button type="button" class="cam-btn${state.activeTab === 'rooms' ? ' active' : ''}" data-collab-tab="rooms" role="tab">${escapeHtml(t('collab.tabRooms', { count: state.rooms.length }))}</button>
+        <button type="button" class="cam-btn${state.activeTab === 'board' ? ' active' : ''}" data-collab-tab="board" role="tab">${escapeHtml(t('collab.tabBoard', { count: state.workItems.length }))}</button>
         <button type="button" class="cam-btn${state.activeTab === 'dag' ? ' active' : ''}" data-collab-tab="dag" role="tab">${escapeHtml(t('collab.tabDag', { count: state.tasks.length }))}</button>
         <button type="button" class="cam-btn${state.activeTab === 'artifacts' ? ' active' : ''}" data-collab-tab="artifacts" role="tab">${escapeHtml(t('collab.tabArtifacts', { count: state.artifacts.length }))}</button>
       </div>
@@ -190,6 +205,15 @@ export function createCollabHubController({
         render();
       },
       onRefreshArtifacts: refreshArtifacts,
+      onRefreshWorkItems: refreshWorkItems,
+      onSetBoardView: (val) => {
+        state.boardView = val;
+        render();
+      },
+      onSetBoardSource: (val) => {
+        state.boardSourceFilter = val;
+        render();
+      },
       onSetDraftParent: (art) => {
         state.draftParentArtifact = art;
         render();
@@ -198,6 +222,8 @@ export function createCollabHubController({
 
     if (state.activeTab === 'rooms') {
       renderCollabRoomsTab({ container: bodyEl, state, helpers });
+    } else if (state.activeTab === 'board') {
+      renderWorkBoardTab({ container: bodyEl, state, helpers });
     } else if (state.activeTab === 'dag') {
       renderCollabDagTab({ container: bodyEl, state, helpers });
     } else {
@@ -254,6 +280,10 @@ export function createCollabHubController({
     if (isOpen() && state.activeTab === 'artifacts') render();
   }
 
+  function onWorkItem() {
+    refreshWorkItems().catch(() => {});
+  }
+
   function onRunnerState(data) {
     if (typeof data?.runnerPaused === 'boolean') {
       state.runnerStatus = { ...state.runnerStatus, paused: data.runnerPaused };
@@ -284,6 +314,7 @@ export function createCollabHubController({
     onRoomMessage,
     onDagTask,
     onArtifact,
+    onWorkItem,
     onRunnerState,
   };
 }

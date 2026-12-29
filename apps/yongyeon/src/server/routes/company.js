@@ -1,7 +1,6 @@
 // apps/yongyeon/src/server/routes/company.js
 // Office projection, Phase 5 P0-P2 Agent Company Ops, and dry-run simulation routes.
 
-import { buildOfficeProjection } from '../../embodiment/office-projection.js';
 import { readJsonBody, sendJson } from '../http-utils.js';
 
 export function createCompanyRouter(ctx) {
@@ -9,13 +8,7 @@ export function createCompanyRouter(ctx) {
 
   return async function handleCompanyRoute(req, res, { pathname, method, parsedUrl }) {
     if (pathname === '/api/world/office' && method === 'GET') {
-      const projection = buildOfficeProjection({
-        worldState: kernel.getState(),
-        overview: bridge.getLastOverview?.() || null,
-        bridgeStatus: bridge.getStatus(),
-        peers: peerGateway.listPeers(),
-        company: companyService.getSnapshot({ botIds: getCompanyBotIds() }),
-      });
+      const projection = work.getOfficeProjection();
       sendJson(res, 200, { ok: true, office: projection });
       return true;
     }

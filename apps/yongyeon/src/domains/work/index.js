@@ -1,8 +1,9 @@
 // apps/yongyeon/src/domains/work/index.js
-// Work Domain facade: unified agent roster, quests/tasks/DAG, collab rooms, company ops, and office projection.
+// Work Domain facade: unified agent roster, WorkItem service, quests/tasks/DAG, collab rooms, company ops, and office projection.
 // Architectural invariant: MUST NOT import domains/play, mods, or games.
 
 import { buildOfficeProjection } from '../../embodiment/office-projection.js';
+import { createWorkItemService } from './tasks/work-item-service.js';
 
 export function createWorkDomain({
   core,
@@ -14,6 +15,50 @@ export function createWorkDomain({
   getCompanyBotIds,
 }) {
   const { kernel, bridge, eventBus, avatarPresetProvider } = core;
+
+  const workItems = createWorkItemService({
+    db: core.store.db,
+    kernel,
+    eventBus,
+    collabDag,
+    companyService,
+    getCompanyBotIds,
+  });
+
+  const getAgentVisualsMap = () => {
+    const visuals = {};
+    const entities = kernel.getState().entities || [];
+    for (const b of entities) {
+      if (b.kind !== 'agent_bot') continue;
+      visuals[b.id] = avatarPresetProvider.getCardVisual(b.id, {
+        name: b.name,
+        role: b.state?.role || 'assistant',
+        accentColor: b.state?.accentColor || '#7dd3fc',
+      });
+    }
+    for (const p of peerGateway.listPeers()) {
+      if (!p?.botId || visuals[p.botId]) continue;
+      visuals[p.botId] = avatarPresetProvider.getCardVisual(p.botId, {
+        name: p.name,
+        role: p.role || 'peer',
+        accentColor: p.accentColor || '#7dd3fc',
+      });
+    }
+    return visuals;
+  };
+
+  const getOfficeProjection = () => {
+    const st = kernel.getState();
+    const company = companyService.getSnapshot({ botIds: getCompanyBotIds() });
+    return buildOfficeProjection({
+      worldState: st,
+      overview: bridge.getLastOverview?.() || null,
+      bridgeStatus: bridge.getStatus(),
+      peers: peerGateway.listPeers(),
+      company,
+      agentVisuals: getAgentVisualsMap(),
+    });
+  };
 
   const listUnifiedAgents = () => {
     const bots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
@@ -78,18 +123,14 @@ export function createWorkDomain({
 
   return {
     listUnifiedAgents,
+    getAgentVisualsMap,
+    getOfficeProjection,
+    items: workItems,
 
     getViewModel() {
       const st = kernel.getState();
       const company = companyService.getSnapshot({ botIds: getCompanyBotIds() });
       const bridgeStatus = bridge.getStatus();
-      const office = buildOfficeProjection({
-        worldState: st,
-        overview: bridge.getLastOverview?.() || null,
-        bridgeStatus,
-        peers: peerGateway.listPeers(),
-        company,
-      });
       return {
         schemaVersion: st.schemaVersion,
         worldId: st.worldId,
@@ -102,8 +143,10 @@ export function createWorkDomain({
         rooms: collabRooms.listRooms(30),
         dagTasks: collabDag.listTasks({}),
         artifacts: collabDag.listArtifacts({}),
+        workItems: workItems.listItems(),
+        workBoard: workItems.getBoardSummary(),
         company,
-        office,
+        office: getOfficeProjection(),
         runner: peerRunner.getStatus(),
         bridge: bridgeStatus,
       };

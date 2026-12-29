@@ -88,6 +88,13 @@ export function createChatVoiceController({
       const res = await api('/api/world/agents/unified');
       if (res?.ok && Array.isArray(res.agents)) {
         state.unifiedAgents = res.agents;
+        if (typeof window !== 'undefined') {
+          const visuals = {};
+          for (const a of res.agents) {
+            if (a?.id && a?.visual) visuals[a.id] = a.visual;
+          }
+          window.__yongyeonAgentVisuals = visuals;
+        }
         renderChatTargetSelect();
       }
     } catch {}

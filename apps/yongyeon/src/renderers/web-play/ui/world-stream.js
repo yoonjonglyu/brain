@@ -144,6 +144,13 @@ export function connectWorldStream({
     } catch {}
   });
 
+  es.addEventListener('work_item', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      getCollabHub?.()?.onWorkItem?.(data);
+    } catch {}
+  });
+
   es.addEventListener('mod_registry', () => {
     if (state.activeTab === 'mods' || state.activeShell === 'lab') modsPanel.refresh().catch(() => {});
     modPlayHud.refresh().catch(() => {});

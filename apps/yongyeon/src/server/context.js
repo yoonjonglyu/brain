@@ -49,6 +49,7 @@ const WORK_ONLY_EVENTS = new Set([
   'room_message',
   'peer_state',
   'office',
+  'work_item',
   'work.event',
 ]);
 

@@ -30,6 +30,7 @@ export function buildOfficeProjection({
   bridgeStatus = {},
   peers = [],
   company = null,
+  agentVisuals = null,
   nowMs = Date.now(),
 } = {}) {
   const lastSyncedMs = bridgeStatus?.lastSyncedAt ? Date.parse(bridgeStatus.lastSyncedAt) : NaN;
@@ -90,6 +91,7 @@ export function buildOfficeProjection({
     online: Boolean(p?.online),
     inboxCount: Number(p?.inboxCount || 0),
     accentColor: sanitizePublicText(String(p?.accentColor || '#7dd3fc'), 16),
+    visual: agentVisuals?.[p?.botId] || null,
   }));
 
   const entities = Array.isArray(worldState?.entities) ? worldState.entities : [];
@@ -149,5 +151,6 @@ export function buildOfficeProjection({
     dollState: dollProfile?.state || null,
     zones,
     company: company || null,
+    agentVisuals: agentVisuals && typeof agentVisuals === 'object' ? agentVisuals : {},
   };
 }

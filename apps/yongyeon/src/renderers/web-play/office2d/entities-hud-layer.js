@@ -186,19 +186,21 @@ export function drawCompanyBots(ctx, { bots, companyState, hoveredBotId, getEnti
   try {
     customAgentAvatars = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {};
   } catch {}
+  const providerVisuals = typeof window !== 'undefined' && window.__yongyeonAgentVisuals ? window.__yongyeonAgentVisuals : {};
 
   for (const bot of bots) {
     const pos = getEntityRenderPos(bot);
     const bob = reducedMotion ? 0 : Math.sin(t * 2.1 + pos.x * 0.05) * 2;
     const bx = pos.x;
     const by = pos.y + bob;
+    const provVisual = providerVisuals[bot.id] || null;
     const customAv = customAgentAvatars[bot.id] || null;
-    const accent = customAv?.color || bot.state?.accentColor || '#4fd1c5';
+    const accent = provVisual?.accentColor || customAv?.color || bot.state?.accentColor || '#4fd1c5';
     const statusKey = bot.state?.status || 'idle';
     const statusInfo = STATUS_STYLE[statusKey] || STATUS_STYLE.idle;
     const isHovered = hoveredBotId === bot.id;
     const prov = provenanceTag(bot.provenance);
-    const roleIcon = customAv?.icon || ROLE_ICON[bot.state?.role] || '✦';
+    const roleIcon = (provVisual && provVisual.source !== 'default' ? provVisual.icon : null) || customAv?.icon || provVisual?.icon || ROLE_ICON[bot.state?.role] || '✦';
 
     ctx.save();
     if (statusKey === 'working' || statusKey === 'collaborating') {
@@ -296,6 +298,19 @@ export function drawCompanyBots(ctx, { bots, companyState, hoveredBotId, getEnti
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.fillText(qLabel, qx + qW / 2, bY + 6.5);
+    }
+    if (provVisual && (provVisual.source === 'custom-vrm' || provVisual.source === 'mod-preset')) {
+      const vLabel = provVisual.source === 'mod-preset' ? 'MOD' : 'VRM';
+      ctx.font = '700 7px system-ui, sans-serif';
+      const vw = ctx.measureText(vLabel).width + 8;
+      const vx = bx - vw / 2;
+      const vy = bY + 14;
+      roundRectPath(ctx, vx, vy, vw, 11, 5);
+      ctx.fillStyle = provVisual.source === 'mod-preset' ? '#7c3aed' : '#0284c7';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(vLabel, vx + vw / 2, vy + 6);
     }
 
     const activeHandover = companyState?.activeHandoversByBot?.[bot.id] || null;

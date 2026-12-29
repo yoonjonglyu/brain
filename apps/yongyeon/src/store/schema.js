@@ -434,5 +434,17 @@ export function migrateYongyeonSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_play_codex_category
       ON play_codex (category, last_updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS work_item_receipts (
+      item_id TEXT PRIMARY KEY,
+      item_source TEXT NOT NULL,
+      brain_task_ref TEXT,
+      execution_receipt_ref TEXT NOT NULL,
+      receipt_summary TEXT,
+      linked_by TEXT NOT NULL,
+      linked_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_work_item_receipts_source
+      ON work_item_receipts (item_source, linked_at DESC);
   `);
 }
