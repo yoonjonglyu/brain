@@ -1,3 +1,4 @@
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import { parseAgentXml } from '../../src/protocol/parser.js';
 import { validate } from '../../src/protocol/validator.js';

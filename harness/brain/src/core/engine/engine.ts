@@ -7,7 +7,7 @@
 
 import { isExplicitModelOverride, type BasicExecutionConfig } from './adaptive-execution.js';
 import { getEngineDesktopHooks } from './runtime-hooks.js';
-import { runWithActiveAbortSignal } from '../../agent-tools/voice/index.js';
+import { runWithActiveAbortSignal } from '../../infra/abort-context.js';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
 import contextManager from '../context/context.js';
@@ -19,7 +19,7 @@ import agentLoop from './agent-loop.js';
 import planCoordinator from './plan-coordinator.js';
 import { isReadOnlyShellCommand } from '../../guards/shell-guard.js';
 import config from '../../infra/config/index.js';
-import skillRegistry from '../../agent-tools/index.js';
+import skillRegistry from '../../kernel/tool-facade.js';
 import stateManager from '../../infra/state/index.js';
 import pathGuard from '../../guards/path-guard.js';
 import modelManager from '../../models/index.js';

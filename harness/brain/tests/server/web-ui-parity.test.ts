@@ -1,6 +1,7 @@
 // tests/server/web-ui-parity.test.ts
 // Automated Web Dashboard Asset Syntax, DOM ID Parity, EN/KO i18n Parity, and Server Bootstrap API Smoke Suite
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import http from 'http';

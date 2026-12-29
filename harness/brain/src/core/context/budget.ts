@@ -679,7 +679,12 @@ export class ContextBudgetManager {
 }
 
 import { registerTokenEstimator } from '../../models/runtime-hooks.js';
+import { registerHarnessCoreHooks } from '../../harness/runtime-hooks.js';
 
 const budgetManager = ContextBudgetManager.getInstance();
 registerTokenEstimator((text) => budgetManager.estimateTokens(text));
+registerHarnessCoreHooks({
+  enforceBudget: (...args: any[]) => (budgetManager as any).enforceBudget(...args),
+  enforceBudgetAsync: (...args: any[]) => (budgetManager as any).enforceBudgetAsync(...args),
+});
 export default budgetManager;

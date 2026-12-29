@@ -19,7 +19,7 @@ import { executeSlashCommand } from './slash-commands.js';
 import { resolveHistoryLimit, isPersonaProfile } from '../profile/profile-utils.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { TurnCompletedPayload } from '../../kernel/events.js';
-import skillbookManager from '../../agent-tools/index.js';
+import skillbookManager from '../../kernel/tool-facade.js';
 import domainLibrary from '../memory/domain-library.js';
 import profileMemory from '../memory/profile-memory.js';
 import preturnMemoryRouter from '../memory/preturn-router.js';

@@ -289,8 +289,10 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
 export default skills;
 
 import { registerOutputToolLookup } from '../guards/output-interceptor.js';
-import { registerSelfIntrospectionHooks } from './self/introspection-hooks.js';
+import { registerSelfIntrospectionHooks } from '../kernel/introspection-hooks.js';
+import { registerToolFacade } from '../kernel/tool-facade.js';
 
+registerToolFacade(skills);
 registerOutputToolLookup({
   hasSkill: (skillName: string) => Boolean((skills as any)[skillName]),
   isKnownToolFunction: (toolFn: string) =>

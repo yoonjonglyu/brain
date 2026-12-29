@@ -8,6 +8,7 @@ import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
 import { desktopDriver, computerUseGuard, appCatalog } from '../../modules/desktop/index.js';
+import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
 import { runPowershell } from './diagnostics-ops.js';
 
 /**

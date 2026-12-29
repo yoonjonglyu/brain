@@ -497,7 +497,7 @@ export function registerDollListeners(): void {
   });
 }
 
-import { registerSelfIntrospectionHooks } from '../../agent-tools/self/introspection-hooks.js';
+import { registerSelfIntrospectionHooks } from '../../kernel/introspection-hooks.js';
 registerSelfIntrospectionHooks({ getDollManager: () => getDollManager() });
 registerDollListeners();
 

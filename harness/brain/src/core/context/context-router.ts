@@ -10,7 +10,7 @@ import { isPersonaProfile } from '../profile/profile-utils.js';
 import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS, HYDRATED_TOOL_TTL_TURNS } from '../seeds/index.js';
 import intentDict from '../intent/intent-dictionary.js';
 import semanticMatcher from '../intent/semantic-matcher.js';
-import skillbookManager from '../../agent-tools/index.js';
+import skillbookManager from '../../kernel/tool-facade.js';
 import skillScorer, { extractDynamicToolTokens } from './skill-scorer.js';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 

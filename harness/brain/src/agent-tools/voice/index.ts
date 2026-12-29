@@ -1,8 +1,13 @@
 // src/agent-tools/voice/index.ts
 // Phase 1 Local Voice I/O (TTS/STT) + Session Barge-In / Kill-Switch Registry
 
-import { AsyncLocalStorage } from 'async_hooks';
 import { runLocalVoice } from '../../infra/local-voice.js';
+import {
+  getActiveAbortSignal,
+  getLiveKillSwitchHooks,
+  registerLiveKillSwitchHook,
+  runWithActiveAbortSignal,
+} from '../../infra/abort-context.js';
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
@@ -16,15 +21,7 @@ import {
   transcribeAudioFilePathAsync,
 } from '../../gateway/media-handler.js';
 
-const activeAbortSignalStorage = new AsyncLocalStorage<AbortSignal | undefined>();
-
-export function runWithActiveAbortSignal<T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
-  return activeAbortSignalStorage.run(signal, fn);
-}
-
-export function getActiveAbortSignal(): AbortSignal | undefined {
-  return activeAbortSignalStorage.getStore();
-}
+export { getActiveAbortSignal, registerLiveKillSwitchHook, runWithActiveAbortSignal };
 
 export type VoiceCommandRunner = (
   command: string,
@@ -58,7 +55,6 @@ export interface KillSwitchRecord {
 
 const activeSessionControllers = new Map<string, AbortController>();
 const sessionChildrenMap = new Map<string, Set<string>>();
-const liveStopCallbacks = new Set<(reason: string) => void | Promise<void>>();
 let lastKillSwitch: KillSwitchRecord | null = null;
 
 export function registerSessionAbortController(
@@ -92,11 +88,6 @@ export function unregisterSessionAbortController(sessionId: string, controller?:
       children.delete(sessionId);
     }
   }
-}
-
-export function registerLiveKillSwitchHook(cb: (reason: string) => void | Promise<void>): () => void {
-  liveStopCallbacks.add(cb);
-  return () => liveStopCallbacks.delete(cb);
 }
 
 export function abortActiveSession(sessionId?: string, reason: string = 'barge-in'): string[] {
@@ -625,7 +616,7 @@ export async function triggerKillSwitchAsync(
   const abortedSessions = abortActiveSession(sessionId, reason);
   let liveHooksNotified = 0;
 
-  for (const hook of Array.from(liveStopCallbacks)) {
+  for (const hook of getLiveKillSwitchHooks()) {
     try {
       await hook(reason);
       liveHooksNotified++;
@@ -750,7 +741,7 @@ export async function getVoiceStatusAsync(): Promise<{
     sttProvider,
     fileSttProvider,
     activeTrackedSessions: activeSessionControllers.size,
-    liveHooksRegistered: liveStopCallbacks.size,
+    liveHooksRegistered: getLiveKillSwitchHooks().length,
     lastKillSwitch,
     channels: {
       desktopLocalSpeak: config.get('voice.channels.desktop.allowLocalSpeak', true) !== false,

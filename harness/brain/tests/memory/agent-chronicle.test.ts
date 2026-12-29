@@ -1,6 +1,7 @@
 // tests/memory/agent-chronicle.test.ts
 // Verification suite for Agent Chronicle (Factual event & milestone history)
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

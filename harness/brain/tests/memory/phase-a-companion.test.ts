@@ -5,6 +5,7 @@
 // A3: Persona Proactive Synthesizer + Unanswered Backoff Gate + Timeline Echo
 // A4: Unified Cross-Channel User Timeline Projection + CLI /memory timeline
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import runner from '../../src/core/engine/runner.js';
 import orchestrator from '../../src/core/skills/orchestrator.js';

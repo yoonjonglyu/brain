@@ -7,7 +7,7 @@ import type http from 'http';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import { LiveSessionClient, type LiveSessionClientConfig } from '../../models/live-session-client.js';
-import { registerLiveKillSwitchHook } from '../../agent-tools/voice/index.js';
+import { registerLiveKillSwitchHook } from '../../infra/abort-context.js';
 
 export interface LiveBridgeSessionOptions {
   model?: string;

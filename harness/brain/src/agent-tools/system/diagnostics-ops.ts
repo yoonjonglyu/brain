@@ -11,6 +11,7 @@ import PATHS from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
 import { generateImage } from '../../models/image-gen.js';
+import { scrubSecretsDeep } from '../../infra/secret-scrubber.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 

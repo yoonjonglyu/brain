@@ -1,6 +1,7 @@
 // tests/server/server-remote-security.test.ts
 // Verification of BrainServer Remote Access Security, Token Authentication & Script Injection Guard
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import http from 'http';
 import { BrainServer } from '../../src/server/server.js';

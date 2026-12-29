@@ -2,6 +2,7 @@
 // Layer-5 Lifecycle Orchestrator: coordinates explicit initialization, health checks, and reverse-order disposal.
 
 import type { LifecycleService } from '../kernel/contracts/lifecycle.js';
+import { registerRuntimeLifecycle } from '../kernel/bootstrap.js';
 import { ServiceContainer, defaultContainer, wireDefaultServices } from './container.js';
 
 export interface BrainRuntimeHealth {
@@ -76,4 +77,5 @@ export function createBrainRuntime(options: { isolated?: boolean } = {}): BrainR
 }
 
 export const defaultBrainRuntime = new BrainRuntime(defaultContainer);
+registerRuntimeLifecycle(defaultBrainRuntime);
 export default defaultBrainRuntime;

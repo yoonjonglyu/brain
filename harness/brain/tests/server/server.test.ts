@@ -1,6 +1,7 @@
 // tests/server/server-and-budget.test.ts
 // Multichannel Web Dashboard & REST API Server Endpoint Tests
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import http from 'http';
 import BrainServer from '../../src/server/server.js';

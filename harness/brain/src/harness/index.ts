@@ -4,15 +4,14 @@
 import outputInterceptor from '../guards/output-interceptor.js';
 import promptBook from '../prompts/index.js';
 import logger from '../infra/log/index.js';
-import budgetManager from '../core/context/budget.js';
 import { buildHarnessInterceptionXml } from '../protocol/builder.js';
 import PATHS from '../infra/paths.js';
 import { readJson } from '../infra/fs-utils.js';
 import type { ExecutionStats, Session, TurnInput, TurnFeedbackPayload } from 'types';
 import modelManager from '../models/index.js';
 import { resolveModelCapabilities } from '../models/capabilities.js';
-import orchestrator from '../core/skills/orchestrator.js';
 import proprioceptionMonitor from '../infra/telemetry/index.js';
+import { getHarnessCoreHooks } from './runtime-hooks.js';
 
 export type GuardrailErrorCategory = 'xml_format' | 'security';
 
@@ -79,7 +78,8 @@ export class Harness {
   async execute(roleId: string, templateId: string, userInput: TurnInput, options: Record<string, any> = {}): Promise<string> {
     const activeGuardSet = new Set<string>(['agent']);
     try {
-      const profile = orchestrator.getProfile ? orchestrator.getProfile(roleId) : null;
+      const getProfile = getHarnessCoreHooks().getProfile;
+      const profile = getProfile ? getProfile(roleId) : null;
       if (Array.isArray(profile?.guards)) {
         for (const g of profile.guards) {
           if (typeof g === 'string' && g.trim()) activeGuardSet.add(g.trim());
@@ -148,9 +148,13 @@ export class Harness {
     const dollRemaining = session.context?.unattendedDoll === true ? Number(options.dollRemainingTokens) : NaN;
     const boundedDoll = Number.isFinite(dollRemaining);
     if (session.context?.unattendedDoll === true && !boundedDoll) throw new Error('Doll run has no valid token budget');
+    const coreHooks = getHarnessCoreHooks();
+    if (!coreHooks.enforceBudget || !coreHooks.enforceBudgetAsync) {
+      throw new Error('[Harness] Core budget hooks are not registered (import core/context/budget.js or composition/bootstrap.js).');
+    }
     const budgetCheck = boundedDoll
-      ? budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit)
-      : await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit);
+      ? coreHooks.enforceBudget(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit)
+      : await coreHooks.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit);
     // Input count is estimated; leave headroom and allow enough output budget for thinking models.
     const dollOutputCap = boundedDoll ? Math.min(4096, Math.floor(dollRemaining - Math.ceil(budgetCheck.totalTokens * 1.1))) : undefined;
     if (dollOutputCap !== undefined && dollOutputCap < 64) throw new Error('Doll token budget cannot fit the assembled prompt');

@@ -1,6 +1,7 @@
 // tests/skills/skill-installer.test.ts
 // Antigravity & Claude Code compatible standard Skill package downloader & installer tests
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import http from 'http';
 import fs from 'fs';

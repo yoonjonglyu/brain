@@ -1,6 +1,7 @@
 // tests/server/gateways.test.ts
 // Brain Web & CLI Gateway Integration Verification Test Suite
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import http from 'http';
 import net from 'net';

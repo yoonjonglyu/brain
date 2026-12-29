@@ -12,16 +12,65 @@ import pluginLoader from '../../src/plugins/index.js';
 import { McpClientManager } from '../../src/plugins/mcp/mcp-client.js';
 import { agentChronicle } from '../../src/modules/chronicle/agent-chronicle.js';
 
-function extractImplementedParamCounts(indexPath: string): Record<string, string[]> {
-  const srcText = fs.readFileSync(indexPath, 'utf8');
-  const sf = ts.createSourceFile(indexPath, srcText, ts.ScriptTarget.Latest, true);
+function extractImplementedParamCounts(indexPath: string, visited = new Set<string>()): Record<string, string[]> {
+  const absPath = path.resolve(indexPath);
+  if (visited.has(absPath) || !fs.existsSync(absPath)) return {};
+  visited.add(absPath);
+
+  const srcText = fs.readFileSync(absPath, 'utf8');
+  const sf = ts.createSourceFile(absPath, srcText, ts.ScriptTarget.Latest, true);
   const fns: Record<string, string[]> = {};
+  const importedFrom: Record<string, { file: string; origName: string }> = {};
 
   const recordParams = (name: string, params: ts.NodeArray<ts.ParameterDeclaration>) => {
     fns[name] = params.map((p) => p.name.getText(sf));
   };
 
+  const resolveRelTs = (spec: string): string | null => {
+    if (!spec.startsWith('.')) return null;
+    const base = path.resolve(path.dirname(absPath), spec.replace(/\.(js|mjs|cjs)$/, ''));
+    for (const cand of [base + '.ts', path.join(base, 'index.ts')]) {
+      if (fs.existsSync(cand)) return cand;
+    }
+    return null;
+  };
+
   const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
+      const target = resolveRelTs(node.moduleSpecifier.text);
+      if (target) {
+        for (const el of node.importClause.namedBindings.elements) {
+          importedFrom[el.name.text] = { file: target, origName: el.propertyName?.text || el.name.text };
+        }
+      }
+      return;
+    }
+    if (ts.isExportDeclaration(node)) {
+      if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        const target = resolveRelTs(node.moduleSpecifier.text);
+        if (target) {
+          const sub = extractImplementedParamCounts(target, visited);
+          if (!node.exportClause) {
+            Object.assign(fns, sub);
+          } else if (ts.isNamedExports(node.exportClause)) {
+            for (const el of node.exportClause.elements) {
+              const origName = el.propertyName?.text || el.name.text;
+              if (sub[origName]) fns[el.name.text] = sub[origName];
+            }
+          }
+        }
+      } else if (node.exportClause && ts.isNamedExports(node.exportClause)) {
+        for (const el of node.exportClause.elements) {
+          const localName = el.propertyName?.text || el.name.text;
+          const ref = importedFrom[localName];
+          if (ref) {
+            const sub = extractImplementedParamCounts(ref.file, new Set(visited));
+            if (sub[ref.origName]) fns[el.name.text] = sub[ref.origName];
+          }
+        }
+      }
+      return;
+    }
     if (ts.isFunctionDeclaration(node) && node.name) {
       if (node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
         recordParams(node.name.text, node.parameters);

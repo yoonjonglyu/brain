@@ -1,6 +1,7 @@
 // tests/memory/memory-system.test.ts
 // Persistent Long-Term Memory (LTM), Semantic Filtering & Slash Commands Verification
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';

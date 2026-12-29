@@ -1,4 +1,5 @@
 // tests/skills/plugin-and-mcp-hardening.test.ts
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import os from 'os';

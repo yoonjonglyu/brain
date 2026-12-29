@@ -10,7 +10,7 @@ import contextManager from '../context/context.js';
 import factLedger from '../context/fact-ledger.js';
 import configManager from '../../infra/config/index.js';
 import { resolveSelfConfigRiskTier, checkBlockedSelfConfigKey } from '../../infra/config/self-registry.js';
-import skillRegistry from '../../agent-tools/index.js';
+import skillRegistry from '../../kernel/tool-facade.js';
 import approvalGrantManager, { isDollToolAllowed } from '../../guards/approval-grants.js';
 import { canExecuteTier, type GatewayRole } from '../../guards/rbac.js';
 import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';

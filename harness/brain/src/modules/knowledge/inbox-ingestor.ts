@@ -6,7 +6,7 @@ import path from 'path';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import logger from '../../infra/log/index.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
-import { cleanHtml, fetchUrlContentAsync } from '../../agent-tools/web/index.js';
+import { cleanHtml, fetchUrlContentAsync } from '../../guards/web-fetch.js';
 import pathGuard from '../../guards/path-guard.js';
 import profileMemory, { type MemoryAtom, type MemoryAtomKind } from '../../core/memory/profile-memory.js';
 import domainLibrary from '../../core/memory/domain-library.js';

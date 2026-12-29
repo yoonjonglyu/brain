@@ -4,7 +4,7 @@
 
 import logger from '../../infra/log/index.js';
 import { LiveSessionClient, type LiveFunctionCallEvent, type LiveToolDeclaration } from '../../models/live-session-client.js';
-import { registerLiveKillSwitchHook } from '../../agent-tools/voice/index.js';
+import { registerLiveKillSwitchHook } from '../../infra/abort-context.js';
 import { ScreenStreamer, type FrameCaptureFn } from './screen-streamer.js';
 import { LiveSafetyGate } from './live-safety-gate.js';
 import { OverlayBridge } from './overlay-bridge.js';

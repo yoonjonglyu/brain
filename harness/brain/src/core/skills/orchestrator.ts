@@ -716,5 +716,10 @@ export class ProfileOrchestrator {
   }
 }
 
+import { registerHarnessCoreHooks } from '../../harness/runtime-hooks.js';
+
 const orchestrator = new ProfileOrchestrator();
+registerHarnessCoreHooks({
+  getProfile: (roleId: string) => orchestrator.getProfile(roleId),
+});
 export default orchestrator;

@@ -1,6 +1,7 @@
 // tests/memory/character-isolation.test.ts
 // Verification of Character Roleplay & Profile Scope Isolation
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import orchestrator from '../../src/core/skills/orchestrator.js';
 import profileMemory from '../../src/core/memory/profile-memory.js';
