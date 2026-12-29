@@ -161,7 +161,7 @@ const FALLBACK_MANIFEST: RsiBoundaryManifest = {
   },
   tier2: {
     autoPromoteOnNonRegression: true,
-    paths: ['skills/**', 'config/profiles/**', 'src/modules/recipes/**', 'docs/**'],
+    paths: ['skills/**', 'config/profiles/**', 'docs/**'],
   },
   tier3: {
     paths: ['.brain/**', 'data/**'],

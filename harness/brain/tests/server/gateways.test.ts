@@ -101,12 +101,6 @@ async function run() {
   assert(statusRes.message.includes('Session & Agent Runtime Status'), 'CLI /status must output session status');
   console.log('    ✅ CLI /status command verified');
 
-  const gateListRes = await handlers.handleCommand('/gate list', mockContext);
-  assert(typeof gateListRes.message === 'string', 'CLI /gate list must return string message');
-  const gateStatusMissingRes = await handlers.handleCommand('/gate status nonexistent-gate-999', mockContext);
-  assert(gateStatusMissingRes.message.includes('not found'), 'CLI /gate status must gracefully handle missing gate');
-  console.log('    ✅ CLI /gate list & /gate status verified');
-
   // 2. Web Gateway (BrainServer) Tests
   console.log('\n🌐 2. Testing Web Gateway Server & API Endpoints...');
   const TEST_PORT = 49210;
@@ -143,15 +137,11 @@ async function run() {
     assert(Array.isArray(h2Domains.data.domains), 'Domains must be array');
     console.log(`    ✅ GET /v1/harness2/domains verified (${h2Domains.data.domains.length} domains)`);
 
-    // Gateway Status & Gates API
+    // Gateway Status API
     const gwStatus = await fetchJson(`http://localhost:${TEST_PORT}/v1/gateway/status`);
     assert.strictEqual(gwStatus.status, 200);
     assert(gwStatus.data.skillsCount >= 7, 'Skills count must be at least 7');
-    assert(gwStatus.data.gates && typeof gwStatus.data.gates.total === 'number', 'Gateway status must include gates count');
-    const gwGates = await fetchJson(`http://localhost:${TEST_PORT}/v1/gateway/gates`);
-    assert.strictEqual(gwGates.status, 200);
-    assert(Array.isArray(gwGates.data.gates), 'GET /v1/gateway/gates must return gates array');
-    console.log('    ✅ GET /v1/gateway/status & /v1/gateway/gates verified');
+    console.log('    ✅ GET /v1/gateway/status verified');
 
     // Tasks Management APIs (Cancel, Delete, Clear)
     const taskEnqueue = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks`, {
@@ -458,17 +448,13 @@ async function run() {
     assert.strictEqual(seenHitl.length, 2);
     assert.deepStrictEqual(seenHitl[1], { approved: false, id: 'int-dc-2', platform: 'discord', targetId: 'DC_ALLOW' });
 
-    // Broadcast createGate across Slack & Discord + Discord 1950-char chunking
+    // Multi-provider messaging across Slack & Discord + Discord 1950-char chunking
     const beforeCalls = apiCalls.length;
-    await multiGw.createGate({
-      gateId: 'gate-multi-1',
-      pipelineName: 'prod',
-      stageName: 'deploy',
-      approver: 'admin',
-    });
-    const gatePostUrls = apiCalls.slice(beforeCalls).map((c) => c.url);
-    assert(gatePostUrls.some((u) => u.includes('chat.postMessage')), 'createGate should notify Slack');
-    assert(gatePostUrls.some((u) => u.includes('/channels/DC_ALLOW/messages')), 'createGate should notify Discord');
+    await multiGw.sendToPlatform('slack', 'SL_ALLOW', 'Slack broadcast test');
+    await multiGw.sendToPlatform('discord', 'DC_ALLOW', 'Discord broadcast test');
+    const postUrls = apiCalls.slice(beforeCalls).map((c) => c.url);
+    assert(postUrls.some((u) => u.includes('chat.postMessage')), 'sendToPlatform should notify Slack');
+    assert(postUrls.some((u) => u.includes('/channels/DC_ALLOW/messages')), 'sendToPlatform should notify Discord');
 
     const beforeChunkCalls = apiCalls.length;
     await multiGw.sendToPlatform('discord', 'DC_ALLOW', 'x'.repeat(4200));
@@ -487,7 +473,7 @@ async function run() {
     assert(envKeys.includes('DISCORD_BOT_TOKEN'));
 
     await multiGw.close();
-    console.log('    ✅ Slack & Discord providers, HITL callbacks, chunking, and gate broadcast verified');
+    console.log('    ✅ Slack & Discord providers, HITL callbacks, chunking, and broadcast verified');
   } finally {
     globalThis.fetch = originalFetch;
     try { fs.rmSync(tempGwDir, { recursive: true, force: true }); } catch (_) {}

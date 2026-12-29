@@ -6,7 +6,6 @@ import seeds, {
   SEED_DOMAIN_LESSONS,
   INITIAL_LTM_TEMPLATE,
   DEFAULT_SOFT_LANDING_TEMPLATES,
-  BUILTIN_RECIPES,
   DEFAULT_BUDGET_CONFIG,
   DEFAULT_MODEL_ID,
   ENGINE_LOOP_DEFAULTS,
@@ -72,15 +71,14 @@ async function runSeedsTests() {
 
   console.log('   ✅ All consuming engines (ContextRouter, DomainLibrary, IntentDictionary) consume seeds flawlessly.');
 
-  // Consolidated Character, Recipe & Runtime Constants Verification
+  // Consolidated Character & Runtime Constants Verification
   assert.ok(DEFAULT_SOFT_LANDING_TEMPLATES.elena && DEFAULT_SOFT_LANDING_TEMPLATES.generic);
-  assert.ok(Array.isArray(BUILTIN_RECIPES) && BUILTIN_RECIPES.length >= 4);
   assert.strictEqual(DEFAULT_BUDGET_CONFIG.slotRatios.static, 0.25);
   assert.strictEqual(DEFAULT_MODEL_ID, 'gemma-4-26b');
   assert.strictEqual(ENGINE_LOOP_DEFAULTS.DEFAULT_MAX_XML_RETRIES, 5);
   assert.strictEqual(CRON_ALIASES['@daily'], '0 0 * * *');
-  assert.ok(seeds.BUILTIN_RECIPES && seeds.DEFAULT_BUDGET_CONFIG, 'Default bridge must expose consolidated constants');
-  console.log('   ✅ Consolidated character/recipe seeds and runtime constants verified.');
+  assert.ok(seeds.DEFAULT_BUDGET_CONFIG, 'Default bridge must expose consolidated constants');
+  console.log('   ✅ Consolidated character seeds and runtime constants verified.');
 
   console.log('\n🎉 [Success] All Core Seeds tests passed 100%!');
 }

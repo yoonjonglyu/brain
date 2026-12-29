@@ -12,7 +12,6 @@ import assistant from '../../modules/tasks/index.js';
 import { projectOrchestrator } from '../../modules/tasks/index.js';
 import domainLib from '../../core/memory/domain-library.js';
 import spec from '../../core/engine/harness2-spec.js';
-import GateStore from '../../gateway/gateStore.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
 import orchestrator from '../../core/skills/orchestrator.js';
 import logger from '../../infra/log/index.js';
@@ -439,18 +438,6 @@ export async function handleSystemRoutes(
 
   // GET /v1/gateway/status
   if (pathname === '/v1/gateway/status' && method === 'GET') {
-    let gatesSummary = { total: 0, pending: 0 };
-    try {
-      const store = typeof GateStore.getSharedInstance === 'function'
-        ? GateStore.getSharedInstance(PATHS.gateway)
-        : new GateStore({ dataDir: PATHS.gateway });
-      gatesSummary = typeof store.countByStatus === 'function'
-        ? store.countByStatus()
-        : { total: store.list().length, pending: store.list('pending').length };
-    } catch (gateErr: any) {
-      logger.debug(`[SystemRoutes] GateStore summary skipped: ${gateErr?.message || gateErr}`);
-    }
-
     sendJson(res, 200, {
       success: true,
       runtime: {
@@ -465,20 +452,6 @@ export async function handleSystemRoutes(
       profiles: runner.listProfiles().map((p: any) => p.profileId),
       skillsCount: runner.listSkills().length,
       assistant: assistant.getStatus(),
-      gates: gatesSummary,
-    });
-    return true;
-  }
-
-  // GET /v1/gateway/gates
-  if (pathname === '/v1/gateway/gates' && method === 'GET') {
-    const store = typeof GateStore.getSharedInstance === 'function'
-      ? GateStore.getSharedInstance(PATHS.gateway)
-      : new GateStore({ dataDir: PATHS.gateway });
-    const statusFilter = parsedUrl.query?.status as string | undefined;
-    sendJson(res, 200, {
-      success: true,
-      gates: store.list(statusFilter),
     });
     return true;
   }

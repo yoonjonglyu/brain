@@ -17,7 +17,6 @@ import { defaultCircuitBreaker } from '../../models/circuit-breaker.js';
 import { defaultDecisionEngine, defaultDryRunWorldModel } from '../../models/decision/index.js';
 import assistant from '../../modules/tasks/index.js';
 import costLedger from '../../core/budget/cost-ledger.js';
-import GateStore from '../../gateway/gateStore.js';
 import pathGuard from '../../guards/path-guard.js';
 import selfBoundaryGuard from '../../guards/rsi-boundary.js';
 import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
@@ -102,20 +101,6 @@ function readGatewayStatusSnapshot() {
     logger.debug(`[DashboardRoutes] Failed reading heartbeat.json: ${err?.message || err}`);
   }
 
-  let gates = { total: 0, pending: 0 };
-  try {
-    const store =
-      typeof GateStore.getSharedInstance === 'function'
-        ? GateStore.getSharedInstance(PATHS.gateway)
-        : new GateStore({ dataDir: PATHS.gateway });
-    gates =
-      typeof store.countByStatus === 'function'
-        ? store.countByStatus()
-        : { total: store.list().length, pending: store.list('pending').length };
-  } catch (err: any) {
-    logger.debug(`[DashboardRoutes] Failed reading GateStore counts: ${err?.message || err}`);
-  }
-
   const telegramConfigured = Boolean(config.get('gateway.telegram.botToken'));
   const telegramConnected =
     heartbeatPlatforms.includes('telegram') || (daemonRunning && telegramConfigured);
@@ -126,7 +111,6 @@ function readGatewayStatusSnapshot() {
     telegramConnected,
     telegramConfigured,
     updatedAt,
-    gates,
   };
 }
 

@@ -15,12 +15,11 @@ import { councilHandler } from './council.js';
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory.js';
 import { ingestHandler } from './ingest.js';
 import { skillsHandler } from './skill.js';
-import { logsHandler, harness2Handler, gateHandler } from './gateway.js';
+import { logsHandler, harness2Handler } from './gateway.js';
 import { sandboxHandler } from './sandbox.js';
 import { budgetHandler } from './budget.js';
 import { mcpHandler } from './mcp.js';
 import { pluginHandler } from './plugin.js';
-import { recipeHandler } from './recipe.js';
 import { rsiHandler } from './rsi.js';
 import { dollHandler } from './doll.js';
 import { localeHandler } from './locale.js';
@@ -70,11 +69,9 @@ const builtInCommands = [
   skillsHandler,
   logsHandler,
   harness2Handler,
-  gateHandler,
   budgetHandler,
   mcpHandler,
   pluginHandler,
-  recipeHandler,
   rsiHandler,
   dollHandler,
   backupHandler,
@@ -105,7 +102,6 @@ export * from './sandbox.js';
 export * from './budget.js';
 export * from './mcp.js';
 export * from './plugin.js';
-export * from './recipe.js';
 export * from './rsi.js';
 export * from './doll.js';
 export * from './backup.js';

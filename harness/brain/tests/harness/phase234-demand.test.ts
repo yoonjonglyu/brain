@@ -24,11 +24,10 @@ import { McpClientManager } from '../../src/plugins/mcp/mcp-client.js';
 import type { McpTransport } from '../../src/plugins/mcp/mcp-types.js';
 import { kernelToolRegistry, default as skillsFacade } from '../../src/agent-tools/index.js';
 import { WebhookStore, verifyWebhookSignature } from '../../src/modules/webhooks/webhook-store.js';
-import { installRecipe, listRecipes } from '../../src/modules/recipes/index.js';
 import runner from '../../src/core/engine/runner.js';
 
 async function run() {
-  console.log('🧪 [Phase 2-4 Test Suite] Gateway UX, RBAC, Audit, MCP Client, Webhooks & Recipes');
+  console.log('🧪 [Phase 2-4 Test Suite] Gateway UX, RBAC, Audit, MCP Client & Webhooks');
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-phase234-'));
   const savedRbacEnv = {
@@ -141,7 +140,7 @@ async function run() {
     await mcpMgr.closeAll();
     console.log('  ✅ 3. Native MCP Client Bridge & kernelToolRegistry registration verified');
 
-    // 4. WebhookStore, HMAC Verification & One-Click Recipes
+    // 4. WebhookStore & HMAC Verification
     const whStore = new WebhookStore(path.join(tmpRoot, 'webhooks.db'));
     const hook = whStore.registerWebhook({
       id: 'ci-alert',
@@ -160,14 +159,7 @@ async function run() {
     assert.strictEqual(whStore.deleteWebhook('ci-alert'), true);
     whStore.close();
 
-    assert(listRecipes().length >= 4);
-    const session = await runner.initialize();
-    const recipeListRes = await runner.handleSlashCommand(session, '/recipe list');
-    assert(recipeListRes && recipeListRes.output.includes('github-pr-review'));
-    const installed = installRecipe('github-pr-review', { platform: 'slack', channelId: 'C999' });
-    assert.strictEqual(installed.ok, true);
-    assert(installed.detail.includes('/v1/hooks/github-pr-review'));
-    console.log('  ✅ 4. Inbound Webhook HMAC verification & One-Click Recipes verified');
+    console.log('  ✅ 4. Inbound Webhook HMAC verification verified');
 
     console.log('\n🎉 [Success] Phase 2-4 verification passed cleanly!');
   } finally {

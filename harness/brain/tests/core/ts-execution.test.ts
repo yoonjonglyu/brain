@@ -289,7 +289,7 @@ assert.ok(cliHandlersInst.commands['/help']);
 const gatewayMod = await import('../../src/gateway/index.js');
 const GatewayClass = gatewayMod.HarnessGateway || gatewayMod.default || gatewayMod;
 const gw = new GatewayClass();
-assert.ok(gw.store);
+assert.ok(gw.hasProviders);
 
 const serverMod = await import('../../src/server/server.js');
 const ServerClass = serverMod.BrainServer || serverMod.default || serverMod;

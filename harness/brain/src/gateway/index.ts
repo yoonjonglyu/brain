@@ -1,7 +1,7 @@
 import type { SupportedLocale } from '../infra/i18n/index.js';
 import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
 /**
- * Harness Gateway - Deployment Gate Approval Workflow
+ * Multi-Channel Messaging Gateway (Telegram, Slack, Discord)
  * Hybrid IPC / Daemon architecture supporting both Windows and POSIX environments
  */
 
@@ -10,8 +10,6 @@ import { stopLocalVoice } from '../infra/local-voice.js';
 import { getKillSwitchTrigger } from '../infra/abort-context.js';
 import net from 'net';
 import fs from 'fs';
-import GateStore, { GateRecord } from './gateStore.js';
-import HarnessClient from './harnessClient.js';
 import TelegramProvider, { TelegramOptions } from './providers/telegram.js';
 import SlackProvider, { SlackOptions } from './providers/slack.js';
 import DiscordProvider, { DiscordOptions } from './providers/discord.js';
@@ -41,8 +39,6 @@ export interface HarnessGatewayOptions {
 }
 
 export class HarnessGateway {
-  public store: GateStore;
-  public harness: HarnessClient;
   public hasProviders: { telegram: boolean; slack: boolean; discord: boolean };
   public Providers: {
     telegram: TelegramProvider | null;
@@ -68,9 +64,6 @@ export class HarnessGateway {
   private _stopHandler?: () => Promise<void> | void;
 
   constructor(options: HarnessGatewayOptions = {}) {
-    this.store = new GateStore({ dataDir: options.dataDir });
-    this.harness = new HarnessClient(options);
-
     this._telegramOptions = {
       botToken: options.telegram?.botToken ?? options.botToken,
       chatId: options.telegram?.chatId ?? options.chatId,
@@ -176,9 +169,6 @@ export class HarnessGateway {
     if (this._ipcServer) {
       try { this._ipcServer.close(); } catch (err: any) { logger.debug(`[Gateway] IPC server close notice: ${err?.message || err}`); }
       this._ipcServer = null;
-    }
-    if (this.store && typeof this.store.close === 'function') {
-      this.store.close();
     }
     for (const { signal, handler } of this._shutdownHandlers) {
       process.removeListener(signal, handler);
@@ -350,32 +340,6 @@ export class HarnessGateway {
         case 'status':
           response = await this.getStatus();
           break;
-        case 'createGate':
-          response = await this.createGate(command.payload);
-          break;
-        case 'approveGate':
-          response = await this.approveGate(
-            command.payload.gateId,
-            command.payload.approvedBy,
-            command.payload.comment,
-          );
-          break;
-        case 'rejectGate':
-          response = await this.rejectGate(
-            command.payload.gateId,
-            command.payload.rejectedBy,
-            command.payload.reason,
-          );
-          break;
-        case 'getGateStatus':
-          response = this.getGateStatus(command.payload.gateId);
-          break;
-        case 'listGates':
-          response = this.listGates(command.payload?.status);
-          break;
-        case 'deleteGate':
-          response = this.deleteGate(command.payload.gateId);
-          break;
         case 'restart':
           response = {
             success: false,
@@ -437,164 +401,6 @@ export class HarnessGateway {
     if (attached === 0) {
       console.log('cli wait support');
     }
-  }
-
-  private async _broadcastGateMessage(
-    message: string,
-    gateIdForApproval?: string
-  ): Promise<void> {
-    const tasks: Promise<any>[] = [];
-    if (this.hasProviders.telegram && this.Providers.telegram) {
-      tasks.push(
-        gateIdForApproval
-          ? this.Providers.telegram.sendApprovalKeyboard(gateIdForApproval, message)
-          : this.Providers.telegram.sendMessage(message)
-      );
-    }
-    if (this.hasProviders.slack && this.Providers.slack && this.Providers.slack.channelId) {
-      tasks.push(
-        gateIdForApproval
-          ? this.Providers.slack.sendApprovalKeyboard(gateIdForApproval, message)
-          : this.Providers.slack.sendMessage(message)
-      );
-    }
-    if (this.hasProviders.discord && this.Providers.discord && this.Providers.discord.channelId) {
-      tasks.push(
-        gateIdForApproval
-          ? this.Providers.discord.sendApprovalKeyboard(gateIdForApproval, message)
-          : this.Providers.discord.sendMessage(message)
-      );
-    }
-    if (tasks.length > 0) {
-      await Promise.allSettled(tasks);
-    }
-  }
-
-  async createGate(gateInfo: any): Promise<GateRecord> {
-    const missing = findMissingKey(gateInfo, [
-      'gateId',
-      'pipelineName',
-      'stageName',
-      'approver',
-    ]);
-    if (missing) throw new Error(`${missing} is required`);
-
-    const gate: GateRecord = {
-      ...gateInfo,
-      description: gateInfo.description || '',
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.store.write(gate);
-
-    const message = `🚀 *New Deployment Gate Created*
-
-*Pipeline:* ${gate.pipelineName}
-*Stage:* ${gate.stageName}
-*Gate ID:* ${gate.gateId}
-*Approver:* ${gate.approver}
-${gate.description ? `*Description:* ${gate.description}` : ''}
-
-Awaiting approval...`;
-    await this._broadcastGateMessage(message, gate.gateId);
-
-    return gate;
-  }
-
-  async approveGate(gateId: string, approvedBy: string, comment: string = ''): Promise<GateRecord> {
-    const gate = this.store.read(gateId);
-    if (!gate) throw new Error(`Gate ${gateId} not found`);
-    if (gate.status !== 'pending')
-      throw new Error(`Gate ${gateId} is already ${gate.status}`);
-
-    gate.status = 'approved';
-    gate.approvedBy = approvedBy;
-    gate.comment = comment;
-    gate.updatedAt = new Date().toISOString();
-
-    this.store.write(gate);
-    this.store.appendAudit({
-      gateId,
-      action: 'approve',
-      approvedBy,
-      comment,
-      timestamp: gate.updatedAt,
-    });
-
-    if (gate.executionId && gate.stageId) {
-      await this.harness.resumeExecution(
-        gate.executionId,
-        gate.stageId,
-        'approve',
-      );
-    }
-
-    const message = `✅ *Gate Approved*
-
-*Pipeline:* ${gate.pipelineName}
-*Stage:* ${gate.stageName}
-*Gate ID:* ${gateId}
-*Approved By:* ${approvedBy}${comment ? `\n*Comment:* ${comment}` : ''}`;
-    await this._broadcastGateMessage(message);
-
-    return gate;
-  }
-
-  async rejectGate(gateId: string, rejectedBy: string, reason: string = ''): Promise<GateRecord> {
-    const gate = this.store.read(gateId);
-    if (!gate) throw new Error(`Gate ${gateId} not found`);
-    if (gate.status !== 'pending')
-      throw new Error(`Gate ${gateId} is already ${gate.status}`);
-
-    gate.status = 'rejected';
-    gate.rejectedBy = rejectedBy;
-    gate.reason = reason;
-    gate.updatedAt = new Date().toISOString();
-
-    this.store.write(gate);
-    this.store.appendAudit({
-      gateId,
-      action: 'reject',
-      rejectedBy,
-      reason,
-      timestamp: gate.updatedAt,
-    });
-
-    if (gate.executionId && gate.stageId) {
-      await this.harness.resumeExecution(
-        gate.executionId,
-        gate.stageId,
-        'reject',
-      );
-    }
-
-    const message = `❌ *Gate Rejected*
-
-*Pipeline:* ${gate.pipelineName}
-*Stage:* ${gate.stageName}
-*Gate ID:* ${gateId}
-*Rejected By:* ${rejectedBy}${reason ? `\n*Reason:* ${reason}` : ''}`;
-    await this._broadcastGateMessage(message);
-
-    return gate;
-  }
-
-  getGateStatus(gateId: string): GateRecord | null {
-    try {
-      return this.store.read(gateId);
-    } catch {
-      return null;
-    }
-  }
-
-  listGates(status?: string): GateRecord[] {
-    return this.store.list(status);
-  }
-
-  deleteGate(gateId: string): boolean {
-    return this.store.delete(gateId);
   }
 
   hasTelegram(): boolean {
@@ -753,8 +559,6 @@ Awaiting approval...`;
 
   async handleCallbackEvent(event: GatewayCallbackEvent): Promise<any> {
     const { action, gateId, userId, userName, targetId, platform } = event;
-    if (action === 'approve') return this.approveGate(gateId, userName);
-    if (action === 'reject') return this.rejectGate(gateId, userName);
 
     if (action === 'kill_switch') {
       if (this._killSwitchHandler) {
@@ -878,10 +682,6 @@ Awaiting approval...`;
       discord: this.hasProviders.discord ? 'connected' : 'not_configured',
       enabledPlatforms: this.getEnabledPlatforms(),
       ipcAddress: this._ipcSocketPath,
-      gates: {
-        total: this.store.list().length,
-        pending: this.store.list('pending').length,
-      },
     };
 
     if (this.hasProviders.telegram && this.Providers.telegram) {

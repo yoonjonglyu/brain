@@ -38,8 +38,6 @@ const DB_ALIASES: Record<string, string> = {
   'tasks.db': 'tasks/tasks.db',
   rsi: 'rsi/proposals.db',
   'proposals.db': 'rsi/proposals.db',
-  gateway: 'gateway/gateway.db',
-  'gateway.db': 'gateway/gateway.db',
   budget: 'budget/budget.db',
   'budget.db': 'budget/budget.db',
   webhooks: 'webhooks/webhooks.db',

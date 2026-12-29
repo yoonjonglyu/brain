@@ -6,7 +6,6 @@ import dataManager from '../infra/data-manager.js';
 import auditLogger from '../infra/audit-logger.js';
 import { proactiveSensor } from '../modules/tasks/index.js';
 import domainLib from '../core/memory/domain-library.js';
-import GateStore from '../gateway/gateStore.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const logsHandler: SlashCommandHandler = {
@@ -184,66 +183,5 @@ export const harness2Handler: SlashCommandHandler = {
         `• /harness2 reflect <domain>|<lesson> - Manually register a domain lesson`,
       stats: { apiCalls: 0, tokens: 0 },
     };
-  },
-};
-
-export const gateHandler: SlashCommandHandler = {
-  name: 'gate',
-  description: 'Inspect or delete Harness deployment gates (/gate [list [status]|status <id>|delete <id>])',
-  category: 'system',
-  async execute(args: string[]): Promise<CommandExecutionResult> {
-    const store = new GateStore({ dataDir: PATHS.gateway });
-    try {
-      const sub = (args[0] || 'list').toLowerCase();
-      if (sub === 'list' || sub === 'ls') {
-        const statusFilter = args[1] ? args[1].toLowerCase() : undefined;
-        const gates = store.list(statusFilter);
-        if (gates.length === 0) {
-          return { output: 'No gates found.', stats: { apiCalls: 0, tokens: 0 } };
-        }
-        const rows = gates
-          .map((g: any) => `• ${g.gateId} [${g.status}] - ${g.pipelineName || '-'}/${g.stageName || '-'}`)
-          .join('\n');
-        return {
-          output: `=== 🚦 Harness Deployment Gates (${gates.length}) ===\n${rows}`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-
-      if (sub === 'status' || sub === 'info') {
-        const gateId = args[1];
-        if (!gateId) {
-          return { output: 'Usage: /gate status <gateId> (inspect with /gate list)', stats: { apiCalls: 0, tokens: 0 } };
-        }
-        try {
-          const gate = store.read(gateId);
-          return {
-            output: `Gate [${gateId}] Status: ${gate.status}\n• Pipeline: ${gate.pipelineName || '-'} / Stage: ${gate.stageName || '-'}\n• Updated: ${gate.updatedAt || '-'}`,
-            stats: { apiCalls: 0, tokens: 0 },
-          };
-        } catch {
-          return { output: `Gate ${gateId} not found. (Check with /gate list)`, stats: { apiCalls: 0, tokens: 0 } };
-        }
-      }
-
-      if (sub === 'delete' || sub === 'del') {
-        const gateId = args[1];
-        if (!gateId) {
-          return { output: 'Usage: /gate delete <gateId> (inspect with /gate list)', stats: { apiCalls: 0, tokens: 0 } };
-        }
-        const deleted = store.delete(gateId);
-        return {
-          output: deleted ? `🗑️ Gate [${gateId}] deleted.` : `Gate ${gateId} not found. (Check with /gate list)`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-
-      return {
-        output: 'Usage: /gate [list [status]|status <id>|delete <id>]',
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    } finally {
-      store.close();
-    }
   },
 };

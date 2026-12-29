@@ -290,7 +290,7 @@ async function runTests() {
       const rel = path.relative(srcRoot, f);
       const src = fs.readFileSync(f, 'utf8');
       assert.strictEqual(
-        /from\s+['"][^'"]*modules\/(dolls|chronicle|rsi|desktop|tasks|council|webhooks|recipes)/.test(src),
+        /from\s+['"][^'"]*modules\/(dolls|chronicle|rsi|desktop|tasks|council|webhooks)/.test(src),
         false,
         `Rule 4 violation: core file "${rel}" must not directly import optional modules/*`
       );

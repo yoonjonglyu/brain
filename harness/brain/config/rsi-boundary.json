@@ -64,7 +64,6 @@
     "paths": [
       "skills/**",
       "config/profiles/**",
-      "src/modules/recipes/**",
       "docs/**"
     ]
   },

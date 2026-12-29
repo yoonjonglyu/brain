@@ -280,12 +280,10 @@ export const helpHandler: SlashCommandHandler = {
         cliMessage("  • /worktree [list|diff|merge|prune]- 격리된 git worktree 관리 (/wt)\n")`  • /worktree [list|diff|merge|prune]- Manage isolated git worktrees (/wt)\n` +
         cliMessage("  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - 다중 프로필 인계 또는 토론\n")`  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - Multi-profile handoff or roundtable\n` +
         cliMessage("  • /cron [list|add|remove|pause|resume|run] - 반복 작업 예약 (--deliver telegram|slack|discord)\n")`  • /cron [list|add|remove|pause|resume|run] - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
-        cliMessage("  • /recipe [list|run <name>]        - 내장 자동화 레시피 실행\n")`  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
         cliMessage("  • /logs [stats|tail|errors|clean|sensor|audit] - 텔레메트리, 감사 로그, 능동 센서 확인\n")`  • /logs [stats|tail|errors|clean|sensor|audit] - Inspect telemetry, audit logs & proactive sensor\n` +
         cliMessage("  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - 자체 진단 및 번호별 제안\n")`  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - Self-diagnostics & numbered proposals\n` +
         cliMessage("  • /briefing | /goal <objective>    - 브리핑 확인 또는 5단계 프로젝트 목표 실행\n")`  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         cliMessage("  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² 재귀 지식\n")`  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
-        cliMessage("  • /gate [list [status]|status|delete] - Harness 배포 게이트 확인·삭제\n")`  • /gate [list [status]|status|delete] - Inspect or delete Harness deployment gates\n` +
         cliMessage("  • /desktop [status|resources|snap|windows|focus|allow|stop|resume|help] - 원격 데스크톱 제어, 시스템 자원 모니터링 및 긴급 중단\n")`  • /desktop [status|resources|snap|windows|focus|allow|stop|resume|help] - Remote Desktop Cockpit, Host Resources & Kill-Switch\n` +
         cliMessage("  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - 사용자 승인 제어\n\n")`  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
         cliMessage("💡 자세한 사용법은 /help <command> (예: /help model, /help desktop, /help doll, /help update, /help backup, /help rsi)에서 확인하세요.")`💡 Tip: Run /help <command> (e.g., /help model, /help desktop, /help doll, /help update, /help backup, /help rsi) for detailed usage.`,
