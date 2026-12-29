@@ -8,64 +8,47 @@ import os from 'os';
 import path from 'path';
 import PATHS from '../paths.js';
 import { getTrackedSqliteDatabasePaths } from '../sqlite.js';
+import { HostResourceCollector } from './host-resources.js';
+import type {
+  HostPressureLevel,
+  MemoryTelemetry,
+  CpuTelemetry,
+  StorageTelemetry,
+  ModelLatencyMetrics,
+  ProprioceptionSnapshot,
+  PressureClassificationInput,
+  PressureClassificationResult,
+} from './types.js';
 
-export type HostPressureLevel = 'nominal' | 'moderate' | 'high' | 'critical';
-
-export interface MemoryTelemetry {
-  totalMb: number;
-  freeMb: number;
-  usedMb: number;
-  usedRatio: number;
-  processRssMb: number;
-  heapUsedMb: number;
-}
-
-export interface CpuTelemetry {
-  cores: number;
-  loadAvg1m: number;
-  loadPerCore: number;
-  platform: NodeJS.Platform;
-}
-
-export interface StorageTelemetry {
-  dataDir: string;
-  walTotalBytes: number;
-  walFiles: number;
-}
-
-export interface ModelLatencyMetrics {
-  ewmaMs: number;
-  samples: number;
-  lastMs: number;
-  errorCount: number;
-  errorRate: number;
-}
-
-export interface ProprioceptionSnapshot {
-  sampledAt: string;
-  memory: MemoryTelemetry;
-  cpu: CpuTelemetry;
-  storage: StorageTelemetry;
-  modelLatency: Record<string, ModelLatencyMetrics>;
-  pressureLevel: HostPressureLevel;
-  recommendedParallelism: number;
-  preferCompactContext: boolean;
-  reasons: string[];
-}
-
-export interface PressureClassificationInput {
-  memoryUsedRatio: number;
-  cpuLoadPerCore: number;
-  walTotalBytes: number;
-  maxModelEwmaMs: number;
-}
-
-export interface PressureClassificationResult {
-  pressureLevel: HostPressureLevel;
-  recommendedParallelism: number;
-  preferCompactContext: boolean;
-  reasons: string[];
-}
+export type {
+  HostPressureLevel,
+  MemoryTelemetry,
+  CpuTelemetry,
+  StorageTelemetry,
+  ModelLatencyMetrics,
+  ProprioceptionSnapshot,
+  PressureClassificationInput,
+  PressureClassificationResult,
+  CpuTickTotals,
+  CpuResourceInfo,
+  MemoryResourceInfo,
+  DiskVolumeInfo,
+  GpuResourceInfo,
+  GpuProbeResult,
+  TopProcessEntry,
+  TopProcessesResult,
+  HostResourceSnapshot,
+} from './types.js';
+export { readCpuTicks, computeCpuDeltaPct, CpuUsageSampler } from './cpu-sampler.js';
+export { buildDiskVolumeFromStatfs, resolveCandidateMounts, probeDisks } from './disk-probe.js';
+export { parseNvidiaSmiCsv, probeGpu } from './gpu-probe.js';
+export { parsePosixPsOutput, parseWindowsProcessJson, ProcessProbe } from './process-probe.js';
+export {
+  HostResourceCollector,
+  formatResourceBar,
+  formatResourceSummaryLine,
+  formatResourceReportMarkdown,
+} from './host-resources.js';
 
 const BYTES_PER_MB = 1024 * 1024;
 const WAL_WARN_BYTES = 64 * BYTES_PER_MB;
@@ -322,4 +305,7 @@ export class ProprioceptionMonitor {
 }
 
 export const proprioceptionMonitor = ProprioceptionMonitor.getInstance();
+export const hostResourceCollector = new HostResourceCollector({
+  sampleProprioception: (opts) => proprioceptionMonitor.sample(opts),
+});
 export default proprioceptionMonitor;

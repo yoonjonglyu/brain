@@ -28,9 +28,14 @@ export {
   ProprioceptionMonitor,
   classifyHostPressure,
   measureWalFootprint,
+  hostResourceCollector,
+  HostResourceCollector,
+  formatResourceSummaryLine,
+  formatResourceReportMarkdown,
 } from './telemetry/index.js';
 export type {
   HostPressureLevel,
   ProprioceptionSnapshot,
   ModelLatencyMetrics,
+  HostResourceSnapshot,
 } from './telemetry/index.js';
