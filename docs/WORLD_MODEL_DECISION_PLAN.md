@@ -175,7 +175,7 @@ export interface DollInteractRequest {
   1. **Adaptive Execution & 라우팅** ([`task-classifier.ts`](../harness/brain/src/models/task-classifier.ts), [`adaptive-execution.ts`](../harness/brain/src/core/engine/adaptive-execution.ts)): 정적 휴리스틱 승격 판정을 `Choice(tier)` + `Noul(needs_escalation)`로 보강
   2. **도구 결과·정체 검증기** ([`agent-loop.ts`](../harness/brain/src/core/engine/agent-loop.ts), [`computer-use-guard.ts`](../harness/brain/src/modules/desktop/computer-use-guard.ts)): 매 도구/UI 클릭 직후 `Noul(goal_progressed)` + `Score(drift_severity)`를 병렬 판정해 루프 정체·화면 드리프트 조기 차단
   3. **DOLL Heartbeat & 알림 게이트** ([`heartbeat-engine.ts`](../harness/brain/src/modules/dolls/heartbeat-engine.ts), [`interaction-policy.ts`](../harness/brain/src/modules/dolls/interaction-policy.ts)): `Choice(next_drive)` + `Noul(should_ping_user)`로 불필요한 유료 LLM 호출과 알림 스팸 절감
-  4. **Harness² PPC Probe 채점기** ([`harness2-loop.ts`](../harness/brain/src/core/engine/harness2-loop.ts)): `Invariant Candidate` vs `Domain Candidate`를 병렬 `Score`로 채점해 `Compose` 품질 향상
+  4. **Harness² PPC Probe 채점기** ([`domain-library.ts`](../harness/brain/src/core/memory/domain-library.ts) · [`agent-loop.ts`](../harness/brain/src/core/engine/agent-loop.ts)): `Invariant Candidate` vs `Domain Candidate`를 병렬 `Score`로 채점해 `Compose` 품질 향상
 
 ### Phase 3: `World Model × Decision Model` 통합 계획 루프 (MPC-Style Rollout) (**핵심 구현 완료**)
 [`rollout.js`](../apps/yongyeon/src/world-model/rollout.js)의 정적 산술 효용 점수를 **판단 모델 기반 다목적 평가 + 예측 오차 학습 루프**로 격상한다.

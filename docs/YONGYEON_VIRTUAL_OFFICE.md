@@ -2,7 +2,7 @@
 
 > **Status**: **Phase 1–5 Implemented** (Hideout Crew · Office Projection & Zone Drawers · Persistent Peer Gateway & 9-Tool MCP · Ed25519 Passports · Quest Board · Jade Orb Hunt · **Phase 5 P0–P2 Company Ops: 3-Tier Permissions · Task Queue · Pre-Audit · Model-Switch · Skills/Routines · Browser MCP Vault Separation · Handovers · `/mobile` PWA**)
 > **Scope**: `apps/yongyeon` (독립 월드/아지트 레이어 — `harness/brain/src/` 변경 **0건**, 기존 단일 하네스 실행·권한·승인 경계 불변)  
-> **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](./GNM_INTEGRATION_REVIEW.md)
+> **Related Docs**: [**v2 도메인 분리 설계 (SSOT)**](./YONGYEON_V2_DOMAIN_ARCHITECTURE.md) · [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`YONGYEON_MOD_PLATFORM_RFC.md`](./YONGYEON_MOD_PLATFORM_RFC.md) · [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](./GNM_INTEGRATION_REVIEW.md) · [전체 문서 허브](./README.md)
 
 ---
 

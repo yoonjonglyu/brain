@@ -4,7 +4,7 @@
 
 # Brain 시스템 아키텍처 문서 인덱스 (v2.1.1)
 
-> [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [공식 웹사이트](https://archive.ryuislabs.com/brain/) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
+> [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [전체 문서 허브](../../../docs/README.md) | [공식 웹사이트](https://archive.ryuislabs.com/brain/) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
@@ -23,47 +23,73 @@
 
 - **처음 시작하는 사용자 · 운영자**: [시작 가이드](../../../docs/GETTING_STARTED.ko.md) → [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) → [MCP 가이드](./MCP.md) → [환경 설정](./CONFIG.md)
 - **아키텍트 · 기여자**: [6대 코어룰](./CORE_RULES.md) → [코어 아키텍처 규격](./CORE_ARCHITECTURE.md) → [시각 아틀라스](./CORE_ARCHITECTURE_ATLAS.md) → [하네스 코어](./HARNESS.md) → [가드레일](./GUARDS.md)
-- **자율 자아 & 월드모델**: [Dolls 아키텍처](./DOLLS_ARCHITECTURE.md) → [Doll 웹 표현](./DOLL_EMBODIMENT.md) → [용연 아키텍처](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)
+- **자율 자아 & 월드모델**: [Dolls 아키텍처](./DOLLS_ARCHITECTURE.md) → [Doll 웹 표현](./DOLL_EMBODIMENT.md) → [용연 v2 도메인 분리 설계](../../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md) → [용연 아키텍처](../../../docs/YONGYEON_ARCHITECTURE.md)
 
 ---
 
 ## 🗺️ 문서 인덱스 (Documentation Index)
 
-시스템 계층별 아키텍처와 상세 설계는 다음 문서들을 통해 관리됩니다:
+시스템 계층별 아키텍처와 상세 설계를 5개 카테고리로 분류해 관리합니다. 컴패니언 앱·모드·플러그인까지 포함한 모노레포 마스터 인덱스는 [`docs/README.md`](../../../docs/README.md)를 참고하십시오.
+
+### 1. 코어 철학 · 룰 · 인지 아키텍처
 
 | 문서 | 레이어 / 도메인 | 핵심 내용 |
 | :--- | :--- | :--- |
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **코어 엔지니어링 룰** | 6대 개발 철학 및 코어룰 (정확성 우선 · Two-Zone 복잡성 경계 · 경계막 무결성 · 검증된 인과 · 예정 슬롯 · 로컬 주권) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **코어 설계 규격** | 생체 모사 대응표, 타입 기반 내부 계약, 경계면·Zone A/B 복잡성 규율, 미구현 예정 슬롯 구분 |
-| **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **인지 방법론 규격 (예정 슬롯)** | L0~L5 정보원·행동 우선순위 사다리(로컬·메모리·스킬·웹·질문), 6대 작업 유형 플레이북, 완료 검증 게이트 및 피로 폐루프 전이 |
+| **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **인지 방법론 (v1 + 로드맵)** | v1 구현 완료(L0~L5 사다리, 동적 KV 아키타입, `CompletionGate`, 생체 반사) + Phase 4+ 로드맵(조건부 워크 메모리·판단 모델) |
 | **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **기억·상태·방법론 정밀 분류표** | `harness/brain` 코어 13개 SQLite DB·31개 테이블 기준 6대 직교 평면 전수 해부(`api`[지연 SaaS 포함]·`cockpit`·`live-control`은 `apps/` 분리 완료), Mermaid 그래프 4종 및 다이어트 의사결정 매트릭스 |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **시각 아키텍처 아틀라스** | 전신·뇌 해부도 1:1 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone 지도·Kernel IoC DAG |
-| **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **실전 검증 아키텍처** | 일회용 실전 스테이징 샌드박스 격리, 비용·HITL 하드 캡, 6대 실전 시나리오(S1~S6), 리포트 규격 |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **설계 제안** | 실행 한계, 정보 보존 하한, 비용 예산 분리 및 검증·모노레포 전환 단계 |
-| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드 (`apps/api` 통합)** | [`apps/api`](../../../apps/api/README.md) 내 선택형 멀티테넌트 SaaS 서브시스템 참고 명세 (`bk_live_...`, `agent_jobs.db`, 분산 텔레메트리, RFC 6455 웹소켓) |
+
+### 2. 엔진 · 컨텍스트 · 상태 · 모델
+
+| 문서 | 레이어 / 도메인 | 핵심 내용 |
+| :--- | :--- | :--- |
 | **[`HARNESS.md`](./HARNESS.md)** | **하네스 코어** | 단일 턴 실행 통제, 3단계 파이프라인, 토큰 버짓, 에러 규약 (**핵심 기준 문서**) |
-| **[`GUARDS.md`](./GUARDS.md)** | **가드레일** | 보안 정책, Zero-Trust 필터링, Path Traversal 격리, 프롬프트 인젝션 방어 |
-| **[`APP.md`](./APP.md)** | **애플리케이션 프레임워크** | 에이전트 프로파일(전문가/캐릭터/도구), 다중 인터페이스(CLI/Web/API) 서빙 |
-| **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
-| **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
-| **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
-| **[`I18N.md`](./I18N.md)** | **i18n** | UI 언어 결정, 세션별 설정, 독립 응답 언어 선호 및 적용 범위 |
-| **[`MCP.md`](./MCP.md)** | **MCP** | 프리셋, 전송 방식, 도구·리소스·프롬프트, 설정 및 진단 |
-| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 13대 아토믹 도구 라이브러리(`self`, `voice` 포함) 및 런타임 가상 샌드박스 |
-| **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
-| **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
+| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |
 | **[`STATE.md`](./STATE.md)** | **상태 및 세션** | 3계층 메모리, 원자적(Atomic) 영속화, 동시성 락, 세션 수명주기 |
+| **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
 | **[`CONFIG.md`](./CONFIG.md)** | **환경 설정** | 5단계 계층형 오버라이드 사다리, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
 | **[`LOGGING.md`](./LOGGING.md)** | **관측성 및 로깅** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
+| **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
+
+### 3. 도구 · 프로토콜 · 페르소나 · 보안
+
+| 문서 | 레이어 / 도메인 | 핵심 내용 |
+| :--- | :--- | :--- |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 13대 아토믹 도구 라이브러리(`self`, `voice` 포함) 및 런타임 가상 샌드박스 |
+| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |
+| **[`MCP.md`](./MCP.md)** | **MCP** | 프리셋, 전송 방식, 도구·리소스·프롬프트, 설정 및 진단 |
+| **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
+| **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
+| **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
+| **[`GUARDS.md`](./GUARDS.md)** | **가드레일** | 보안 정책, Zero-Trust 필터링, Path Traversal 격리, 프롬프트 인젝션 방어 |
+| **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **실전 검증 아키텍처** | 일회용 실전 스테이징 샌드박스 격리, 비용·HITL 하드 캡, 6대 실전 시나리오(S1~S6), 리포트 규격 (설계 단계) |
+
+### 4. 인터페이스 · 게이트웨이 · API · 자율 비서
+
+| 문서 | 레이어 / 도메인 | 핵심 내용 |
+| :--- | :--- | :--- |
+| **[`APP.md`](./APP.md)** | **애플리케이션 프레임워크** | 에이전트 프로파일(전문가/캐릭터/도구), 다중 인터페이스(CLI/Web/API) 서빙 |
+| **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
+| **[`I18N.md`](./I18N.md)** | **i18n** | UI 언어 결정, 세션별 설정, 독립 응답 언어 선호 및 적용 범위 |
+| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드 (`apps/api` 통합)** | [`apps/api`](../../../apps/api/README.md) 내 선택형 멀티테넌트 SaaS 서브시스템 참고 명세 (`bk_live_...`, `agent_jobs.db`, 분산 텔레메트리, RFC 6455 웹소켓) |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **인그레스 게이트웨이** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램 승인 연동 |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **24/7 자율 비서** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐(`tasks.db`), 자율 브리핑 원장 |
-| **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
+| **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **음성 & 실시간 데스크톱 제어** | 1단계 로컬 음성/킬스위치 도구·스킬 및 2단계 Gemini Live 실시간 화면·음성 제어 프로토타입 |
+
+### 5. 자율 자아 · Dolls · 용연 월드모델
+
+| 문서 | 레이어 / 도메인 | 핵심 내용 |
+| :--- | :--- | :--- |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls 자율 정체성 아키텍처** | 단일 하네스 자아(`dolls.db`), 결정론적 `IdentityCompiler`, 플러그형 드라이브, 유계 진화 엔진 및 전환형 채널 브리지 |
 | **[`DOLL_EMBODIMENT.md`](./DOLL_EMBODIMENT.md)** | **Doll 웹 표현** | 상태 기반 모션 및 옵트인 로컬 음성 출력 |
-| **[`YONGYEON_ARCHITECTURE.md`](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)** | **용연 성역 & 월드모델** | 헤드리스 6구역 월드모델(`apps/yongyeon`), 1인칭 3D 수묵화 신사, `dolls.db` 심층 미러, `brain yongyeon` CLI 및 `yongyeon-bridge` 플러그인 |
-| **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **음성 & 실시간 데스크톱 제어** | 1단계 로컬 음성/킬스위치 도구·스킬 및 2단계 Gemini Live 실시간 화면·음성 제어 프로토타입 |
-| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |
-| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |
+| **[`YONGYEON_V2_DOMAIN_ARCHITECTURE.md`](../../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **용연 v2 도메인 분리 설계 (SSOT)** | `Play` / `Work` 독립 도메인 분리, `.yymod` 경계 통합, `Work → Play` 단방향 투영 브리지, 통합 `WorkItem`, 4-Shell UI |
+| **[`YONGYEON_ARCHITECTURE.md`](../../../docs/YONGYEON_ARCHITECTURE.md)** | **용연 성역 & 월드모델** | 헤드리스 6구역 월드모델(`apps/yongyeon`), 1인칭 3D 수묵화 신사, `dolls.db` 심층 미러, `brain yongyeon` CLI 및 `yongyeon-bridge` 플러그인 |
+| **[`YONGYEON_VIRTUAL_OFFICE.md`](../../../docs/YONGYEON_VIRTUAL_OFFICE.md)** | **용연 아지트 / 버추얼 오피스** | Phase 1–5 컴퍼니 운영, 14도구 MCP 게이트웨이, 협업실·DAG 및 `/mobile` PWA |
+| **[`YONGYEON_MOD_PLATFORM_RFC.md`](../../../docs/YONGYEON_MOD_PLATFORM_RFC.md)** | **용연 모드 플랫폼 RFC** | 선언형 `.yymod` 스키마 v1, 권한 격리, 해시 저장소 및 창작자 카탈로그 |
+| **[`WORLD_MODEL_DECISION_PLAN.md`](../../../docs/WORLD_MODEL_DECISION_PLAN.md)** | **월드모델 × 판단 모델** | 용연 What-if 롤아웃과 System 1 판단 모델 보정 루프 설계 |
 
 ---
 
@@ -148,6 +174,6 @@
 - **P0/P1 보안 · 실행 영수증 · Agent Identity · RedMonk 2027 대응**: 동적 식별자 하드닝(`safe-identifiers.ts`), 문맥 인식 셸 정책(`command-prefixes.ts` + `command-classifier.ts`, `ws=` 승인 그랜트, 옵트인 `BRAIN_SANDBOX_SHELL=true`), 아웃바운드 이그레스 가드(`egress-guard.ts`), SHA-256 무결성 락파일(`/doctor --lock-integrity|--verify-integrity`), `tool_executions.db` 통합 실행 영수증(`/receipt`, `GET /v1/dashboard/receipts`) + 실시간 토큰 미터, 스코프 제한 단기 Agent Identity(`/identity`), 판단 중심 이식 스킬 12종 + `AGENTS.md` 와이어 경계 브릿지, 레거시 `/gate`·`/recipe`·`/harness2` 제거(`DomainLibrary`를 `/memory domains|guidance|reflect` · `/v1/memory/domains*`로 이관), **120개** 헤르메틱 테스트 슈트, **30시나리오** `--baseline` Golden Eval.
 - **14개 내장 프로바이더 & 호스트 자원 모니터**: Model Taxonomy v2, 벤더 카탈로그 동기화·보강, 전 채널 통합 음성(`voice.tts.*`/`voice.channels.*`), 모듈형 호스트 자원 계측(`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`, `/desktop resources`).
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
-- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [공식 번들 플러그인 10종](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [공식 번들 플러그인 10종](../../../plugins/README.md).
 - [MCP 설치·운영](MCP.md), [UI와 응답 언어 설정](I18N.md), [게이트웨이 중단 범위](GATEWAY.md).
 - [변경 이력](../CHANGELOG.md) 및 [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md)(설계 단계, 미구현). 적응형 컨텍스트 정책은 구현된 BASIC 라우팅과 별도의 설계 제안입니다.

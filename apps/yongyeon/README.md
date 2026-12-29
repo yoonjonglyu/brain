@@ -4,8 +4,11 @@
   <p><strong>Brain 퍼스널 AGI 하네스의 선택적 동행 자아 <code>Aria</code>를 위한 1인칭 3D 수묵 성역 &amp; 결정론적 월드모델</strong></p>
   <p>
     <a href="../../README.ko.md">Brain 루트</a> ·
+    <a href="../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md">v2 도메인 분리 설계</a> ·
     <a href="../../docs/YONGYEON_ARCHITECTURE.md">아키텍처 설계서</a> ·
     <a href="../../docs/YONGYEON_VIRTUAL_OFFICE.md">버추얼 오피스</a> ·
+    <a href="../../docs/YONGYEON_MOD_PLATFORM_RFC.md">모드 플랫폼 RFC</a> ·
+    <a href="../../docs/README.md">전체 문서 허브</a> ·
     <a href="#aria-live-studio">Aria Live Studio</a> ·
     <a href="./CHANGELOG.md">CHANGELOG</a>
   </p>

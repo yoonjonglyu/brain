@@ -2,7 +2,7 @@
 
 > **상태:** Phase 1–3 완료 (v1.1) · **작성일:** 2026-12-29  
 > **대상:** `apps/yongyeon` (서버 · 3D/2D 렌더러 · UI 컨트롤러 · CLI · 테스트)  
-> **관련 문서:** [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`YONGYEON_VIRTUAL_OFFICE.md`](./YONGYEON_VIRTUAL_OFFICE.md) · [`YONGYEON_MOD_PLATFORM_RFC.md`](./YONGYEON_MOD_PLATFORM_RFC.md) · [`MONOREPO.md`](./MONOREPO.md)
+> **관련 문서:** [**v2 도메인 분리 설계 (SSOT)**](./YONGYEON_V2_DOMAIN_ARCHITECTURE.md) · [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`YONGYEON_VIRTUAL_OFFICE.md`](./YONGYEON_VIRTUAL_OFFICE.md) · [`YONGYEON_MOD_PLATFORM_RFC.md`](./YONGYEON_MOD_PLATFORM_RFC.md) · [`MONOREPO.md`](./MONOREPO.md) · [전체 문서 허브](./README.md)
 
 ---
 

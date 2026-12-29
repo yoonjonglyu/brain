@@ -3,7 +3,8 @@
 > **상태**: v0.4 구현 완료 (Brain DOLL 양방향 `/v1/dolls/interact` · VRM 아바타 & 모션 클립 플레이어 · System 1 보정 롤아웃 · 옵트인 GNM 표정 미러링 포함)  
 > **개념**: 청룡 `Aria`(Brain DOLL)의 보금자리(용의 둥지·연못), 결정론적·예측형 **월드모델(World Model)**, 그리고 초대된 DOLL들이 교류하는 **연합 메타버스(Federated Sanctuary Metaverse)**  
 > **모노레포 위치**: `apps/yongyeon` (독립 워크스페이스 앱: `src/server/routes/`, `src/renderers/web-play/{stage3d,ui,styles}/`, `src/cli/`) + `plugins/yongyeon-bridge` (`plugins/sdk` 기반 공식 번들 브리지 플러그인) + `plugins/gnm-perception` (비번들 선택형 표정 사이드카)  
-> **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 · [`MONOREPO.md`](MONOREPO.md) · [`YONGYEON_MODULARIZATION_PLAN.md`](YONGYEON_MODULARIZATION_PLAN.md) · [`WORLD_MODEL_DECISION_PLAN.md`](WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](GNM_INTEGRATION_REVIEW.md) 준수)
+> **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 · [`MONOREPO.md`](MONOREPO.md) · [`YONGYEON_MODULARIZATION_PLAN.md`](YONGYEON_MODULARIZATION_PLAN.md) · [`WORLD_MODEL_DECISION_PLAN.md`](WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](GNM_INTEGRATION_REVIEW.md) 준수)  
+> **관련 문서**: [**v2 도메인 분리 설계 (SSOT)**](YONGYEON_V2_DOMAIN_ARCHITECTURE.md) · [버추얼 오피스](YONGYEON_VIRTUAL_OFFICE.md) · [모드 플랫폼 RFC](YONGYEON_MOD_PLATFORM_RFC.md) · [전체 문서 허브](README.md)
 
 ---
 

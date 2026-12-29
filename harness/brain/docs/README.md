@@ -4,7 +4,7 @@
 
 # Brain System Architecture Documentation (v2.1.1)
 
-> [Getting Started](../../../docs/GETTING_STARTED.md) | [Official Website](https://archive.ryuislabs.com/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
+> [Getting Started](../../../docs/GETTING_STARTED.md) | [Workspace Docs Hub](../../../docs/README.md) | [Official Website](https://archive.ryuislabs.com/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -23,47 +23,73 @@
 
 - **First-Time Users & Operators**: [Getting Started](../../../docs/GETTING_STARTED.md) → [Gateway Operations](./GATEWAY_OPERATIONS.md) → [MCP Guide](./MCP.md) → [Configuration](./CONFIG.md)
 - **Architects & Contributors**: [Core Rules](./CORE_RULES.md) → [Core Architecture](./CORE_ARCHITECTURE.md) → [Visual Atlas](./CORE_ARCHITECTURE_ATLAS.md) → [Harness Core](./HARNESS.md) → [Guards](./GUARDS.md)
-- **Embodied Autonomy & World Model**: [Dolls Architecture](./DOLLS_ARCHITECTURE.md) → [Doll Embodiment](./DOLL_EMBODIMENT.md) → [Yongyeon Architecture](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)
+- **Embodied Autonomy & World Model**: [Dolls Architecture](./DOLLS_ARCHITECTURE.md) → [Doll Embodiment](./DOLL_EMBODIMENT.md) → [Yongyeon v2 Domain Architecture](../../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md) → [Yongyeon Architecture](../../../docs/YONGYEON_ARCHITECTURE.md)
 
 ---
 
 ## 🗺️ Documentation Index
 
-The architecture and technical specifications across all subsystems are cataloged below:
+The architecture and technical specifications across all subsystems are organized into 5 categories below. For the monorepo-wide index (including companion apps, mods, and plugins), see [`docs/README.md`](../../../docs/README.md).
+
+### 1. Core Philosophy, Rules & Cognitive Architecture
 
 | Document | Layer / Domain | Core Focus |
 | :--- | :--- | :--- |
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **Core engineering rules** | Author's 6 core engineering rules & philosophy (Precision over speed, Two-Zone boundaries, Membrane-first integrity, Verified causality, Planned slots, Local sovereignty) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **Core design specification** | Biomimetic mapping, typed internal contracts, boundary membranes, Zone A/B complexity policy; planned slots are not implemented features |
-| **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **Cognitive methodology spec (Planned)** | L0–L5 source & action precedence ladder (local, memory, skills, web, clarify), 6 task-archetype playbooks, deterministic Completion Gate, and fatigue-driven closed-loop pivots |
+| **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **Cognitive methodology (v1 + Roadmap)** | Implemented v1 kernel (L0–L5 ladder, dynamic KV archetypes, `CompletionGate`, bio-reflexes) + Phase 4+ Roadmap (working-memory branching & judgment model) |
 | **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **Memory & methodology taxonomy** | Code-verified 6-plane breakdown across all 13 core SQLite DBs / 31 tables (`api` [incl. lazy SaaS], `cockpit`, `live-control` extracted to `apps/`) with 4 Mermaid graphs & diet decision matrix |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **Visual architecture atlas** | Full-body & neuroanatomical 1:1 SVGs, post-refactor role-alignment audit table, turn signal flow, Two-Zone map, and Kernel IoC Zero-SCC DAG |
-| **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **Live verification spec** | Real-world disposable staging sandbox architecture, hard budget/HITL caps, 6 live scenarios (S1–S6), and report schema |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **Design proposal** | Separate execution limits, semantic protection, economic budgets, calibration and staged workspace extraction |
-| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend (Unified in `apps/api`)** | Reference spec for multi-tenant SaaS subsystem unified inside [`apps/api`](../../../apps/api/README.md) (`bk_live_...`, `agent_jobs.db`, tracing, RFC 6455 WS) |
+
+### 2. Engine, Context, State & Models
+
+| Document | Layer / Domain | Core Focus |
+| :--- | :--- | :--- |
 | **[`HARNESS.md`](./HARNESS.md)** | **Harness Core** | 1-turn execution control, 3-stage pipeline, token budget, error contracts (**Core Spec**) |
-| **[`GUARDS.md`](./GUARDS.md)** | **Guardrails** | Security policy, Zero-Trust filtering, Path Traversal isolation, prompt injection defense |
-| **[`APP.md`](./APP.md)** | **Application Framework** | Agent profiles (expert/character/tool), multi-interface serving (CLI/Web/API) |
-| **[`COMPONENTS.md`](./COMPONENTS.md)** | **Component Architecture** | Standardization of personas, skills, templates, and knowledge bases |
-| **[`PROMPTS.md`](./PROMPTS.md)** | **Prompt Engineering** | XML Protocol v2.3.0 assembly, templates, context layer injection |
-| **[`ROLES.md`](./ROLES.md)** | **Persona System** | Role permissions, allowed tools, domain-specific instructions |
-| **[`I18N.md`](./I18N.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference and coverage |
-| **[`MCP.md`](./MCP.md)** | **MCP** | Catalog, transport, tools, resources/prompts, configuration and diagnostics |
-| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 13 atomic tools library (including `self` and `voice`) and virtual sandbox environments |
-| **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI terminal (TTY/interactive), Mission Control Web Cockpit (Bento Overview, RSI Console, Live Inspector, SSE telemetry), REST/WS UX |
-| **[`MODELS.md`](./MODELS.md)** | **Model Gateway** | Multi-vendor LLM abstraction, intelligent routing, fallback mesh, token/cost tracking |
+| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Pull-First catalogs, model-aware dynamic budgets, observation decay & user-input-preserving L1–L4 compaction |
 | **[`STATE.md`](./STATE.md)** | **State & Session** | 3-tier memory, atomic persistence, concurrency locks, session lifecycle |
+| **[`MODELS.md`](./MODELS.md)** | **Model Gateway** | Multi-vendor LLM abstraction, intelligent routing, fallback mesh, token/cost tracking |
 | **[`CONFIG.md`](./CONFIG.md)** | **Configuration** | 5-stage hierarchical override ladder, Zod boot validation, secret masking, hot-reloading |
 | **[`LOGGING.md`](./LOGGING.md)** | **Observability** | Distributed tracing, security audit logging, real-time performance metrics |
+| **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI Self-Improvement** | Tier 0–3 mutability boundary, 5 RSI-native tools (`self.inspect`/`proposePatch`/`promote`), Watchdog rollback & roadmap |
+
+### 3. Tools, Protocols, Personas & Security
+
+| Document | Layer / Domain | Core Focus |
+| :--- | :--- | :--- |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 13 atomic tools library (including `self` and `voice`) and virtual sandbox environments |
+| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Precision Code Engine** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |
+| **[`MCP.md`](./MCP.md)** | **MCP** | Catalog, transport, tools, resources/prompts, configuration and diagnostics |
+| **[`PROMPTS.md`](./PROMPTS.md)** | **Prompt Engineering** | XML Protocol v2.3.0 assembly, templates, context layer injection |
+| **[`COMPONENTS.md`](./COMPONENTS.md)** | **Component Architecture** | Standardization of personas, skills, templates, and knowledge bases |
+| **[`ROLES.md`](./ROLES.md)** | **Persona System** | Role permissions, allowed tools, domain-specific instructions |
+| **[`GUARDS.md`](./GUARDS.md)** | **Guardrails** | Security policy, Zero-Trust filtering, Path Traversal isolation, prompt injection defense |
+| **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **Live verification spec** | Real-world disposable staging sandbox architecture, hard budget/HITL caps, 6 live scenarios (S1–S6), and report schema (planned) |
+
+### 4. Interfaces, Gateway, API & Secretary
+
+| Document | Layer / Domain | Core Focus |
+| :--- | :--- | :--- |
+| **[`APP.md`](./APP.md)** | **Application Framework** | Agent profiles (expert/character/tool), multi-interface serving (CLI/Web/API) |
+| **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI terminal (TTY/interactive), Mission Control Web Cockpit (Bento Overview, RSI Console, Live Inspector, SSE telemetry), REST/WS UX |
+| **[`I18N.md`](./I18N.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference and coverage |
+| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend (Unified in `apps/api`)** | Reference spec for multi-tenant SaaS subsystem unified inside [`apps/api`](../../../apps/api/README.md) (`bk_live_...`, `agent_jobs.db`, tracing, RFC 6455 WS) |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | Multi-channel ingress daemon, SSE/WebSocket normalization, Telegram bot integration |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 background worker, persistent task queue (`tasks.db`), autonomous briefing ledger |
-| **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI Self-Improvement** | Tier 0–3 mutability boundary, 5 RSI-native tools (`self.inspect`/`proposePatch`/`promote`), Watchdog rollback & roadmap |
-| **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls Autonomous Identity** | Single-harness mounted identity (`dolls.db`), deterministic `IdentityCompiler`, pluggable drives, persistent intentions, event-aware heartbeat, bounded evolution & switchable channels |
-| **[DOLL_EMBODIMENT.md](./DOLL_EMBODIMENT.md)** | **Doll Web Embodiment** | Opt-in state-driven motion and local-only foreground speech |
-| **[`YONGYEON_ARCHITECTURE.md`](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)** | **Yongyeon Sanctuary & World Model** | Headless 6-zone world model (`apps/yongyeon`), 1st-person 3D ink-wash sanctuary, `dolls.db` mirror, `brain yongyeon` CLI & `yongyeon-bridge` plugin |
 | **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **Voice & Live Control** | Phase 1 local voice/kill-switch tool & skill and Phase 2 Gemini Live real-time desktop control prototype |
-| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Pull-First catalogs, model-aware dynamic budgets, observation decay & user-input-preserving L1–L4 compaction |
-| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Precision Code Engine** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |
+
+### 5. Autonomy, Dolls & Yongyeon World Model
+
+| Document | Layer / Domain | Core Focus |
+| :--- | :--- | :--- |
+| **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls Autonomous Identity** | Single-harness mounted identity (`dolls.db`), deterministic `IdentityCompiler`, pluggable drives, persistent intentions, event-aware heartbeat, bounded evolution & switchable channels |
+| **[`DOLL_EMBODIMENT.md`](./DOLL_EMBODIMENT.md)** | **Doll Web Embodiment** | Opt-in state-driven motion and local-only foreground speech |
+| **[`YONGYEON_V2_DOMAIN_ARCHITECTURE.md`](../../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **Yongyeon v2 Domain Blueprint (SSOT)** | Play vs Work domain separation, `.yymod` boundary integration, one-way `Work → Play` projector, unified `WorkItem`, and 4-Shell UI |
+| **[`YONGYEON_ARCHITECTURE.md`](../../../docs/YONGYEON_ARCHITECTURE.md)** | **Yongyeon Sanctuary & World Model** | Headless 6-zone world model (`apps/yongyeon`), 1st-person 3D ink-wash sanctuary, `dolls.db` mirror, `brain yongyeon` CLI & `yongyeon-bridge` plugin |
+| **[`YONGYEON_VIRTUAL_OFFICE.md`](../../../docs/YONGYEON_VIRTUAL_OFFICE.md)** | **Yongyeon Virtual Office / Company** | Phase 1–5 agent company ops, 14-tool MCP gateway, collab rooms/DAG, and `/mobile` PWA |
+| **[`YONGYEON_MOD_PLATFORM_RFC.md`](../../../docs/YONGYEON_MOD_PLATFORM_RFC.md)** | **Yongyeon Mod Platform RFC** | Declarative `.yymod` schema v1, capability sandboxing, content-addressed storage, and creator catalog |
+| **[`WORLD_MODEL_DECISION_PLAN.md`](../../../docs/WORLD_MODEL_DECISION_PLAN.md)** | **World Model × Decision Model** | System 1 decision calibration loop paired with Yongyeon What-if rollout |
 
 ---
 
@@ -148,6 +174,6 @@ See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE
 - **P0/P1 Security, Receipts, Scoped Identity & RedMonk 2027 Readiness**: Dynamic identifier hardening (`safe-identifiers.ts`), context-aware shell policy (`command-prefixes.ts` + `command-classifier.ts`, `ws=` grants, opt-in `BRAIN_SANDBOX_SHELL=true`), outbound egress guard (`egress-guard.ts`), SHA-256 integrity lockfile (`/doctor --lock-integrity|--verify-integrity`), unified `tool_executions.db` Execution Receipts (`/receipt`, `GET /v1/dashboard/receipts`) + Live Token Meter, short-lived scoped Agent Identity (`/identity`), 12 judgment-first portable skills + `AGENTS.md` wire-boundary bridge, retired legacy `/gate`/`/recipe`/`/harness2` wrappers (`DomainLibrary` relocated to `/memory domains|guidance|reflect` & `/v1/memory/domains*`), **120** hermetic test suites, and **30**-scenario `--baseline` Golden Eval.
 - **14 Built-in Providers & Host Resource Monitor**: Model Taxonomy v2, vendor catalog sync/enrichment, unified cross-channel voice (`voice.tts.*`/`voice.channels.*`), and modular host telemetry (`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`, `/desktop resources`).
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
-- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [ten official bundled plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [ten official bundled plugins](../../../plugins/README.md).
 - [MCP setup and operations](MCP.md), [interface and reply language preferences](I18N.md), and [gateway cancellation boundaries](GATEWAY.md).
 - [Changelog](../CHANGELOG.md) and [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md) (planned, not implemented). The adaptive context policy is a design proposal, not the implemented BASIC routing.
