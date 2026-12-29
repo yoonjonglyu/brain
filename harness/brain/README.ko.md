@@ -117,7 +117,7 @@ brain yongyeon
 | **스마트 HITL · Hardline Blocklist · 보안 가드** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, 웹/CLI `[1회 / 세션 / 항상 / 거절]` 및 메신저 `[Once / Session / Reject]` 3버튼 승인 범위, 절대 우회 불가 **Hardline Blocklist**, **SSRF Guard**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
 | **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
 | **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 지원. [MCP 운영 가이드](docs/MCP.md) |
-| **경량 로컬 REST API & 분리 앱** | `BRAIN_SERVER_TOKEN`과 개별 폐기형 스코프 제한 `bid_` Agent Identity로 인증되는 로컬 OpenAI 호환 API(`/v1/chat/completions`, `/v1/images/generations`, `/v1/openapi.json`). 멀티테넌트 SaaS 백엔드(`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WS)와 Gemini Live Studio는 독립 앱 [`apps/agent-backend`](../../apps/agent-backend/README.md) · [`apps/live-control`](../../apps/live-control/README.md)로 분리되었습니다. |
+| **통합 조합형 API & 분리 앱** | 로컬 REST API · OpenAI 호환 엔드포인트(`/v1/chat/completions`, `/v1/images/generations`, `/v1/openapi.json`) · 웹 콕핏 백엔드 · 선택형 멀티테넌트 SaaS(`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WS)가 [`apps/api`](../../apps/api/README.md)로 통합되었으며 `ryuis-brain/runtime`을 인프로세스로 호출합니다(2-hop HTTP 제거, 프리셋 `local`/`yongyeon`/`openai`/`saas`/`all`, `--mount`, `--extra-endpoint`). Gemini Live Studio는 [`apps/live-control`](../../apps/live-control/README.md), Zero-build SPA는 [`apps/cockpit`](../../apps/cockpit/README.md)에 위치합니다. |
 | **안전 폐루프 자가개선 (RSI-1~4)** | 4계층 TCB 불변/가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 패치 제안(`/rsi`), HITL `GatewayWatchdog` 자동 롤백, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` 오버레이 분리 및 `RsiUpdateReconciler`. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐(`tasks.db`), 기본 `run_once` 미실행 보완 및 절전 복귀 복구, 반복 크론 기본 Stateless 실행, `<runtime_environment now="..." tz="..." />` 시각 주입 및 브리핑 자동 생성. |
 | **Mission Control 웹 콕핏** | Zero-build SPA(`http://localhost:3199`), 중앙 `BrainStore` + 실시간 SSE(`/v1/events/stream`), Bento 미션 컨트롤(모델 서킷 브레이커, SVG 예산 게이지, 크론 제어), 청룡 엠블럼(`aria-logo.png`) 탑재 **Dolls(`#/dolls`) 콘솔**, RSI 콘솔, 우측 Live Inspector(`Ctrl+I`), 멀티 세션 전환 및 `Ctrl+K` 커맨드 팔레트. |
@@ -147,18 +147,19 @@ brain yongyeon
 flowchart TD
     User([사용자 / CLI / 웹 / 텔레그램 / npm]) --> Entry[엔트리포인트 / 인그레스 게이트웨이]
 
-    subgraph UI_Layer ["인터페이스 및 커맨드 계층 (src/cli, src/commands, src/server, src/gateway)"]
+    subgraph UI_Layer ["인터페이스 및 커맨드 계층 (src/cli, src/commands, src/gateway, src/runtime.ts)"]
         Entry --> CLI["CLI 대화형 터미널 & 단발 실행 (src/cli/)"]
-        Entry --> WebServer["웹 SPA 및 REST API 서버 (src/server/)"]
         Entry --> GW_Service["인그레스 게이트웨이 데몬 (src/gateway/)"]
         CLI --> CmdRegistry["커맨드 레지스트리 & 도메인 핸들러 (src/commands/)"]
-        WebServer --> CmdRegistry
         GW_Service --> CmdRegistry
     end
 
     subgraph Companion_Apps ["분리된 독립 앱 (apps/)"]
-        WebServer -.->|"HTTP 위임"| AgentBackendApp["apps/agent-backend (:3100)"]
+        ApiApp["통합 조합형 API + SaaS (apps/api :3199)"]
+        CockpitApp["웹 콕핏 SPA (apps/cockpit :3198)"]
         LiveControlApp["apps/live-control (:3200)"]
+        CockpitApp -.->|"/v1/* 프록시"| ApiApp
+        ApiApp -->|"인프로세스 ryuis-brain/runtime"| CmdRegistry
     end
 
     subgraph Kernel_Layer ["커널 및 플러그인 확장 코어 (src/kernel/, src/plugins/)"]
@@ -470,7 +471,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.
   - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: 섀도우 깃 Diff 및 롤백.
   - `GET /v1/budget`: 실시간 일/월 USD 비용 원장 및 예산 상한 조회.
-  - **독립 앱 분리 (`/v1/agent/*`, `/v1/live/*`)**: 멀티테넌트 `/v1/agent/*` 및 `WS /v1/agent/ws`는 [`apps/agent-backend`](../../apps/agent-backend/README.md)(`:3100`, 참고 명세: [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md))로, `/v1/live/*` 및 Live Studio UI는 [`apps/live-control`](../../apps/live-control/README.md)(`:3200`)로 분리되었습니다.
+  - **통합 조합형 API 및 독립 앱 (`apps/api`, `apps/live-control`)**: 로컬 REST/OpenAI 호환 및 선택형 멀티테넌트 `/v1/agent/*` · `WS /v1/agent/ws`는 통합 [`apps/api`](../../apps/api/README.md)(기본 `local` 프리셋에서 SaaS DB 미오픈, `--mount=saas:3100` 분리 리스너, `--extra-endpoint=./custom.mjs`, `GET /v1/endpoints` 지원)에, `/v1/live/*` 및 Live Studio UI는 [`apps/live-control`](../../apps/live-control/README.md)(`:3200`)에 위치합니다.
 
 ---
 

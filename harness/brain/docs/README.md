@@ -36,11 +36,11 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **Core engineering rules** | Author's 6 core engineering rules & philosophy (Precision over speed, Two-Zone boundaries, Membrane-first integrity, Verified causality, Planned slots, Local sovereignty) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **Core design specification** | Biomimetic mapping, typed internal contracts, boundary membranes, Zone A/B complexity policy; planned slots are not implemented features |
 | **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **Cognitive methodology spec (Planned)** | L0–L5 source & action precedence ladder (local, memory, skills, web, clarify), 6 task-archetype playbooks, deterministic Completion Gate, and fatigue-driven closed-loop pivots |
-| **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **Memory & methodology taxonomy** | Code-verified 6-plane breakdown across all 13 core SQLite DBs / 31 tables (`agent-backend` & `live-control` extracted to `apps/`) with 4 Mermaid graphs & diet decision matrix |
+| **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **Memory & methodology taxonomy** | Code-verified 6-plane breakdown across all 13 core SQLite DBs / 31 tables (`api` [incl. lazy SaaS], `cockpit`, `live-control` extracted to `apps/`) with 4 Mermaid graphs & diet decision matrix |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **Visual architecture atlas** | Full-body & neuroanatomical 1:1 SVGs, post-refactor role-alignment audit table, turn signal flow, Two-Zone map, and Kernel IoC Zero-SCC DAG |
 | **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **Live verification spec** | Real-world disposable staging sandbox architecture, hard budget/HITL caps, 6 live scenarios (S1–S6), and report schema |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **Design proposal** | Separate execution limits, semantic protection, economic budgets, calibration and staged workspace extraction |
-| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend (Extracted App)** | Reference spec for standalone [`apps/agent-backend`](../../../apps/agent-backend/README.md) (`bk_live_...`, `agent_jobs.db`, tracing, RFC 6455 WS) |
+| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend (Unified in `apps/api`)** | Reference spec for multi-tenant SaaS subsystem unified inside [`apps/api`](../../../apps/api/README.md) (`bk_live_...`, `agent_jobs.db`, tracing, RFC 6455 WS) |
 | **[`HARNESS.md`](./HARNESS.md)** | **Harness Core** | 1-turn execution control, 3-stage pipeline, token budget, error contracts (**Core Spec**) |
 | **[`GUARDS.md`](./GUARDS.md)** | **Guardrails** | Security policy, Zero-Trust filtering, Path Traversal isolation, prompt injection defense |
 | **[`APP.md`](./APP.md)** | **Application Framework** | Agent profiles (expert/character/tool), multi-interface serving (CLI/Web/API) |
@@ -85,7 +85,7 @@ Historical implementation roadmaps kept for design traceability:
 3. **Phase 3: Context Budget Manager & Progressive Compaction (Completed ✅)**
    - Token slot allocation and 4-stage progressive compaction engine (`src/core/context/budget.ts`).
 4. **Phase 4: Multi-Channel Serving & Modern Web Dashboard (Completed ✅)**
-   - Dark-glassmorphic SPA (`src/server/web/`) and multi-channel HTTP/SSE gateway (`port: 3199`).
+   - Dark-glassmorphic SPA (`apps/cockpit/public/`) and unified composable HTTP/SSE API (`apps/api`, `port: 3199`).
 5. **Phase 5: 24/7 Secretary Engine & Autonomous Project Orchestration (Completed ✅)**
    - Background task queue worker, scheduled cron jobs, and executive briefing ledger.
 6. **Phase 6: Google Research Harness² 2-Stage Recursive Architecture (Completed ✅)**

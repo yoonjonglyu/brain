@@ -1,6 +1,6 @@
 # Brain Memory, State, Cache & Methodology Taxonomy
 
-> **문서 버전**: 1.2.0 (Code-Verified Ground Truth — `harness/brain` `397` source files [`396` TS + `1` JS shim] · `13` SQLite DBs · `31` tables; `cockpit`, `agent-backend`, `live-control` extracted to `apps/`)
+> **문서 버전**: 1.3.0 (Code-Verified Ground Truth — `harness/brain` `381` source files [`380` TS + `1` JS shim] · `13` SQLite DBs · `31` tables; `api` [incl. lazy SaaS], `cockpit`, `live-control` extracted to `apps/`)
 > **적용 범위**: `harness/brain` 전체 저장소 · 캐시 · 세션 · 기억 · 증빙 · 자아 · 절차 · 방법론 경계
 > **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md) · [`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md) · [`STATE.md`](./STATE.md) · [`GUARDS.md`](./GUARDS.md)
 > **목적**: 흔히 "기억" 또는 "방법론"으로 뭉뚱그려 부르는 **세션 · 캐시 · 히스토리 · 도메인 · 돌(Doll) · 일대기 · 메모리 · 스킬 · 플러그인 · MCP · 증빙 · 거버넌스**를 실제 코드·DB·프롬프트 경계 기준으로 정밀 분해하고, 다이어트 판정(Keep / Merge / Externalize / Retire)과 `src/core/methodology/` 설계의 단일 기준선(SSOT)을 제공한다.
@@ -91,7 +91,7 @@ flowchart TD
 
 ## 2. 전수 해부표 (코드 · DB · 생명주기 · 프롬프트 슬롯 1:1 명세)
 
-> 전체 실측 기준: `harness/brain/src/` **397개 파일**(`396` TS + `1` JS shim) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (`tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 `apps/agent-backend/`로 분리, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료).
+> 전체 실측 기준: `harness/brain/src/` **381개 파일**(`380` TS + `1` JS shim) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (HTTP/REST API + `tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 통합 조합형 `apps/api/`로, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료 — `harness/brain` 내 HTTP 서버 코드 0개).
 
 ### 2.1 세션 & 작업 상태 / 복구 (Plane 2)
 
@@ -162,7 +162,7 @@ flowchart TD
 | **24/7 자율 비서 / 크론** | `src/modules/tasks/task-store.ts` | `tasks.db` (`tasks`, `briefings`, `sensor_cooldowns`) | 백그라운드 태스크 큐, 크론 스케줄, 브리핑, 센서 쿨다운 |
 | **RSI 제안 / 진단** | `src/modules/rsi/proposal-store.ts` | `proposals.db` (`rsi_proposals`, `rsi_diagnoses`) | 자가 개선 패치 제안 및 실패 클러스터 진단 |
 | **인바운드 웹훅** | `src/modules/webhooks/webhook-store.ts` | `webhooks.db` (`webhooks`) | HMAC 검증 외부 HTTP 트리거 |
-| **에이전트 백엔드 (SaaS) *(분리 완료)*** | `apps/agent-backend/` (모노레포 별도 앱) | `tenants.db` (`tenants`, `api_keys`), `agent_jobs.db` (`agent_jobs`), `traces.db` (`traces`) | 멀티테넌트 API 키·비동기 잡큐·추적기 — `harness/brain`에서 HTTP 위임형 독립 앱으로 분리 완료 |
+| **통합 조합형 API + SaaS *(분리·통합 완료)*** | `apps/api/` (모노레포 별도 앱) | `tenants.db` (`tenants`, `api_keys`), `agent_jobs.db` (`agent_jobs`), `traces.db` (`traces`) — `saas` 활성 시에만 지연 오픈 | 로컬 REST API · OpenAI 호환 · 웹 콕핏 백엔드 · 선택형 멀티테넌트 SaaS를 단일 조합형 앱(`ryuis-brain/runtime` 인프로세스 연동, `--mount`, `--extra-endpoint`)으로 통합 |
 | **실시간 라이브 스트리밍 *(분리 완료)*** | `apps/live-control/` (모노레포 별도 앱) | 인메모리 세션 (별도 DB 없음) | Gemini Live WebSocket 브릿지·화면 diff·오버레이·Live Studio UI — 독립 앱으로 분리 완료 |
 
 ---
@@ -267,7 +267,7 @@ flowchart TD
     end
 
     subgraph K5["Cluster 5: Heavy Peripherals vs Local Core"]
-        K5A["apps/agent-backend/ (extracted standalone app)"]
+        K5A["apps/api/ (unified REST + lazy SaaS)"]
         K5B["apps/live-control/ (extracted standalone app)"]
         K5C["webhooks/ (310 lines, inbound HTTP)"]
         K5D["council/ (330 lines, overlaps Yongyeon Hub)"]
@@ -286,7 +286,7 @@ flowchart TD
 4. **Cluster 4 — 절차 계층 개념 혼선 (중복 아님, 정의 명확화 대상)**:
    - `agent-tools/`는 **원자 실행 함수**, `SKILL.md`는 **판단·절차 문서**, `plugins/`는 **배포 패키징 단위**, `MCP`는 **외부 프로세스 연결 규약**, `AGENTS.md`는 **저장소 컨텍스트**다. 서로 대체 관계가 아니므로 문서와 `COGNITIVE_METHODOLOGY.md`에서 역할만 1줄로 못 박으면 된다.
 5. **Cluster 5 — 로컬 퍼스널 하네스 대비 중량 주변부**:
-   - `agent-backend/`와 `live-control/`은 `apps/agent-backend/`·`apps/live-control/` 독립 앱으로 분리 완료되었다. 남은 `webhooks/`(**310줄**), `council/`(**330줄**), 번들 플러그인 10종은 모두 **코어 인지 방법론(L0~L5 + CompletionGate)의 필수 전제가 아니다**. 제품 범위 결정에 따라 유지/분리/제거해야 한다.
+   - HTTP REST API와 `agent-backend/`는 `apps/api/`(프리셋·지연 SaaS·`--mount`·`--extra-endpoint`)로, `live-control/`은 `apps/live-control/`로, 웹 콕핏 UI는 `apps/cockpit/`으로 분리 완료되었다. 남은 `webhooks/`(**310줄**), `council/`(**330줄**), 번들 플러그인 10종은 모두 **코어 인지 방법론(L0~L5 + CompletionGate)의 필수 전제가 아니다**. 제품 범위 결정에 따라 유지/분리/제거해야 한다.
 
 ---
 
@@ -345,7 +345,7 @@ flowchart TD
 | **`src/core/utils/`** | 빈 폴더 (0파일) | 잔재 | **Retire** | 즉시 삭제 가능 |
 | **`/ingest` (`src/commands/ingest.ts`)** | 89줄 (모듈 `inbox-ingestor.ts` 유지) | Cluster 3 (`/memory`와 진입점 분산) | **Merge** | `/memory ingest`로 통합할지 유지할지 |
 | **`chronicle.db` (`/chronicle`)** | 3파일 · 421줄 · SQLite 1 (2테이블) | Cluster 2 (`/receipt`·`audit`·`doll_journal`과 중복) | **Merge / Retire** | 유지할지 `/memory chronicle` 통합 또는 폐기할지 |
-| **`apps/agent-backend/`** | **독립 앱 분리 완료 · SQLite 3 (4테이블)** | Cluster 5 (로컬 퍼스널 vs SaaS 멀티테넌트) | **Externalized** | `harness/brain`은 `BRAIN_SERVER_TOKEN` + `bid_` 기반 경량 로컬 REST API만 유지 |
+| **`apps/api/`** | **통합 조합형 API 분리 완료 · 선택형 SaaS SQLite 3 (4테이블)** | Cluster 5 (코어 순수 런타임 vs HTTP/SaaS) | **Externalized** | `harness/brain`은 `ryuis-brain/runtime` 인프로세스 파사드만 제공하며 HTTP 서버 코드 0개. `saas` DB는 기본 `local` 프리셋에서 열리지 않음 |
 | **`apps/live-control/`** | **독립 앱 분리 완료** | Cluster 5 (실험 프로토타입) | **Externalized** | Gemini Live WebSocket 브릿지 및 Live Studio UI를 별도 앱으로 분리 |
 | **`council/` (`/council`)** | 2파일 · 330줄 | Cluster 5 (용연 협업 허브와 역할 중첩) | **Keep or Retire** | 용연 없이 CLI 단독 멀티 프로필 원탁을 쓸지 |
 | **`webhooks/` + `webhook-routes.ts`** | 2파일 · 310줄 · SQLite 1 (1테이블) | Cluster 5 (외부 HTTP 트리거) | **Keep or Externalize** | 표준 Ingress에 정식 포함할지 |

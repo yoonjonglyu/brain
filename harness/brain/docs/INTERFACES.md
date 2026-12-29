@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Multi-Channel Interface Architecture)
-- **대상 레이어**: `src/cli/`, `src/server/` (CLI, Web SPA & REST/SSE API)
+- **대상 레이어**: `src/cli/`, `apps/cockpit/`, `apps/api/` (CLI, Web SPA & Composable REST/SSE/WS API)
 - **상위 연계**: [`docs/APP.md`](./APP.md) & [`docs/GATEWAY.md`](./GATEWAY.md) & [`docs/HARNESS.md`](./HARNESS.md)
 - **핵심 목표**: CLI 터미널, 모던 Web UI, 표준 REST/WS API의 구체적 인터랙션 플로우, 컴포넌트 계층, 실시간 스트리밍 렌더링 및 HITL 승인 UX 규격화
 ---
