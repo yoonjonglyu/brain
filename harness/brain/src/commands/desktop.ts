@@ -5,18 +5,38 @@ import { desktopDriver, computerUseGuard, remoteTunnel } from '../modules/deskto
 import { runDesktopOperation } from '../modules/desktop/operation-context.js';
 import config from '../infra/config/index.js';
 import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
+import pathGuard from '../guards/path-guard.js';
+import {
+  hostResourceCollector,
+  formatResourceReportMarkdown,
+  formatResourceSummaryLine,
+} from '../infra/telemetry/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const desktopHandler: SlashCommandHandler = {
   name: 'desktop',
   aliases: ['cu', 'remote'],
-  description: 'Remote Desktop & Computer Use control (/desktop [status|snap|windows|focus|stop|resume|allow|hotkey|type])',
+  description: 'Remote Desktop & Computer Use control (/desktop [status|resources|snap|windows|focus|stop|resume|allow|hotkey|type])',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const owner = `session:${ctx.session?.sessionId || "desktop-cli"}`;
     const sub = (args[0] || 'status').toLowerCase();
     const rest = args.slice(1).join(' ').trim();
     const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
+
+    if (sub === 'resources' || sub === 'res' || sub === 'stats' || sub === 'sys') {
+      const snap = await hostResourceCollector.collect({
+        force: true,
+        includeSlow: true,
+        workspaceRoot: pathGuard.getWorkspaceRoot(),
+        sampleWindowMs: 120,
+      });
+      return {
+        handled: true,
+        output: formatResourceReportMarkdown(snap),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (sub === 'snap' || sub === 'screenshot' || sub === 'capture') {
       let cap: any;
@@ -153,12 +173,15 @@ export const desktopHandler: SlashCommandHandler = {
       };
     }
 
-    // Default: status + remote tunnel endpoints + interactive session health
-    const [sessionHealth, screen, activeWin, net] = await Promise.all([
+    // Default: status + remote tunnel endpoints + interactive session health + host resources summary
+    const [sessionHealth, screen, activeWin, net, resources] = await Promise.all([
       desktopDriver.getSessionHealth().catch(() => null),
       desktopDriver.getScreenInfo().catch(() => null),
       desktopDriver.getActiveWindow().catch(() => null),
       remoteTunnel.inspect(port, Boolean((ctx as any)?.flags?.probe)).catch(() => null),
+      hostResourceCollector
+        .collect({ includeSlow: true, workspaceRoot: pathGuard.getWorkspaceRoot(), sampleWindowMs: 80 })
+        .catch(() => hostResourceCollector.getCachedSnapshot({ workspaceRoot: pathGuard.getWorkspaceRoot() })),
     ]);
     const policy = computerUseGuard.getPolicy();
 
@@ -175,6 +198,7 @@ export const desktopHandler: SlashCommandHandler = {
     const out = [
       `🖥️ **Remote Desktop & Computer Use Status**`,
       `• **Platform:** \`${process.platform}\`${screen ? ` (${screen.virtualWidth}x${screen.virtualHeight}, DPI ${screen.dpiScale}x)` : ''}`,
+      `• **Resources:** ${formatResourceSummaryLine(resources)}`,
       `• **Desktop Session:** ${sessionLine}`,
       ...(sessionHealth && !sessionHealth.interactive && sessionHealth.remediation
         ? [`• **Fix:** \`${sessionHealth.remediation}\``]
@@ -184,7 +208,7 @@ export const desktopHandler: SlashCommandHandler = {
       `• **Scope Lock (allowApps):** ${policy.allowApps.length ? `\`${policy.allowApps.join(', ')}\`` : '(unrestricted)'}`,
       `• **Web Cockpit:** Open dashboard -> Click **Remote (🖥️)** button`,
       ...(urlLines.length ? [`\n📡 **Phone / Remote Access Endpoints (port ${port})**\n${urlLines.join('\n')}`] : []),
-      `\nCommands: \`/desktop snap\`, \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\``,
+      `\nCommands: \`/desktop resources\`, \`/desktop snap\`, \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\``,
     ].join('\n');
 
     return {

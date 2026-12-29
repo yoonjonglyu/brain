@@ -22,7 +22,7 @@ import pathGuard from '../../guards/path-guard.js';
 import selfBoundaryGuard from '../../guards/rsi-boundary.js';
 import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
 import dollManager from '../../modules/dolls/index.js';
-import proprioceptionMonitor from '../../infra/telemetry/index.js';
+import proprioceptionMonitor, { hostResourceCollector } from '../../infra/telemetry/index.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import { parseJsonBody, sendJson } from '../middleware/http-utils.js';
 
@@ -271,13 +271,16 @@ export function buildDashboardOverview() {
   }
 
   let hostTelemetry: any = null;
+  let resourcesSnapshot: any = null;
   try {
     const snap = proprioceptionMonitor.sample();
+    resourcesSnapshot = hostResourceCollector.getCachedSnapshot({ workspaceRoot: pathGuard.getWorkspaceRoot() });
     hostTelemetry = {
       pressureLevel: snap.pressureLevel,
       recommendedParallelism: snap.recommendedParallelism,
       preferCompactContext: snap.preferCompactContext,
       ramUsedPct: Math.round(snap.memory.usedRatio * 100),
+      cpuUsagePct: resourcesSnapshot.cpu.usagePct,
       walFiles: snap.storage.walFiles,
       walMb: Math.round((snap.storage.walTotalBytes / (1024 * 1024)) * 10) / 10,
       reasons: snap.reasons,
@@ -300,6 +303,7 @@ export function buildDashboardOverview() {
     },
     telemetry: {
       host: hostTelemetry,
+      resources: resourcesSnapshot,
       fatigue: peakFatigue || { sessionId: null, score: 0, level: 'fresh', recommendation: 'continue', dominantPainSource: null },
     },
     gateway: readGatewayStatusSnapshot(),
@@ -334,6 +338,21 @@ export async function handleDashboardRoutes(
     sendJson(res, 200, {
       success: true,
       ...buildDashboardOverview(),
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/dashboard/resources' && method === 'GET') {
+    const fresh = _parsedUrl?.query?.fresh === '1' || _parsedUrl?.query?.fresh === 'true';
+    const resources = await hostResourceCollector.collect({
+      force: fresh,
+      includeSlow: true,
+      workspaceRoot: pathGuard.getWorkspaceRoot(),
+      sampleWindowMs: fresh ? 100 : 0,
+    });
+    sendJson(res, 200, {
+      success: true,
+      resources,
     });
     return true;
   }

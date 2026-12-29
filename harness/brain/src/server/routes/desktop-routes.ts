@@ -7,6 +7,8 @@ import { desktopDriver, computerUseGuard, remoteTunnel } from '../../modules/des
 import { runDesktopOperation } from '../../modules/desktop/operation-context.js';
 import config from '../../infra/config/index.js';
 import { DEFAULT_SERVER_PORT } from '../../infra/defaults.js';
+import pathGuard from '../../guards/path-guard.js';
+import { hostResourceCollector } from '../../infra/telemetry/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleDesktopRoutes(
@@ -44,6 +46,23 @@ export async function handleDesktopRoutes(
       screen,
       activeWindow,
       remoteAccess,
+      resources: hostResourceCollector.getCachedSnapshot({ workspaceRoot: pathGuard.getWorkspaceRoot() }),
+    });
+    return true;
+  }
+
+  // GET /v1/desktop/resources
+  if (pathname === '/v1/desktop/resources' && method === 'GET') {
+    const fresh = parsedUrl.query?.fresh === '1' || parsedUrl.query?.fresh === 'true';
+    const resources = await hostResourceCollector.collect({
+      force: fresh,
+      includeSlow: true,
+      workspaceRoot: pathGuard.getWorkspaceRoot(),
+      sampleWindowMs: fresh ? 100 : 0,
+    });
+    sendJson(res, 200, {
+      success: true,
+      resources,
     });
     return true;
   }
