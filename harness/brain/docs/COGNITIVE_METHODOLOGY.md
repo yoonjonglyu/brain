@@ -143,3 +143,31 @@ stateDiagram-v2
 1. **Phase 1 — 동적 KV 시드 · 선언형 규격 · L0~L5 우선순위 주입** (`완료`): `config/methodology-rules.json`, `intent-seeds.ts` KV 카테고리, `classifier.ts`, `playbooks.ts`, `renderMethodologyDirectiveXml()`, `PromptBook` `<user_request><directives>` 주입 완료 (`<system>` 바이트 불변).
 2. **Phase 2 — 결정론적 완료 게이트 (`CompletionGate`)** (`완료`): `tool_executions.db` 기반 `collectTurnEvidence()` 및 `evaluateCompletionGate()`를 `methodology-loop-bridge.ts`로 `agent-loop.ts`에 연결하고 `tests/core/methodology.test.ts`로 회귀 테스트 고정.
 3. **Phase 3 — 생체 신호 폐루프 통합 & 관측성** (`완료`): `SessionFatigueMonitor`(`elevated`/`fatigued`/`critical`), `ProprioceptionMonitor`(`high`/`critical` 병렬 상한 2), `DomainLibrary`(동일 에러 ≥ 2회 시 자동 교훈 pull)를 폐루프 연결하고 `/status` · `/receipt` 노출 및 `CORE_ARCHITECTURE.md` `구현 완료` 승격.
+
+---
+
+## 6. 향후 확장 로드맵 (Phase 4+ — 미완성 차세대 인지 방법론)
+
+> [!IMPORTANT]
+> **Phase 1–3은 v1 결정론적 기반일 뿐이며, Brain의 인지 방법론은 아직 완결되지 않았습니다.** 현재 구현은 "요청 아키타입 분류 → L0~L5 우선순위 → 변이 후 검증 게이트 → 피로도 폐루프" 수준의 1차 제어 골격입니다. 아래 두 가지 핵심 축을 향후 단계적으로 반영해야 합니다.
+
+### 6.1 Phase 4 — 상황-분기형 워크 메모리 방법론 (Conditional Working-Memory Decision Graph)
+
+단순한 선형 `phase` 배열을 넘어, **특정 상황(Trigger/Signal)이 발생했을 때 어떤 기능을 1차로 호출하고, 그 반환 결과의 분기(Branch Outcome)에 따라 다음 호출 도구·검증·복구 경로가 달라지는 조건 분기형 방법론**으로 확장합니다.
+
+- **핵심 개념**:
+  - `Trigger/Situation → First Action → Observe Branch Result → Next Action (Branch A / Branch B / Escalate)`
+  - 예: "로컬 실패 감지 → 1차로 `self.inspectSelfAsync` / 로그 확인 → 분기 1(설정 문제)이면 `applySettingAsync(dryRun)` → 분기 2(코드 버그)이면 `editor.grepSearchAsync` + 재현 테스트 → 분기 3(외부 API 장애)이면 폴백/사용자 보고.
+- **워크 메모리 분기 상태 (`Working Memory Branch State`)**:
+  - 현재 활성 분기 노드, 지금까지 시도/기각된 경로, 각 분기에서 확보한 중간 증거, 아직 미확인인 전제 조건을 구조화된 DTO로 유지해 다단계 턴에서도 맥락이 흔들리지 않도록 관리.
+- **동적 Key-Value / 데이터 그래프 원칙**:
+  - 상황-분기 규칙을 코드에 `if/else`로 하드코딩하지 않고, `IntentDictionary` (`semantic_dictionary.db`) + 선언형 데이터 그래프(`config/` 및 학습 저장소)로 계속 확장·수정 가능한 구조를 유지.
+
+### 6.2 Phase 5 — 전용 판단 모델 연동 (Dedicated Judgment / Decision Model Layer)
+
+0ms 결정론적 Key-Value 조회(`IntentDictionary`)와 무거운 메인 추론 LLM 사이에 **경량·고속 전용 판단 모델(System 1 / Decision Model — `src/models/decision/` 발전형)**을 배치해 워크 메모리 분기 그래프와 결합합니다.
+
+- **역할 분담**:
+  1. **복합·모호 상황의 1차 분기 판정**: 동적 KV 매칭만으로 결정하기 어려운 다중 의도/맥락 의존 상황에서 어떤 분기로 진입할지 빠르게 판정.
+  2. **확신도 기반 실행 게이팅**: 도구 호출 반환값 직후 "계속 진행 / 다른 분기 전환 / 가설 폐기 / 사용자 확인(L5)"을 확신도(Confidence) 기준으로 판별.
+  3. **상황-분기 KV 패턴의 자동 학습·일반화**: 성공/실패한 실행 궤적에서 재사용 가능한 `Trigger → First Move → Outcome Branch` 패턴을 추출해 데이터 사전에 반영(사용자 검수·승격 가능).

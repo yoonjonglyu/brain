@@ -7,7 +7,9 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
-> **v2.0.10 / Protocol v2.3.0**: 이전 릴리스 기록은 아래에 보존합니다. MCP·i18n·적응형 BASIC·관찰 기반 데스크톱·Doll·Live Studio·공식 플러그인 배포 개선 사항은 변경 이력을 참조하십시오. 격리 테스트 94개 중 버전 메타데이터 1개 수정 및 재검증 후 모두 통과, Golden 24/24, 플러그인 12/12, 타입검사·빌드·CLI 스모크 통과. 실제 외부 모델·마이크·카메라·게이트웨이 재시작은 검증 범위에 포함되지 않습니다. [CHANGELOG](CHANGELOG.md).
+> **v2.1.1 / Protocol v2.3.0 (2026-12 Current Baseline)**: `harness/brain` 코어는 순수 런타임 파사드(`ryuis-brain/runtime`, `377+` 순수 TS 파일, `0` JS shim)로 정제되었으며 HTTP/OpenAI/선택형 SaaS API(`apps/api`), 24/7 메신저·IPC 게이트웨이(`apps/gateway`), 웹 콕핏(`apps/cockpit`), 실시간 라이브 스트리밍(`apps/live-control`), 3D 성역(`apps/yongyeon`)이 독립 워크스페이스 앱으로 분리되었습니다. 기억·상태 2단계 다이어트(`CacheManager`/`<knowledge_cache>` 폐기, `/memory ingest|chronicle` 통합), 동적 Key-Value 기반 **Core Cognitive Methodology Kernel v1**(`src/core/methodology/`, `CompletionGate`, 통각/고유수용감각/도메인 교훈 폐루프), **13대 내장 원자적 도구**(`self` `methodology` 스코프, `memory.learnSignalAsync`/`listSignalsAsync`, `system.getHostResourcesAsync` 포함)가 탑재되어 있으며 코어 `110+` · 앱 `27` · Golden Eval `30/30` 기준선을 통과했습니다. *(방법론 Phase 4+ — 상황-분기형 워크 메모리 그래프 + 전용 판단 모델 연동 — 는 [`docs/COGNITIVE_METHODOLOGY.md`](docs/COGNITIVE_METHODOLOGY.md) 6절 로드맵 참조)*
+
+> **v2.0.10 / Protocol v2.3.0**: 이전 릴리스 기록은 아래에 보존합니다. MCP·i18n·적응형 BASIC·관찰 기반 데스크톱·Doll·Live Studio·공식 플러그인 배포 개선 사항은 변경 이력을 참조하십시오. [CHANGELOG](CHANGELOG.md).
 
 > **[2026-12 Production Release v2.0.9 / Protocol v2.3.0]**:
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (독립적 읽기 도구만 병렬 실행하고, 변경·미확인 효과는 순차 실행하여 경합을 방지).
@@ -67,7 +69,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.1.0 (Typed Protocol Boundary, Fatigue & Host Telemetry, Provider Independence, Aria Live Studio) |
+| **버전** | 2.1.1 (Composable Apps Extraction, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, 13 Atomic Tools) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -80,7 +82,7 @@
 3. **Pull-First 스킬 경계**: 명시적 호출이나 `skill.getSkillAsync` hydration 없이는 `code-edit` 등의 스킬 본문을 프롬프트에 강제 주입하지 않고 `<pull_catalog>` 내 `<skills>` 인덱스만 노출합니다.
 4. **세션 히스토리 무오염 & 직렬 실행**: HITL 중단 프롬프트(`⏸️ [HITL Approval Required]`)와 승인 피드백(`once`/`session`/`always`)은 `session.history`에 기록하지 않으며, 동일 세션의 `run()`/`resume()`은 재진입 안전 락으로 직렬 실행됩니다.
 5. **보안 정책 단일 진실원(SSOT) & Hardline Blocklist**: `shell-guard`와 `approval-grants`의 읽기 전용·파이프·위험 명령 판정은 모순 없이 일치해야 하며, 치명적 명령(`rm -rf /`, `curl | bash`, `shutdown` 등)은 `turbo`(`/yolo`) 모드나 무인 크론에서도 절대 우회할 수 없습니다.
-6. **내부 순수 객체(JSON) / LLM I/O 경계 전용 XML 분리 (Wire-Boundary XML Only)**: 시스템 내부(엔진 루프·디스패처·히스토리·컴팩터·러너·크로니클·캐시)에서는 오직 타입이 지정된 순수 객체/DTO(`TurnInput`/`TurnFeedbackPayload`, `ConversationHistoryItem.toolMeta`/`summaryMeta`, `ChronicleSnapshot`, `session.context.cache`)로만 데이터를 보관·전달·가공하며 XML 문자열을 생성하거나 정규식으로 파싱하지 않습니다. XML 직렬화는 오직 LLM 송신 경계(`PromptBook.compose()` + `protocol/builder.ts`)에서만, XML 역직렬화는 LLM 수신 경계(`protocol/parser.ts`)에서만 수행합니다(기존 저장 세션 호환용 레거시 폴백 제외).
+6. **내부 순수 객체(JSON) / LLM I/O 경계 전용 XML 분리 (Wire-Boundary XML Only)**: 시스템 내부(엔진 루프·디스패처·히스토리·컴팩터·러너·크로니클·방법론 커널)에서는 오직 타입이 지정된 순수 객체/DTO(`TurnInput`/`TurnFeedbackPayload`, `ConversationHistoryItem.toolMeta`/`summaryMeta`, `ChronicleSnapshot`, `MethodologyDirectiveDto`, `FactLedgerSnapshot`)로만 데이터를 보관·전달·가공하며 XML 문자열을 생성하거나 정규식으로 파싱하지 않습니다. XML 직렬화는 오직 LLM 송신 경계(`PromptBook.compose()` + `protocol/renderers.ts` + `protocol/builder.ts`)에서만, XML 역직렬화는 LLM 수신 경계(`protocol/parser.ts`)에서만 수행합니다.
 
 > **코어 아키텍처 기준 문서**: 인체 생리·뇌 해부학 1:1 대응표, 미구현 예정 슬롯, 계통 간 경계면(Membrane/Junction) 규격, 그리고 **통합 복잡 영역(Zone A) vs 단일 기능 영역(Zone B)**의 칼같은 복잡성 경계 규율은 [docs/CORE_ARCHITECTURE.md](docs/CORE_ARCHITECTURE.md)를 단일 진실원으로 따릅니다.
 
@@ -267,19 +269,21 @@ flowchart TD
 * **`src/agent-tools/index.ts`**:
   - 동적 도구 디스커버리 및 실행기.
   - `src/agent-tools/` 내의 도구 폴더를 스캔하여 구현 파일(`index.ts`)과 도구 명세 선언 파일(`skill.json`)을 병합 등록.
-* **11대 내장 원자적 도구**:
-  - **`file`**: `inspectDirectoryOverview` (단일 턴 디렉터리 트리 및 파일 프리뷰 원샷 조회), `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `deleteFileAsync`, `fileExistsAsync`, `listFilesAsync`.
+* **13대 내장 원자적 도구**:
+  - **`file`**: `inspectDirectoryOverview` (단일 턴 디렉터리 트리 및 파일 프리뷰 원샷 조회), `readFileAsync`, `readImageAsync`, `writeFileAsync`, `appendFileAsync`, `deleteFileAsync`, `fileExistsAsync`, `readDirAsync`, `createDirAsync`, `deleteDirAsync`, `statAsync`, `copyFileAsync`, `moveFileAsync`, `findFilesAsync`.
   - **`shell`**: `executeCommandAsync`, `executeCommand`, `getCwdAsync`, `setCwdAsync` (동적 CWD 제어, 백그라운드 프로세스, 타임아웃, 프로세스 트리 종료).
-  - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `replaceLinesAsync`, `executeSnippetAsync` (정밀 정규식 검색, 퍼지 들여쓰기 앵커링 치환, 라인 교체, 구문 사후 검증 `node -c`, `python -m py_compile`).
+  - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `replaceLinesAsync`, `executeSnippetAsync`, `writeScratchAsync`, `runScratchScriptAsync`, `cleanScratchAsync`.
   - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign` 비대화형 원자적 커밋), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
   - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 SSRF 보호 웹 스크래핑).
   - Desktop: inspect the intended foreground, cross-check mark name/type and screenshot, pass expectedName where known; use normalized capture coordinates, not pixels. After input, change_observed is evidence of change only, not proof of the intended outcome. Re-inspect any uncertain result; never blindly retry.
-  - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync`, `inspectDesktopAsync`, `listWindowsAsync`, `focusWindowAsync`, `clickElementAsync`, `mouseDragAsync`, `mouseScrollAsync`, `findAppsAsync`, `openAppAsync` (호스트 진단 및 Computer Use / AppCatalog 제어).
-  - **`memory`**: `rememberAsync`, `recallAsync`, `recallDomainGuidanceAsync`, `searchHistoryAsync`, `recordChronicleAsync`, `recallChronicleAsync`, `forgetAsync`, `listAsync` (장기 기억·도메인 교훈·연대기 Pull/Push 관리).
+  - **`system`**: `getDiagnosticsAsync`, `getHostResourcesAsync` (실시간 CPU/RAM/디스크/GPU/Top 프로세스 및 고유수용감각 압박 권고), `checkPortAsync`, `checkDependenciesAsync`, `captureScreenAsync`, `inspectDesktopAsync`, `listWindowsAsync`, `focusWindowAsync`, `clickElementAsync`, `mouseMoveAsync`, `mouseClickAsync`, `mouseDragAsync`, `mouseScrollAsync`, `typeKeysAsync`, `sendHotkeyAsync`, `findAppsAsync`, `openAppAsync`, `getStorageUsageAsync`, `queryLogsAsync`, `cleanupLogsAsync`, `generateImageAsync`.
+  - **`memory`**: `rememberAsync`, `recallAsync`, `recallDomainGuidanceAsync`, `searchHistoryAsync`, `updateFocusAsync`, `updateRelationalAsync`, `recordChronicleAsync`, `recallChronicleAsync`, `upsertAtomAsync`, `resolveAtomAsync`, `configurePolicyAsync`, `ingestKnowledgeAsync`, `learnSignalAsync` (동적 Key-Value 시그널 등록), `listSignalsAsync` (동적 Key-Value 카테고리/엔트리 조회), `forgetAsync`, `listAsync`.
+  - **`self`**: `inspectSelfAsync` (`all|cron|gateway|eval|incidents|boundary|architecture|models|config|security|capabilities|doll|storage|methodology`), `describeCapabilitiesAsync`, `readHarnessDocAsync`, `getSettingAsync`, `applySettingAsync`, `revertSettingAsync`, `checkBoundaryAsync`, `proposePatchAsync`, `listProposalsAsync`, `rejectProposalAsync`, `promoteProposalAsync`, `listDiagnosesAsync`, `migrateStateAsync`.
+  - **`voice`**: `speakAsync`, `listenOnceAsync`, `triggerKillSwitchAsync`, `transcribeAudioFileAsync`, `analyzeVideoFileAsync`, `synthesizeAudioFileAsync`, `getVoiceStatusAsync`.
   - **`cron`**: `scheduleCronAsync`, `listCronJobsAsync`, `updateCronJobAsync`, `removeCronJobAsync`, `triggerCronJobAsync`, `pauseCronJobAsync`, `resumeCronJobAsync` (24/7 스케줄러 제어).
-  - **`task`**: `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` (24/7 비서 작업 큐).
-  - **`skill`**: `listSkillsAsync`, `getSkillAsync`, `hydrateToolsAsync`, `installSkillAsync`, `updateSkillAsync`, `uninstallSkillAsync` (Pull-First 스킬 하이드레이션 및 패키지 관리).
-  - **`clarify`**: `askUserAsync` (모호한 요구사항 명료화 질의 및 대화형 응답 수집).
+  - **`task`**: `enqueueTaskAsync`, `listTasksAsync`, `getTaskAsync`, `cancelTaskAsync`, `deleteTaskAsync`, `clearTasksAsync` (24/7 비서 작업 큐).
+  - **`skill`**: `createSkillAsync`, `updateSkillAsync`, `patchSkillAsync`, `getSkillAsync`, `listSkillsAsync`, `validateSkillAsync`, `hydrateToolsAsync`, `installSkillAsync`, `removeSkillAsync`, `writeSkillScriptAsync`, `writeSkillReferenceAsync`, `readSkillReferenceAsync`, `deleteSkillAssetAsync`, `runSkillScriptAsync`.
+  - **`clarify`**: `askClarificationAsync`, `askQuestionAsync` (모호한 요구사항 명료화 질의 및 대화형 응답 수집).
 * **미들웨어 파이프라인 (`src/core/middleware/`)**:
   - `ToolPipeline`: 도구 실행 전후 인터셉터, 인자 정규화, 실행 시간 측정 및 보안 감사 로그 자동 기록.
 * **표준 JSON Schema**:
@@ -331,7 +335,12 @@ flowchart TD
   - **`budget.db` (`CostLedger`)**: 모델별 토큰 비용 원장 및 일/월 하드 예산 상한 관리.
   - **`audit.db` (`AuditLogger`)**: 게이트웨이 RBAC·HITL·웹훅 불변 감사 로그 영속화.
   - **`webhooks.db` (`WebhookStore`)**: 인바운드 웹훅 트리거 및 HMAC-SHA256 시크릿 관리.
-  - **동시성 및 WAL 크기 제어 (`src/infra/sqlite.ts`)**: WAL(Write-Ahead Logging) 모드로 다중 프로세스(CLI, Web 서버, 게이트웨이 데몬) 동시 읽기/쓰기를 지원하며, `wal_autocheckpoint = 200` 및 종료 시 `wal_checkpoint(TRUNCATE)`로 `-wal` 파일 비대화를 자동 방지.
+  - **`tool_executions.db` (`ToolExecutionJournal`)**: 도구 실행 신원(`tool_call_id`), SHA-256 재시도 체인, `exit_code`, `touched_files`, HITL 연계 및 `CompletionGate` 검증 증거 SSOT.
+  - **`agent_identities.db` (`AgentIdentityStore`)**: 단기·최소 권한 위임 신원(`bid_`) 해시 저장 및 개별 폐기.
+  - **`semantic_dictionary.db` (`IntentDictionary`)**: 스킬·도메인·대화형·인지 방법론(`methodology_archetype`, `methodology_verification`) 동적 Key-Value 매칭 및 런타임 학습 사전.
+  - **`dolls.db` (`DollStore`)**: 선택적 장착 자율 자아(`Aria`) 영속 저장소 (미장착 시 비용 0).
+  - **동시성 및 WAL 크기 제어 (`src/infra/sqlite.ts`)**: WAL(Write-Ahead Logging) 모드로 다중 프로세스(CLI, API 서버, 게이트웨이 데몬) 동시 읽기/쓰기를 지원하며, `wal_autocheckpoint = 200` 및 종료 시 `wal_checkpoint(TRUNCATE)`로 `-wal` 파일 비대화를 자동 방지.
+  - **캐시 단일화**: 레거시 `CacheManager`(`<knowledge_cache>`)는 폐기·제거되었으며, 작업 상태는 `context.layer` + `FactLedger` 2각으로 유지하고 런타임 캐시는 `TtlLruCache` / `apiResponseCache`만 사용.
 
 ---
 
@@ -917,8 +926,8 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-12-25*
-*규격 버전: Brain Agent v2.0.10 / Protocol v2.3.0 (Backup/Migration, Self-Awareness, Selectable Storage Paths, Runtime Hygiene & Provider-Agnostic Onboarding)*
+*문서 최종 갱신: 2026-12-30*
+*규격 버전: Brain Agent v2.1.1 / Protocol v2.3.0 (Extracted Workspace Apps, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, 13 Atomic Tools)*
 
 ## v2.0.10 안정성 보완
 
@@ -936,4 +945,4 @@ Preserve the original user objective. Adaptive BASIC uses existing planner/verif
 
 ### Current source reference / 현재 소스 기준
 
-See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+See [CORE_ARCHITECTURE](docs/CORE_ARCHITECTURE.md), [COGNITIVE_METHODOLOGY](docs/COGNITIVE_METHODOLOGY.md) (incl. Phase 4+ working-memory branching & judgment-model roadmap), [MEMORY_AND_METHODOLOGY_TAXONOMY](docs/MEMORY_AND_METHODOLOGY_TAXONOMY.md), [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).

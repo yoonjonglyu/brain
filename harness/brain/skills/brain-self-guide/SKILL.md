@@ -13,13 +13,21 @@ tags: [self, brain, harness, config, settings, version, commands, routing, doll,
 ## 1. Discovering Live Facts About Brain
 Use the `self` tool instead of guessing:
 - **Full live snapshot or targeted scope**: `self.inspectSelfAsync({"scope": "<scope>"})`
-  - Valid scopes: `all`, `cron`, `gateway`, `eval`, `incidents`, `boundary`, `architecture`, `models`, `config`, `security`, `capabilities`, `doll`, `storage`
+  - Valid scopes: `all`, `cron`, `gateway`, `eval`, `incidents`, `boundary`, `architecture`, `models`, `config`, `security`, `capabilities`, `doll`, `storage`, `methodology`
 - **Live catalog of tools, skills, slash commands, controllable settings, plugins, MCP servers, and docs**:
   - `self.describeCapabilitiesAsync({"category": "all|tools|skills|commands|config|plugins|mcp|docs"})`
 - **Latest bundled documentation / changelog** (works even inside an external `-C` project workspace):
   - `self.readHarnessDocAsync({"topic": "list"})`
-  - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.0.10"})`
+  - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.1.1"})`
+  - `self.readHarnessDocAsync({"topic": "docs/COGNITIVE_METHODOLOGY"})`
+  - `self.readHarnessDocAsync({"topic": "docs/CORE_ARCHITECTURE"})`
+  - `self.readHarnessDocAsync({"topic": "docs/MEMORY_AND_METHODOLOGY_TAXONOMY"})`
   - `self.readHarnessDocAsync({"topic": "docs/DOLLS_ARCHITECTURE", "sectionQuery": "heartbeat"})`
+- **Unified Memory, Dynamic Key-Value Signals & Live Host Resources**:
+  - Unified CLI: `/memory [atoms|policy|timeline|probe|snapshot|domains|guidance|reflect|ingest|chronicle]` (aliases: `/ingest`, `/chronicle`).
+  - Dynamic KV signals (`semantic_dictionary.db`): `memory.listSignalsAsync()` / `memory.learnSignalAsync({"category": "methodology_archetype", "targetKey": "debug", "keyword": "..."})`.
+  - Host resources & pressure telemetry: `system.getHostResourcesAsync({"includeSlow": false})` (CPU/RAM/Disk/GPU/top processes + parallelism recommendation).
+  - Extracted workspace apps (via `ryuis-brain/runtime`): `apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`, `apps/yongyeon`.
 - **Bundled Yongyeon (龍淵) 3D Sanctuary & World Model**: Yongyeon is Brain's own first-person 3D East Asian ink-wash sanctuary and deterministic world model (`apps/yongyeon`, `http://127.0.0.1:3299`), NOT Jeju's Yongyeon Valley. Manage and interact with it directly using the `yongyeon_world` plugin tool:
   - `yongyeon_world.statusAsync()` — check online status, PID, URL, and current tick.
   - `yongyeon_world.startAsync({"openBrowser": false})` — launch Yongyeon in the background and wait for HTTP readiness.
@@ -40,7 +48,7 @@ Use the `self` tool instead of guessing:
 ## 3. Approval / Security Rules
 - For an approval left in an uncertain executing state, verify the external outcome before clearing the marker with `/reject`; never repeat the approved action automatically.
 - Settings reuse the active HITL / YOLO policy (`approval_mode` in `<runtime_environment>`): `manual` | `auto` | `turbo`.
-- **Tier 2** (safe reversible: `system.locale`, `system.logLevel`, `default.*`, `harness.*`, `models.*`, `doll.*`) apply cleanly with audit trail & rollback ID.
+- **Tier 2** (safe reversible: `system.locale`, `system.logLevel`, `default.*`, `harness.*` incl. `harness.methodology.enabled`, `models.*`, `doll.*`) apply cleanly with audit trail & rollback ID.
 - **Tier 3** (`budget.*`, `sandbox.driver`) ask for approval in `manual` mode; proceed with audit trail in `auto`/`turbo` mode (blocked in unattended runs).
 - **Tier 4** (escalating `approval.mode` to `auto`/`turbo`, RSI `promoteProposalAsync`, `migrateStateAsync`) always require HITL approval.
 - **Never accessible to the tool**: `.env` secrets, API keys, tokens, `config/rsi-boundary.json`, and CLI-only destructive commands (`brain backup restore`, `brain data reset`, `brain uninstall`). Direct the user to run those locally in their terminal.

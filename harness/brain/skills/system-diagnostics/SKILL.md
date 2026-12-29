@@ -19,8 +19,8 @@ tags: [system, self, port, diagnostic, env, process, dependencies, environment, 
 - Never report "healthy" from a single ping when logs show recurring overload bursts or degraded fallbacks.
 
 ## Workflow
-1. Check live harness diagnostics (`self.inspectSelfAsync`) and recent error logs.
-2. Probe host environment, resources, ports, and required binaries.
+1. Check live harness diagnostics (`self.inspectSelfAsync`, incl. `scope: "methodology"` for rules and dynamic KV signal stats) and recent error logs.
+2. Probe host environment and live telemetry (`system.getHostResourcesAsync` for CPU/RAM/Disk/GPU/pressure), ports, and required binaries.
 3. Propose minimal, reversible remediation steps (e.g., safe config diff with rollback ID or CLI command).
 
 ## Required Evidence

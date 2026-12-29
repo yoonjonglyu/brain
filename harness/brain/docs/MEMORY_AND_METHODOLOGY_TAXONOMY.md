@@ -352,8 +352,9 @@ flowchart TD
 
 ---
 
-## 6. 구현 완료 현황 및 향후 선택 과제
+## 6. 구현 완료 현황 및 향후 로드맵
 
 1. **Tier 2 다이어트 완료**: `CacheManager` 제거, 빈 `core/utils` 디렉터리 삭제, `/memory ingest` · `/memory chronicle` 통합(B안, 구 명령 alias 유지), `council`/`webhooks`/`plugins` 유지 확정.
-2. **인지 방법론 커널 구현 완료**: `src/core/methodology/` + `src/core/engine/methodology-loop-bridge.ts` + `config/methodology-rules.json` + 동적 KV `IntentDictionary` 시드(`methodology_archetype`, `methodology_verification`) + `tool_executions.db` 재사용 `CompletionGate` + 통각/고유수용감각/도메인 교훈 폐루프 연결 완료.
-3. **향후 선택 과제**: 필요 시 `council`/`webhooks`/번들 `plugins/` 10종 중 미사용 항목 정리, 수면 기억 공고화(`src/modules/consolidation/`), 원격 위임(`guards/delegation-guard.ts`).
+2. **인지 방법론 커널 v1 & 도구 최신화 완료**: `src/core/methodology/` + `src/core/engine/methodology-loop-bridge.ts` + `config/methodology-rules.json` + 동적 KV `IntentDictionary` 시드(`methodology_archetype`, `methodology_verification`) + `tool_executions.db` 재사용 `CompletionGate` + 통각/고유수용감각/도메인 교훈 폐루프 연결 완료. 신규 도구 기능으로 `self.inspectSelfAsync('methodology')`, `harness.methodology.enabled`, `memory.learnSignalAsync`/`listSignalsAsync`, `system.getHostResourcesAsync` 노출 완료.
+3. **차세대 인지 방법론 (Phase 4+ 예정 — 미완결)**: 현재 방법론은 v1 기반이며, 향후 **(a) 특정 상황 → 1차 기능 호출 → 결과 분기별 후속 경로가 갈라지는 상황-분기형 워크 메모리 방법론**과 **(b) 이를 실시간 판정·게이팅·학습하는 전용 판단 모델(Decision Model) 계층 연동**을 반영 예정 ([`COGNITIVE_METHODOLOGY.md` 6절](./COGNITIVE_METHODOLOGY.md)).
+4. **기타 향후 선택 과제**: 필요 시 `council`/`webhooks`/번들 `plugins/` 10종 중 미사용 항목 정리, 수면 기억 공고화(`src/modules/consolidation/`), 원격 위임(`guards/delegation-guard.ts`).

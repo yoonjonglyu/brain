@@ -36,11 +36,11 @@ src/protocol/
 |-----|-----------|---------|
 | `<agent_response>` | Model → Engine | **Model output wrapper only** — Harness feedback never reuses `<agent_response>` |
 | `<tool_feedback>` | Engine → Model | **Engine only** — Wraps `<tool_result id="...">` batch + next-step `<instruction>` |
-| `<system_feedback>` | Engine → Model | **Engine only** — Schema violation, no-action, partial-ack, guardrail interception |
-| `<pull_catalog>` | Engine → Model | Unified Pull-First index (`<tools>`, `<skills>`, `<memory chronicle="N">`) inside `<user_request>` |
-| `<directives>` | Engine → Model | Turn directives (`<response_language>`, `<execution_policy>`, `<domain_lessons>`) |
+| `<system_feedback>` | Engine → Model | **Engine only** — Schema violation, no-action, partial-ack, guardrail interception, `methodology_gate` verification bounce |
+| `<pull_catalog>` | Engine → Model | Unified Pull-First index (`<tools>`, `<skills>`, `<memory>`) inside `<user_request>` |
+| `<directives>` | Engine → Model | Turn directives (`<response_language>`, `<execution_policy>`, `<methodology>`, `<domain_lessons>`) |
 | `<memory_context>` | Engine → Model | Memory & scene (`<long_term_memory>`, `<current_scene>`, `<profile_context>`) |
-| `<session_state>` | Engine → Model | Active work state (`<verified_state>`, `<context_layer>`, `<knowledge_cache>`) |
+| `<session_state>` | Engine → Model | Active work state (`<verified_state>`, `<context_layer>`) |
 | `<thinking>` | Model → Engine | Plain-text reasoning (streamed live; never nest XML tags inside) |
 | `<tool_call>` | Model → Engine | Tool invocation (`<skill>`, `<skillName>`, `<args>`, optional `<request_id>`) |
 | `<tool_result>` | Engine → Model | **Engine only** — Model must NEVER emit `<tool_result>` |
@@ -63,14 +63,19 @@ src/protocol/
 src/
 ├── protocol/
 │   ├── schema.ts                # Zod schemas + direction invariants
-│   └── parser.ts                # XML parsing & building utilities
+│   ├── parser.ts                # XML parsing utilities
+│   ├── builder.ts               # Outbound wire-boundary feedback XML builders (incl. methodology_gate)
+│   └── renderers.ts             # Pure DTO -> XML renderers (incl. <methodology>)
 ├── guards/
 │   ├── output-interceptor.ts    # Validates XML + <tool_call> against guardrails
 │   └── path-guard.ts            # Path traversal, symlink, ADS, secret file isolation
 ├── harness/
 │   └── index.ts                 # Harness retry/feedback loop around model generation
 ├── core/
-│   ├── engine/agent-loop.ts     # ReAct iteration loop + consecutive breach Loop Breaker
+│   ├── engine/
+│   │   ├── agent-loop.ts        # ReAct iteration loop + consecutive breach Loop Breaker
+│   │   └── methodology-loop-bridge.ts # Methodology state, bio-reflex & CompletionGate hook
+│   ├── methodology/             # Zone B dynamic KV archetype classifier, playbooks & gate
 │   ├── context/context-router.ts# Tier 0/1/2 adaptive routing & skill selection
 │   └── skills/skill-loader.ts   # Standard SKILL.md loader & catalog builder
 ├── prompts/
@@ -84,7 +89,7 @@ src/
 > **Freshness note**: Always call `self.describeCapabilitiesAsync()` or `self.readHarnessDocAsync({"topic": "brain"})` for the live version, tool count, slash commands, Dolls, RSI, Backup, and OpenAI API gateway architecture rather than assuming static text is current.
 
 ## Runtime invariants
-- **Wire-Boundary XML Only (Invariant #6)**: Internal modules (engine loop, dispatcher, history, compactor, runner, chronicle, cache) MUST pass and store pure typed objects/DTOs (`TurnInput`/`TurnFeedbackPayload`, `toolMeta`/`summaryMeta`, `ChronicleSnapshot`) rather than raw XML strings. XML serialization happens strictly at the LLM outbound boundary (`PromptBook.compose()` + `protocol/builder.ts`), and XML parsing happens strictly at the LLM inbound boundary (`protocol/parser.ts`).
+- **Wire-Boundary XML Only (Invariant #6)**: Internal modules (engine loop, dispatcher, history, compactor, runner, chronicle, methodology) MUST pass and store pure typed objects/DTOs (`TurnInput`/`TurnFeedbackPayload`, `toolMeta`/`summaryMeta`, `ChronicleSnapshot`, `MethodologyDirectiveDto`) rather than raw XML strings. XML serialization happens strictly at the LLM outbound boundary (`PromptBook.compose()` + `protocol/renderers.ts` + `protocol/builder.ts`), and XML parsing happens strictly at the LLM inbound boundary (`protocol/parser.ts`).
 - Hydration is schema visibility, not execution authorization. Canonical names such as `web.searchWebAsync` can be mounted; use the live tool catalog rather than inventing aliases. Expired hydration stays absent across all iterations.
 - Only independent read-only calls run in parallel. Mixed/unknown effects execute in declared order; do not assume a subsequent mutation can safely depend on an unverified result.
 - Pure greeting prompts omit filesystem paths; tool-enabled prompts retain authoritative runtime paths.
