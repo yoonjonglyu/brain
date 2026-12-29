@@ -22,11 +22,11 @@ export const RUNTIME_NODES: RuntimeNode[] = [
     id: 'terminal',
     side: 'left',
     label: { ko: '터미널 REPL', en: 'Terminal REPL' },
-    meta: 'CLI · /commands',
+    meta: 'CLI · /receipt · /identity',
     command: 'brain',
     summary: {
-      ko: '프로젝트 폴더 어디서나 바로 대화하고 파일·Git·셸 도구를 실행하는 기본 작업 공간입니다.',
-      en: 'Interactive command-line workspace for local files, Git diffs, and shell tools anchored to your repo.',
+      ko: '프로젝트 폴더 어디서나 파일·Git·셸 도구를 실행하고 /receipt 영수증, /identity 권한 위임, /doctor --verify-integrity 무결성 검증을 다루는 기본 작업 공간입니다.',
+      en: 'Interactive command-line workspace for files, Git diffs, shell tools, verifiable /receipt logs, scoped /identity delegation, and /doctor --verify-integrity checks.',
     },
     boundary: {
       ko: '세션과 승인 기록은 로컬 BRAIN_HOME에 보관되며, 선택한 모델 프로바이더만 외부로 호출합니다.',
@@ -41,8 +41,8 @@ export const RUNTIME_NODES: RuntimeNode[] = [
     meta: '127.0.0.1:3199 · SSE',
     command: 'brain serve 3199',
     summary: {
-      ko: 'Mission Control(호스트 CPU·RAM·Disk·GPU·프로세스 모니터링), RSI 콘솔, Dolls 상태, Memory Hub, Profile Studio, 원격 데스크톱 스트립을 한 화면에서 다루는 대시보드입니다.',
-      en: 'Browser dashboard for Mission Control (live CPU/RAM/Disk/GPU/process telemetry), RSI console, Dolls state, Memory Hub, Profile Studio, and remote desktop control.',
+      ko: 'Mission Control(호스트 CPU·RAM·Disk·GPU·프로세스 모니터링, 실시간 토큰 미터, /v1/dashboard/receipts 실행 영수증), RSI 콘솔, Dolls 상태, Memory Hub, Profile Studio, 원격 데스크톱 스트립을 한 화면에서 다루는 대시보드입니다.',
+      en: 'Browser dashboard for Mission Control (live CPU/RAM/Disk/GPU/process telemetry, Live Token Meter, /v1/dashboard/receipts), RSI console, Dolls state, Memory Hub, Profile Studio, and remote desktop control.',
     },
     boundary: {
       ko: '보호된 REST API는 Bearer 토큰 인증으로 기본 잠금 처리됩니다.',
@@ -133,16 +133,16 @@ export const PILLARS: Array<{
     eyebrow: { ko: '02 · 로컬 퍼스트 안전성', en: '02 · Local-First Safety' },
     title: { ko: '데이터는 내 PC에, 위험 실행은 승인 아래', en: 'Data stays local; risky actions ask first' },
     body: {
-      ko: '세션·장기 기억·SQLite DB는 BRAIN_HOME에 저장됩니다. manual·auto·turbo 승인 모드와 우회 불가능한 하드라인 차단 목록이 삭제·다운로드 등 치명적 동작을 지킵니다.',
-      en: 'Sessions, memory, and SQLite databases live in BRAIN_HOME. Approval modes and an unbypassable hardline blocklist guard destructive actions.',
+      ko: '세션·장기 기억·SQLite DB는 BRAIN_HOME에 저장됩니다. 문맥 인식 셸 정책, 아웃바운드 이그레스 가드, SHA-256 무결성 락파일(/doctor --verify-integrity), 스코프 제한 Agent Identity(/identity), 우회 불가 하드라인 차단 목록이 실행 경계를 지킵니다.',
+      en: 'Sessions, memory, and SQLite databases live in BRAIN_HOME. Context-aware shell policies, outbound egress guards, SHA-256 integrity lockfiles (/doctor --verify-integrity), scoped Agent Identities (/identity), and an unbypassable hardline blocklist guard every execution boundary.',
     },
   },
   {
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: '431개 소스 파일에서 순환 참조 0건·정적/동적 상호 의존 0쌍·1,000줄 초과 파일 0개를 달성한 6계층 순수 DAG, Two-Zone 경계, Invariant #6, 통각 피로 계측 및 실시간 CPU·Disk 고유수용감각 반사로 안정성을 잠급니다.',
-      en: 'A 6-layer pure DAG across 431 files (0 cycles, 0 static/dynamic mutual pairs, 0 files >= 1,000 lines) with Two-Zone boundaries, Invariant #6, Nociception fatigue sensing, and real CPU/Disk Proprioception reflexes.',
+      ko: '441개 소스 파일(순환 0건·1,000줄 초과 0개·22개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 123개 헤르메틱 슈트와 30시나리오 --baseline Golden Eval로 잠급니다.',
+      en: 'A 6-layer pure DAG across 441 files (0 cycles, 0 files >= 1,000 lines, 22 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 123 hermetic suites and a 30-scenario --baseline Golden Eval.',
     },
   },
 ];
