@@ -383,5 +383,10 @@
   "work.board.createFail": "통합 작업 생성에 실패했어요.",
   "work.board.transitioned": "작업 상태 변경 → {status}",
   "work.board.transitionFail": "작업 상태 변경에 실패했어요.",
-  "work.board.dagEdgesEmpty": "연결된 의존 간선이 아직 없어요."
+  "work.board.dagEdgesEmpty": "연결된 의존 간선이 아직 없어요.",
+  "board.focusReportTitle": "⏱️ 집중 세션 리포트 (14일)",
+  "board.focusReportSummary": "{sessions}회 완료 · 누적 {minutes}분 · {streak}일 연속",
+  "board.focusReportEmpty": "뽀모도로 세션을 완료하면 집중 통계가 기록돼요.",
+  "board.noteDeleteFail": "메모 삭제에 실패했어요.",
+  "board.noteSaveFail": "메모 저장에 실패했어요."
 }

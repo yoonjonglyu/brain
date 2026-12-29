@@ -4,6 +4,8 @@
 
 import { buildOfficeProjection } from '../../embodiment/office-projection.js';
 import { createWorkItemService } from './tasks/work-item-service.js';
+import { createWorkFocusWhiteboardService } from './focus/focus-whiteboard-service.js';
+import { buildAgentCapabilityMatrix, queryAuditTimeline } from './roster/ops-analytics.js';
 
 export function createWorkDomain({
   core,
@@ -23,6 +25,11 @@ export function createWorkDomain({
     collabDag,
     companyService,
     getCompanyBotIds,
+  });
+
+  const focusWhiteboard = createWorkFocusWhiteboardService({
+    db: core.store.db,
+    eventBus,
   });
 
   const getAgentVisualsMap = () => {
@@ -121,16 +128,34 @@ export function createWorkDomain({
     });
   };
 
+  const getCapabilityMatrix = ({ capability = null, permissionTier = null, scope = null } = {}) => {
+    const companySnapshot = companyService.getSnapshot({ botIds: getCompanyBotIds() });
+    return buildAgentCapabilityMatrix({
+      agents: listUnifiedAgents(),
+      companySnapshot,
+      workItems: workItems.listItems(),
+      capabilityFilter: capability,
+      permissionTierFilter: permissionTier,
+      scopeFilter: scope,
+    });
+  };
+
+  const getAuditTimeline = (filters = {}) => queryAuditTimeline({ db: core.store.db, ...filters });
+
   return {
     listUnifiedAgents,
     getAgentVisualsMap,
     getOfficeProjection,
+    getCapabilityMatrix,
+    getAuditTimeline,
     items: workItems,
+    focusWhiteboard,
 
     getViewModel() {
       const st = kernel.getState();
       const company = companyService.getSnapshot({ botIds: getCompanyBotIds() });
       const bridgeStatus = bridge.getStatus();
+      const items = workItems.listItems();
       return {
         schemaVersion: st.schemaVersion,
         worldId: st.worldId,
@@ -139,12 +164,19 @@ export function createWorkDomain({
         quests: st.quests || [],
         collabLog: st.collabLog || [],
         whiteboard: st.whiteboard || [],
+        whiteboardNotes: focusWhiteboard.listNotes({ limit: 30 }),
+        focusReport: focusWhiteboard.getFocusReport({ days: 14, limit: 10 }),
         pendingApprovals: st.pendingApprovals || [],
         rooms: collabRooms.listRooms(30),
         dagTasks: collabDag.listTasks({}),
         artifacts: collabDag.listArtifacts({}),
-        workItems: workItems.listItems(),
+        workItems: items,
         workBoard: workItems.getBoardSummary(),
+        capabilityMatrix: buildAgentCapabilityMatrix({
+          agents: listUnifiedAgents(),
+          companySnapshot: company,
+          workItems: items,
+        }),
         company,
         office: getOfficeProjection(),
         runner: peerRunner.getStatus(),
@@ -174,6 +206,10 @@ export function createWorkDomain({
 
     publishHandoverRequested({ handoverId = null, botId = null, taskId = null, reason = 'login', summary = '' } = {}) {
       return eventBus.publish('work.handover.requested', { handoverId, botId, taskId, reason, summary });
+    },
+
+    publishHandoverReleased({ handoverId = null, botId = null, taskId = null, actorId = 'user', note = '' } = {}) {
+      return eventBus.publish('work.handover.released', { handoverId, botId, taskId, actorId, note });
     },
 
     roster: {

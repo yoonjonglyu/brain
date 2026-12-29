@@ -13,6 +13,7 @@ export function connectWorldStream({
   modPlayHud,
   coopGameHud,
   progressionHud,
+  focusWhiteboard,
   projectionToggle,
   getCollabHub,
 }) {
@@ -149,6 +150,14 @@ export function connectWorldStream({
       const data = JSON.parse(ev.data);
       getCollabHub?.()?.onWorkItem?.(data);
     } catch {}
+  });
+
+  es.addEventListener('work_whiteboard', () => {
+    focusWhiteboard?.refreshFromServer?.().catch(() => {});
+  });
+
+  es.addEventListener('work_focus', () => {
+    focusWhiteboard?.refreshFromServer?.().catch(() => {});
   });
 
   es.addEventListener('mod_registry', () => {

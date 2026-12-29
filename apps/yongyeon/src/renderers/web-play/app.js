@@ -266,6 +266,7 @@ async function boot() {
     state, soundscape, applyWorld, avatarCtrl, stageCtrl,
     hideoutPanel, chatVoice, modsPanel, modPlayHud, coopGameHud,
     progressionHud,
+    focusWhiteboard,
     projectionToggle,
     getCollabHub: () => collabHub,
   });

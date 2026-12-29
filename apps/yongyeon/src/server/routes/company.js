@@ -312,6 +312,13 @@ export function createCompanyRouter(ctx) {
         return true;
       }
       broadcast('company', { kind: 'handover_released', handoverId });
+      work.publishHandoverReleased({
+        handoverId,
+        botId: result.handover?.botId || null,
+        taskId: result.handover?.taskId || null,
+        actorId: body?.actorId || 'user',
+        note: body?.note || '',
+      });
       sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
       return true;
     }

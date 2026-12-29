@@ -50,6 +50,8 @@ const WORK_ONLY_EVENTS = new Set([
   'peer_state',
   'office',
   'work_item',
+  'work_whiteboard',
+  'work_focus',
   'work.event',
 ]);
 

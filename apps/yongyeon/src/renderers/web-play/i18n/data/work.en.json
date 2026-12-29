@@ -383,5 +383,10 @@
   "work.board.createFail": "Failed to create work item.",
   "work.board.transitioned": "Work item updated → {status}",
   "work.board.transitionFail": "Failed to update work item.",
-  "work.board.dagEdgesEmpty": "No dependency edges yet."
+  "work.board.dagEdgesEmpty": "No dependency edges yet.",
+  "board.focusReportTitle": "⏱️ Focus Session Report (14d)",
+  "board.focusReportSummary": "{sessions} sessions · {minutes}m total · {streak}d streak",
+  "board.focusReportEmpty": "Complete a Pomodoro session to start tracking focus stats.",
+  "board.noteDeleteFail": "Failed to remove note.",
+  "board.noteSaveFail": "Failed to save note."
 }

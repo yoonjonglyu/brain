@@ -118,12 +118,28 @@
     </header>
 
     <section class="card">
-      <h2 data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버 <span class="pill pill-danger" id="handover-count">0</span></h2>
+      <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
       <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p></div>
+      <form id="handover-req-form" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)">
+        <div style="display:flex;gap:8px">
+          <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" style="min-width:0;flex:1" />
+          <select id="handover-reason-select" style="background:rgba(0,0,0,0.25);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:8px 10px;font-size:13px">
+            <option value="login">login</option>
+            <option value="2fa">2fa</option>
+            <option value="captcha">captcha</option>
+            <option value="approval">approval</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약 (예: 2FA 확인)" autocomplete="off" style="min-width:0;flex:1" />
+          <button type="submit" class="warn" data-i18n="mobile.handoverRequestBtn" style="flex:0 0 auto;min-width:118px">✋ 제어권 요청</button>
+        </div>
+      </form>
+      <p class="note" id="sync-status"></p>
     </section>
 
     <section class="card">
-      <h2 data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트 <span class="pill pill-warn" id="approval-count">0</span></h2>
+      <h2><span data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트</span> <span class="pill pill-warn" id="approval-count">0</span></h2>
       <div id="approval-list"><p class="note" data-i18n="mobile.approvalEmpty">승인 대기 중인 작업이 없어요.</p></div>
     </section>
 
@@ -167,20 +183,39 @@
         return res.json();
       }
 
-      async function refresh() {
-        const [compRes, worldRes] = await Promise.all([
-          api('/api/world/company').catch(() => null),
-          api('/api/world/state').catch(() => null),
-        ]);
+      const setConnState = (mode) => {
         const connPill = document.getElementById('conn-pill');
-        if (compRes?.ok) {
+        if (!connPill) return;
+        connPill.classList.remove('pill-warn', 'pill-danger');
+        if (mode === 'connected') {
           connPill.textContent = t('mobile.connected');
+        } else if (mode === 'reconnecting') {
+          connPill.textContent = t('mobile.reconnecting');
+          connPill.classList.add('pill-warn');
         } else {
           connPill.textContent = t('mobile.offline');
+          connPill.classList.add('pill-danger');
+        }
+      };
+
+      async function refresh() {
+        const [compRes, worldRes, handoverRes] = await Promise.all([
+          api('/api/world/company').catch(() => null),
+          api('/api/world/state').catch(() => null),
+          api('/api/work/handovers?activeOnly=1').catch(() => null),
+        ]);
+        if (compRes?.ok || handoverRes?.ok) {
+          setConnState('connected');
+          const syncEl = document.getElementById('sync-status');
+          if (syncEl) syncEl.textContent = t('mobile.syncedAt', { time: new Date().toLocaleTimeString() });
+        } else {
+          setConnState('offline');
         }
 
         const c = compRes?.company || { tasks: [], handovers: [] };
-        const activeHandovers = (c.handovers || []).filter((h) => h.state === 'control_requested');
+        const activeHandovers = Array.isArray(handoverRes?.handovers)
+          ? handoverRes.handovers.filter((h) => h.state === 'control_requested')
+          : (c.handovers || []).filter((h) => h.state === 'control_requested');
         document.getElementById('handover-count').textContent = String(activeHandovers.length);
         const hList = document.getElementById('handover-list');
         hList.innerHTML = activeHandovers.length
@@ -198,7 +233,7 @@
         hList.querySelectorAll('[data-release-id]').forEach((btn) => {
           btn.addEventListener('click', async () => {
             const id = btn.dataset.releaseId;
-            const r = await api(`/api/world/company/handovers/${encodeURIComponent(id)}/release`, {
+            const r = await api(`/api/work/handovers/${encodeURIComponent(id)}/release`, {
               method: 'POST',
               body: JSON.stringify({ actorId: 'user', note: t('mobile.handoverReleasedNote') }),
             });
@@ -297,8 +332,31 @@
         }
       });
 
-      const es = new EventSource('/api/world/stream');
+      document.getElementById('handover-req-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const botId = document.getElementById('handover-bot-input')?.value?.trim() || 'aria';
+        const reason = document.getElementById('handover-reason-select')?.value || 'login';
+        const summaryInput = document.getElementById('handover-summary-input');
+        const summary = summaryInput?.value?.trim() || `${reason} handover`;
+        const r = await api('/api/work/handovers', {
+          method: 'POST',
+          body: JSON.stringify({ botId, reason, summary }),
+        }).catch(() => null);
+        if (r?.ok) {
+          if (summaryInput) summaryInput.value = '';
+          showToast(t('mobile.handoverRequestedToast'));
+          refresh();
+        } else {
+          showToast(r?.error || t('mobile.handoverRequestFail'));
+        }
+      });
+
+      const es = new EventSource('/api/events?scope=work');
+      es.onopen = () => setConnState('connected');
+      es.onerror = () => setConnState('reconnecting');
       es.addEventListener('company', () => refresh());
+      es.addEventListener('work_item', () => refresh());
+      es.addEventListener('work.event', () => refresh());
       es.addEventListener('delta', () => refresh());
       refresh();
     </script>

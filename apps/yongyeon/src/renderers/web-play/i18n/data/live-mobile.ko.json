@@ -132,5 +132,12 @@
   "mobile.voiceUnsupported": "이 브라우저에서는 음성 인식을 지원하지 않아요.",
   "mobile.voiceListening": "듣고 있어요...",
   "mobile.voiceWaiting": "응답을 기다리는 중...",
-  "mobile.voiceNoReply": "응답을 받지 못했어요."
+  "mobile.voiceNoReply": "응답을 받지 못했어요.",
+  "mobile.reconnecting": "재연결 중...",
+  "mobile.handoverRequestBtn": "✋ 제어권 요청",
+  "mobile.handoverBotPlaceholder": "봇 ID (예: aria)",
+  "mobile.handoverSummaryPlaceholder": "사유/요약 (예: 2FA 확인)",
+  "mobile.handoverRequestedToast": "핸드오버를 요청해 데스크톱과 동기화했어요.",
+  "mobile.handoverRequestFail": "핸드오버 요청 실패",
+  "mobile.syncedAt": "동기화 {time}"
 }

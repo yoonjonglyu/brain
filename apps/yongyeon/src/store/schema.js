@@ -1,5 +1,5 @@
 // apps/yongyeon/src/store/schema.js
-// Idempotent SQLite DDL migrations for all 27 Yongyeon tables and indexes.
+// Idempotent SQLite DDL migrations for all 29 Yongyeon tables and indexes.
 
 export function migrateYongyeonSchema(db) {
   db.exec(`
@@ -460,5 +460,33 @@ export function migrateYongyeonSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_play_photo_gallery_created
       ON play_photo_gallery (created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS work_whiteboard_notes (
+      id TEXT PRIMARY KEY,
+      author_id TEXT NOT NULL DEFAULT 'user',
+      author_name TEXT NOT NULL DEFAULT 'User',
+      zone_id TEXT NOT NULL DEFAULT 'craft',
+      color TEXT NOT NULL DEFAULT 'amber',
+      text TEXT NOT NULL,
+      pinned INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_work_whiteboard_created
+      ON work_whiteboard_notes (pinned DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS work_focus_sessions (
+      id TEXT PRIMARY KEY,
+      actor_id TEXT NOT NULL DEFAULT 'user',
+      title TEXT NOT NULL,
+      planned_minutes INTEGER NOT NULL,
+      completed_minutes INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
+      notes TEXT,
+      started_at TEXT NOT NULL,
+      completed_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_work_focus_completed
+      ON work_focus_sessions (completed_at DESC);
   `);
 }

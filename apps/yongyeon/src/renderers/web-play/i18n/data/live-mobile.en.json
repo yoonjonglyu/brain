@@ -132,5 +132,12 @@
   "mobile.voiceUnsupported": "Speech recognition is not supported in this browser.",
   "mobile.voiceListening": "Listening...",
   "mobile.voiceWaiting": "Waiting for response...",
-  "mobile.voiceNoReply": "No response received."
+  "mobile.voiceNoReply": "No response received.",
+  "mobile.reconnecting": "Reconnecting...",
+  "mobile.handoverRequestBtn": "✋ Request Handover",
+  "mobile.handoverBotPlaceholder": "Bot ID (e.g. aria)",
+  "mobile.handoverSummaryPlaceholder": "Reason/summary (e.g. 2FA check)",
+  "mobile.handoverRequestedToast": "Handover requested & synced to desktop.",
+  "mobile.handoverRequestFail": "Failed to request handover",
+  "mobile.syncedAt": "Synced {time}"
 }

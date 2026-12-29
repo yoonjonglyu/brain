@@ -691,6 +691,11 @@ export const MESSAGES = {
     "work.board.transitioned": "Work item updated → {status}",
     "work.board.transitionFail": "Failed to update work item.",
     "work.board.dagEdgesEmpty": "No dependency edges yet.",
+    "board.focusReportTitle": "⏱️ Focus Session Report (14d)",
+    "board.focusReportSummary": "{sessions} sessions · {minutes}m total · {streak}d streak",
+    "board.focusReportEmpty": "Complete a Pomodoro session to start tracking focus stats.",
+    "board.noteDeleteFail": "Failed to remove note.",
+    "board.noteSaveFail": "Failed to save note.",
     "live.tabTitle": "🎙️ Aria Live Studio",
     "live.tabSub": "Dedicated voice & interactive talk space (isolated session)",
     "live.openWindow": "↗ Open in New Tab (/live)",
@@ -824,7 +829,14 @@ export const MESSAGES = {
     "mobile.voiceUnsupported": "Speech recognition is not supported in this browser.",
     "mobile.voiceListening": "Listening...",
     "mobile.voiceWaiting": "Waiting for response...",
-    "mobile.voiceNoReply": "No response received."
+    "mobile.voiceNoReply": "No response received.",
+    "mobile.reconnecting": "Reconnecting...",
+    "mobile.handoverRequestBtn": "✋ Request Handover",
+    "mobile.handoverBotPlaceholder": "Bot ID (e.g. aria)",
+    "mobile.handoverSummaryPlaceholder": "Reason/summary (e.g. 2FA check)",
+    "mobile.handoverRequestedToast": "Handover requested & synced to desktop.",
+    "mobile.handoverRequestFail": "Failed to request handover",
+    "mobile.syncedAt": "Synced {time}"
   },
   "ko": {
     "app.title": "용연(龍淵) — 수묵 신사 · Aria 동행 공간",
@@ -1513,6 +1525,11 @@ export const MESSAGES = {
     "work.board.transitioned": "작업 상태 변경 → {status}",
     "work.board.transitionFail": "작업 상태 변경에 실패했어요.",
     "work.board.dagEdgesEmpty": "연결된 의존 간선이 아직 없어요.",
+    "board.focusReportTitle": "⏱️ 집중 세션 리포트 (14일)",
+    "board.focusReportSummary": "{sessions}회 완료 · 누적 {minutes}분 · {streak}일 연속",
+    "board.focusReportEmpty": "뽀모도로 세션을 완료하면 집중 통계가 기록돼요.",
+    "board.noteDeleteFail": "메모 삭제에 실패했어요.",
+    "board.noteSaveFail": "메모 저장에 실패했어요.",
     "live.tabTitle": "🎙️ 아리아 라이브 스튜디오",
     "live.tabSub": "실시간 음성·대화 전용 공간 (독립 세션)",
     "live.openWindow": "↗ 새 창으로 열기 (/live)",
@@ -1646,6 +1663,13 @@ export const MESSAGES = {
     "mobile.voiceUnsupported": "이 브라우저에서는 음성 인식을 지원하지 않아요.",
     "mobile.voiceListening": "듣고 있어요...",
     "mobile.voiceWaiting": "응답을 기다리는 중...",
-    "mobile.voiceNoReply": "응답을 받지 못했어요."
+    "mobile.voiceNoReply": "응답을 받지 못했어요.",
+    "mobile.reconnecting": "재연결 중...",
+    "mobile.handoverRequestBtn": "✋ 제어권 요청",
+    "mobile.handoverBotPlaceholder": "봇 ID (예: aria)",
+    "mobile.handoverSummaryPlaceholder": "사유/요약 (예: 2FA 확인)",
+    "mobile.handoverRequestedToast": "핸드오버를 요청해 데스크톱과 동기화했어요.",
+    "mobile.handoverRequestFail": "핸드오버 요청 실패",
+    "mobile.syncedAt": "동기화 {time}"
   }
 };
