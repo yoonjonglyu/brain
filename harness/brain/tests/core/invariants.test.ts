@@ -13,6 +13,7 @@ import { resolveModelCompactionPolicy } from '../../src/core/context/budget/comp
 import { resolveModelCapabilities } from '../../src/models/capabilities.js';
 import { isReadOnlyShellCommand } from '../../src/guards/shell-guard.js';
 import approvalGrantManager from '../../src/guards/approval-grants.js';
+import '../../src/composition/bootstrap.js';
 import runner from '../../src/core/engine/runner.js';
 import harness from '../../src/harness/index.js';
 

@@ -7,7 +7,7 @@ import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/path
 import modelManager from '../models/index.js';
 import { verifyGatewayConnection } from './gateway-wizard.js';
 import { listWizards } from './registry.js';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from '../commands/types.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from '../kernel/contracts/command.js';
 
 export const setupHandler: SlashCommandHandler = {
   name: 'setup',

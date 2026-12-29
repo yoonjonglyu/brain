@@ -4,7 +4,8 @@
 import { withLocale } from '../../infra/i18n/index.js';
 import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import FlagParser from '../../infra/flag-parser.js';
-import commandRegistry from '../../commands/index.js';
+import { kernelCommandRegistry } from '../../kernel/command-registry.js';
+import { ensureCompositionBootstrapped } from '../../kernel/bootstrap.js';
 import type { Session, EngineResult } from 'types';
 
 /**
@@ -24,7 +25,10 @@ export async function executeSlashCommand(
   const flags = parsedCmd.flags;
 
   const cleanCmdName = cmd.startsWith('/') ? cmd.slice(1) : cmd;
-  const registered = commandRegistry.get(cleanCmdName);
+  if (kernelCommandRegistry.size === 0) {
+    ensureCompositionBootstrapped();
+  }
+  const registered = kernelCommandRegistry.get(cleanCmdName);
   if (registered) {
     const res = await withLocale(resolveSessionLocale(session), () => registered.execute(args, {
       runner,

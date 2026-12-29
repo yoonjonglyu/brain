@@ -16,7 +16,7 @@ import { BudgetCompactor, CompactSessionResult, resolveModelCompactionPolicy, ty
 import type { BudgetConfig, EnforceBudgetOptions } from './budget/types.js';
 import { DEFAULT_BUDGET_CONFIG } from '../seeds/index.js';
 import type { Session, ConversationHistoryItem, TurnInput } from 'types';
-import type { PromptBook } from '../../prompts/index.js';
+import type { PromptBookContract as PromptBook } from '../../kernel/contracts/prompt.js';
 
 export type { CompactSessionResult } from './budget/compactor.js';
 export type { BudgetConfig, EnforceBudgetOptions };

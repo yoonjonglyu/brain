@@ -1,6 +1,6 @@
 // src/plugins/manifest.ts
 
-import type { SlashCommandHandler } from '../commands/types.js';
+import type { SlashCommandHandler } from '../kernel/contracts/command.js';
 import type { ToolContract } from '../kernel/contracts/tool.js';
 import type { ToolMiddleware } from '../kernel/contracts/middleware.js';
 

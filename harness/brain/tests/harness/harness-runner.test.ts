@@ -2,6 +2,7 @@
 // Enterprise Harness v2.0 Runner, Dynamic Profile Switching & HITL Guardrails Integration Test
 
 import assert from 'assert';
+import '../../src/composition/bootstrap.js';
 import runner from '../../src/core/engine/runner.js';
 import orchestrator from '../../src/core/skills/orchestrator.js';
 import stateManager from '../../src/infra/state/index.js';

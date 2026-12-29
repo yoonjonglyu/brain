@@ -2,11 +2,48 @@ import { cliLabel } from './locale-messages.js';
 // src/commands/registry.ts
 
 import { Registry } from '../kernel/registry.js';
+import { kernelCommandRegistry } from '../kernel/command-registry.js';
 import type { SlashCommandHandler } from './types.js';
 
 export class CommandRegistry extends Registry<SlashCommandHandler> {
-  constructor() {
+  private readonly _backing: Registry<SlashCommandHandler> | null;
+
+  constructor(backing?: Registry<SlashCommandHandler>) {
     super('slash-commands');
+    this._backing = backing ?? null;
+  }
+
+  override register(item: SlashCommandHandler, overwrite = false): this {
+    if (this._backing) {
+      this._backing.register(item, overwrite);
+      return this;
+    }
+    return super.register(item, overwrite);
+  }
+
+  override unregister(name: string): boolean {
+    return this._backing ? this._backing.unregister(name) : super.unregister(name);
+  }
+
+  override get(nameOrAlias: string): SlashCommandHandler | undefined {
+    return this._backing ? this._backing.get(nameOrAlias) : super.get(nameOrAlias);
+  }
+
+  override has(nameOrAlias: string): boolean {
+    return this._backing ? this._backing.has(nameOrAlias) : super.has(nameOrAlias);
+  }
+
+  override list(): SlashCommandHandler[] {
+    return this._backing ? this._backing.list() : super.list();
+  }
+
+  override clear(): void {
+    if (this._backing) this._backing.clear();
+    else super.clear();
+  }
+
+  override get size(): number {
+    return this._backing ? this._backing.size : super.size;
   }
 
   generateHelpText(): string {
@@ -55,5 +92,5 @@ export class CommandRegistry extends Registry<SlashCommandHandler> {
   }
 }
 
-export const commandRegistry = new CommandRegistry();
+export const commandRegistry = new CommandRegistry(kernelCommandRegistry);
 export default commandRegistry;

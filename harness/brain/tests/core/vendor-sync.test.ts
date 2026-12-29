@@ -25,6 +25,7 @@ const { FallbackRouter } = await import('../../src/models/fallback-router.js');
 const { default: modelManager } = await import('../../src/models/index.js');
 const { default: FlagParser } = await import('../../src/infra/flag-parser.js');
 const { default: runner } = await import('../../src/core/engine/runner.js');
+await import('../../src/commands/index.js');
 const { executeSlashCommand } = await import('../../src/core/engine/slash-commands.js');
 const { default: stateManager } = await import('../../src/infra/state/index.js');
 const { handleSystemRoutes } = await import('../../src/server/routes/system-routes.js');
