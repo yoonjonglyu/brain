@@ -182,7 +182,8 @@ async function runTests() {
       assert.strictEqual(doneRec!.status, 'succeeded');
       assert.strictEqual(doneRec!.interruptId, r1.interruptId);
       assert.strictEqual(doneRec!.approvalScope, 'once');
-      assert.strictEqual(toolExecutionJournal.getByInterruptId(r1.interruptId)?.toolCallId, callId);
+      assert.ok(r1.interruptId);
+      assert.strictEqual(toolExecutionJournal.getByInterruptId(r1.interruptId!)?.toolCallId, callId);
       console.log('  ✅ 3. HITL approval lifecycle linkage verified');
     } finally {
       approvalGrantManager.setMode('auto', sess, true);
