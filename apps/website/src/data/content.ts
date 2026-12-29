@@ -141,8 +141,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: '370개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개·14개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 코어 108 + API 9 + 게이트웨이 7 헤르메틱 슈트와 30시나리오 --baseline Golden Eval로 잠급니다.',
-      en: 'A 6-layer pure DAG across 370 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 14 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 108 core + 9 API + 7 gateway hermetic suites and a 30-scenario --baseline Golden Eval.',
+      ko: '370개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개·14개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 코어 109 + 앱 27(API 9 · 게이트웨이 7 · 콕핏 2 · 라이브 9) 헤르메틱 슈트와 30시나리오 --baseline Golden Eval로 잠급니다.',
+      en: 'A 6-layer pure DAG across 370 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 14 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 109 core + 27 app (9 API, 7 gateway, 2 cockpit, 9 live-control) hermetic suites and a 30-scenario --baseline Golden Eval.',
     },
   },
 ];

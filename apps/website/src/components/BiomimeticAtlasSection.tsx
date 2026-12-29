@@ -91,8 +91,8 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측)을 370개 순수 TS 모듈(JS shim 0개·순환 0건·1,000줄 초과 0개·코어 108 + API 9 + 게이트웨이 7 테스트)에 1:1로 대응시켰습니다.'
-              : 'Each control layer maps 1:1 to a pure-DAG module across 370 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 108 core + 9 API + 7 gateway hermetic suites): Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception CPU%/RAM/Disk/GPU/WAL/latency telemetry.'}
+              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측)을 370개 순수 TS 모듈(JS shim 0개·순환 0건·1,000줄 초과 0개·코어 109 + 앱 27(API 9 · 게이트웨이 7 · 콕핏 2 · 라이브 9) 테스트)에 1:1로 대응시켰습니다.'
+              : 'Each control layer maps 1:1 to a pure-DAG module across 370 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 109 core + 27 app (9 API, 7 gateway, 2 cockpit, 9 live-control) hermetic suites): Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception CPU%/RAM/Disk/GPU/WAL/latency telemetry.'}
           </p>
         </div>
 

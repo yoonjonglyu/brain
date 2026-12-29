@@ -355,6 +355,6 @@ flowchart TD
 
 ## 6. 다음 실행 순서 권장
 
-1. 위 표의 **미결정 6개 항목**(`CacheManager`, `/ingest`, `chronicle`, `agent-backend`, `live-control`, `council`/`webhooks`/`plugins`)에 대해 **Keep / Merge / Externalize / Retire**를 확정한다.
+1. 위 표의 **미결정 4개 항목**(`CacheManager`, `/ingest`, `chronicle`, `council`/`webhooks`/`plugins` — `apps/api`, `apps/gateway`, `apps/live-control`은 독립 앱 분리 완료)에 대해 **Keep / Merge / Externalize / Retire**를 확정한다.
 2. 확정 결과로 **2단계 다이어트**를 수행하고, `COGNITIVE_METHODOLOGY.md`의 `EvidenceLedger` 설계를 `tool_executions.db` + `FactLedger` 재사용 기준으로 동기화한다 (`CORE_ARCHITECTURE.md`의 구 참조 정리는 본 문서와 함께 반영 완료).
 3. 깨끗해진 6대 평면 위에 **`src/core/methodology/` Phase 1~3**(`config/methodology-rules.json`, `classifier.ts`, `playbooks.ts`, `gate.ts`)을 구현하고 `tool_executions.db` + `FactLedger` + 통각 + 고유수용감각을 폐루프로 연결한다.
