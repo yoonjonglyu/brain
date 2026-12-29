@@ -1,6 +1,6 @@
 ---
 name: code-edit
-version: 2.0.0
+version: 2.1.0
 description: Analyze, patch, refactor, and safely modify source code files with minimal side effects.
 tools: [file, editor, shell]
 tags: [edit, patch, refactor, fix, bug, code, modify]
@@ -8,14 +8,22 @@ tags: [edit, patch, refactor, fix, bug, code, modify]
 
 # Code Edit & Safe Patching Skill
 
-## Operational Workflow
-1. **[Investigate]**: Use `file.readFileAsync` to read the target source code. Understand existing context, imports, and style.
-2. **[Analyze]**: In `<thinking>`, plan the precise lines to modify, ensuring zero breaking changes and preserving comments.
-3. **[Patch]**: Use `editor.replaceInFileAsync` or `file.writeFileAsync` to apply targeted edits.
-4. **[Verify]**: Verify that the modification is syntactically sound and satisfies user requirements. Conclude in `<final_response>`.
+## Check First
+- Read the target file and immediate callers/tests before drafting any edit; confirm exact types, imports, and line endings.
+- Identify the smallest boundary that fixes the root cause without rippling across unrelated modules.
+- Check whether existing tests or invariants already cover the behavior you are changing.
 
-## Mandates
-- Never overwrite entire files with dummy placeholders.
-- Always preserve existing formatting and non-related code.
-- Report changed line numbers and summary of improvements clearly.
+## Refuse Shortcuts
+- Never overwrite whole files with placeholders, truncated stubs, or `// ... rest unchanged`.
+- Never silence a type, lint, or test failure with `any`, empty `catch`, or deleted assertions.
+- Never bundle unrelated cleanups or formatting churn into a targeted fix.
 
+## Workflow
+1. Read target context and call sites.
+2. Apply minimal, targeted patches (`editor.replaceInFileAsync` or `editor.replaceLinesAsync`).
+3. Verify syntax, types, and relevant tests; inspect the diff for unintended changes.
+
+## Required Evidence
+- Exact changed file paths and line ranges or diff summary.
+- Command(s) executed for syntax/type/test verification and their exit codes.
+- Any unverified edge cases or assumptions remaining.

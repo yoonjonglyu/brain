@@ -9,7 +9,9 @@ import {
   renderDomainGuidanceXml,
   renderSkillCatalogXml,
   renderProfileContextXml,
+  renderPortableRepoContextXml,
 } from '../protocol/renderers.js';
+import { loadPortableRepoContext } from '../core/context/portable-context.js';
 import cacheManager from '../infra/cache/index.js';
 import type { ContextPlan } from '../core/context/context-router.js';
 import type { TurnInput } from 'types';
@@ -623,6 +625,18 @@ export class PromptBook {
       ? `  <memory_context>\n${memoryContextChildren.join('\n')}\n  </memory_context>`
       : '';
 
+    // Portable workspace context (AGENTS.md preferred, BRAIN.md fallback) — untrusted data in <user_request> only.
+    // Never injected into <system>, persona chats, unattended Doll heartbeats, Tier 0 greetings, or continuation turns.
+    const repoContextXml =
+      !isChar && !isUnattendedDoll && plan.tier > 0 && (options.iteration || 0) === 0
+        ? renderPortableRepoContextXml(
+            loadPortableRepoContext(
+              options.session?.context?.workspaceRoot || pathGuard.getWorkspaceRoot(),
+              compactMode ? 900 : 1800
+            )
+          )
+        : '';
+
     // Group 3: Active session working state (<verified_state>, <context_layer>, <knowledge_cache>)
     const sessionStateChildren = [
       verifiedStateXml,
@@ -640,6 +654,7 @@ export class PromptBook {
       pullCatalogXml,
       directivesXml,
       dollIdentityXml,
+      repoContextXml,
       memoryContextXml,
       sessionStateXml,
       historyXml ? `  ${historyXml}` : '',

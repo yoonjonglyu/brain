@@ -1,6 +1,6 @@
 ---
 name: systematic-debugging
-version: 2.0.0
+version: 2.1.0
 description: Four-phase root-cause debugging methodology (reproduce, localize, hypothesize, fix and verify) before modifying code
 tools: [editor, file, shell, web, task]
 tags: [debug, debugging, bug, root-cause, troubleshoot, error, stacktrace, analysis]
@@ -8,65 +8,27 @@ tags: [debug, debugging, bug, root-cause, troubleshoot, error, stacktrace, analy
 
 # Systematic Debugging
 
-**Core principle:** ALWAYS find the root cause before attempting fixes. Symptom-level quick patches create regressions and thrashing loops.
+**Iron Law:** No fixes without root-cause investigation first.
 
-## The Iron Law
-```
-NO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST
-```
+## Check First
+- Read full error messages, codes, and stack traces with exact file/line references before touching code.
+- Build the smallest deterministic reproduction loop and inspect recent changes/diffs upstream of the failure.
+- Trace invalid values back to their origin instead of masking symptoms at the crash site.
 
-## The Four Phases
+## Refuse Shortcuts
+- Never apply speculative patches or try-catch swallowers without a falsifiable root-cause hypothesis.
+- Never re-run flaky checks hoping for green without explaining the non-determinism.
+- **Rule of Three:** After 3 failed fix attempts on the same issue, stop editing and re-evaluate architecture or ask the user.
 
-### Phase 1: Root Cause Investigation
-1. **Read Error Messages & Stack Traces**: Note exact line numbers, file paths, and error codes.
-   - Use `file.readFileAsync` to read relevant source files (`startLine`, `endLine`).
-   - Use `editor.grepSearchAsync` to search for error messages, function call sites, or symbol definitions.
-2. **Build a Tight Reproduction Loop**:
-   - Use `shell.executeCommandAsync` to run the failing test or minimal reproduction command (e.g. `pnpm test` or `npx ts-node ...`).
-   - Make the loop fast and deterministic before editing code.
-3. **Inspect Recent Changes**:
-   - Use `git.getLogAsync` and `git.getDiffAsync` (or `git log --oneline -10` via `shell.executeCommandAsync`).
-4. **Trace Data Flow Upstream**:
-   - Trace invalid values back to their origin instead of masking them downstream.
+## Four-Phase Workflow
+1. **Reproduce & Localize**: Capture exact failure and upstream data flow.
+2. **Pattern Analysis**: Compare broken path against working siblings, types, and config assumptions.
+3. **Hypothesize & Probe**: Predict observable outcome and test one variable at a time.
+4. **Fix & Verify**: Apply one focused root-cause fix and run reproduction + regression checks.
 
-### Phase 2: Pattern Analysis
-1. **Locate Working Examples**: Compare broken code against working siblings via `editor.grepSearchAsync` and `file.readFileAsync`.
-2. **Identify Differences & Dependencies**: List exact discrepancies in types, config, normalization, or assumptions.
+## Required Evidence
+- Minimal reproduction command and observed failure before fix.
+- Root-cause explanation tied to exact file/line and upstream trigger.
+- Verification command(s), exit codes, and regression check output after fix.
 
-### Phase 3: Hypothesis & Testing
-1. **Form Ranked Falsifiable Hypotheses**: State concrete predictions ("If X is the root cause, observing Y will show Z").
-2. **Probe Minimally**: Test one variable at a time via unit tests or `editor.executeSnippetAsync`.
-
-### Phase 4: Fix & Verify
-1. **Implement a Single Focused Fix**: Use `editor.replaceInFileAsync` or `editor.replaceLinesAsync` on the root cause.
-2. **Run Regression Tests**: Execute the reproduction test and full suite via `shell.executeCommandAsync` (`pnpm build`, `pnpm test`).
-3. **Rule of Three**: If 3 consecutive fix attempts fail, STOP editing and reconsider the underlying architecture or ask the user via `clarify.askQuestionAsync`.
-
-## Brain Agent v2.0 Tool Call Examples
-
-Search call sites:
-```xml
-<tool_call>
-  <skill>editor</skill>
-  <skillName>grepSearchAsync</skillName>
-  <args>{"query": "targetFunction", "searchPath": "src"}</args>
-</tool_call>
-```
-
-Run verification command:
-```xml
-<tool_call>
-  <skill>shell</skill>
-  <skillName>executeCommandAsync</skillName>
-  <args>{"command": "pnpm test"}</args>
-</tool_call>
-```
-
-Patch targeted lines:
-```xml
-<tool_call>
-  <skill>editor</skill>
-  <skillName>replaceInFileAsync</skillName>
-  <args>{"filePath": "src/example.ts", "targetContent": "oldLine", "replacementContent": "newLine"}</args>
-</tool_call>
-```
+See `references/brain-tool-examples.md` for Brain-specific tool call snippets.

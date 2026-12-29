@@ -1,6 +1,6 @@
 ---
 name: task-planner
-version: 2.0.0
+version: 2.1.0
 description: Decompose complex requests into structured, sequential execution plans with clear verification criteria.
 tools: [file, shell]
 tags: [plan, design, architecture, roadmap, steps]
@@ -8,19 +8,22 @@ tags: [plan, design, architecture, roadmap, steps]
 
 # Multi-Step Task Planner Skill
 
-## Operational Workflow
-1. **[Requirement Breakdown]**: Analyze user goals and dependencies thoroughly.
-2. **[Step Structuring]**: Generate an `<active_plan>` XML structure containing 3 to 7 sequential steps:
-   - Each `<step>` must have a numeric `id` and boolean `done="false"`.
-   - Each step should be atomic, testable, and assignable to a specific tool.
-3. **[Execution Hand-off]**: Present the roadmap in `<final_response>` with clear milestones and proceed with Step 1.
+## Check First
+- Inspect relevant files, constraints, invariants, and existing helpers so the plan reflects real code rather than guesses.
+- Surface blocking ambiguities, risks, or irreversible side effects up front before sequencing steps.
+- Identify which verification command or artifact proves each milestone is complete.
 
-## Structure Format
-```xml
-<active_plan>
-  <step id="1" done="false">Analyze project configuration and requirements</step>
-  <step id="2" done="false">Implement core logic and modules</step>
-  <step id="3" done="false">Run test suite and verify edge cases</step>
-</active_plan>
-```
+## Refuse Shortcuts
+- Never write vague steps like "improve code" or "handle edge cases" without naming files, boundaries, and acceptance checks.
+- Never start editing across unrelated files before agreeing on scope and rollback/re-plan triggers.
+- Never mark planned/reserved slots as implemented work.
 
+## Workflow
+1. Decompose the goal into 3–7 atomic, testable steps ordered by dependency.
+2. Attach explicit verification criteria and failure/re-plan triggers to each stage.
+3. Hand off the roadmap and begin Step 1 (in Brain XML mode, structure `<active_plan>` with numeric `id` and `done="false"`).
+
+## Required Evidence
+- Verified file paths/constraints cited in the plan.
+- Concrete acceptance check per step and explicit out-of-scope boundaries.
+- Clear triggers for when execution must pause or re-plan.

@@ -379,6 +379,21 @@ export class SkillLoader {
       }
     }
 
+    if (body && body.trim() && name !== 'xml-native-agent-loop' && name !== 'general-chat') {
+      if (!/^##\s+Check First\b/im.test(body)) {
+        warnings.push('Advisory: Consider adding a "## Check First" judgment section.');
+      }
+      if (!/^##\s+Refuse Shortcuts\b/im.test(body)) {
+        warnings.push('Advisory: Consider adding a "## Refuse Shortcuts" boundary section.');
+      }
+      if (!/^##\s+Required Evidence\b/im.test(body)) {
+        warnings.push('Advisory: Consider adding a "## Required Evidence" receipt section.');
+      }
+      if (/<tool_call>/i.test(body)) {
+        warnings.push('Advisory: Move Brain-specific <tool_call> XML examples into references/ for portability.');
+      }
+    }
+
     return {
       valid: errors.length === 0,
       errors,

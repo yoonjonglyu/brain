@@ -1,6 +1,6 @@
 ---
 name: git-workflow
-version: 2.0.0
+version: 2.1.0
 description: Execute safe Git version control operations following Conventional Commits and branch hygiene.
 tools: [git, shell]
 tags: [git, commit, branch, diff, log, status]
@@ -8,15 +8,22 @@ tags: [git, commit, branch, diff, log, status]
 
 # Git Workflow & Safe Version Control Skill
 
-## Operational Workflow
-1. **[Status Check]**: Always invoke `git.getStatusAsync` to inspect dirty files before staging or committing.
-2. **[Diff Review]**: Call `git.getDiffAsync` to review exact changes and avoid accidental staging of unintended files.
-3. **[Commit Execution]**: Formulate a message adhering to Conventional Commits:
-   - Types: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
-   - Always apply `--no-gpg-sign` to avoid interactive signing blocks in headless environments.
-4. **[Report]**: Summarize committed commit hash and branch in `<final_response>`.
+## Check First
+- Inspect working tree status and diff before staging so unrelated files, secrets, or scratch outputs stay out.
+- Check current branch, recent commit style, and ahead/behind state before history-affecting operations.
+- Confirm whether tests/build passed for the exact staged scope.
 
-## Mandates
-- Never execute destructive reset or hard checkout unless explicitly requested by the user.
-- Strictly keep commits atomic and focused on a single logical change.
+## Refuse Shortcuts
+- Never run destructive resets, force pushes, or hard checkouts unless explicitly requested by the user.
+- Never use `git add -A` blindly when unrelated dirty files or secrets may exist.
+- Never bundle unrelated changes into one commit or bypass failing hooks/tests silently.
 
+## Workflow
+1. Check `git status` and review `git diff`.
+2. Stage only files belonging to the single logical change.
+3. Commit using Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`); pass `--no-gpg-sign` in headless environments if signing prompts block execution.
+
+## Required Evidence
+- Commit hash, branch name, and exact file list committed.
+- Verification status of checks run prior to committing (or explicit note if skipped).
+- Remaining untracked/modified files if any.

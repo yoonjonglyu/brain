@@ -1,6 +1,6 @@
 ---
 name: web-research
-version: 2.0.0
+version: 2.1.0
 description: Search the live web, extract webpage contents, browse documentation, and synthesize structured research summaries.
 tools: [web, file, editor]
 tags: [web, search, url, browse, scrape, research, fetch, download, docs, summary]
@@ -8,37 +8,24 @@ tags: [web, search, url, browse, scrape, research, fetch, download, docs, summar
 
 # Web Research & Online Information Retrieval Skill
 
-## Operational Workflow
-1. **[Search]**: When user asks to find, search, or research an online topic, website, library, or API, you MUST call `web.searchWebAsync` in Pattern A (Execution Mode). Do NOT refuse or say you lack permission.
-2. **[Inspect & Extract]**: For the most relevant candidate URL(s), call `web.fetchUrlContentAsync` to fetch and parse the textual content.
-3. **[Synthesize & Answer]**:
-   - Synthesize the gathered facts into an accurate, objective, and well-structured summary.
-   - Include direct markdown links to the sources (`[Site Name](https://...)`).
-   - If user requests technical specifications, code examples, or documentation, verify them directly against the fetched official documentation.
-4. **[Conclude]**: Present the synthesized findings clearly in `<final_response>`.
+## Check First
+- Prefer official documentation, specs, release notes, and primary sources over secondary summaries.
+- Check publication/version dates when researching APIs, libraries, or fast-moving tools.
+- Confirm you actually have retrieved URLs and page text before quoting or comparing facts.
 
-## Concrete Tool Calling XML Patterns
-Search the web:
-```xml
-<tool_call>
-  <skill>web</skill>
-  <skillName>searchWebAsync</skillName>
-  <args>{"query": "ryuislabs", "limit": 5}</args>
-</tool_call>
-```
+## Refuse Shortcuts
+- Never guess URLs or fabricate facts from memory when search/fetch tools are available.
+- Never falsely claim you lack web access when `web.searchWebAsync` / `web.fetchUrlContentAsync` are enabled.
+- Never treat a CAPTCHA/login/403 interstitial as valid page content.
 
-Fetch webpage contents:
-```xml
-<tool_call>
-  <skill>web</skill>
-  <skillName>fetchUrlContentAsync</skillName>
-  <args>{"url": "https://ryuislabs.com", "maxLength": 4000}</args>
-</tool_call>
-```
+## Workflow
+1. Search with targeted queries and collect primary candidate URLs.
+2. Fetch and read authoritative pages; cross-verify disputed or version-sensitive details.
+3. Synthesize objectively with inline markdown source links; report access blocks plainly.
 
-## Mandates
-- You HAVE full permission and active tools (`web.searchWebAsync`, `web.fetchUrlContentAsync`) to access and browse the web. Never claim you lack permission or network access when asked to search or summarize an online URL.
-- Always prioritize official documentation and authoritative primary sources.
-- Never guess URLs when you can search and verify them via `web.searchWebAsync`.
-- If a target URL requires authentication or fails with bot-protection, clearly inform the user and suggest alternative verified sources.
+## Required Evidence
+- Direct retrieved URLs for every major factual claim.
+- Version/date context for technical specifications.
+- Explicit disclosure of paywalled, blocked, or unverified points.
 
+See `references/brain-tool-examples.md` for Brain-specific tool call snippets.
