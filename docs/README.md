@@ -25,4 +25,4 @@
 - [google/GNM 연동 기술 검토 (모션 리타게팅 · 표정 사이드카)](GNM_INTEGRATION_REVIEW.md)
 - [용연 모드 플랫폼 설계 초안 (RFC)](YONGYEON_MOD_PLATFORM_RFC.md) — 선언형 모드·게임성·안전한 설치·상업 콘텐츠 모델
 - [용연 모듈화 및 확장 아키텍처 설계서](YONGYEON_MODULARIZATION_PLAN.md) — 129개 JS 모듈·0 사이클·0 상호 의존 달성 기록 및 4대 확장 규약
-- [Brain 하네스 모듈화 점검 및 로드맵](HARNESS_MODULARIZATION_PLAN.md) — 431개 소스 파일·1,000줄 초과 0개·0 사이클·정적/동적 상호 의존 0쌍 달성 기록 (현재 기준: **414개 소스 파일 · 1,000줄 초과 0개 · 0 사이클 · 120개 헤르메틱 슈트 · 30개 `--baseline` Golden Eval**)
+- [Brain 하네스 모듈화 점검 및 로드맵](HARNESS_MODULARIZATION_PLAN.md) — 431개 소스 파일·1,000줄 초과 0개·0 사이클·정적/동적 상호 의존 0쌍 달성 기록 (현재 기준: **397개 소스 파일 · 1,000줄 초과 0개 · 700줄 초과 19개 · 0 사이클 · 120개 헤르메틱 슈트 · 30개 `--baseline` Golden Eval**)

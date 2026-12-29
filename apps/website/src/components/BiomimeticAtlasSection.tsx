@@ -91,8 +91,8 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측)을 414개 순수 DAG TypeScript 모듈(순환 0건·1,000줄 초과 0개·120개 테스트)에 1:1로 대응시켰습니다.'
-              : 'Each control layer maps 1:1 to a pure-DAG TypeScript module across 414 files (0 cycles, 0 files >= 1,000 lines, 120 hermetic suites): Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception CPU%/RAM/Disk/GPU/WAL/latency telemetry.'}
+              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측)을 397개 순수 DAG 모듈(순환 0건·1,000줄 초과 0개·120개 테스트)에 1:1로 대응시켰습니다.'
+              : 'Each control layer maps 1:1 to a pure-DAG module across 397 files (0 cycles, 0 files >= 1,000 lines, 120 hermetic suites): Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception CPU%/RAM/Disk/GPU/WAL/latency telemetry.'}
           </p>
         </div>
 

@@ -85,7 +85,7 @@ Tier 4 고위험 도구 실행 감지 시 콘솔에 HITL 승인 배너와 대기
 
 ---
 
-## 3. Web UI Client 세부 설계 (`src/server/web/`)
+## 3. Web UI Client 세부 설계 (`apps/cockpit/public/`)
 
 Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Application) 대시보드 인터페이스입니다.
 

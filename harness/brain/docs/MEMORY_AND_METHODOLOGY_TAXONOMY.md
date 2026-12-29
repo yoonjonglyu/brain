@@ -1,6 +1,6 @@
 # Brain Memory, State, Cache & Methodology Taxonomy
 
-> **문서 버전**: 1.1.0 (Code-Verified Ground Truth — `harness/brain` `414` source files · `13` SQLite DBs · `31` tables; `agent-backend` & `live-control` extracted to `apps/`)
+> **문서 버전**: 1.2.0 (Code-Verified Ground Truth — `harness/brain` `397` source files [`396` TS + `1` JS shim] · `13` SQLite DBs · `31` tables; `cockpit`, `agent-backend`, `live-control` extracted to `apps/`)
 > **적용 범위**: `harness/brain` 전체 저장소 · 캐시 · 세션 · 기억 · 증빙 · 자아 · 절차 · 방법론 경계
 > **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md) · [`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md) · [`STATE.md`](./STATE.md) · [`GUARDS.md`](./GUARDS.md)
 > **목적**: 흔히 "기억" 또는 "방법론"으로 뭉뚱그려 부르는 **세션 · 캐시 · 히스토리 · 도메인 · 돌(Doll) · 일대기 · 메모리 · 스킬 · 플러그인 · MCP · 증빙 · 거버넌스**를 실제 코드·DB·프롬프트 경계 기준으로 정밀 분해하고, 다이어트 판정(Keep / Merge / Externalize / Retire)과 `src/core/methodology/` 설계의 단일 기준선(SSOT)을 제공한다.
@@ -91,7 +91,7 @@ flowchart TD
 
 ## 2. 전수 해부표 (코드 · DB · 생명주기 · 프롬프트 슬롯 1:1 명세)
 
-> 전체 실측 기준: `harness/brain/src/` **414개 파일** · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (`tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 `apps/agent-backend/`로 분리 완료).
+> 전체 실측 기준: `harness/brain/src/` **397개 파일**(`396` TS + `1` JS shim) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (`tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 `apps/agent-backend/`로 분리, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료).
 
 ### 2.1 세션 & 작업 상태 / 복구 (Plane 2)
 

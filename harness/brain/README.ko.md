@@ -369,9 +369,8 @@ brain/
 │   ├── plugins/            # 동적 플러그인 로더, 매니페스트 검증기 & 네이티브 MCP Client (mcp/)
 │   ├── prompts/            # JIT PromptBook 및 XML 컨텍스트 조립기
 │   ├── protocol/           # XML 파서, 빌더 및 응답 검증기
-│   └── server/             # HTTP REST API, 웹훅, SSE 스트리밍 & 웹 대시보드 SPA
+│   └── server/             # 로컬 HTTP/SSE 데몬 REST API 및 웹훅 (UI는 apps/cockpit으로 분리)
 │       └── routes/         # 로컬 REST 라우트 (OpenAI 호환, 세션, 메모리, 데스크톱, 대시보드, RSI, Dolls)
-│       └── web/            # 다크-글래스모피즘 콕핏 SPA (Mission Control, Dolls Aria 뷰, HITL, 태스크)
 ├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (아키텍처 불변 원칙 포함)
 ├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
 ├── docker-compose.yml      # 멀티 서비스 합성 (Web + Gateway)

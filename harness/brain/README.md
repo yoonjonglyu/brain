@@ -369,9 +369,8 @@ brain/
 │   ├── plugins/            # Dynamic PluginLoader, Manifest Validators & Native MCP Client (mcp/)
 │   ├── prompts/            # Pull-First PromptBook & immutable <system> XML assembly
 │   ├── protocol/           # XML builder, parser & response validators
-│   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Cockpit SPA
+│   └── server/             # Local HTTP/SSE Daemon REST API & Webhooks (UI extracted to apps/cockpit)
 │       └── routes/         # Local REST routes (OpenAI-compat, sessions, memory, desktop, dashboard, rsi, dolls)
-│       └── web/            # Dark-glassmorphic Cockpit SPA (Mission Control, Dolls Aria View, HITL, Tasks)
 ├── tests/                  # Dedicated Hermetic Verification Suites (incl. architectural invariants)
 ├── Dockerfile              # Multi-stage lightweight container build
 ├── docker-compose.yml      # Multi-service composition (Web + Gateway)
