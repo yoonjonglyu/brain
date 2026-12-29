@@ -6,7 +6,9 @@ export type DictionaryCategory =
   | 'domain'
   | 'specialized_model'
   | 'conversational'
-  | 'parameter_alias';
+  | 'parameter_alias'
+  | 'methodology_archetype'
+  | 'methodology_verification';
 
 export interface DictionaryEntry {
   category: DictionaryCategory | string;

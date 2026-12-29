@@ -223,6 +223,11 @@ export class SemanticMatcher {
     const res = await this.match('conversational', text, () => (fallbackFn && fallbackFn() ? 'conversational' : null));
     return Boolean(res.matched);
   }
+
+  async matchMethodologyArchetypeAsync(text: string, fallbackFn?: () => string): Promise<string> {
+    const res = await this.match('methodology_archetype', text, fallbackFn);
+    return res.targetKey || (fallbackFn ? fallbackFn() : 'investigate');
+  }
 }
 
 import { registerTaskClassifierHooks } from '../../models/runtime-hooks.js';

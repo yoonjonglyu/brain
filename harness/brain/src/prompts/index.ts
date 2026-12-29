@@ -10,6 +10,8 @@ import {
   renderSkillCatalogXml,
   renderProfileContextXml,
   renderPortableRepoContextXml,
+  renderMethodologyDirectiveXml,
+  type MethodologyDirectiveRenderDto,
 } from '../protocol/renderers.js';
 import { loadPortableRepoContext } from '../core/context/portable-context.js';
 import type { ContextPlan } from '../core/context/context-router.js';
@@ -74,6 +76,7 @@ export interface PromptComposeOptions {
   maxLtmChars?: number;
   maxLedgerChars?: number;
   skipHistorySlice?: boolean;
+  methodologyDirective?: MethodologyDirectiveRenderDto | null;
   now?: Date;
   [key: string]: any;
 }
@@ -588,7 +591,10 @@ export class PromptBook {
 
     // Wire-boundary <user_input> serialization already computed via serializeTurnInputToXml(userInput)
 
-    // Group 1: Dynamic turn directives (<response_language>, <execution_policy>, harness guidance, <domain_lessons>)
+    // Group 1: Dynamic turn directives (<response_language>, <execution_policy>, <methodology>, harness guidance, <domain_lessons>)
+    const methodologyXml = !isChar && !isUnattendedDoll && options.methodologyDirective
+      ? renderMethodologyDirectiveXml(options.methodologyDirective)
+      : '';
     const directiveChildren = [
       options.session?.context?.responseLocale
         ? `    <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
@@ -596,6 +602,7 @@ export class PromptBook {
       !isPersona && typeof options.adaptiveInstruction === 'string'
         ? `    <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>`
         : '',
+      methodologyXml,
       harnessGuidanceXml ? `    ${harnessGuidanceXml}` : '',
       domainLessonsXml,
     ].filter(Boolean);

@@ -285,3 +285,45 @@ export function renderPortableRepoContextXml(ctx: PortableRepoContextDto | null 
     '  </repo_context>',
   ].join('\n');
 }
+
+export interface MethodologyDirectiveRenderDto {
+  archetype: string;
+  phase: string;
+  sourceOrder: string[];
+  firstMove?: string;
+  phaseRule?: string;
+  dodRule?: string;
+  reflexNote?: string;
+  compact?: boolean;
+}
+
+/**
+ * Layer-1 wire-boundary serializer for Cognitive Methodology directives placed inside <user_request><directives>.
+ * Keeps <system> 100% byte-stable (Invariant #1) and isolates XML serialization outside src/core/ (Invariant #6).
+ */
+export function renderMethodologyDirectiveXml(
+  dto: MethodologyDirectiveRenderDto | null | undefined
+): string {
+  if (!dto || !dto.archetype || !dto.phase) return '';
+  const ladder = Array.isArray(dto.sourceOrder) && dto.sourceOrder.length > 0
+    ? dto.sourceOrder.join('>')
+    : 'L1';
+  const modeAttr = dto.compact ? ' mode="delta"' : '';
+  const lines = [
+    `    <methodology archetype="${escapeXml(dto.archetype)}" phase="${escapeXml(dto.phase)}" ladder="${escapeXml(ladder)}"${modeAttr}>`,
+  ];
+  if (dto.firstMove) {
+    lines.push(`      <first_move>${escapeXml(dto.firstMove)}</first_move>`);
+  }
+  if (dto.phaseRule) {
+    lines.push(`      <phase_rule>${escapeXml(dto.phaseRule)}</phase_rule>`);
+  }
+  if (dto.dodRule) {
+    lines.push(`      <dod>${escapeXml(dto.dodRule)}</dod>`);
+  }
+  if (dto.reflexNote) {
+    lines.push(`      <reflex>${escapeXml(dto.reflexNote)}</reflex>`);
+  }
+  lines.push('    </methodology>');
+  return lines.join('\n');
+}

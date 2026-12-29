@@ -1,0 +1,129 @@
+{
+  "version": "1.0.0",
+  "precedenceLadder": [
+    {
+      "level": "L0",
+      "name": "zero_tool_fast_path",
+      "rule": "Answer directly for general knowledge, pure logic, or editing provided text (0 tool calls)."
+    },
+    {
+      "level": "L1",
+      "name": "local_primary_source",
+      "rule": "Read local files, code, config, git, and SQLite primary truth before guessing or searching the web."
+    },
+    {
+      "level": "L2",
+      "name": "memory_and_domain",
+      "rule": "Consult profile-memory and domain-library for preferences, past decisions, and failure lessons."
+    },
+    {
+      "level": "L3",
+      "name": "skills_and_mcp",
+      "rule": "Load matching SKILL.md or MCP procedures for specialized workflows before mutating state."
+    },
+    {
+      "level": "L4",
+      "name": "external_web",
+      "rule": "Search web only for external or current facts and verify primary documentation, not snippets."
+    },
+    {
+      "level": "L5",
+      "name": "user_clarification",
+      "rule": "Ask the user minimally with concrete options only when ambiguous, irreversible, or blocked."
+    }
+  ],
+  "archetypes": {
+    "direct": {
+      "priority": 1,
+      "sourceOrder": ["L0"],
+      "phases": ["DIRECT_ANSWER"],
+      "requiresVerification": false,
+      "maxGateRejects": 0,
+      "firstMove": "Answer directly without unnecessary tool calls.",
+      "dodRule": "Provide a clear, accurate response."
+    },
+    "investigate": {
+      "priority": 2,
+      "sourceOrder": ["L1", "L2", "L4"],
+      "phases": ["GROUND", "DELIVER"],
+      "requiresVerification": false,
+      "maxGateRejects": 1,
+      "firstMove": "Gather L1 local primary sources in parallel before synthesizing.",
+      "dodRule": "Cite verified files, tool outputs, or primary URLs."
+    },
+    "design": {
+      "priority": 3,
+      "sourceOrder": ["L1", "L2", "L4"],
+      "phases": ["GROUND", "HYPOTHESIZE", "DELIVER"],
+      "requiresVerification": false,
+      "maxGateRejects": 1,
+      "firstMove": "Ground constraints in L1 code/docs and L2 decisions first.",
+      "dodRule": "Compare options, trade-offs, and failure conditions."
+    },
+    "refactor": {
+      "priority": 4,
+      "sourceOrder": ["L1", "L2", "L3"],
+      "phases": ["GROUND", "HYPOTHESIZE", "ACT", "VERIFY", "DELIVER"],
+      "requiresVerification": true,
+      "maxGateRejects": 1,
+      "firstMove": "Lock baseline and map dependencies (L1) before editing.",
+      "dodRule": "Preserve invariants and run verification checks after edits."
+    },
+    "implement": {
+      "priority": 5,
+      "sourceOrder": ["L1", "L2", "L3", "L4"],
+      "phases": ["GROUND", "HYPOTHESIZE", "ACT", "VERIFY", "DELIVER"],
+      "requiresVerification": true,
+      "maxGateRejects": 1,
+      "firstMove": "Inspect contracts and boundaries (L1-L3) before writing code.",
+      "dodRule": "Run tests, typecheck, or build after mutating files."
+    },
+    "debug": {
+      "priority": 6,
+      "sourceOrder": ["L1", "L2", "L4"],
+      "phases": ["GROUND", "HYPOTHESIZE", "ACT", "VERIFY", "DELIVER"],
+      "requiresVerification": true,
+      "maxGateRejects": 1,
+      "firstMove": "Read failing logs and L1 code first; consult L2 lessons if stuck.",
+      "dodRule": "Reproduce/isolate root cause, apply minimal patch, and verify."
+    }
+  },
+  "templateArchetypeMap": {
+    "make-plan": "design",
+    "review": "investigate"
+  },
+  "evidence": {
+    "mutatingTools": {
+      "editor": ["*"],
+      "file": [
+        "write",
+        "append",
+        "delete",
+        "remove",
+        "move",
+        "rename",
+        "copy",
+        "replace",
+        "mkdir",
+        "unlink",
+        "save"
+      ],
+      "git": ["commit", "checkout", "reset", "merge", "push", "apply"],
+      "self": ["applySettingAsync"],
+      "cron": ["create", "delete", "update"]
+    },
+    "docOnlyExtensions": [".md", ".txt", ".rst"],
+    "readbackVerifyTools": {
+      "file": ["read"],
+      "git": ["diff", "status"]
+    }
+  },
+  "closedLoop": {
+    "elevatedFatigueLevel": "elevated",
+    "pivotFatigueLevel": "fatigued",
+    "escalateFatigueLevel": "critical",
+    "domainRecallOnRepeatedErrorCount": 2,
+    "maxPivotsPerTurn": 2,
+    "highPressureParallelCap": 2
+  }
+}

@@ -94,9 +94,50 @@ export const INITIAL_CONVERSATIONAL_PATTERNS: RegExp[] = [
   /^(설명해줘|이란\s*\?|뜻이\s*뭐야|what\s*is|explain)/i,
 ];
 
+export const INITIAL_METHODOLOGY_ARCHETYPE_SEEDS: Record<string, string[]> = {
+  debug: [
+    '에러', '오류', '버그', '실패', '크래시', '안돼', '고쳐', '안됨', '죽음', '예외',
+    'error', 'bug', 'fix', 'crash', 'fail', 'failing', 'broken', 'traceback', 'exception', 'stack trace', 'exit code',
+  ],
+  implement: [
+    '구현', '추가', '만들', '생성', '신규', '엔드포인트', '기능 추가', '개발해',
+    'implement', 'add feature', 'create', 'build', 'endpoint', 'scaffold',
+  ],
+  refactor: [
+    '리팩토링', '분리', '정리', '다이어트', '추출', '모듈화', '개선', '중복 제거',
+    'refactor', 'extract', 'split', 'decompose', 'clean up', 'modularize', 'deduplicate',
+  ],
+  design: [
+    '설계', '아키텍처', '플랜', '방안', '비교', '트레이드오프', '전략', '검토', '기획',
+    'design', 'architecture', 'plan', 'trade-off', 'tradeoff', 'rfc', 'proposal', 'strategy',
+  ],
+  investigate: [
+    '조사', '분석', '확인', '찾아', '어디', '점검', '감사', '상태', '파악', '왜',
+    'analyze', 'inspect', 'audit', 'check', 'investigate', 'trace', 'diagnose', 'status',
+  ],
+  direct: [
+    '번역', '요약', '다듬어', '맞춤법', '계산',
+    'translate', 'summarize', 'proofread', 'rephrase',
+  ],
+};
+
+export const INITIAL_METHODOLOGY_VERIFICATION_SEEDS: Record<string, string[]> = {
+  verify_command: [
+    'test', 'vitest', 'jest', 'pytest', 'mocha', 'ava', 'go test', 'cargo test', 'node --test',
+    'typecheck', 'tsc', 'build', 'compile', 'lint', 'eslint', 'biome', 'check', 'verify',
+    'git diff', 'git status',
+  ],
+  honest_unverified: [
+    '검증하지 못', '미검증', '실행할 수 없', '실행 불가', '직접 실행', '로컬에서 실행',
+    'not verified', 'unverified', 'could not run', 'unable to run', 'sandbox restriction', 'run locally',
+  ],
+};
+
 export const INITIAL_INTENT_SEEDS: Record<string, Record<string, string[]>> = {
   skill: INITIAL_SKILL_SEEDS,
   domain: INITIAL_DOMAIN_SEEDS,
   specialized_model: INITIAL_SPECIALIZED_MODEL_SEEDS,
   conversational: INITIAL_CONVERSATIONAL_SEEDS,
+  methodology_archetype: INITIAL_METHODOLOGY_ARCHETYPE_SEEDS,
+  methodology_verification: INITIAL_METHODOLOGY_VERIFICATION_SEEDS,
 };
