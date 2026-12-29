@@ -8,6 +8,7 @@
 //   5. Plugin scaffold/load/inspect/unload + PathGuard, ShellGuard & SelfBoundaryGuard Tier-0 invariants
 //   6. Layer-5 BrainRuntime services & Layer-0 RunnerFacade wiring invariants
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import http from 'http';

@@ -1,6 +1,7 @@
 // tests/test_data_and_proactive_sensor.ts
 // Data & Log Management, Safe Proactive Sensor & CLI Integration Test
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

@@ -1,6 +1,7 @@
 // scripts/test_hermes_e2e.js
 // Comprehensive End-to-End (E2E) Real Execution Test Suite for Brain & Hermes Agent Architecture
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

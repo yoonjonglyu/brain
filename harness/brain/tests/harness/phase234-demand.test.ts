@@ -1,6 +1,7 @@
 // tests/harness/phase234-demand.test.ts
 // Phase 2-4 Verification: Thread Session, Progress Streamer, Attachments, RBAC, AuditLogger, MCP Client, Webhooks & Recipes
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import crypto from 'crypto';
 import fs from 'fs';

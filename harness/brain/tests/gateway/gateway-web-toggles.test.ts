@@ -1,4 +1,5 @@
 // tests/gateway/gateway-web-toggles.test.ts
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import { Readable } from 'stream';
 import { test } from 'node:test';

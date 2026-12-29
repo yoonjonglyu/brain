@@ -1,6 +1,7 @@
 // tests/test_cron_and_assistant_tools.ts
 // 24/7 Autonomous Secretary, Cronjob Engine & Agent Tools Integration Test
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

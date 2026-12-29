@@ -1,6 +1,7 @@
 // tests/server/agent-backend.test.ts
 // Hermetic Integration Test Suite for Production AI Agent Backend Subsystem
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

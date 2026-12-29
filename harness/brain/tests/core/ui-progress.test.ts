@@ -1,6 +1,7 @@
 // scripts/test_ui_progress.js
 // Verification: UI real-time spinner behavior and engine/runner onProgress event delivery test
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import ui from '../../src/cli/ui.js';
 import runner from '../../src/core/engine/runner.js';

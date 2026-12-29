@@ -1,6 +1,7 @@
 // tests/harness/cron-hardening.test.ts
 // Verifies Non-Hardcoded Cron Fixes: DOM/DOW OR, IANA Timezones, Slash Parser, Hybrid Script, Crash Recovery & Delivery
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import os from 'os';

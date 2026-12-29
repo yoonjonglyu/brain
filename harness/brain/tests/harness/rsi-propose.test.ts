@@ -2,6 +2,7 @@
 // Verifies RSI-2 Isolated Operating Room: RsiProposalEngine, WorktreeManager isolation,
 // Anti-Gaming diff audit, Verification gates, Cooldown enforcement, RsiProposalStore, and /rsi commands.
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import os from 'os';

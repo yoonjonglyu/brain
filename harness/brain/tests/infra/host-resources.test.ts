@@ -208,18 +208,21 @@ async function runTests() {
   // 6. /desktop resources, /desktop status & /help desktop CLI output
   {
     const resCmd = await desktopHandler.execute(['resources'], { session: { sessionId: 'test-cli' } } as any);
+    assert.ok(resCmd);
     assert.strictEqual(resCmd.handled, true);
     assert.ok(resCmd.output.includes('Host System Resources'));
     assert.ok(resCmd.output.includes('**CPU:**'));
     assert.ok(resCmd.output.includes('**RAM:**'));
 
     const statusCmd = await desktopHandler.execute(['status'], { session: { sessionId: 'test-cli' } } as any);
+    assert.ok(statusCmd);
     assert.strictEqual(statusCmd.handled, true);
     assert.ok(statusCmd.output.includes('**Resources:**'));
     assert.ok(statusCmd.output.includes('/desktop resources'));
     assert.ok(statusCmd.output.includes('/desktop help'));
 
     const deskHelp = await desktopHandler.execute(['help'], { session: { sessionId: 'test-cli' } } as any);
+    assert.ok(deskHelp);
     assert.strictEqual(deskHelp.handled, true);
     assert.ok(deskHelp.output.includes('/desktop resources'));
     assert.ok(deskHelp.output.includes('Top 5'));
@@ -230,15 +233,18 @@ async function runTests() {
       commandRegistry.register(desktopHandler);
     }
     const globalHelp = await helpHandler.execute([], { session: { sessionId: 'test-cli' } } as any);
+    assert.ok(globalHelp);
     assert.ok(globalHelp.output.includes('/desktop [status|resources|'));
 
     const delegatedHelp = await helpHandler.execute(['desktop'], { session: { sessionId: 'test-cli' } } as any);
+    assert.ok(delegatedHelp);
     assert.strictEqual(delegatedHelp.handled, true);
     assert.ok(delegatedHelp.output.includes('/desktop resources'));
 
     const statusOut = await statusHandler.execute([], {
       session: { sessionId: 'test-cli', profile: { profileId: 'developer' }, history: [], context: {} },
     } as any);
+    assert.ok(statusOut);
     assert.ok(statusOut.output.includes('Host Telemetry:'));
     assert.ok(statusOut.output.includes('CPU'));
     assert.ok(statusOut.output.includes('RAM'));

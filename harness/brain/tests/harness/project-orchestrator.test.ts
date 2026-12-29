@@ -1,6 +1,7 @@
 // scripts/test_project_orchestrator.js
 // Test suite for Blender Skill and Autonomous Project Orchestrator
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

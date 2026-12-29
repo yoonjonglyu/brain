@@ -1,6 +1,7 @@
 // tests/harness/dolls-core.test.ts
 // Verifies Doll-1 Core: Zero Core Coupling, Intensity-Aware IdentityCompiler (<=280 tok), DollStore WAL & /doll CLI
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import os from 'os';

@@ -8,6 +8,7 @@
 // 6. Task Archiving (executions.jsonl rollover)
 // 7. CLI /cron pause & resume commands
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

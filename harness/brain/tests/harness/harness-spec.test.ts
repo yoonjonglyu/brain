@@ -1,6 +1,7 @@
 // tests/harness/harness-spec.test.ts
 // Automated verification suite for Google Research Harness² Architecture in Brain
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';

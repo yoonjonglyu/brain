@@ -1,6 +1,7 @@
 // tests/core/phase1-demand.test.ts
 // Phase 1 Verification: CostLedger + /budget + AnthropicProvider + Ollama Auto-Detect + Checkpoint Diff
 
+import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
