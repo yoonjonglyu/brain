@@ -12,6 +12,7 @@ export function connectWorldStream({
   modsPanel,
   modPlayHud,
   coopGameHud,
+  projectionToggle,
   getCollabHub,
 }) {
   const es = new EventSource('/api/world/stream');
@@ -143,8 +144,15 @@ export function connectWorldStream({
   });
 
   es.addEventListener('mod_registry', () => {
-    if (state.activeTab === 'mods') modsPanel.refresh().catch(() => {});
+    if (state.activeTab === 'mods' || state.activeShell === 'lab') modsPanel.refresh().catch(() => {});
     modPlayHud.refresh().catch(() => {});
+  });
+
+  es.addEventListener('projection_settings', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      projectionToggle?.applyStatus?.(data);
+    } catch {}
   });
 
   es.addEventListener('mod_runtime', (ev) => {

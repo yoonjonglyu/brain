@@ -461,16 +461,16 @@ export function createBroadcastBoothController({
         if (mirrorActive) { setMirrorMode(false); return; }
       }
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (ev.key >= '1' && ev.key <= '5' && getActiveTab() === 'sanctuary') {
+      if (ev.key >= '1' && ev.key <= '5' && (getActiveTab() === 'play' || getActiveTab() === 'sanctuary')) {
         const preset = CAM_SHORTCUTS[Number(ev.key) - 1];
         setActiveCamPreset(preset);
         document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === preset));
         getStage()?.setCameraPreset?.(preset);
         updateCameraHud();
-      } else if ((ev.key === 'r' || ev.key === 'R') && getActiveTab() === 'sanctuary') {
+      } else if ((ev.key === 'r' || ev.key === 'R') && (getActiveTab() === 'play' || getActiveTab() === 'sanctuary')) {
         if (document.body.dataset.photoMode !== 'true') setRadialWheel(radialWheelEl?.hidden !== false);
       } else if (ev.key === 'p' || ev.key === 'P') {
-        if (getActiveTab() === 'sanctuary') setPhotoMode(document.body.dataset.photoMode !== 'true');
+        if (getActiveTab() === 'play' || getActiveTab() === 'sanctuary') setPhotoMode(document.body.dataset.photoMode !== 'true');
       } else if (ev.key === 'h' || ev.key === 'H') {
         document.getElementById('btn-hideout-huddle')?.click();
       } else if (ev.key === 'm' || ev.key === 'M') {

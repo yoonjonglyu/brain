@@ -21,6 +21,7 @@ export function createStageController({
   refreshBrief,
   renderTopHud,
   getApplyAvatarToStage,
+  onToggleRendererShell = null,
 }) {
   let fpsTimerId = null;
   let atmosphereIdx = 0;
@@ -437,6 +438,10 @@ export function createStageController({
     });
 
     document.getElementById('btn-toggle-render')?.addEventListener('click', async () => {
+      if (typeof onToggleRendererShell === 'function') {
+        onToggleRendererShell();
+        return;
+      }
       state.preferredRenderer = state.preferredRenderer === '3d' ? '2d' : '3d';
       await ensureStageInitialized();
     });
@@ -463,7 +468,7 @@ export function createStageController({
 
     document.getElementById('proximity-prompt')?.addEventListener('click', triggerProximityInteraction);
     window.addEventListener('keydown', (ev) => {
-      if (ev.code !== 'KeyE' || state.activeTab !== 'sanctuary') return;
+      if (ev.code !== 'KeyE' || !((state.activeShell === 'play' || state.activeTab === 'sanctuary') && state.stage?.mode === '3d')) return;
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
       if (state.currentProximity) {

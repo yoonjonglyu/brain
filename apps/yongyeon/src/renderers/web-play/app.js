@@ -1,5 +1,5 @@
 // apps/yongyeon/src/renderers/web-play/app.js
-// Slim 3-tab orchestrator uniting the Proactive Feed, 3D Ink-Wash Sansa Stage, Make/World-Model Lab, and UI controllers.
+// 4-Shell orchestrator (Play / Work / Live / Lab & Mods) uniting Yongyeon UI controllers.
 
 import { createSanctuarySoundscape } from './soundscape.js';
 import { t, getLang, applyI18n, toggleLang } from './i18n.js';
@@ -12,7 +12,10 @@ import { createFeedPanelController } from './ui/feed-panel.js';
 import { createHideoutPanelController } from './ui/hideout-panel.js';
 import { createChatVoiceController } from './ui/chat-voice-controller.js';
 import { createAvatarController } from './ui/avatar-controller.js';
-import { createMetaverseHudController } from './ui/metaverse-hud.js';
+import { createProgressionHudController } from './play/progression-hud.js';
+import { createFocusWhiteboardController } from './work/focus-whiteboard.js';
+import { createShellRouter } from './shells/shell-router.js';
+import { createProjectionToggleController } from './shells/projection-toggle.js';
 import { createBroadcastBoothController } from './ui/broadcast-booth.js';
 import { createZoneDrawerController } from './ui/zone-drawer.js';
 import { createOfficePopoversController } from './ui/office-popovers.js';
@@ -27,7 +30,10 @@ let feedPanel = null;
 let hideoutPanel = null;
 let chatVoice = null;
 let avatarCtrl = null;
-let metaverseHud = null;
+let progressionHud = null;
+let focusWhiteboard = null;
+let shellRouter = null;
+let projectionToggle = null;
 let broadcastBooth = null;
 let zoneDrawer = null;
 let officePopovers = null;
@@ -91,30 +97,8 @@ const modPlayHud = createModPlayHudController({
   },
 });
 
-function switchTab(tabId) {
-  state.activeTab = tabId;
-  document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
-  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tabId}`));
-  if (tabId === 'sanctuary') {
-    stageCtrl.ensureStageInitialized().then(() => {
-      requestAnimationFrame(() => {
-        state.stage?.resize();
-        state.stage?.update(state.world);
-      });
-    });
-  } else if (tabId === 'live') {
-    const iframe = document.getElementById('live-studio-iframe');
-    if (iframe && iframe.getAttribute('src') === 'about:blank' && iframe.dataset.src) {
-      iframe.setAttribute('src', iframe.dataset.src);
-    }
-  } else if (tabId === 'mods') {
-    modsPanel.init();
-    modsPanel.refresh().catch(() => {});
-  }
-  if (tabId !== 'live') {
-    const iframe = document.getElementById('live-studio-iframe');
-    if (iframe && iframe.getAttribute('src') !== 'about:blank') iframe.setAttribute('src', 'about:blank');
-  }
+function switchTab(tabId, opts) {
+  shellRouter?.switchTab(tabId, opts);
 }
 
 function applyWorld(nextWorld, nextBridge, { force = false } = {}) {
@@ -159,6 +143,14 @@ stageCtrl = createStageController({
   refreshBrief: () => feedPanel.refreshBrief(),
   renderTopHud: () => feedPanel.renderTopHud(),
   getApplyAvatarToStage: () => avatarCtrl?.applyAvatarToStage,
+  onToggleRendererShell: () => shellRouter?.switchTab(state.activeShell === 'play' ? 'work' : 'play'),
+});
+projectionToggle = createProjectionToggleController({
+  api, t, showSpeech,
+});
+shellRouter = createShellRouter({
+  state, stageCtrl, modsPanel,
+  onProjectionRefresh: () => { void projectionToggle.refresh(); },
 });
 feedPanel = createFeedPanelController({
   state, api, escapeHtml, t, getLang, soundscape, showSpeech, applyWorld, switchTab,
@@ -172,7 +164,7 @@ hideoutPanel = createHideoutPanelController({
   updateCameraHud: () => stageCtrl.updateCameraHud(),
   syncAgentVrmsToStage: () => stageCtrl.syncAgentVrmsToStage(),
   setChatTarget: (id) => chatVoice.setChatTarget(id),
-  getMetaverseHud: () => metaverseHud,
+  getMetaverseHud: () => hudCompat,
 });
 chatVoice = createChatVoiceController({
   state, api, escapeHtml, getLang, showSpeech, applyWorld, switchTab,
@@ -185,16 +177,28 @@ avatarCtrl = createAvatarController({
   renderOnboardingCard: () => feedPanel.renderOnboardingCard(),
   ensureStageInitialized: () => stageCtrl.ensureStageInitialized(),
 });
-metaverseHud = createMetaverseHudController({
-  api, escapeHtml, t, getLang, showSpeech, soundscape,
+progressionHud = createProgressionHudController({
+  api, escapeHtml, t, getLang, soundscape,
   getWorld: () => state.world,
   getStage: () => state.stage,
   triggerEmote: (em, txt) => stageCtrl.triggerEmote(em, txt),
   renderSpiritsRail: () => hideoutPanel.renderSpiritsRail(),
   onOpenAuroraFilter: () => broadcastBooth?.openAuroraFilter(),
 });
+focusWhiteboard = createFocusWhiteboardController({
+  api, escapeHtml, t, showSpeech, soundscape,
+  getWorld: () => state.world,
+  getStage: () => state.stage,
+  triggerEmote: (em, txt) => stageCtrl.triggerEmote(em, txt),
+  onFocusSessionComplete: ({ reward }) => progressionHud.recordFocusSession({ reward }),
+});
+const hudCompat = {
+  ...progressionHud,
+  closePopoversIfOpen: () => focusWhiteboard.closeIfOpen() || progressionHud.closeIfOpen(),
+};
 broadcastBooth = createBroadcastBoothController({
-  api, escapeHtml, t, getLang, showSpeech, soundscape, metaverseHud,
+  api, escapeHtml, t, getLang, showSpeech, soundscape,
+  metaverseHud: hudCompat,
   getWorld: () => state.world,
   getStage: () => state.stage,
   getActiveTab: () => state.activeTab,
@@ -228,20 +232,21 @@ collabHub = createCollabHubController({
 });
 
 async function boot() {
-  document.querySelectorAll('.nav-tab').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-  });
-
   stageCtrl.mount();
   feedPanel.mount();
   hideoutPanel.mount();
   chatVoice.mount();
   avatarCtrl.mount();
-  metaverseHud.mount();
+  progressionHud.mount();
+  focusWhiteboard.mount();
+  shellRouter.mount();
+  projectionToggle.mount();
   broadcastBooth.mount();
   zoneDrawer.mount();
   officePopovers.mount();
   collabHub.mount();
+
+  projectionToggle.refresh().catch(() => {});
 
   const [st, br, rt, av] = await Promise.all([
     api('/api/world/state'),
@@ -254,18 +259,13 @@ async function boot() {
   if (br?.ok) { state.briefData = br.brief; state.setupData = br.setup; }
   if (st?.ok) applyWorld(st.world, st.bridge);
   if (state.briefData) feedPanel.renderBrief();
-  if (state.activeTab === 'sanctuary') {
-    stageCtrl.ensureStageInitialized().then(() => {
-      requestAnimationFrame(() => {
-        state.stage?.resize?.();
-        state.stage?.update?.(state.world);
-      });
-    });
-  }
+
+  shellRouter.restoreInitialShell();
 
   connectWorldStream({
     state, soundscape, applyWorld, avatarCtrl, stageCtrl,
     hideoutPanel, chatVoice, modsPanel, modPlayHud, coopGameHud,
+    projectionToggle,
     getCollabHub: () => collabHub,
   });
   void chatVoice.refreshUnifiedAgents();
@@ -295,6 +295,7 @@ async function boot() {
     stageCtrl.updateCameraHud();
     feedPanel.renderBrief();
     feedPanel.renderOnboardingCard();
+    void projectionToggle.refresh();
   });
   window.addEventListener('beforeunload', () => soundscape.dispose());
 }

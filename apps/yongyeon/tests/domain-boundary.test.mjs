@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createDomainEventBus } from '../src/core/event-bus.js';
 import { createAvatarPresetProvider } from '../src/core/avatar-preset-provider.js';
 import { createYongyeonServer } from '../src/server/http-server.js';
+import { SHELL_STORAGE_KEY, normalizeShellId, loadSavedShell, saveShell } from '../src/renderers/web-play/shells/shell-router.js';
 
 const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = path.resolve(TESTS_DIR, '..', 'src');
@@ -83,6 +84,14 @@ test('static architecture guard: zero Play<->Work cross-imports, Core leaks, cyc
       }
       if (isCore && (tRel.startsWith('domains/') || tRel.startsWith('adapters/'))) {
         violations.push(`core->domain/adapter forbidden import: ${rel} -> ${tRel}`);
+      }
+      const isUiPlay = rel.startsWith('renderers/web-play/play/');
+      const isUiWork = rel.startsWith('renderers/web-play/work/');
+      if (isUiPlay && tRel.startsWith('renderers/web-play/work/')) {
+        violations.push(`ui play->work forbidden import: ${rel} -> ${tRel}`);
+      }
+      if (isUiWork && tRel.startsWith('renderers/web-play/play/')) {
+        violations.push(`ui work->play forbidden import: ${rel} -> ${tRel}`);
       }
     }
     adj.set(abs, deps);
@@ -189,6 +198,30 @@ test('AvatarPresetProvider resolves read-only visual metadata in priority order'
   assert.deepEqual(presets.map((p) => p.id), ['claude', 'grok', 'moon:spirit']);
 });
 
+test('shell-router normalizes legacy/domain tab IDs and persists active shell', () => {
+  assert.deepEqual(normalizeShellId('sanctuary'), { shell: 'play', subview: null });
+  assert.deepEqual(normalizeShellId('play'), { shell: 'play', subview: null });
+  assert.deepEqual(normalizeShellId('office'), { shell: 'work', subview: 'office' });
+  assert.deepEqual(normalizeShellId('work'), { shell: 'work', subview: 'office' });
+  assert.deepEqual(normalizeShellId('feed'), { shell: 'work', subview: 'feed' });
+  assert.deepEqual(normalizeShellId('live'), { shell: 'live', subview: null });
+  assert.deepEqual(normalizeShellId('make'), { shell: 'lab', subview: 'lab' });
+  assert.deepEqual(normalizeShellId('mods'), { shell: 'lab', subview: 'mods' });
+  assert.deepEqual(normalizeShellId('unknown-tab'), { shell: 'play', subview: null });
+
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+  assert.equal(loadSavedShell(storage), 'play');
+  for (const s of ['work', 'live', 'lab', 'play']) {
+    assert.equal(saveShell(s, storage), s);
+    assert.equal(mem.get(SHELL_STORAGE_KEY), s);
+    assert.equal(loadSavedShell(storage), s);
+  }
+});
+
 async function openSseStream(url) {
   const controller = new AbortController();
   const res = await fetch(url, { signal: controller.signal });
@@ -259,7 +292,32 @@ test('E2E: /api/play/*, /api/work/*, Work->Play projector ON/OFF persistence, an
   let playStream = null;
   let workStream = null;
   try {
-    // 1. Seed hideout bots via new /api/work/hideout/seed
+    // 1. Verify Phase 0C 4-Shell HTML hooks and modular shell/play/work assets
+    const indexHtml = await (await fetch(`${baseUrl}/`)).text();
+    for (const marker of [
+      'data-shell="play"',
+      'data-shell="work"',
+      'data-shell="live"',
+      'data-shell="lab"',
+      'id="work-subnav-bar"',
+      'id="lab-subnav-bar"',
+      'id="projection-settings-card"',
+      'id="btn-toggle-work-projection"',
+    ]) {
+      assert.ok(indexHtml.includes(marker), `Missing Phase 0C HTML marker: ${marker}`);
+    }
+    for (const asset of [
+      '/shells/shell-router.js',
+      '/shells/projection-toggle.js',
+      '/play/progression-hud.js',
+      '/work/focus-whiteboard.js',
+    ]) {
+      const assetRes = await fetch(`${baseUrl}${asset}`);
+      assert.equal(assetRes.status, 200, `${asset} should return 200`);
+      assert.match(assetRes.headers.get('content-type') || '', /text\/javascript/);
+    }
+
+    // 2. Seed hideout bots via new /api/work/hideout/seed
     const seedRes = await postJson('/api/work/hideout/seed', {});
     assert.equal(seedRes.status, 200);
 

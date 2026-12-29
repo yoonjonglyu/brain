@@ -102,7 +102,7 @@ export function createFeedPanelController({
             }
           } else {
             state.preferredRenderer = '2d';
-            switchTab('sanctuary');
+            switchTab('work');
             await ensureStageInitialized();
           }
         },
@@ -200,7 +200,7 @@ export function createFeedPanelController({
       jumpBtn.className = 'btn btn-sm btn-primary';
       jumpBtn.textContent = '용연에서 Aria 만나기 →';
       jumpBtn.onclick = async () => {
-        switchTab('sanctuary');
+        switchTab('play');
         await ensureStageInitialized();
         state.activeCamPreset = 'walk';
         document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));

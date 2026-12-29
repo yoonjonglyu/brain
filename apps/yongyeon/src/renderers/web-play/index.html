@@ -27,11 +27,10 @@
       </div>
 
       <nav class="primary-tabs" aria-label="주 탐색">
-        <button class="nav-tab active" data-tab="sanctuary" data-i18n="tab.sanctuary">용연 월드 · 협업</button>
-        <button class="nav-tab" data-tab="live" data-i18n="tab.live">🎙️ 아리아 라이브</button>
-        <button class="nav-tab" data-tab="feed" data-i18n="tab.feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
-        <button class="nav-tab" data-tab="make" data-i18n="tab.make">만들기 · 예측</button>
-        <button class="nav-tab" data-tab="mods" data-i18n="tab.mods">🧩 모드</button>
+        <button class="nav-tab active" data-tab="play" data-shell="play" data-i18n="shell.play">🌿 용연 월드</button>
+        <button class="nav-tab" data-tab="work" data-shell="work"><span data-i18n="shell.work">🏢 작업 스튜디오</span> <span class="nav-badge" id="badge-pending" hidden>0</span></button>
+        <button class="nav-tab" data-tab="live" data-shell="live" data-i18n="shell.live">🎙️ 아리아 라이브</button>
+        <button class="nav-tab" data-tab="lab" data-shell="lab" data-i18n="shell.lab">🧭 실험실 · 모드</button>
       </nav>
 
       <div class="hud-actions">
@@ -44,6 +43,14 @@
     </header>
 
     <main class="main-container">
+      <div class="shell-subnav" id="work-subnav-bar" hidden role="tablist" aria-label="Work subviews">
+        <button type="button" class="shell-subnav-btn active" data-work-subview="office" role="tab" aria-selected="true" data-i18n="shell.workOffice">🏢 2D 오피스 · 협업</button>
+        <button type="button" class="shell-subnav-btn" data-work-subview="feed" role="tab" aria-selected="false" data-i18n="shell.workFeed">📋 동행 피드 · 승인</button>
+      </div>
+      <div class="shell-subnav" id="lab-subnav-bar" hidden role="tablist" aria-label="Lab and Mods subviews">
+        <button type="button" class="shell-subnav-btn active" data-lab-subview="lab" role="tab" aria-selected="true" data-i18n="shell.labWorld">🧪 월드모델 · 설정</button>
+        <button type="button" class="shell-subnav-btn" data-lab-subview="mods" role="tab" aria-selected="false" data-i18n="shell.labMods">🧩 모드 (.yymod)</button>
+      </div>
       <!-- TAB 3: Proactive Companion Feed -->
       <section class="view" id="view-feed">
         <div class="feed-column">
@@ -348,6 +355,21 @@
       <!-- TAB 3: Make / Setup Mirror / Routines / What-if Lab -->
       <section class="view" id="view-make">
         <div class="make-grid">
+          <article class="card make-wide" id="projection-settings-card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow" data-i18n="projection.eyebrow">Work → Play 투영 브리지</p>
+                <h3 data-i18n="projection.title">작업 → 월드 자동 투영</h3>
+                <p class="doll-archetype" data-i18n="projection.desc">실제 작업·협업·핸드오버 이벤트를 3D 신사 모션과 청옥 보상으로 투영합니다. 끄면 순수 업무 모드로 독립 동작합니다.</p>
+              </div>
+              <div class="sim-bar" style="align-items:center;">
+                <span class="status-badge badge-ready" id="projection-status-badge" data-i18n="projection.on">투영 켜짐</span>
+                <span class="mini-chip" id="projection-stats">투영 0회 · 생략 0회</span>
+                <button type="button" class="btn btn-sm" id="btn-toggle-work-projection" aria-pressed="true" data-i18n="projection.btnDisable">투영 끄기 (순수 업무)</button>
+              </div>
+            </div>
+          </article>
+
           <article class="card setup-card">
             <div class="card-head">
               <div>

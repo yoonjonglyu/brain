@@ -570,3 +570,49 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
 .event-item { font-size: 11.5px; padding: 6px 9px; border-radius: 8px; background: var(--surface-soft); border-left: 3px solid var(--celadon); }
 
 .dock-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ── 4-Shell Subnav & Domain HUD Decluttering (Phase 0C) ─────── */
+.shell-subnav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.shell-subnav[hidden] { display: none; }
+.shell-subnav-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.shell-subnav-btn:hover { color: var(--ink); border-color: color-mix(in srgb, var(--celadon) 45%, var(--border)); }
+.shell-subnav-btn.active {
+  background: var(--celadon-soft);
+  color: var(--celadon);
+  border-color: color-mix(in srgb, var(--celadon) 45%, transparent);
+  font-weight: 600;
+}
+
+#view-sanctuary[data-active-shell="play"] #office-2d-bar,
+#view-sanctuary[data-active-shell="play"] #btn-collab-hub,
+#view-sanctuary[data-active-shell="play"] #btn-whiteboard-toggle,
+#view-sanctuary[data-active-shell="play"] #btn-cowork-toggle { display: none; }
+
+#view-sanctuary[data-active-shell="work"] #cam-pills,
+#view-sanctuary[data-active-shell="work"] #btn-coop-games,
+#view-sanctuary[data-active-shell="work"] #btn-atmosphere-cycle,
+#view-sanctuary[data-active-shell="work"] #btn-rewards-toggle,
+#view-sanctuary[data-active-shell="work"] #btn-radial-wheel,
+#view-sanctuary[data-active-shell="work"] #btn-mirror-mode,
+#view-sanctuary[data-active-shell="work"] #btn-photo-mode,
+#view-sanctuary[data-active-shell="work"] #btn-inworld-broadcast,
+#view-sanctuary[data-active-shell="work"] #btn-game-settings,
+#view-sanctuary[data-active-shell="work"] #btn-orb-hunt { display: none; }
