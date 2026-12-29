@@ -8,6 +8,25 @@ link here, without duplicating this history.
 
 ## Unreleased
 
+### 2026-12-30 — Yongyeon v2 Play/Work Domain Separation (Phase 0–2B) & Modular i18n
+
+Full architectural separation between `Play` (world, sanctuary, mods, games, progression, photo gallery) and `Work` (office, unified `WorkItem` board, DAG, collaboration rooms, company ops, focus sessions) completed across `8626e82`..`90ec520`. The Yongyeon application package version remains 0.1.0.
+
+#### Added
+- Core EventBus (`core.*` / `play.*` / `work.*`), `AvatarPresetProvider`, strict `Play` vs `Work` domain isolation (`tests/domain-boundary.test.mjs`), and one-way `Work → Play` projection adapter (`work-to-play-projector.js`, default ON with toggle).
+- 4-Shell presentation architecture (`Play` / `Work` / `Live` / `Lab & Mods`) with last-tab persistence and scoped SSE channels (`/api/events?scope=all|play|work`).
+- SQLite Play economy (`play_progression`, `play_reward_ledger`, `play_inventory`, `play_codex`) with 4-source idempotent rewards and runtime `GamePlugin` registry (`/api/play/progression*`, `/api/play/games/registry*`).
+- Unified `WorkItem` service/board (`/api/work/items*`, `/api/work/office`) with list/kanban/DAG views and `work_item_receipts` (`ExecutionReceipt` links), plus `AvatarPresetProvider` visuals on 2D Office cards.
+- 6-zone interactive gimmicks with cooldowns and lighting-linked NPC schedule (`sanctuary-life.js`), SQLite-backed photo gallery (`play_photo_gallery`, magic-byte verified PNG/JPEG/WebP, Photo Booth auto-persistence), and declarative `.yymod` v1.1 `game.define` (`entries.games`).
+- Agent Capability Matrix (`/api/work/agents/matrix`), multi-dimensional Audit Timeline SQL filters (`/api/work/audit`), `/mobile` PWA bidirectional handover sync (`/api/events?scope=work`, `/api/work/handovers*`, `work.handover.released`), and DB-persisted Work Whiteboard & Focus Session Report (`work_whiteboard_notes`, `work_focus_sessions`).
+
+#### Changed
+- Pure-JSON 4-namespace i18n catalogs (`shared` / `play` / `work` / `live-mobile`, `en=832, ko=832`, `withI18n=31`, `rawKoOnly=0`) with unified `brain_locale` storage key and automatic `yongyeon_lang` migration.
+- Legacy `localStorage` Play progression and whiteboard sticky notes perform an idempotent one-time migration into SQLite SSOT.
+
+#### Verification
+- `151` JS modules, `0` cycles, `0` Play/Work cross-imports, `124/124` tests passing across `25` Yongyeon suites + `yongyeon-bridge`, `audit:i18n` `0` errors.
+
 ### 2026-12-30 — AI Companions 1.2.0
 
 Application integration at `13da45a`. The Yongyeon application package version

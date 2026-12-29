@@ -32,9 +32,9 @@ Brain structures agent control with explicit state machines and hard boundaries:
 | Pillar | How Brain Does It |
 | :--- | :--- |
 | **Biomimetic Architecture** | Maps deterministic control subsystems 1:1 to human physiology — **Thalamus** (adaptive 3-stage context routing), **Hippocampus** (verified `FactLedger` & vector memory), **Amygdala** (zero-trust hardline guards, context-aware shell policy, outbound egress guard, integrity lockfile, and `manual` / `auto` / `turbo` HITL modes), **Nociception** (multi-turn session fatigue monitor), and **Proprioception** (live CPU%/RAM/Disk/GPU/WAL/latency host telemetry wired into pressure reflexes). |
-| **Two-Zone Complexity & Pure DAG** | Separates **Zone A** (complex orchestration governed by explicit state machines and typed DTOs) from **Zone B** (context-blind, deterministic atomic tools). Across **370** pure TypeScript source files (`0` JS shims): **0** files `>= 1,000` lines, **14** `>= 700` lines, **0** file cycles, and **0** Zone B violations — locked in CI (`tests/core/invariants.test.ts`, **109** core + **9** API + **7** gateway + **2** cockpit + **9** live-control hermetic suites, **30**-scenario baseline-diff Golden Eval). |
+| **Two-Zone Complexity & Pure DAG** | Separates **Zone A** (complex orchestration governed by explicit state machines and typed DTOs) from **Zone B** (context-blind, deterministic atomic tools). Across **383** pure TypeScript source files (`0` JS shims): **0** files `>= 1,000` lines, **14** `>= 700` lines, **0** file cycles, and **0** Zone B violations — locked in CI (`tests/core/invariants.test.ts`, **110** core + **9** API + **7** gateway + **2** cockpit + **9** live-control hermetic suites, **30**-scenario baseline-diff Golden Eval). |
 | **Local-First & Provider-Independent** | All state lives inside `BRAIN_HOME` (`~/.brain`, SQLite WAL). Supports **14 built-in providers** — zero-key local **Ollama** plus Gemini/Gemma 4, OpenRouter, OpenAI, NVIDIA NIM, Anthropic, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, and Perplexity — with vendor catalog sync, enrichment, and rate-limit learning. Includes **Execution Receipts & Live Token Meter** (`/receipt`, `GET /v1/dashboard/receipts`), **Scoped Agent Identity** (`/identity`), **Judgment-First Skills + `AGENTS.md` bridge**, unified cross-channel voice (`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` STT, shared `voice.tts.*` / `voice.channels.*`), modular Web Cockpit Host Resource Monitor (`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`), MCP, and 10 bundled official plugins (including `yongyeon-bridge`). |
-| **Embodied Sanctuary & Collab Hub (Optional)** | Alongside the CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** / **[Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)** (`brain yongyeon`, **129 JS modules · 0 cycles · 105/105 tests**) featuring real-time Multi-Agent Collab Hub (Rooms, Task DAG, SHA-256 Artifact BlackBoard), 14-tool MCP, and declarative multi-zone mods (`moon-garden` v0.2.0, `jade-academy` v1.1.0, `ai-companions`). |
+| **Embodied Sanctuary & Collab Hub (Optional)** | Alongside the CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** / **[Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)** (`brain yongyeon`, **151 JS modules · 0 cycles · Play/Work domain separation · 124/124 tests**) featuring real-time Multi-Agent Collab Hub (Rooms, Task DAG, SHA-256 Artifact BlackBoard), 14-tool MCP, and declarative multi-zone mods (`moon-garden` v0.2.0, `jade-academy` v1.1.0, `ai-companions`). |
 
 ## Architecture at a Glance
 
@@ -114,6 +114,7 @@ brain yongyeon
 ```sh
 pnpm install --frozen-lockfile
 pnpm run typecheck
+pnpm run audit:i18n
 pnpm run test:all
 pnpm run test:apps
 pnpm run test:plugins

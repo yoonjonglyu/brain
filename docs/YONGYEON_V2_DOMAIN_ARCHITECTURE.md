@@ -1,6 +1,6 @@
 # 용연(龍淵 · Yongyeon) v2 도메인 분리 아키텍처 설계서
 
-> **상태:** 설계 확정 (Phase 0 착수 기준 SSOT) · **작성일:** 2026-12-30  
+> **상태:** 구현 완료 (Phase 0 ~ Phase 2B 전 단계 완료 · SSOT) · **작성일:** 2026-12-30  
 > **대상:** `apps/yongyeon` (`Core` · `Play Domain` · `Work Domain` · `.yymod` Mod Platform · `Work → Play` 단방향 투영 브리지)  
 > **빠른 이동:** [전체 문서 허브](README.md) · [기존 아키텍처](YONGYEON_ARCHITECTURE.md) · [버추얼 오피스/컴퍼니](YONGYEON_VIRTUAL_OFFICE.md) · [모드 플랫폼 RFC](YONGYEON_MOD_PLATFORM_RFC.md) · [모듈화 기록](YONGYEON_MODULARIZATION_PLAN.md) · [모듈형 i18n 설계](I18N_ARCHITECTURE.md) · [앱 README](../apps/yongyeon/README.md) · [모드 제작 가이드](../apps/yongyeon/docs/MOD_CREATOR_GUIDE.md)
 

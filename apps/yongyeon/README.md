@@ -93,8 +93,9 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
   - **VRChat식 Radial 액션 휠 (`R` 키 또는 `🎡`)**: 8방향 원형 메뉴에서 `인사`, `집중`, `차`, `축하`, `휴식`(감정 + VRM 모션 클립 동시 재생), `거울`, `포토부스`, `라이브`를 즉석 실행합니다.
   - **인월드 거울 모드 (`🪞`)**: 3D 신사에서 아리아와 정면으로 마주 보는 시점으로 이동해 거울 프레임과 함께 표정·모션·GNM 표정 미러링을 바로 점검합니다.
   - **인터랙티브 포토부스 (`P` 키 또는 `📷`)**: `원본 / 수묵 / 몽환 / 필름 / 네온`(+ 해금형 `✨ 오로라`) 실시간 필터와 퀵 포즈를 적용한 뒤 셔터 플래시와 함께 필터가 반영된 PNG 스냅샷을 저장합니다.
-  - **공동작업 포모도로 & 청옥 보상 루프 (`⏱️` · `💎`)**: `5m / 25m / 50m` 집중 세션(집중 오라 + 아리아 작업 모션), 완주·협업·촬영 보상 **청옥 포인트(`localStorage` 영속)**, 칭호 성장, 6종 해금 상점(벚꽃 꽃잎·별빛 등불·황금 말차·오로라 필터·축포 스타버스트·수호자 칭호), 버튜버 응원 리액션 파티클 레이어를 제공합니다.
-  - **인월드 공간 화이트보드 (`📋`)**: 3D/2D 어디서나 팀원·외부 에이전트 실시간 작업과 협업 현황을 보고 스티키 노트를 붙일 수 있습니다(`SQLite` `world_meta` 영구 저장).
+  - **공동작업 포모도로 & 청옥 보상 루프 (`⏱️` · `💎`)**: `5m / 25m / 50m` 집중 세션(집중 오라 + 아리아 작업 모션 + `work_focus_sessions` 리포트), 완주·협업·촬영 보상 **청옥 포인트(`play_progression` / `play_inventory` / `play_codex` SQLite SSOT 영속 · 4소스 멱등 적립)**, 칭호 성장, 6종 해금 상점(벚꽃 꽃잎·별빛 등불·황금 말차·오로라 필터·축포 스타버스트·수호자 칭호), 버튜버 응원 리액션 파티클 레이어를 제공합니다.
+  - **인월드 공간 화이트보드 (`📋`)**: 3D/2D 어디서나 팀원·외부 에이전트 실시간 작업과 협업 현황·14일 집중 세션 리포트를 보고 스티키 노트를 붙일 수 있습니다(`SQLite` `work_whiteboard_notes` / `work_focus_sessions` 영구 저장, 레거시 `localStorage` 1회 자동 이관).
+  - **4-Shell UI & 도메인 분리 (`/api/play/*` · `/api/work/*`)**: `Play` / `Work` / `Live` / `Lab & Mods` 4개 쉘(마지막 탭 자동 복원)과 단방향 `Work → Play` 투영 브리지(기본 ON, 토글 가능), 스코프별 SSE(`/api/events?scope=all|play|work`)를 제공합니다.
   - **신사 내 통합 방송 부스 (`🎙️` 또는 Radial 휠 `라이브`)**: 탭 전환이나 iframe 없이 3D 신사 안에서 바로 아리아 클로즈업 ON AIR 프레이밍, 실시간 청옥 카운터, 마이크 말하기(STT → 즉시 응답·립싱크), 음성 응답 토글, 퀵 응원 리액션, `↗ OBS (/live?obs=1)` 바로가기를 사용합니다.
   - **팀원·외부 에이전트 9종 LLM 모에화 치비 아키타입 & 3D VRM/GLB 슬롯 (`🎨 아키타입` · `✨ VRM 생성` · `📦 VRM`)**: 프론티어 4종(`📚 Claude`, `🎧 Codex(GPT)`, `✦ Gemini`, `Grok`)과 오픈 웨이트 5종(`🐋 DeepSeek`, `🦙 Llama`, `📜 Qwen`, `🌬️ Mistral`, `💎 Gemma`)을 다운로드 없이 자동 매칭·즉시 렌더링합니다(`agent-avatars.js`). 우측 로스터에서 아키타입 전환(3D 치비 + 2D 오피스 메달 동시 반영), VRM 프리셋 원클릭 생성(기존 CC0 베이스 및 Grok CC BY 4.0 완성 모델)(`scripts/build_agent_vrms.py`, `npm run avatar:agents`, `POST /api/world/agents/:botId/avatar/preset`), 또는 개별 `.vrm`/`.glb` 파일 업로드(`GET/POST/DELETE /api/world/agents/:botId/avatar`)를 모두 지원합니다.
   - **인게임 그래픽 · 아바타 설정 패널 (`⚙️`)**: 원본 VRM 퀄리티를 떨어뜨리지 않으면서 로컬 사양에 맞춰 직접 선택할 수 있도록 4단계 그래픽 품질 프리셋(`저사양 / 균형 / 고화질 / 울트라`), 실시간 그림자·입자 토글, `FPS · 드로우콜 HUD`, VRChat식 3D 아바타 표시 정책(`전원 풀 VRM` · `아리아 VRM + 동료 치비` · `전원 3D 치비`), **동료 9종 아키타입 원클릭 옷장**을 제공합니다.
@@ -221,7 +222,7 @@ node apps/yongyeon/src/cli.js mod remove ryuislabs.moon-garden
 
 ## 모듈화 지표 & 테스트
 
-- `apps/yongyeon/src/` 기준 **129개 JS 모듈**, 파일 사이클 **0건**, 상호 의존 **0쌍**, **105/105 테스트 통과**.
+- `apps/yongyeon/src/` 기준 **151개 JS 모듈**, 파일 사이클 **0건**, Play ↮ Work 교차 import **0건**, **124/124 테스트 통과** (25개 스위트 + `yongyeon-bridge`).
 
 ```bash
 npm run test:yongyeon

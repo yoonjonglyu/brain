@@ -20,7 +20,7 @@
 | [Configuration (`CONFIG.md`)](../harness/brain/docs/CONFIG.md) | Active | 5단계 계층형 설정 오버라이드, Zod 부팅 검증, 시크릿 마스킹 |
 | [MCP (`MCP.md`)](../harness/brain/docs/MCP.md) | Active | 카탈로그, stdio/HTTP 전송, 도구·리소스·프롬프트 진단 |
 | [i18n (`I18N.md`)](../harness/brain/docs/I18N.md) | Active | UI 로케일, 세션별 응답 언어 선호 및 적용 범위 |
-| **[모듈형 i18n & Locale 아키텍처](I18N_ARCHITECTURE.md)** | **Phase 0 확정** | React 19 · `asharyu-design-react` 이관 대비 Pure JSON 사전, `brain_locale` 통일, `audit:i18n` 게이트 |
+| **[모듈형 i18n & Locale 아키텍처](I18N_ARCHITECTURE.md)** | **구현 완료 (Phase 0–4 · CI 래칫)** | React 19 · `asharyu-design-react` 이관 대비 Pure JSON 사전, `brain_locale` 통일, `audit:i18n` 게이트 |
 
 ## Pillar 2 — 코어 하네스 & 인지 아키텍처 (Brain Core & Cognitive Methodology)
 
@@ -41,14 +41,14 @@
 | [Prompts (`PROMPTS.md`)](../harness/brain/docs/PROMPTS.md) | Active | XML 프로토콜 v2.3.0 조립기, `<methodology>`, 캐시 친화 정렬 |
 | [Skillbook (`SKILLBOOK.md`)](../harness/brain/docs/SKILLBOOK.md) | Active | 13대 아토믹 도구(`self`, `voice` 포함) 및 가상 샌드박스 |
 | [RSI Architecture (`RSI_ARCHITECTURE.md`)](../harness/brain/docs/RSI_ARCHITECTURE.md) | Active | Tier 0–3 경계, Worktree 수술실, Watchdog 롤백, 오버레이 동기화 |
-| [Harness Modularization Plan](HARNESS_MODULARIZATION_PLAN.md) | Active | 현재 기준: **377개 순수 TS 파일 · 1,000줄 초과 0개 · 700줄 초과 14개 · 0 사이클 · 최대 스크립트 505줄 · 코어 110 + 앱 27 + 용연 19 스위트 · Golden Eval 30/30** |
+| [Harness Modularization Plan](HARNESS_MODULARIZATION_PLAN.md) | Active | 현재 기준: **383개 순수 TS 파일 · 1,000줄 초과 0개 · 700줄 초과 14개 · 0 사이클 · 최대 스크립트 505줄 · 코어 110 + 앱 27 + 용연 25(+브리지) 스위트 · Golden Eval 30/30** |
 | [Live Scenario Harness](../harness/brain/docs/LIVE_SCENARIO_HARNESS.md) | Planned | 실전 스테이징 샌드박스 검증 규격 (미구현) |
 
 ## Pillar 3 — 자아(Dolls) · 월드모델 · 용연(Yongyeon) · 모드 플랫폼
 
 | 문서 | 상태 | 핵심 내용 |
 | :--- | :--- | :--- |
-| **[용연 v2 도메인 분리 아키텍처](YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **설계 확정 (SSOT)** | **`Play` / `Work` 독립 도메인 분리, `.yymod` 경계 통합, `Work → Play` 단방향 투영 브리지, 통합 `WorkItem`, 4-Shell UI** |
+| **[용연 v2 도메인 분리 아키텍처](YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **구현 완료 (Phase 0–2B · SSOT)** | **`Play` / `Work` 독립 도메인 분리, `.yymod` 경계 통합, `Work → Play` 단방향 투영 브리지, 통합 `WorkItem`, 4-Shell UI** |
 | [용연(龍淵) 기존 아키텍처 설계서](YONGYEON_ARCHITECTURE.md) | Implemented (v0.4–v0.5) | 헤드리스 6구역 월드모델, 3D 수묵 신사, `dolls.db` 미러, VRM 아바타·모션 |
 | [용연 아지트 / 버추얼 오피스](YONGYEON_VIRTUAL_OFFICE.md) | Implemented (Phase 1–5) | 컴퍼니 운영(권한 3단계·큐·감사·Skill/Routine·핸드오버), MCP 14도구, `/mobile` PWA |
 | [용연 모드 플랫폼 RFC v0.3](YONGYEON_MOD_PLATFORM_RFC.md) | Implemented (P0–P3) | 선언형 `.yymod` 스키마·보안·해시 저장소·카탈로그·무료/유료 모델 |
