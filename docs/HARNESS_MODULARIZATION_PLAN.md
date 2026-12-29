@@ -151,3 +151,42 @@
 
 ### 잔여 `OVER_1000` (2개 — Phase 4 대상)
 `core/memory/profile-memory.ts` (1,095), `agent-tools/system/index.ts` (1,093).
+
+---
+
+## 8. Phase 4 완료 실측 결과 (`2026-12-29`)
+
+### Phase 4A — 최종 2개 대형 파일 분해 (커밋 `7655cc4`)
+- **`core/memory/profile-memory.ts`**: `1,095줄` → **`639줄`** + `profile-memory-atoms.ts` (`459줄`), `profile-memory-compaction.ts` (`205줄`)
+- **`agent-tools/system/index.ts`**: `1,093줄` → **`71줄`** + `diagnostics-ops.ts` (`244줄`), `process-app-ops.ts` (`332줄`), `desktop-ui-ops.ts` (`510줄`)
+
+### Phase 4B — 잔여 디렉터리 상호 의존 4쌍 해소 (`4쌍 → 정적 0쌍`)
+| 기존 상호 의존 쌍 | 해소 방식 |
+| :--- | :--- |
+| `composition <-> server` | `kernel/bootstrap.ts`에 `RuntimeLifecycleBridge`(`registerRuntimeLifecycle`/`getRuntimeLifecycle`) 추가, `composition/brain-runtime.ts`가 등록하고 `server/server.ts`의 정적 `composition/*` import 제거 |
+| `core <-> harness` | `harness/runtime-hooks.ts` 도입, `core/context/budget.ts`·`core/skills/orchestrator.ts`가 동적 화살표 위임 등록, `harness/index.ts`의 `core/*` import 제거 |
+| `agent-tools <-> modules` | `kernel/introspection-hooks.ts` 승격(`agent-tools/self/introspection-hooks.ts`는 배럴), `infra/abort-context.ts`로 abort/kill-switch 훅 이동, `guards/web-fetch.ts`로 `cleanHtml`·`fetchUrlContentAsync` 이동(`agent-tools/web/index.ts`는 재내보내기) |
+| `agent-tools <-> core` | `kernel/tool-facade.ts` 라이브 Proxy 파사드 도입(`agent-tools/index.ts`가 `registerToolFacade(skills)`), `core/{context/context-router,engine/engine,engine/response-dispatcher,engine/runner}.ts` 전환 및 `engine.ts`의 abort 컨텍스트를 `infra/abort-context.ts`로 교체 |
+
+- **동적 `import()` 전용 잔여 엣지 참고:** 베이스라인 정적 감사 기준 `DIR_MUTUAL_PAIRS=0`을 달성했습니다. 동적 `import(...)`까지 포함한 확장 스캐너에서는 기존 코드의 지연 로드 엣지 2건(`gateway/index.ts:767 -> agent-tools/voice/index.ts`, `models/metadata-enricher.ts:470 -> agent-tools/web/index.ts`)이 확인되었으며, 정적 의존성/순환 참조가 아니므로 추후 선택 과제로 기록합니다.
+
+### 검증 결과
+- **빌드 & 불변식**: `build` PASS (`dist/src/server/web` 39개 에셋 동기화) · `invariants` **#1–#6 PASS**
+- **회귀 테스트**: `test:protocol` **4/4 PASS** · `test:context` **4/4 PASS** · `test:memory` **8/8 PASS** · `test:server` **9/9 PASS** · `core/kernel` **PASS** · `harness-runner` **PASS** · `dolls-v2` **PASS** · `test:skills` **13/14 PASS**
+  - `tool-contracts.test.ts`는 모듈형 재내보내기(`export *`, `export { ... } from`, `import`/`export { ... }`) AST 추적을 지원하도록 보완해 **PASS**.
+  - 단독 실행 테스트 13개(`desktop-computer-use`, `remote-desktop-hardening`, `parallel-tool-calling`, `agent-chronicle`, `character-isolation`, `memory-system`, `phase-a-companion`, `gateways`, `server`, `server-remote-security`, `web-ui-parity`, `plugin-and-mcp-hardening`, `skill-installer`)에 명시적 `import '../../src/composition/bootstrap.js';` 보완. (프로덕션 진입점 `src/cli/main.ts:10`, `src/gateway.ts:11`은 이미 import 중)
+  - `voice-and-live-control.test.ts` 테스트 2는 이 호스트의 `voice.stt.customCmd` 설정으로 인한 기존 환경 이슈(`custom-stt` vs `windows-sapi-stt`)이며 Phase 4 변경과 무관합니다.
+
+---
+
+## 9. 전체 로드맵 종합 성과 (Baseline → Phase 4)
+
+| 지표 | 베이스라인 (`2026-12-29`) | Phase 4 완료 후 | 변화 |
+| :--- | ---: | ---: | :--- |
+| 총 소스 파일 (`harness/brain/src/`) | 399개 | **431개** | +32개 집중 모듈 |
+| **1,000줄 이상 대형 파일 (`OVER_1000`)** | **10개** | **0개** | **-100% 해소** |
+| **700줄 이상 중·대형 파일 (`OVER_700`)** | **30개** | **21개** | **-30%** |
+| 파일 단위 순환 참조 (`FILE_CYCLES`) | 0건 | **0건** | 무결성 유지 |
+| 디렉터리 상호 의존 쌍 (정적 기준) | **8쌍** | **0쌍** | **-100% 해소** |
+| Zone B 순수성 위반 (`src/infra/` → 상위) | 0건 | **0건** | 무결성 유지 |
+| 아키텍처 불변식 (`invariants.test.ts`) | #1–#6 | **#1–#6 PASS** | 전 단계 통과 |
