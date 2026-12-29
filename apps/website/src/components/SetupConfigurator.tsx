@@ -7,7 +7,7 @@ interface SetupConfiguratorProps {
 }
 
 type OsChoice = 'windows' | 'posix';
-type ProviderChoice = 'openrouter' | 'gemini' | 'openai' | 'anthropic' | 'nvidia' | 'ollama';
+type ProviderChoice = 'openrouter' | 'gemini' | 'openai' | 'anthropic' | 'nvidia' | 'groq' | 'deepseek' | 'ollama';
 
 const PROVIDER_ENV: Record<ProviderChoice, { label: string; envKey?: string }> = {
   openrouter: { label: 'OpenRouter (Claude / DeepSeek / GPT)', envKey: 'OPENROUTER_API_KEY' },
@@ -15,6 +15,8 @@ const PROVIDER_ENV: Record<ProviderChoice, { label: string; envKey?: string }> =
   openai: { label: 'OpenAI API (GPT)', envKey: 'OPENAI_API_KEY' },
   anthropic: { label: 'Anthropic Claude API', envKey: 'ANTHROPIC_API_KEY' },
   nvidia: { label: 'NVIDIA NIM', envKey: 'NVIDIA_API_KEY' },
+  groq: { label: 'Groq LPU & Whisper', envKey: 'GROQ_API_KEY' },
+  deepseek: { label: 'DeepSeek Direct API', envKey: 'DEEPSEEK_API_KEY' },
   ollama: { label: 'Ollama Local (Zero API key)' },
 };
 
@@ -146,7 +148,7 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
               <span className="site-group-label">{locale === 'ko' ? '선택 모듈' : 'Optional Modules'}</span>
               <div className="site-checkbox-list">
                 <Checkbox
-                  label={locale === 'ko' ? '웹 콕핏 (Mission Control · RSI · Profile Studio)' : 'Web Cockpit (Mission Control, RSI, Profile Studio)'}
+                  label={locale === 'ko' ? '웹 콕핏 (Mission Control · 호스트 자원 모니터링 · 원격 데스크톱)' : 'Web Cockpit (Mission Control, Host Resources, Remote Desktop)'}
                   checked={includeCockpit}
                   onChange={(next: unknown) => setIncludeCockpit(typeof next === 'boolean' ? next : !includeCockpit)}
                 />
@@ -161,7 +163,7 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
                   onChange={(next: unknown) => setIncludeVoice(typeof next === 'boolean' ? next : !includeVoice)}
                 />
                 <Checkbox
-                  label={locale === 'ko' ? '용연(龍淵) 3D 성소 (Aria VRM 월드 모델)' : 'Yongyeon 3D Sanctuary (Aria VRM world model)'}
+                  label={locale === 'ko' ? '용연(龍淵) 3D 성소 · 실시간 협업 허브 · 14도구 MCP · 모드' : 'Yongyeon 3D Sanctuary · Collab Hub · 14-tool MCP · Mods'}
                   checked={includeYongyeon}
                   onChange={(next: unknown) => setIncludeYongyeon(typeof next === 'boolean' ? next : !includeYongyeon)}
                 />

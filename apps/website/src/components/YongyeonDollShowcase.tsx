@@ -282,20 +282,20 @@ export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
             <div className="site-yongyeon-meta">
               <Tag variant="earth">brain yongyeon</Tag>
               <Tag variant="water">127.0.0.1:3299</Tag>
-              <Tag variant="wood">3D Shrine · 2D Office · 8 AI Chibis · VRM</Tag>
+              <Tag variant="wood">Collab Hub · 14-tool MCP · Multi-Zone Mods</Tag>
             </div>
 
             <div className="site-yongyeon-copy">
               <div>
                 <h3>
                   {locale === 'ko'
-                    ? '용연(龍淵) — 3D 수묵 신사 · 2D 협업 오피스 메타버스'
-                    : 'Yongyeon (龍淵) — 3D Ink-Wash Shrine & 2D Collaboration Office'}
+                    ? '용연(龍淵) — 3D 수묵 신사 · 실시간 협업 허브 · 선언형 모드'
+                    : 'Yongyeon (龍淵) — 3D Ink-Wash Shrine, Collab Hub & Declarative Mods'}
                 </h3>
                 <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
                   {locale === 'ko'
-                    ? '연못·등롱·정자가 어우러진 6구역 3D 신사와 Gather 스타일 2D 오피스 위에 Aria VRM, 용연 모티프 8종 AI 아키타입 치비, 에이전트별 커스텀 VRM 슬롯, 인월드 3D 방송 부스, 인게임 그래픽·아바타 설정 패널(⚙️)을 제공합니다.'
-                    : 'Switch between a 6-zone 3D ink-wash shrine and a Gather-style 2D collaboration office with Aria VRM, 8 dragon-touched AI-archetype 3D chibis, per-agent custom VRM slots, an in-world 3D Broadcast Booth, and an in-game graphics/avatar settings panel (⚙️).'}
+                    ? '6구역 3D 수묵 신사와 2D 오피스 위에 Aria VRM, 8종 AI 아키타입 치비, 실시간 협업 허브(회의실·작업 DAG·SHA-256 산출물 BlackBoard), 14도구 MCP, 다구역 선언형 모드(moon-garden v0.2.0 · jade-academy v1.1.0 · ai-companions)를 제공합니다. (129 JS 모듈 · 0 사이클 · 105/105 테스트)'
+                    : 'A 6-zone 3D ink-wash shrine & 2D office with Aria VRM, 8 AI-archetype chibis, real-time Collab Hub (Rooms, Task DAG, SHA-256 Artifact BlackBoard), 14-tool MCP, and declarative multi-zone mods (moon-garden v0.2.0, jade-academy v1.1.0, ai-companions). (129 JS modules, 0 cycles, 105/105 tests)'}
                 </p>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--asharyu-spacing-moderate)' }}>

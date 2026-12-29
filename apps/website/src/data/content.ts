@@ -41,8 +41,8 @@ export const RUNTIME_NODES: RuntimeNode[] = [
     meta: '127.0.0.1:3199 · SSE',
     command: 'brain serve 3199',
     summary: {
-      ko: 'Mission Control, RSI 콘솔, Dolls 상태, Memory Hub, Profile Studio를 한 화면에서 다루는 대시보드입니다.',
-      en: 'Browser dashboard for Mission Control, RSI console, Dolls state, Memory Hub, and Profile Studio.',
+      ko: 'Mission Control(호스트 CPU·RAM·Disk·GPU·프로세스 모니터링), RSI 콘솔, Dolls 상태, Memory Hub, Profile Studio, 원격 데스크톱 스트립을 한 화면에서 다루는 대시보드입니다.',
+      en: 'Browser dashboard for Mission Control (live CPU/RAM/Disk/GPU/process telemetry), RSI console, Dolls state, Memory Hub, Profile Studio, and remote desktop control.',
     },
     boundary: {
       ko: '보호된 REST API는 Bearer 토큰 인증으로 기본 잠금 처리됩니다.',
@@ -69,16 +69,16 @@ export const RUNTIME_NODES: RuntimeNode[] = [
   {
     id: 'voice',
     side: 'right',
-    label: { ko: '로컬 음성 STT', en: 'Local Voice STT' },
-    meta: 'sherpa-onnx · Silero VAD',
-    command: 'BRAIN_STT_CMD=...',
+    label: { ko: '통합 음성 STT · TTS', en: 'Unified Voice STT · TTS' },
+    meta: 'sherpa-onnx · Unified TTS',
+    command: 'BRAIN_STT_CMD=... / BRAIN_TTS_PROVIDER=...',
     summary: {
-      ko: 'SenseVoiceSmall int8 다국어 모델과 Silero VAD로 텔레그램 보이스와 마이크 입력을 오프라인 전사합니다.',
-      en: 'Transcribes Telegram voice notes and mic input locally with SenseVoiceSmall int8 and Silero VAD.',
+      ko: 'SenseVoiceSmall int8 + Silero VAD 로컬 STT와 채널 공통 TTS(브라우저/OS/Edge Neural/Custom/Gemini/OpenAI)로 CLI·콕핏·메신저·용연을 묶습니다.',
+      en: 'Unifies offline SenseVoiceSmall int8 + Silero VAD STT with shared TTS backends (browser/OS/Edge Neural/Custom/Gemini/OpenAI) across CLI, Cockpit, messengers, and Yongyeon.',
     },
     boundary: {
-      ko: '로컬 STT가 우선 동작하며, 미설정 시 Gemini/OpenAI/Groq 오디오로 폴백합니다.',
-      en: 'Runs locally first and falls back to Gemini, OpenAI, or Groq audio only if unset.',
+      ko: '로컬 STT와 명시적 TTS 선택이 기본이며, 클라우드 음성 폴백은 설정과 권한 정책 아래에서만 동작합니다.',
+      en: 'Local STT and explicit TTS choices come first; cloud voice providers run only when configured and permitted.',
     },
     docSlug: 'voice',
   },
@@ -101,12 +101,12 @@ export const RUNTIME_NODES: RuntimeNode[] = [
   {
     id: 'yongyeon',
     side: 'right',
-    label: { ko: '용연 3D 신사 · 2D 오피스', en: 'Yongyeon 3D · 2D Office' },
-    meta: '127.0.0.1:3299 · Three.js · VRM',
+    label: { ko: '용연 3D 신사 · 협업 허브', en: 'Yongyeon 3D · Collab Hub' },
+    meta: '127.0.0.1:3299 · 14-tool MCP · Mods',
     command: 'brain yongyeon',
     summary: {
-      ko: 'Aria VRM과 8종 AI 아키타입 VRM 프리셋, 인월드 3D 방송 부스, 2D 협업 오피스, 인게임 그래픽·아바타 설정을 갖춘 로컬 메타버스입니다.',
-      en: 'Local 3D ink-wash shrine & 2D office metaverse with Aria VRM, 8 AI-archetype VRM presets, in-world 3D Broadcast Booth, and in-game graphics/avatar controls.',
+      ko: 'Aria VRM, 8종 AI 아키타입 VRM 프리셋, 실시간 협업 허브(회의실·작업 DAG·산출물 BlackBoard), 14도구 MCP, 선언형 다구역 모드를 갖춘 로컬 메타버스입니다.',
+      en: 'Local 3D ink-wash shrine & 2D office metaverse with Aria VRM, 8 AI-archetype VRM presets, real-time Collab Hub (Rooms, Task DAG, Artifact BlackBoard), 14-tool MCP, and declarative multi-zone mods.',
     },
     boundary: {
       ko: '핵심 하네스 상태와 분리된 로컬 SQLite 메타버스 저장소와 읽기 전용 dolls.db 미러를 사용합니다.',
@@ -125,8 +125,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '01 · 프로바이더 독립', en: '01 · Provider-Agnostic' },
     title: { ko: '클라우드와 로컬을 자유롭게 조합', en: 'Cloud and local models on your terms' },
     body: {
-      ko: 'OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA NIM과 API 키 없는 로컬 Ollama를 하나의 3단계 파이프라인(Planner → Worker → Verifier)과 폴백 메시로 묶습니다.',
-      en: 'Combine OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA NIM, or zero-key local Ollama inside one 3-stage pipeline and fallback mesh.',
+      ko: 'Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek 등 14개 내장 프로바이더(키 없는 로컬 Ollama 포함)를 하나의 3단계 파이프라인과 폴백 메시로 묶습니다.',
+      en: 'Combine 14 built-in providers — Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity, and zero-key local Ollama — inside one 3-stage pipeline and fallback mesh.',
     },
   },
   {
@@ -141,8 +141,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: 'Zero-SCC 6계층 DAG, Zone A/B 분리, 타입 기반 내부 프로토콜(Invariant #6), 통각 피로 누적계와 고유수용감각 호스트 계측으로 오래 일해도 무너지지 않습니다.',
-      en: 'A zero-SCC 6-layer DAG, Two-Zone separation, typed internal DTOs (Invariant #6), Nociception fatigue sensing, and Proprioception telemetry keep long-horizon sessions reliable.',
+      ko: '431개 소스 파일에서 순환 참조 0건·정적/동적 상호 의존 0쌍·1,000줄 초과 파일 0개를 달성한 6계층 순수 DAG, Two-Zone 경계, Invariant #6, 통각 피로 계측 및 실시간 CPU·Disk 고유수용감각 반사로 안정성을 잠급니다.',
+      en: 'A 6-layer pure DAG across 431 files (0 cycles, 0 static/dynamic mutual pairs, 0 files >= 1,000 lines) with Two-Zone boundaries, Invariant #6, Nociception fatigue sensing, and real CPU/Disk Proprioception reflexes.',
     },
   },
 ];

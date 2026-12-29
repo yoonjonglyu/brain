@@ -134,14 +134,14 @@ export const DOC_PAGES: DocPage[] = [
         bullets: {
           ko: [
             '언어 선택: 한국어(ko) 또는 English(en)를 선택해 system.locale에 영구 저장합니다.',
-            'AI 프로바이더 복수 등록: OpenRouter · OpenAI · Anthropic · Gemini · NVIDIA NIM 키를 여러 개 넣어 폴백 메시를 구성하거나 Ollama 로컬을 고릅니다.',
+            'AI 프로바이더 복수 등록: Gemini · OpenRouter · OpenAI · Anthropic · NVIDIA NIM · Groq · DeepSeek 등 14개 내장 프로바이더 키를 넣어 폴백 메시를 구성하거나 Ollama 로컬을 고릅니다.',
             '모델 파이프라인 & 승인 모드: 3단계 협업 파이프라인과 manual / auto / turbo HITL 정책을 즉시 설정합니다.',
             '24/7 게이트웨이 연결 검증: Telegram · Slack · Discord 토큰을 저장하자마자 실시간 연결 테스트를 실행할 수 있습니다.',
             '로컬 STT · 저장 경로 · 웹 포트: <BRAIN_HOME>/tools/stt/stt_cli.py를 자동 감지해 연결 제안하고 포트(기본 3199)를 저장합니다.',
           ],
           en: [
             'Language: Select Korean (ko) or English (en), persisted in system.locale.',
-            'Multi-provider keys: Add primary and fallback keys for OpenRouter, OpenAI, Anthropic, Gemini, or NVIDIA NIM — or pick local Ollama.',
+            'Multi-provider keys: Add primary and fallback keys across 14 built-in providers (Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, and more) — or pick local Ollama.',
             'Pipeline & approval mode: Match a 3-stage pipeline and choose manual, auto, or turbo HITL policy.',
             'Live gateway check: Immediately verify Telegram, Slack, or Discord tokens after saving.',
             'Local STT, paths & port: Auto-detects <BRAIN_HOME>/tools/stt/stt_cli.py and configures BRAIN_DATA_DIR, BRAIN_WORKSPACE, and PORT.',
@@ -163,8 +163,8 @@ export const DOC_PAGES: DocPage[] = [
     eyebrow: { ko: '인터페이스 · 웹', en: 'Interfaces · Web' },
     title: { ko: '웹 콕핏 (Web Cockpit)', en: 'Web Cockpit' },
     lead: {
-      ko: '브라우저에서 실시간 SSE 텔레메트리, RSI 패치 콘솔, Dolls 상태, 메모리 허브, 프로필 스튜디오를 관리합니다.',
-      en: 'Monitor live SSE telemetry, RSI patches, Doll state, memories, and profiles from a browser dashboard.',
+      ko: '모듈형 웹 콕핏에서 실시간 SSE 텔레메트리, 호스트 자원 모니터링(CPU·RAM·Disk·GPU·상위 프로세스), 원격 데스크톱, RSI 콘솔, Dolls 상태, 메모리 허브, 프로필 스튜디오를 관리합니다.',
+      en: 'Monitor live SSE telemetry, modular host resources (CPU/RAM/Disk/GPU/top processes), remote desktop, RSI patches, Doll state, memories, and profiles from a browser dashboard.',
     },
     sections: [
       {
@@ -177,8 +177,8 @@ export const DOC_PAGES: DocPage[] = [
           variant: 'earth',
           title: { ko: '빌드 무결성 보장', en: 'Classic-script build safety' },
           text: {
-            ko: 'src/server/web/*.js 브라우저 스크립트는 tsc 컴파일에서 제외되고 원본 그대로 dist/src/server/web에 동기화됩니다.',
-            en: 'Browser scripts in src/server/web/*.js are excluded from tsc transpilation and copied verbatim to dist/src/server/web.',
+            ko: 'src/server/web/*.js 브라우저 스크립트(모듈형 i18n locales/, cockpit-inspector.js, cockpit-rsi.js, chat-renderer.js, resource-monitor.js 등 39개 에셋)는 tsc 컴파일에서 제외되고 dist/src/server/web에 원본 동기화됩니다.',
+            en: 'Browser scripts in src/server/web/*.js (39 assets including modular i18n locales/, cockpit-inspector.js, cockpit-rsi.js, chat-renderer.js, and resource-monitor.js) are excluded from tsc transpilation and copied verbatim to dist/src/server/web.',
           },
         },
       },
@@ -186,13 +186,15 @@ export const DOC_PAGES: DocPage[] = [
         heading: { ko: '주요 화면', en: 'Primary views' },
         bullets: {
           ko: [
-            'Mission Control: 실행 현황, 모델 상태, 세션 요약을 한눈에 확인합니다.',
+            'Mission Control & 호스트 자원 카드: 실시간 실행 현황, 모델 서킷 브레이커, SVG 스파크라인 기반 CPU·RAM·Disk·GPU·상위 5개 프로세스 모니터링(/v1/dashboard/resources)을 제공합니다.',
+            '원격 데스크톱 & 컴팩트 스트립: 모바일 친화 화면 제어와 실시간 자원 요약(/v1/desktop/resources, /desktop resources, /desktop help)을 지원합니다.',
             'RSI Console: 실패 클러스터 진단과 제안 패치 목록을 검토합니다.',
             'Dolls Identity: Aria의 기분·에너지·기억·신념을 조회합니다.',
             'Memory Hub & Profile Studio: 장기 기억 검색과 직무/페르소나 프로필 편집을 지원합니다.',
           ],
           en: [
-            'Mission Control: Live runtime overview, model readiness, and session telemetry.',
+            'Mission Control & Host Resources: Live runtime overview, circuit breaker mesh, and SVG sparkline CPU/RAM/Disk/GPU/top-5 process monitoring (/v1/dashboard/resources).',
+            'Remote Desktop & Resource Strip: Mobile-first desktop control paired with compact host telemetry (/v1/desktop/resources, /desktop resources, /desktop help).',
             'RSI Console: Review failure-cluster diagnoses and patch proposals.',
             'Dolls Identity: Inspect Aria state, energy, beliefs, and journal.',
             'Memory Hub & Profile Studio: Manage long-term memories and persona profiles.',
@@ -224,11 +226,13 @@ export const DOC_PAGES: DocPage[] = [
           ko: [
             '플랫폼별 허용 채팅/채널 목록으로 인가되지 않은 요청을 차단합니다.',
             '위험 도구 호출은 인라인 버튼(Once / Session / Reject)으로 확인합니다.',
+            '채널별 음성 응답 정책(disabled | on-request | mirror-voice)으로 요청 시 또는 음성 입력 수신 시에만 아웃바운드 음성 답장을 보냅니다.',
             '스케줄 크론(/cron)의 기본 catchUpPolicy는 run_once로 절전 복귀 후 폭주를 막습니다.',
           ],
           en: [
             'Allowlists block unauthorized chats and channels per platform.',
             'Risky tool calls pause behind inline approval buttons (Once / Session / Reject).',
+            'Per-channel outbound voice reply policies (disabled | on-request | mirror-voice) send voice replies only on explicit request or mirrored voice notes.',
             'Scheduled cron jobs default to catchUpPolicy: run_once to avoid wake-from-sleep bursts.',
           ],
         },
@@ -239,10 +243,10 @@ export const DOC_PAGES: DocPage[] = [
     slug: 'voice',
     group: 'interfaces',
     eyebrow: { ko: '인터페이스 · 음성', en: 'Interfaces · Voice' },
-    title: { ko: '로컬 오픈소스 음성 STT', en: 'Local Open-Source Voice STT' },
+    title: { ko: '통합 음성 STT · TTS', en: 'Unified Voice STT · TTS' },
     lead: {
-      ko: 'sherpa-onnx와 SenseVoiceSmall int8, Silero VAD 조합으로 텔레그램 보이스(.ogg)와 마이크 입력을 API 비용 없이 전사합니다.',
-      en: 'Transcribe Telegram voice notes (.ogg) and microphone input offline using sherpa-onnx, SenseVoiceSmall int8, and Silero VAD.',
+      ko: 'sherpa-onnx + SenseVoiceSmall int8 + Silero VAD 오프라인 STT와 전 채널 공통 TTS 설정(voice.tts.*, voice.channels.*)으로 CLI·콕핏·메신저·용연의 음성을 일원화합니다.',
+      en: 'Unify offline sherpa-onnx + SenseVoiceSmall int8 + Silero VAD transcription with shared cross-channel TTS settings (voice.tts.*, voice.channels.*) across CLI, Cockpit, messengers, and Yongyeon.',
     },
     sections: [
       {
@@ -274,7 +278,7 @@ export const DOC_PAGES: DocPage[] = [
         },
         code: {
           label: '.env configuration',
-          content: `BRAIN_STT_CMD=E:\\.brain\\tools\\stt\\.venv\\Scripts\\python.exe E:\\.brain\\tools\\stt\\stt_cli.py`,
+          content: `BRAIN_VOICE_ENABLED=false\nBRAIN_STT_CMD=E:\\.brain\\tools\\stt\\.venv\\Scripts\\python.exe E:\\.brain\\tools\\stt\\stt_cli.py\nBRAIN_TTS_PROVIDER=browser:local   # browser:local | os:local | edge-tts | custom | gemini | openai | disabled\nBRAIN_TELEGRAM_VOICE_REPLY=disabled # disabled | on-request | mirror-voice`,
         },
       },
     ],
@@ -322,8 +326,8 @@ export const DOC_PAGES: DocPage[] = [
           content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
         },
         body: {
-          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0 기반 3D 수묵 신사와 Gather 스타일 2D 협업 오피스를 오가며 작업합니다. 용연 모티프 8종 AI 아키타입 3D 치비 및 CC0 VRM 프리셋, 에이전트별 커스텀 VRM/GLB 슬롯, 인월드 3D 방송 부스(OBS 오버레이 연동), VRChat 스타일 액션 휠·거울·포토부스, 인게임 그래픽·아바타 설정 패널(⚙️ 품질 프리셋 · FPS HUD · VRM 표시 정책)을 기본 제공합니다.',
-          en: 'Switch seamlessly between a Three.js r187 / @pixiv/three-vrm 3.7.0 3D ink-wash shrine and a Gather-style 2D collaboration office. Includes 8 dragon-touched AI-archetype 3D chibi presets + CC0 VRM forge, per-agent custom VRM/GLB slots, an in-world 3D Broadcast Booth (with OBS overlay sync), a VRChat-style radial wheel, mirror, photo booth, and an in-game graphics/avatar settings panel (⚙️ quality presets, FPS HUD, and VRM display policy).',
+          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0 기반 3D 수묵 신사와 Gather 스타일 2D 협업 오피스를 오가며 작업합니다. 용연 모티프 8종 AI 아키타입 치비 및 CC0 VRM 프리셋, 실시간 멀티 에이전트 협업 허브(공유 회의실 · @mention 턴 제한 · 작업 DAG · 산출물 BlackBoard), 14도구 MCP(yongyeon mcp-install · 5단계 생명주기 · 영속 양방향 대화 · SSE 푸시 · Kill Switch), 선언형 다구역 모드(moon-garden v0.2.0 · jade-academy v1.1.0 · ai-companions), 인월드 3D 방송 부스, 그래픽·아바타 설정 패널(⚙️)을 기본 제공합니다. (129 JS 모듈 · 0 사이클 · 105/105 테스트 통과)',
+          en: 'Switch seamlessly between a Three.js r187 / @pixiv/three-vrm 3.7.0 3D ink-wash shrine and a Gather-style 2D collaboration office. Includes 8 AI-archetype chibi/CC0 VRM presets, a real-time Multi-Agent Collab Hub (shared Rooms with @mention & maxTurns guard, Task DAG with resource locks & approval gates, SHA-256 Artifact BlackBoard), 14-tool MCP (yongyeon mcp-install, 5-state lifecycle, persistent two-way inbox, SSE push, kill switch), declarative multi-zone mods (moon-garden v0.2.0, jade-academy v1.1.0, ai-companions), in-world 3D Broadcast Booth, and graphics/avatar controls (⚙️). (129 JS modules, 0 cycles, 105/105 tests passing)',
         },
       },
       {
@@ -394,13 +398,15 @@ export const DOC_PAGES: DocPage[] = [
             'Two-Zone 복잡성 경계: 복잡한 조율(Zone A)과 문맥 무지 원자 도구(Zone B)를 엄격히 분리합니다.',
             'Invariant #6 (타입 기반 내부 경계): src/core/ 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행합니다.',
             '통각(Nociception) 피로 누적계: 멀티턴 반복 오류·재시도 피로를 추적해 턴 회복 및 /status 경고를 제공합니다.',
-            '고유수용감각(Proprioception) 호스트 텔레메트리: 실시간 CPU·RAM·WAL 크기·LLM 지연을 감지해 호스트 압박 시 컨텍스트 압축 반사를 수행합니다.',
+            '고유수용감각(Proprioception) 호스트 텔레메트리: 모듈형 수집기(CPU %, RAM, 디스크 볼륨, GPU, 상위 프로세스, WAL, 지연)가 실제 CPU 압박(70/82/92%)과 디스크 압박(90/95%)을 감지해 반사적 컨텍스트 압축·/status·doctor 경고로 연결합니다.',
+            '순수 DAG 모듈화 완료: harness/brain/src 431개 파일 기준 1,000줄 초과 파일 0개, 700줄 초과 21개, 파일 사이클 0건, 정적·동적 디렉터리 상호 의존 0쌍, Zone B 위반 0건을 유지합니다.',
           ],
           en: [
             'Two-Zone Complexity Boundary: strictly isolates Zone A orchestration from context-blind Zone B atomic tools.',
             'Invariant #6 (Typed Internal Boundary): src/core/ passes pure TypeScript DTOs only; XML serialization happens strictly at the LLM wire boundary.',
             'Nociception Fatigue Monitor: tracks multi-turn error/retry fatigue with clean-turn recovery and live /status alerts.',
-            'Proprioception Host Telemetry: senses live CPU, RAM, SQLite WAL size, and LLM latency to trigger compact-context reflexes under host pressure.',
+            'Proprioception Host Telemetry: modular collectors (CPU %, RAM, disk volumes, GPU, top processes, WAL, latency) wire real CPU (70/82/92%) and disk (90/95%) pressure into compact-context reflexes, /status, and doctor.',
+            'Pure DAG Modularization Complete: across 431 files in harness/brain/src — 0 files >= 1,000 lines, 21 files >= 700 lines, 0 file cycles, 0 static/dynamic mutual pairs, and 0 Zone B violations.',
           ],
         },
       },

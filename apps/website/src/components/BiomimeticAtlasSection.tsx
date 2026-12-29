@@ -77,7 +77,7 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
       <div className="site-container">
         <div className="site-section-head">
           <span className="site-eyebrow">
-            <Tag variant="water">v1.2 · Invariant #6</Tag>
+            <Tag variant="water">0 Cycles · 0 Mutual Pairs · Invariant #6</Tag>
             <span>
               {locale === 'ko'
                 ? '생체 모사 아키텍처 & 6대 코어룰'
@@ -91,8 +91,8 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(CPU·RAM·WAL·지연 계측)을 실제 TypeScript 모듈에 1:1로 대응시켰습니다.'
-              : 'Each control layer maps 1:1 to a TypeScript module: Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception host telemetry.'}
+              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측)을 431개 순수 DAG TypeScript 모듈(순환 0건·상호 의존 0쌍·1,000줄 초과 0개)에 1:1로 대응시켰습니다.'
+              : 'Each control layer maps 1:1 to a pure-DAG TypeScript module across 431 files (0 cycles, 0 mutual pairs, 0 files >= 1,000 lines): Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception CPU%/RAM/Disk/GPU/WAL/latency telemetry.'}
           </p>
         </div>
 
