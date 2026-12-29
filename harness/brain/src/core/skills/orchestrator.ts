@@ -7,7 +7,10 @@ import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { writeJsonAtomic, ensureDir } from '../../infra/fs-utils.js';
 import { isPersonaProfile } from '../profile/profile-utils.js';
+import { isForbiddenDynamicKey, hasOwn, sanitizeDynamicObject } from '../../kernel/safe-identifiers.js';
 import type { AgentProfile, MemoryPolicy, Session } from 'types';
+
+const SAFE_PROFILE_ID_RE = /^[a-z0-9][a-z0-9-_]{0,47}$/;
 
 export interface CreateProfileInput {
   profileId: string;
@@ -81,8 +84,14 @@ export class ProfileOrchestrator {
         if (file.endsWith('.json')) {
           try {
             const raw = fs.readFileSync(path.join(dir, file), 'utf8');
-            const profile: AgentProfile & { isUserCustom?: boolean } = JSON.parse(raw);
-            const id = profile.profileId || file.replace('.json', '');
+            const profile: AgentProfile & { isUserCustom?: boolean } = sanitizeDynamicObject(JSON.parse(raw));
+            const rawId = String(profile.profileId || file.replace('.json', '')).trim();
+            const id = rawId.toLowerCase();
+            if (!SAFE_PROFILE_ID_RE.test(id) || isForbiddenDynamicKey(id)) {
+              logger.warn(`[ProfileOrchestrator] Skipping profile [${file}] due to unsafe profileId '${rawId}'.`);
+              continue;
+            }
+            profile.profileId = id;
             if (isUserDir && this.profilesCache.has(id) && profile.isUserCustom !== true) {
               continue;
             }
@@ -91,7 +100,12 @@ export class ProfileOrchestrator {
             // Manifest-driven role aliases registration
             if (Array.isArray(profile.aliases)) {
               for (const alias of profile.aliases) {
-                const lower = alias.toLowerCase();
+                if (typeof alias !== 'string' || !alias.trim()) continue;
+                const lower = alias.trim().toLowerCase();
+                if (isForbiddenDynamicKey(alias.trim()) || isForbiddenDynamicKey(lower)) {
+                  logger.warn(`[ProfileOrchestrator] Skipping forbidden alias '${alias}' in profile [${id}].`);
+                  continue;
+                }
                 this.roleAliases.set(lower, id);
                 ROLE_ALIASES[lower] = id;
               }
@@ -329,16 +343,20 @@ export class ProfileOrchestrator {
     if (!existing) {
       throw new Error(`Profile [${profileId}] not found.`);
     }
+    if (!SAFE_PROFILE_ID_RE.test(existing.profileId) || isForbiddenDynamicKey(existing.profileId)) {
+      throw new Error(`Invalid profileId: '${existing.profileId}'`);
+    }
+    const safePatch = sanitizeDynamicObject(patch || {});
 
     const prev = existing.memoryPolicy || {};
     const prevPro = prev.proactive || {};
-    const patchPro = patch.proactive || {};
-    const hasProactive = Boolean(prev.proactive || patch.proactive);
+    const patchPro = safePatch.proactive || {};
+    const hasProactive = Boolean(prev.proactive || safePatch.proactive);
     const hasQuietHours = Boolean(prevPro.quietHours || patchPro.quietHours);
 
     const nextPolicy: MemoryPolicy = {
       ...prev,
-      ...patch,
+      ...safePatch,
       ...(hasProactive
         ? {
             proactive: {
@@ -414,9 +432,14 @@ export class ProfileOrchestrator {
   }
 
   getProfile(profileId: string): AgentProfile | null {
-    if (!profileId) return null;
+    if (!profileId || isForbiddenDynamicKey(profileId) || isForbiddenDynamicKey(profileId.toLowerCase())) {
+      return null;
+    }
     const lower = profileId.toLowerCase();
-    const resolvedId = this.roleAliases.get(lower) || ROLE_ALIASES[profileId] || profileId;
+    const resolvedId =
+      this.roleAliases.get(lower) ||
+      (hasOwn(ROLE_ALIASES, profileId) ? ROLE_ALIASES[profileId] : undefined) ||
+      profileId;
 
     if (!this.profilesCache.has(resolvedId)) {
       this.reloadProfiles();
@@ -428,8 +451,14 @@ export class ProfileOrchestrator {
    * Binds an agent profile to the session.
    */
   bindProfile(session: Session, profileId: string): Session {
+    if (profileId && (isForbiddenDynamicKey(profileId) || isForbiddenDynamicKey(profileId.toLowerCase()))) {
+      throw new Error(`Invalid profileId: '${profileId}'`);
+    }
     const lower = profileId ? profileId.toLowerCase() : '';
-    const targetId = this.roleAliases.get(lower) || ROLE_ALIASES[profileId] || profileId;
+    const targetId =
+      this.roleAliases.get(lower) ||
+      (profileId && hasOwn(ROLE_ALIASES, profileId) ? ROLE_ALIASES[profileId] : undefined) ||
+      profileId;
     const defaultId = this.getDefaultProfileId();
     const profile = this.getProfile(targetId) || this.getProfile(defaultId);
     if (!profile) {
@@ -587,6 +616,9 @@ export class ProfileOrchestrator {
    * Dynamically switch runtime profile (preserving context)
    */
   switchProfile(session: Session, newProfileId: string): Session {
+    if (!newProfileId || isForbiddenDynamicKey(newProfileId) || isForbiddenDynamicKey(newProfileId.toLowerCase())) {
+      throw new Error(`Invalid profileId: '${String(newProfileId)}'`);
+    }
     const oldProfileId = session.profile?.profileId;
     if (oldProfileId === newProfileId) {
       if (!session.context?.runtime) {
@@ -616,7 +648,7 @@ export class ProfileOrchestrator {
         : {};
 
     // 1. Preserve the previous active profile's history and context layer/cache in isolated storage
-    if (oldProfileId) {
+    if (oldProfileId && !isForbiddenDynamicKey(oldProfileId)) {
       if (oldHistorySnapshot.length > 0) {
         session.profileHistories[oldProfileId] = oldHistorySnapshot;
       }
@@ -662,7 +694,7 @@ export class ProfileOrchestrator {
     }
 
     // 3. Restore or initialize context layer/cache for the new profile (prevent summary/asset leakage across profiles)
-    const savedProfileCtx = sessAny.profileContexts[newProfileId];
+    const savedProfileCtx = hasOwn(sessAny.profileContexts, newProfileId) ? sessAny.profileContexts[newProfileId] : undefined;
     if (savedProfileCtx && savedProfileCtx.layer) {
       session.context.layer = JSON.parse(JSON.stringify(savedProfileCtx.layer));
       session.context.cache = savedProfileCtx.cache ? JSON.parse(JSON.stringify(savedProfileCtx.cache)) : { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
@@ -674,7 +706,7 @@ export class ProfileOrchestrator {
     }
 
     // 4. Determine whether to restore previous history for the new profile
-    const existingHistory = session.profileHistories[newProfileId];
+    const existingHistory = hasOwn(session.profileHistories, newProfileId) ? session.profileHistories[newProfileId] : undefined;
     const handoffSummary = allowCrossProfileCarryover
       ? this._buildProfileHandoffSummary(oldProfileId!, oldHistorySnapshot, newProfileId)
       : '';

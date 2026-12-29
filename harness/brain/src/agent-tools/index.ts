@@ -2,6 +2,13 @@
 // Enterprise Agent Tools Registry and Invocation Engine (Modularized Architecture)
 
 import { Registry } from '../kernel/registry.js';
+import {
+  isForbiddenDynamicKey,
+  isObjectPrototypeKey,
+  hasOwn,
+  isSafeIdentifier,
+  sanitizeDynamicObject,
+} from '../kernel/safe-identifiers.js';
 import type { ToolContract, ToolFunctionMetadata } from '../kernel/contracts/tool.js';
 import type { ToolModule, SkillManifest, RegisteredTool, ArgAliasMap } from './tool-module.js';
 import { createBuiltInToolModules } from './builtins.js';
@@ -73,7 +80,10 @@ function resolveArgValue(
  */
 export function registerToolModule(module: ToolModule): void {
   const { name, manifest, execute, argAliases, aliases, invocationMode, isDynamic, source } = module;
-  if (isDynamic && source === 'plugin' && skills[name] && skills[name].isDynamic === false) {
+  if (!isSafeIdentifier(name) || RESERVED_FACADE_KEYS.has(name)) {
+    throw new Error(`Security Violation: Invalid or reserved tool module name '${String(name)}'.`);
+  }
+  if (isDynamic && source === 'plugin' && hasOwn(skills, name) && skills[name].isDynamic === false) {
     throw new Error(`Security Violation: Plugin cannot overwrite built-in tool module '${name}'.`);
   }
   const rawExec = (execute && execute.default) ? execute.default : execute;
@@ -123,8 +133,8 @@ export function registerToolModule(module: ToolModule): void {
  * Unregisters dynamically registered tool modules (plugins/MCP, etc.) from the registry and facade.
  */
 export function unregisterToolModule(name: string): boolean {
-  if (!name || RESERVED_FACADE_KEYS.has(name)) return false;
-  const hadSkill = Object.prototype.hasOwnProperty.call(skills, name);
+  if (!name || isForbiddenDynamicKey(name) || RESERVED_FACADE_KEYS.has(name)) return false;
+  const hadSkill = hasOwn(skills, name);
   if (hadSkill) {
     delete skills[name];
   }
@@ -157,6 +167,16 @@ skills.register = (
 skills.unregister = (name: string): boolean => unregisterToolModule(name);
 
 skills.getFunctionMetadata = (skillName: string, functionName: string) => {
+  if (
+    !skillName ||
+    !functionName ||
+    isForbiddenDynamicKey(skillName) ||
+    isObjectPrototypeKey(functionName) ||
+    RESERVED_FACADE_KEYS.has(skillName) ||
+    !hasOwn(skills, skillName)
+  ) {
+    return null;
+  }
   const skill = skills[skillName];
   if (!skill || !Array.isArray(skill.functions)) return null;
   return skill.functions.find((f: any) => f.name === functionName) || null;
@@ -230,13 +250,22 @@ function suggestClosestName(query: string, candidates: string[]): string | null 
 }
 
 skills.run = async (skillName: string, functionName: string, args: any = {}) => {
-  const skill = skills[skillName];
-  if (!skill) {
+  if (
+    !skillName ||
+    isForbiddenDynamicKey(skillName) ||
+    RESERVED_FACADE_KEYS.has(skillName) ||
+    !hasOwn(skills, skillName)
+  ) {
     const availableSkills = Object.keys(skills).filter((k) => !RESERVED_FACADE_KEYS.has(k));
     const closest = suggestClosestName(skillName, availableSkills);
     throw new Error(
       `Skill '${skillName}' not found.${closest ? ` Did you mean '${closest}'?` : ''} Available skills: [${availableSkills.join(', ')}]`
     );
+  }
+  const skill = skills[skillName];
+
+  if (!functionName || isObjectPrototypeKey(functionName)) {
+    throw new Error(`Security Violation: Forbidden or invalid function name '${String(functionName)}' in skill '${skillName}'.`);
   }
 
   const func = skill.execute?.[functionName];
@@ -254,22 +283,24 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
     );
   }
 
-  if (Array.isArray(args)) {
-    return await func(...args);
+  const safeArgs = sanitizeDynamicObject(args);
+
+  if (Array.isArray(safeArgs)) {
+    return await func(...safeArgs);
   }
 
-  if (args && typeof args === 'object') {
+  if (safeArgs && typeof safeArgs === 'object') {
     const meta = skills.getFunctionMetadata(skillName, functionName);
     const propKeys = meta?.parameters?.properties ? Object.keys(meta.parameters.properties) : [];
     const mode = meta?.invocationMode || skill.invocationMode || 'positional';
 
     if (mode === 'object') {
-      const resolvedObj = resolveObjectArgs(args, propKeys, skill, functionName);
+      const resolvedObj = resolveObjectArgs(safeArgs, propKeys, skill, functionName);
       return await func(resolvedObj);
     }
 
     if (propKeys.length > 0) {
-      const orderedArgs = propKeys.map((k) => resolveArgValue(args, k, skill, functionName));
+      const orderedArgs = propKeys.map((k) => resolveArgValue(safeArgs, k, skill, functionName));
       while (orderedArgs.length > 0 && orderedArgs[orderedArgs.length - 1] === undefined) {
         orderedArgs.pop();
       }
@@ -277,9 +308,9 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
     }
 
     if (func.length <= 1) {
-      return await func(args);
+      return await func(safeArgs);
     }
-    return await func(...Object.values(args));
+    return await func(...Object.values(safeArgs));
   }
 
   return await func();
@@ -294,15 +325,26 @@ import { registerToolFacade } from '../kernel/tool-facade.js';
 
 registerToolFacade(skills);
 registerOutputToolLookup({
-  hasSkill: (skillName: string) => Boolean((skills as any)[skillName]),
-  isKnownToolFunction: (toolFn: string) =>
-    Object.values(skills || {}).some(
-      (mod: any) =>
-        mod &&
-        typeof mod === 'object' &&
-        (typeof mod.execute?.[toolFn] === 'function' ||
-          typeof mod[toolFn] === 'function' ||
-          (Array.isArray(mod.functions) && mod.functions.some((f: any) => f?.name === toolFn)))
+  hasSkill: (skillName: string) =>
+    Boolean(
+      skillName &&
+      !isForbiddenDynamicKey(skillName) &&
+      !RESERVED_FACADE_KEYS.has(skillName) &&
+      hasOwn(skills, skillName)
     ),
+  isKnownToolFunction: (toolFn: string) => {
+    if (!toolFn || isObjectPrototypeKey(toolFn)) return false;
+    return Object.keys(skills || {})
+      .filter((k) => !RESERVED_FACADE_KEYS.has(k))
+      .some((k) => {
+        const mod = skills[k];
+        return (
+          mod &&
+          typeof mod === 'object' &&
+          (typeof mod.execute?.[toolFn] === 'function' ||
+            (Array.isArray(mod.functions) && mod.functions.some((f: any) => f?.name === toolFn)))
+        );
+      });
+  },
 });
 registerSelfIntrospectionHooks({ getToolRegistry: () => skills });

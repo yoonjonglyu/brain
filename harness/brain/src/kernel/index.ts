@@ -8,3 +8,4 @@ export * from './command-registry.js';
 export * from './event-bus.js';
 export * from './container.js';
 export * from './events.js';
+export * from './safe-identifiers.js';

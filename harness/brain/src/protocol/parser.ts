@@ -3,6 +3,7 @@
 // Single source for all <agent_response> XML parsing logic
 
 import { XMLParser } from 'fast-xml-parser';
+import { isForbiddenDynamicKey, sanitizeDynamicObject } from '../kernel/safe-identifiers.js';
 
 export interface ToolCallParsed {
   skill: string;
@@ -177,7 +178,7 @@ export function parseLooseJsonArgs(raw: string): any {
 
   // 1st attempt: standard JSON
   try {
-    return JSON.parse(trimmed);
+    return sanitizeDynamicObject(JSON.parse(trimmed));
   } catch (_) {}
 
   let sanitized = trimmed;
@@ -205,7 +206,7 @@ export function parseLooseJsonArgs(raw: string): any {
   sanitized = sanitized.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
 
   try {
-    return JSON.parse(sanitized);
+    return sanitizeDynamicObject(JSON.parse(sanitized));
   } catch (_) {
     // 5. Regex key-value extraction fallback (last resort)
     const kvMatches = Array.from(trimmed.matchAll(/["']?([a-zA-Z0-9_]+)["']?\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|([a-zA-Z0-9_.-]+))/g));
@@ -213,6 +214,7 @@ export function parseLooseJsonArgs(raw: string): any {
       const fallbackObj: Record<string, any> = {};
       for (const m of kvMatches) {
         const key = m[1];
+        if (isForbiddenDynamicKey(key)) continue;
         const val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
         fallbackObj[key] = val === 'true' ? true : (val === 'false' ? false : (!isNaN(Number(val)) ? Number(val) : val));
       }
@@ -310,14 +312,17 @@ export function parseToolCall(content: string, tagAttributes: Record<string, any
         ]);
         const residual: Record<string, any> = {};
         for (const [k, v] of Object.entries(json)) {
-          if (!reserved.has(k)) residual[k] = v;
+          if (isForbiddenDynamicKey(k) || reserved.has(k)) continue;
+          residual[k] = v;
         }
         args = residual;
       }
+      const safeSkill = skill && !isForbiddenDynamicKey(skill) ? skill : '';
+      const safeSkillName = skillName && !isForbiddenDynamicKey(skillName) ? skillName : '';
       return {
-        skill: skill || '',
-        skillName: skillName || '',
-        args,
+        skill: safeSkill,
+        skillName: safeSkillName,
+        args: sanitizeDynamicObject(args),
         request_id: coerceXmlText(json.request_id) || coerceXmlText(tagAttributes.request_id) || undefined,
       };
     } catch (_) {
@@ -346,6 +351,7 @@ export function parseToolCall(content: string, tagAttributes: Record<string, any
       if (subTags.length > 0) {
         const extracted: Record<string, any> = {};
         for (const st of subTags) {
+          if (isForbiddenDynamicKey(st[1])) continue;
           extracted[st[1]] = unwrapCDATA(st[2]);
         }
         args = extracted;
@@ -361,6 +367,7 @@ export function parseToolCall(content: string, tagAttributes: Record<string, any
     const extracted: Record<string, any> = {};
     for (const st of subTags) {
       const tag = st[1];
+      if (isForbiddenDynamicKey(tag)) continue;
       if (!['skill', 'skillName', 'function', 'fn', 'method', 'name', 'tool', 'request_id'].includes(tag)) {
         extracted[tag] = unwrapCDATA(st[2]);
       }
@@ -384,9 +391,9 @@ export function parseToolCall(content: string, tagAttributes: Record<string, any
   }
 
   return {
-    skill: resolvedSkill || '',
-    skillName: resolvedSkillName || '',
-    args,
+    skill: resolvedSkill && !isForbiddenDynamicKey(resolvedSkill) ? resolvedSkill : '',
+    skillName: resolvedSkillName && !isForbiddenDynamicKey(resolvedSkillName) ? resolvedSkillName : '',
+    args: sanitizeDynamicObject(args),
     request_id: (requestIdMatch ? unwrapCDATA(requestIdMatch[1]) : undefined) || coerceXmlText(tagAttributes.request_id) || undefined,
   };
 }
@@ -459,7 +466,7 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
     });
 
     const result = parserInstance.parse(xmlString);
-    let parsed: any = result.agent_response || result;
+    let parsed: any = sanitizeDynamicObject(result.agent_response || result);
 
     if (parsed && typeof parsed === 'object') {
       if (!parsed.thinking && (parsed.thought || parsed.scratchpad)) {

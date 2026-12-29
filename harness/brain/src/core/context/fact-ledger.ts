@@ -3,6 +3,7 @@
 // Extracts durable entities and verified tool outcomes without hardcoding specific skills.
 
 import type { FactLedgerSnapshot } from '../../protocol/renderers.js';
+import { isForbiddenDynamicKey, hasOwn } from '../../kernel/safe-identifiers.js';
 import {
   LEDGER_ID_FIELD_CANDIDATES as ID_FIELD_CANDIDATES,
   LEDGER_LABEL_FIELD_CANDIDATES as LABEL_FIELD_CANDIDATES,
@@ -51,7 +52,7 @@ function collectCompactAttributes(record: Record<string, any>): Record<string, s
   let count = 0;
   for (const [k, v] of Object.entries(record)) {
     if (count >= MAX_ENTITY_ATTRS) break;
-    if (EXCLUDED_ATTR_FIELDS.has(k) || v === null || v === undefined) continue;
+    if (isForbiddenDynamicKey(k) || EXCLUDED_ATTR_FIELDS.has(k) || v === null || v === undefined) continue;
     if (typeof v === 'boolean' || typeof v === 'number') {
       attrs[k] = v;
       count++;
@@ -125,7 +126,8 @@ export class FactLedgerManager {
 
     const existingKey = this._findExistingKey(ledger, namespace, id, label, args);
     const canonicalKey = existingKey || `${namespace}:${id || label}`;
-    const prev = ledger.entities[canonicalKey];
+    if (isForbiddenDynamicKey(canonicalKey)) return undefined;
+    const prev = hasOwn(ledger.entities, canonicalKey) ? ledger.entities[canonicalKey] : undefined;
     const now = new Date().toISOString();
 
     const nextAttrs = collectCompactAttributes(record);

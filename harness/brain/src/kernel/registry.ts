@@ -1,5 +1,7 @@
 // src/kernel/registry.ts
 
+import { isForbiddenDynamicKey } from './safe-identifiers.js';
+
 export interface RegistryItem {
   name: string;
   aliases?: string[];
@@ -19,24 +21,36 @@ export class Registry<T extends RegistryItem> {
     if (!item || !item.name) {
       throw new Error(`[Registry:${this.namespace}] Item must have a non-empty 'name' property.`);
     }
+    if (isForbiddenDynamicKey(item.name) || isForbiddenDynamicKey(item.name.toLowerCase())) {
+      throw new Error(`[Registry:${this.namespace}] Forbidden dynamic key '${item.name}' cannot be registered.`);
+    }
 
     const key = item.name.toLowerCase();
     if (this._items.has(key) && !overwrite) {
       throw new Error(`[Registry:${this.namespace}] Item '${item.name}' is already registered.`);
     }
 
-    this._items.set(key, item);
-
+    const validAliases: string[] = [];
     if (Array.isArray(item.aliases)) {
       for (const alias of item.aliases) {
-        this._aliasMap.set(alias.toLowerCase(), key);
+        if (typeof alias !== 'string' || !alias.trim()) continue;
+        if (isForbiddenDynamicKey(alias) || isForbiddenDynamicKey(alias.toLowerCase())) {
+          throw new Error(`[Registry:${this.namespace}] Forbidden alias '${alias}' cannot be registered.`);
+        }
+        validAliases.push(alias.toLowerCase());
       }
+    }
+
+    this._items.set(key, item);
+    for (const aliasKey of validAliases) {
+      this._aliasMap.set(aliasKey, key);
     }
 
     return this;
   }
 
   unregister(name: string): boolean {
+    if (!name || isForbiddenDynamicKey(name) || isForbiddenDynamicKey(name.toLowerCase())) return false;
     const key = name.toLowerCase();
     const primary = this._aliasMap.get(key) || key;
     const item = this._items.get(primary);
@@ -52,7 +66,9 @@ export class Registry<T extends RegistryItem> {
   }
 
   get(nameOrAlias: string): T | undefined {
-    if (!nameOrAlias) return undefined;
+    if (!nameOrAlias || isForbiddenDynamicKey(nameOrAlias) || isForbiddenDynamicKey(nameOrAlias.toLowerCase())) {
+      return undefined;
+    }
     const lower = nameOrAlias.toLowerCase();
     const resolvedKey = this._aliasMap.get(lower) || lower;
     return this._items.get(resolvedKey);
