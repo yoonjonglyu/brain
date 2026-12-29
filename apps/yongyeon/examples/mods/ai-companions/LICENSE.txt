@@ -1,7 +1,9 @@
-CC0 1.0 Universal (Public Domain Dedication)
+AI Companions Model Pack — RyuisLabs
 
-All original declarative metadata and procedural 3D model assets in this mod pack
-(ryuislabs.ai-companions) were authored directly by RyuisLabs without copying any
-third-party meshes, textures, or proprietary character assets.
+The original procedural 3D model contributions and declarative pack content, to the extent RyuisLabs holds the relevant rights, are offered under Creative Commons Attribution 4.0 International (CC BY 4.0).
+License: https://creativecommons.org/licenses/by/4.0/
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode
 
-Full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+You may share and adapt the licensed contributions, including commercially, subject to attribution, a license link, and an indication of changes. Suggested credit: AI Companions Model Pack by RyuisLabs (CC BY 4.0).
+
+Unofficial AI-inspired character studies; no affiliation, sponsorship or endorsement by the AI providers is implied. Third-party trademarks, names, logos, reference artwork and other underlying rights are not granted by this license. Obtain any separate permissions that your use requires. No reference sheets, working Blender files or third-party source assets are supplied.

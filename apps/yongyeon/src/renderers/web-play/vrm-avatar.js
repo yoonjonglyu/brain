@@ -12,7 +12,7 @@ import { TARGET_HEIGHT, groundAndScale } from './avatars/vrm-idle-pose.js';
 import { attachAriaDragonAccessories } from './avatars/dragon-accessories.js';
 import { createVrmAnimator } from './avatars/vrm-animator.js';
 
-export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme = 'light', showDragonAccessories = true, archetypeId = null } = {}) {
+export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme = 'light', showDragonAccessories = true, archetypeId = null, preserveModelDesign = false } = {}) {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
 
@@ -57,7 +57,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   groundAndScale(modelRoot);
 
   // Differentiate companion VRM proportions by LLM archetype (re-grounded cleanly at y=0)
-  const agentProp = !showDragonAccessories && archetypeId ? getAgentVrmProportion(archetypeId) : null;
+  const agentProp = !preserveModelDesign && !showDragonAccessories && archetypeId ? getAgentVrmProportion(archetypeId) : null;
   if (agentProp) {
     modelRoot.scale.set(
       modelRoot.scale.x * agentProp.widthScale,
@@ -93,7 +93,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
     : null;
 
   // LLM-gijinka bone-mounted 3D signature kit & personality profile for companion agent VRMs
-  const agentKit = vrm && !showDragonAccessories && archetypeId
+  const agentKit = vrm && !preserveModelDesign && !showDragonAccessories && archetypeId
     ? attachAgentArchetypeKit(vrm, group, avatarHeight, basis, archetypeId, theme)
     : null;
   const agentPersonality = !showDragonAccessories && archetypeId ? getAgentPersonality(archetypeId) : null;

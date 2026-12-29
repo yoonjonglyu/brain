@@ -1,5 +1,5 @@
 // apps/yongyeon/src/renderers/web-play/avatars/agent-archetypes.js
-// Canonical 8 LLM-gijinka archetype definitions, resolver, toon gradient, outline, and face CanvasTexture helpers.
+// Canonical 9 LLM-gijinka archetype definitions, resolver, toon gradient, outline, and face CanvasTexture helpers.
 
 import * as THREE from 'three';
 
@@ -164,6 +164,26 @@ export const AGENT_ARCHETYPES = [
     eyeStyle: 'jewel',
     scale: 0.87,
   },
+  {
+    id: 'grok',
+    family: 'frontier',
+    icon: '✕',
+    ko: '그록 (Grok)',
+    en: 'Grok',
+    color: '#c6a56e',
+    hairTop: '#f5d391',
+    hairTip: '#c99055',
+    eyeLeft: '#7594bd',
+    eyeRight: '#7594bd',
+    outfitMain: '#26232d',
+    outfitTrim: '#141218',
+    accent: '#e5e0d9',
+    accessory: 'grok_x_pin',
+    hairStyle: 'long_wave_ribbon',
+    outfitStyle: 'cyber_hood',
+    eyeStyle: 'sharp_cat',
+    scale: 0.92,
+  },
 ];
 
 const ARCHETYPE_BY_ID = new Map(AGENT_ARCHETYPES.map((a) => [a.id, a]));
@@ -193,13 +213,15 @@ export function resolveAgentArchetype(entity, overrideId = null) {
   if (/\b(llama|meta|ollama)\b|라마|유랑/.test(hay)) return ARCHETYPE_BY_ID.get('llama');
   if (/\b(qwen|tongyi|alibaba)\b|큐원|천문/.test(hay)) return ARCHETYPE_BY_ID.get('qwen');
   if (/\b(mistral|mixtral|codestral)\b|미스트랄|질풍/.test(hay)) return ARCHETYPE_BY_ID.get('mistral');
+  if (/\b(grok|xai|x-ai)\b|그록/.test(hay)) return ARCHETYPE_BY_ID.get('grok');
   if (/\b(gemma)\b|젬마|수정/.test(hay)) return ARCHETYPE_BY_ID.get('gemma');
 
-  // Deterministic spread across the 8 archetypes for generic bots
+  // Preserve the legacy deterministic spread; Grok is selected explicitly or by provider name.
   const seedStr = String(entity?.id || entity?.name || 'bot');
   let h = 0;
   for (let i = 0; i < seedStr.length; i++) h = (h * 31 + seedStr.charCodeAt(i)) >>> 0;
-  return AGENT_ARCHETYPES[h % AGENT_ARCHETYPES.length];
+  const fallback = AGENT_ARCHETYPES.filter((a) => a.id !== 'grok');
+  return fallback[h % fallback.length];
 }
 
 let sharedToonGrad = null;

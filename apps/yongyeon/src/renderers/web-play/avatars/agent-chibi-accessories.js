@@ -65,6 +65,19 @@ export function attachAgentChibiAccessories({
     floatingProp.add(orbitRing);
     floatingProp.position.set(0.35, 1.0, 0.12);
     root.add(floatingProp);
+  } else if (spec.accessory === 'grok_x_pin') {
+    const pin = new THREE.Group();
+    const plate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.074, 0.074, 0.014)), trimMat);
+    pin.add(plate);
+    for (const theta of [-Math.PI / 4, Math.PI / 4]) {
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.011, 0.056, 0.008)), accentMat);
+      bar.position.z = 0.011;
+      bar.rotation.z = theta;
+      pin.add(bar);
+    }
+    pin.position.set(0.18, 0.14, 0.22);
+    pin.rotation.z = -0.14;
+    headPivot.add(pin);
   } else if (spec.accessory === 'gemini_ribbons') {
     const ribWingGeo = trackGeo(new THREE.ConeGeometry(0.048, 0.1, 6));
     const ribTailGeo = trackGeo(new THREE.BoxGeometry(0.022, 0.095, 0.01));

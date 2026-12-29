@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { resolveAriaStickerPath } from '../../bridge/brain-bridge.js';
 import { sanitizePublicText } from '../../kernel/rules.js';
 import {
@@ -18,6 +19,16 @@ import { readBinaryBody, readJsonBody, sendJson } from '../http-utils.js';
 export function createAvatarsMetaverseRouter(ctx) {
   const { kernel, avatarStore, agentAvatarStore, agentVrmCacheDir, broadcast } = ctx;
   let avatarSetupInFlight = null;
+  // The authored Grok model is shipped with the free companion pack. A clean
+  // installation can use it without Python, a cache, or downloading a VRoid base.
+  const bundledGrokPath = fileURLToPath(new URL('../../../examples/mods/ai-companions/assets/grok.vrm', import.meta.url));
+  function resolveAgentPresetPath(archetype) {
+    const cached = path.join(agentVrmCacheDir, `${archetype}.vrm`);
+    if (isValidGlbFile(cached)) return cached;
+    if (archetype === 'grok' && isValidGlbFile(bundledGrokPath)) return bundledGrokPath;
+    return cached;
+  }
+
 
   const handleAvatarsMetaverseRoute = async function handleAvatarsMetaverseRoute(req, res, { pathname, method }) {
     if (pathname === '/api/world/metaverse' && method === 'GET') {
@@ -151,7 +162,7 @@ export function createAvatarsMetaverseRouter(ctx) {
     if (pathname === '/api/world/agents/avatars' && method === 'GET') {
       const presets = {};
       for (const archetype of VALID_AGENT_ARCHETYPES) {
-        const cachePath = path.join(agentVrmCacheDir, `${archetype}.vrm`);
+        const cachePath = resolveAgentPresetPath(archetype);
         if (isValidGlbFile(cachePath)) {
           const stamp = fs.statSync(cachePath).mtimeMs;
           presets[archetype] = { url: `/api/assets/avatar/preset/${archetype}?t=${stamp}`, format: 'vrm' };
@@ -193,7 +204,7 @@ export function createAvatarsMetaverseRouter(ctx) {
           sendJson(res, 400, { ok: false, error: `Unknown archetype: ${archetype}` });
           return true;
         }
-        const cachePath = path.join(agentVrmCacheDir, `${archetype}.vrm`);
+        const cachePath = resolveAgentPresetPath(archetype);
         let cached = true;
         if (!isValidGlbFile(cachePath)) {
           cached = false;
@@ -216,7 +227,7 @@ export function createAvatarsMetaverseRouter(ctx) {
         sendJson(res, 404, { ok: false, error: 'Unknown avatar preset' });
         return true;
       }
-      const cachePath = path.join(agentVrmCacheDir, `${archetype}.vrm`);
+      const cachePath = resolveAgentPresetPath(archetype);
       if (!isValidGlbFile(cachePath)) {
         sendJson(res, 404, { ok: false, error: 'Avatar preset has not been generated' });
         return true;

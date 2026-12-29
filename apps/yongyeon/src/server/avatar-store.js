@@ -11,7 +11,7 @@ const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const PRESET_CACHE_PATH = path.join(os.homedir(), '.cache', 'yongyeon', 'aria-vrm-shibu-v1.1.vrm');
 
 export const VALID_AGENT_ARCHETYPES = new Set([
-  'claude', 'codex', 'gemini', 'deepseek', 'llama', 'qwen', 'mistral', 'gemma',
+  'claude', 'codex', 'gemini', 'deepseek', 'llama', 'qwen', 'mistral', 'gemma', 'grok',
 ]);
 
 export function isValidGlbFile(filePath) {

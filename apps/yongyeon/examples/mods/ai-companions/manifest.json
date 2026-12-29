@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "ryuislabs.ai-companions",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "title": {
     "ko": "AI 컴패니언 모델 팩",
     "en": "AI Companions Model Pack"
   },
   "summary": {
-    "ko": "자체 제작 VRM 1.0 아바타 팩 (현재: 지미니 02 / 향후 클로드·GPT 추가 예정)",
-    "en": "Custom VRM 1.0 avatar pack (currently: Gemini 02; Claude and GPT planned)"
+    "ko": "직접 제작한 VRM 1.0 아바타 5종: GPT/Codex, Claude, Grok, DeepSeek, Gemini",
+    "en": "Five custom VRM 1.0 avatars: GPT/Codex, Claude, Grok, DeepSeek, Gemini"
   },
   "kind": [
     "avatar"
@@ -17,7 +17,7 @@
   "requires": [],
   "author": "RyuisLabs",
   "license": {
-    "content": "CC0-1.0",
+    "content": "CC-BY-4.0",
     "notice": "LICENSE.txt",
     "provenance": "PROVENANCE.json"
   },
@@ -31,29 +31,49 @@
   },
   "files": [
     {
+      "path": "assets/claude.vrm",
+      "sha256": "a44f0a1658bc6b4b6c99a6aa73880a5d9a23f732fbe47b479272f12d75913e9b",
+      "bytes": 6661564
+    },
+    {
+      "path": "assets/codex.vrm",
+      "sha256": "f817ab0b678b9a386dbbf2f8d009956e0ec9b11d1766755e184747789c9a229c",
+      "bytes": 4877732
+    },
+    {
+      "path": "assets/deepseek.vrm",
+      "sha256": "a23baceb3a8fdf12dc3886671d8acff9eae163c14e8ef4fa54d30c8d5feb3d46",
+      "bytes": 5480328
+    },
+    {
       "path": "assets/gemini.vrm",
-      "sha256": "af2c9950f96460c38c63af30914bc79743ea470e0451d3a00cf933570685148e",
-      "bytes": 3712924
+      "sha256": "e8f9d31e2353e3852053ead79756371939bba2f0a924e41d84aff2d560473253",
+      "bytes": 4326296
+    },
+    {
+      "path": "assets/grok.vrm",
+      "sha256": "0010e84bd768a5f11c79060ee6066f05c1f6f74fd3246ddd4b19a2bde58eef1f",
+      "bytes": 7588604
     },
     {
       "path": "content/avatars.json",
-      "sha256": "301fcffa74c4599e5acf73d7055bb9c9695afe33872cc1b45f40971f12fc05a9",
-      "bytes": 261
+      "sha256": "6c6e23671b02e6aca61a67efda35e68001c94b51ad629e46a77968198c778fc2",
+      "bytes": 1119
     },
     {
       "path": "LICENSE.txt",
-      "sha256": "3102e50771941cab886a00cca57f0c964e61ddd96154ef88c8be00b693f72f34",
-      "bytes": 345
+      "sha256": "010988fc32b30ac6e8898ac04b3d8cb7891a66b3fdaaa57e35cd07764863cc57",
+      "bytes": 959
     },
     {
       "path": "PROVENANCE.json",
-      "sha256": "1b0cd207e7ef6501985c28874c5cc43b591b3da0bcb1a77f93bc84f5ffec55e6",
-      "bytes": 645
+      "sha256": "f5c2ec1fb30c9f18f8eeb01e24b25df2856f09fca4ab65ea8368deadbd9477a9",
+      "bytes": 4121
     },
     {
       "path": "README.md",
-      "sha256": "af7dcbb0826a848db56472132e720e04b3ca374a35406ff7b52ee35018c86de3",
-      "bytes": 1653
+      "sha256": "2619aaa0a383e451688a2f7c8810d485799bb02b20fbef27254a662e1720bdf5",
+      "bytes": 2064
     }
   ]
 }

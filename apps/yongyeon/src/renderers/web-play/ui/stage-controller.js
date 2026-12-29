@@ -65,7 +65,11 @@ export function createStageController({
         const meta = state.agentVrmMap[bot.id] || modOverrides[archetype?.id] || state.agentPresetVrmMap[archetype?.id];
         if (!meta?.url) continue;
         nextIds.add(bot.id);
-        state.stage.loadAgentAvatar(bot.id, meta.url, meta.format || 'vrm').catch(() => {});
+        state.stage.loadAgentAvatar(bot.id, meta.url, meta.format || 'vrm', {
+          // Mod-authored avatars already contain their own signature accessories and proportions.
+          preserveModelDesign: meta.source === 'mod' || (!state.agentVrmMap[bot.id] && archetype?.id === 'grok'),
+          archetypeId: archetype?.id || null,
+        }).catch(() => {});
       }
     }
     for (const botId of state.renderedAgentVrmIds) {

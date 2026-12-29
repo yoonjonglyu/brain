@@ -600,13 +600,17 @@ test('cached agent VRM presets are available without mutating custom avatar assi
   glb.writeUInt32LE(0x4e4f534a, 16);
   json.copy(glb, 20);
   fs.writeFileSync(path.join(cacheDir, 'claude.vrm'), glb);
+  fs.writeFileSync(path.join(cacheDir, 'grok.vrm'), glb);
   fs.writeFileSync(path.join(cacheDir, 'gemini.vrm'), Buffer.from('corrupt'));
   const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0, agentVrmCacheDir: cacheDir });
   const { port } = await srv.start();
   const base = `http://127.0.0.1:${port}`;
   try {
     const data = await (await fetch(base + '/api/world/agents/avatars')).json();
-    assert.deepEqual(Object.keys(data.presets), ['claude']);
+    assert.deepEqual(Object.keys(data.presets), ['claude', 'grok']);
+    const grok = await fetch(base + data.presets.grok.url);
+    assert.equal(grok.status, 200);
+    assert.deepEqual(Buffer.from(await grok.arrayBuffer()), glb);
     assert.deepEqual(data.avatars, {});
     const file = await fetch(base + data.presets.claude.url);
     assert.equal(file.status, 200);
@@ -622,6 +626,24 @@ test('cached agent VRM presets are available without mutating custom avatar assi
     const stored = await (await fetch(base + '/api/world/agents/avatars')).json();
     assert.ok(stored.avatars['test-bot']?.url);
     assert.ok(stored.presets.claude?.url);
+    assert.ok(stored.presets.grok?.url);
+    // Remove the test-only cache to simulate a fresh installation, not an
+    // operator's real cache. The distributed model must be served directly.
+    fs.unlinkSync(path.join(cacheDir, 'grok.vrm'));
+    const cold = await (await fetch(base + '/api/world/agents/avatars')).json();
+    assert.ok(cold.presets.grok?.url);
+    const bundled = await fetch(base + cold.presets.grok.url);
+    assert.equal(bundled.status, 200);
+    const expected = fs.readFileSync(new URL('../examples/mods/ai-companions/assets/grok.vrm', import.meta.url));
+    assert.deepEqual(Buffer.from(await bundled.arrayBuffer()), expected);
+    const applied = await fetch(base + '/api/world/agents/grok-test/avatar/preset', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({archetype:'grok'}),
+    });
+    assert.equal(applied.status, 200);
+    const assigned = await (await fetch(base + '/api/world/agents/avatars')).json();
+    assert.ok(assigned.avatars['grok-test']?.url);
+    assert.deepEqual(Buffer.from(await (await fetch(base + assigned.avatars['grok-test'].url)).arrayBuffer()), expected);
+
   } finally {
     await srv.close();
     fs.rmSync(cacheDir, { recursive: true, force: true });

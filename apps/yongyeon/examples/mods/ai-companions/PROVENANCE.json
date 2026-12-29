@@ -1,24 +1,69 @@
 {
   "schemaVersion": 1,
   "modId": "ryuislabs.ai-companions",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "creator": "RyuisLabs",
-  "distribution": "custom-addon-pack",
-  "contentLicense": "CC0-1.0",
+  "contentLicense": "CC-BY-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "distribution": "public-release-ready",
   "assets": [
     {
-      "path": "content/avatars.json",
-      "origin": "original-declarative",
+      "path": "assets/claude.vrm",
+      "origin": "new procedural 3D character model (AI-assisted; visual concept reference only)",
       "author": "RyuisLabs",
-      "license": "CC0-1.0"
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceSha256": "f293589a95d5dd4c7229718564e8416394ae51006620c18c1bdea1d9c3eb2f30",
+      "sha256": "a44f0a1658bc6b4b6c99a6aa73880a5d9a23f732fbe47b479272f12d75913e9b",
+      "notes": "Public variant changes license metadata only. No reference artwork, external source geometry or third-party source textures are included. Third-party names, marks and underlying rights are excluded from the grant."
+    },
+    {
+      "path": "assets/codex.vrm",
+      "origin": "new procedural 3D character model (AI-assisted; visual concept reference only)",
+      "author": "RyuisLabs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceSha256": "804e05b1de56a6a71e129970a7eac70836746c7f1b37fc9f90a74d0bc045fdea",
+      "sha256": "f817ab0b678b9a386dbbf2f8d009956e0ec9b11d1766755e184747789c9a229c",
+      "notes": "Public variant changes license metadata only. No reference artwork, external source geometry or third-party source textures are included. Third-party names, marks and underlying rights are excluded from the grant."
+    },
+    {
+      "path": "assets/deepseek.vrm",
+      "origin": "new procedural 3D character model (AI-assisted; visual concept reference only)",
+      "author": "RyuisLabs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceSha256": "a436f9bf7ea7b48dd067250e9446a845463ddd26a7b8b67e845089b3ae20849b",
+      "sha256": "a23baceb3a8fdf12dc3886671d8acff9eae163c14e8ef4fa54d30c8d5feb3d46",
+      "notes": "Public variant changes license metadata only. No reference artwork, external source geometry or third-party source textures are included. Third-party names, marks and underlying rights are excluded from the grant."
     },
     {
       "path": "assets/gemini.vrm",
-      "origin": "original-procedural-blender",
-      "source": "Jimin_Reference_02/Gemini.vrm",
+      "origin": "new procedural 3D character model (AI-assisted; visual concept reference only)",
       "author": "RyuisLabs",
-      "license": "CC0-1.0",
-      "notes": "Self-authored procedural VRM 1.0 model. No external meshes or textures included."
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceSha256": "2c367e2f957b66f508b0939ff26dad0d55d168e16b6f11ee56daf90f48059811",
+      "sha256": "e8f9d31e2353e3852053ead79756371939bba2f0a924e41d84aff2d560473253",
+      "notes": "Public variant changes license metadata only. No reference artwork, external source geometry or third-party source textures are included. Third-party names, marks and underlying rights are excluded from the grant."
+    },
+    {
+      "path": "assets/grok.vrm",
+      "origin": "new procedural 3D character model (AI-assisted; visual concept reference only)",
+      "author": "RyuisLabs",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceSha256": "9710b099a5a13e9ce1b02487fb1b299b39234c95cfa941dc91e44679163d64e7",
+      "sha256": "0010e84bd768a5f11c79060ee6066f05c1f6f74fd3246ddd4b19a2bde58eef1f",
+      "notes": "Public variant changes license metadata only. No reference artwork, external source geometry or third-party source textures are included. Third-party names, marks and underlying rights are excluded from the grant."
+    },
+    {
+      "path": "content/avatars.json",
+      "origin": "original declarative metadata",
+      "author": "RyuisLabs",
+      "license": "CC-BY-4.0",
+      "sha256": "6c6e23671b02e6aca61a67efda35e68001c94b51ad629e46a77968198c778fc2"
     }
-  ]
+  ],
+  "thirdPartyRights": "Unofficial, AI-inspired character studies. Third-party names, marks and underlying reference artwork are not licensed by RyuisLabs. Original reference sheets and working files are not distributed."
 }

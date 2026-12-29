@@ -1,11 +1,47 @@
 {
   "avatars": [
     {
+      "id": "ryuislabs.ai-companions:codex-07",
+      "archetype": "codex",
+      "name": {
+        "ko": "지삐짱 07",
+        "en": "Jippi 07 (GPT / Codex)"
+      },
+      "vrmRef": "assets/codex.vrm"
+    },
+    {
+      "id": "ryuislabs.ai-companions:claude-04",
+      "archetype": "claude",
+      "name": {
+        "ko": "클로짱 04",
+        "en": "Claude 04 (Vellum)"
+      },
+      "vrmRef": "assets/claude.vrm"
+    },
+    {
+      "id": "ryuislabs.ai-companions:grok-04",
+      "archetype": "grok",
+      "name": {
+        "ko": "그록짱 04",
+        "en": "Grok 04 (Afterhours)"
+      },
+      "vrmRef": "assets/grok.vrm"
+    },
+    {
+      "id": "ryuislabs.ai-companions:deepseek-04",
+      "archetype": "deepseek",
+      "name": {
+        "ko": "딥시크 04",
+        "en": "DeepSeek 04 (Pelagic)"
+      },
+      "vrmRef": "assets/deepseek.vrm"
+    },
+    {
       "id": "ryuislabs.ai-companions:gemini-02",
       "archetype": "gemini",
       "name": {
-        "ko": "지미니 02 (트윈 리본)",
-        "en": "Gemini 02 (Twin Ribbons)"
+        "ko": "지미니 04",
+        "en": "Gemini 04 (Twin Ribbons)"
       },
       "vrmRef": "assets/gemini.vrm"
     }

@@ -120,6 +120,20 @@ ARCHETYPES: Dict[str, dict] = {
         "rim_color": "#5eead4",
         "outline_color": "#1e1b33",
     },
+    "grok": {
+        "title": "Grok (Yongyeon Afterhours LLM Moe)",
+        "base_model": "Sendagaya_Shino",
+        "hair_dark": "#a76d3c",
+        "hair_mid": "#f5d391",
+        "hair_hi": "#ffe5b5",
+        "eye_top": "#344466",
+        "eye_bot": "#7594bd",
+        "ribbon": "#e5e0d9",
+        "outfit_dark": "#141218",
+        "outfit_mid": "#30303a",
+        "rim_color": "#f5d391",
+        "outline_color": "#1c1820",
+    },
     "deepseek": {
         "title": "DeepSeek (Yongyeon Whale Maid LLM Moe)",
         "base_model": "Darkness_Shibu",  # Female: distinct 4th base (zero overlap with Aria + Big 3)
@@ -458,11 +472,28 @@ def build_agent_vrm(
     return output_path
 
 
+def build_default_or_custom_agent(archetype, output, explicit_input, base_dir):
+    # Keep the approved artist-authored Grok default intact. Explicit custom
+    # source inputs still use the legacy CC0 forge.
+    bundled_grok = SCRIPT_DIR.parent / "examples" / "mods" / "ai-companions" / "assets" / "grok.vrm"
+    if archetype == "grok" and explicit_input is None and base_dir is None and valid_cached_vrm(bundled_grok):
+        if output.resolve() == bundled_grok.resolve():
+            return output
+        output.parent.mkdir(parents=True, exist_ok=True)
+        tmp = output.with_suffix(output.suffix + ".tmp")
+        tmp.write_bytes(bundled_grok.read_bytes())
+        os.replace(str(tmp), str(output))
+        print(f"[grok] bundled CC BY 4.0 model -> {output}")
+        return output
+    src, label = resolve_base_vrm_for_archetype(archetype, explicit_input, base_dir)
+    return build_agent_vrm(archetype, src, output, base_label=label)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build multi-base CC0 VRM presets for Yongyeon AI agent archetypes")
     parser.add_argument("--archetype", choices=sorted(ARCHETYPES.keys()), help="Single archetype to build")
     parser.add_argument("--frontier", action="store_true", help="Build the Frontier Big 3 (claude, codex, gemini)")
-    parser.add_argument("--all", action="store_true", help="Build all 8 archetypes into cache directory")
+    parser.add_argument("--all", action="store_true", help="Build all 9 archetypes into cache directory")
     parser.add_argument("--missing-only", action="store_true", help="Skip already complete cached presets")
     parser.add_argument("--input", type=Path, default=None, help="Optional single local .vrm path override")
     parser.add_argument("--base-dir", type=Path, default=None, help="Optional directory containing custom <archetype>.vrm bases")
@@ -477,12 +508,10 @@ def main() -> int:
             if args.missing_only and valid_cached_vrm(target):
                 print(f"[{key}] existing cache verified")
                 continue
-            src, label = resolve_base_vrm_for_archetype(key, args.input, args.base_dir)
-            build_agent_vrm(key, src, target, base_label=label)
+            build_default_or_custom_agent(key, target, args.input, args.base_dir)
     else:
         out = args.output or (args.out_dir / f"{args.archetype}.vrm")
-        src, label = resolve_base_vrm_for_archetype(args.archetype, args.input, args.base_dir)
-        build_agent_vrm(args.archetype, src, out, base_label=label)
+        build_default_or_custom_agent(args.archetype, out, args.input, args.base_dir)
     return 0
 
 

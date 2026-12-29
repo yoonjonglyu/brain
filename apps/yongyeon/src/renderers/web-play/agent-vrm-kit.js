@@ -1,6 +1,6 @@
 // apps/yongyeon/src/renderers/web-play/agent-vrm-kit.js
 // Bone-mounted 3D LLM-gijinka (모에화) signature accessory & proportion kit for VRM companion agents.
-// Differentiates all 8 Yongyeon AI archetypes (Claude, Codex, Gemini, DeepSeek, Llama, Qwen, Mistral, Gemma)
+// Differentiates all 9 Yongyeon AI archetypes (Claude, Codex, Gemini, DeepSeek, Llama, Qwen, Mistral, Gemma, Grok)
 // beyond texture recolors with distinct silhouette proportions, rim-light accents, and animated 3D props.
 
 import * as THREE from 'three';
@@ -15,6 +15,7 @@ export const AGENT_VRM_PROPORTIONS = Object.freeze({
   qwen: { heightScale: 0.97, widthScale: 0.97, rimColor: 0xddd6fe, accent: 0x6366f1 },
   mistral: { heightScale: 0.94, widthScale: 0.95, rimColor: 0xfca5a5, accent: 0xdc2626 },
   gemma: { heightScale: 0.87, widthScale: 0.93, rimColor: 0x99f6e4, accent: 0x2dd4bf },
+  grok: { heightScale: 0.92, widthScale: 0.97, rimColor: 0xf5d391, accent: 0xe5e0d9 },
 });
 
 // Distinct baseline VRM expression blend + idle stance personality per LLM archetype
@@ -27,6 +28,7 @@ export const AGENT_PERSONALITY_PROFILES = Object.freeze({
   qwen: { stance: 'astral_poise', expr: { happy: 0.1, relaxed: 0.18, fun: 0.08 }, headTilt: -0.04 },
   mistral: { stance: 'zephyr_ready', expr: { happy: 0.28, relaxed: 0.08, fun: 0.26 }, headTilt: 0.06 },
   gemma: { stance: 'crystal_cheer', expr: { happy: 0.32, relaxed: 0.12, fun: 0.28 }, headTilt: 0.08 },
+  grok: { stance: 'wanderer_ease', expr: { happy: 0.24, relaxed: 0.12, fun: 0.33 }, headTilt: -0.055 },
 });
 
 export function getAgentPersonality(archetypeId) {
@@ -124,7 +126,7 @@ export function attachAgentArchetypeKit(vrm, group, avatarHeight, basis, archety
   const goldMat = track(new THREE.MeshStandardMaterial({ color: 0xe6c373, roughness: 0.28, metalness: 0.78 }));
   const silverMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.82 }));
 
-  // All 8 companions now use authentic LLM moe accessories rather than shared dragon-oath brooches
+  // All companions now use authentic LLM moe accessories rather than shared dragon-oath brooches
 
   const addGlasses = (frameMat) => {
     if (!headNode) return;

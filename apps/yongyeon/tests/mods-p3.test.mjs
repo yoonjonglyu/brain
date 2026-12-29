@@ -48,6 +48,29 @@ test('P3: jade-academy commercial fixture passes P0 validation with provenance &
   assert.equal(inspected.resolved.summary.dialogues, 3);
 });
 
+test('P3: AI Companions release includes five independently loadable CC BY 4.0 models', () => {
+  const dir = path.resolve(__dirname, '../examples/mods/ai-companions');
+  const p = inspectModPackage(dir, { trustTier: 'official' });
+  assert.equal(p.manifest.version, '1.2.0');
+  assert.equal(p.manifest.license.content, 'CC-BY-4.0');
+  assert.equal(p.resolved.summary.avatars, 5);
+  const avatars = JSON.parse(p.files.get('content/avatars.json').toString('utf8')).avatars;
+  assert.deepEqual(avatars.map(a => a.archetype).sort(), ['claude','codex','deepseek','gemini','grok']);
+  assert.equal(p.files.size, 10);
+  for (const { vrmRef } of avatars) {
+    const bytes = p.files.get(vrmRef);
+    const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+    const meta = gltf.extensions.VRMC_vrm.meta;
+    assert.equal(meta.avatarPermission, 'everyone');
+    assert.equal(meta.commercialUsage, 'corporation');
+    assert.equal(meta.allowRedistribution, true);
+    assert.equal(meta.modification, 'allowModificationRedistribution');
+    assert.equal(meta.creditNotation, 'required');
+    assert.equal(meta.otherLicenseUrl, 'https://creativecommons.org/licenses/by/4.0/');
+    assert.ok(meta.authors.includes('RyuisLabs'));
+  }
+});
+
 test('P3: lock/unlock, idempotency, ticket expiry/tamper, offline grace & non-destructive refund', () => {
   const dir = makeTempDir();
   const dbPath = path.join(dir, 'world.db');
@@ -190,6 +213,23 @@ test('P3 HTTP: /api/mods/catalog unlock, install, offline & refund with Owner Be
     assert.equal(catJson.ok, true);
     assert.equal(catJson.items.length, 3);
     assert.ok(catJson.items.some((i) => i.sku === 'ryuislabs.ai-companions.free' && i.pricingTier === 'free'));
+    const companions = catJson.items.find(i => i.sku === 'ryuislabs.ai-companions.free');
+    assert.equal(companions.version, '1.2.0');
+    assert.equal(companions.license, 'CC-BY-4.0');
+    const companionInstall = await fetch(`${base}/api/mods/catalog/ryuislabs.ai-companions.free/install`, {
+      method: 'POST', headers: authHeaders, body: JSON.stringify({enable:true}),
+    });
+    assert.equal(companionInstall.status, 200);
+    assert.equal((await companionInstall.json()).enabled, true);
+    const w = await (await fetch(`${base}/api/world/state`)).json();
+    const overlay = w.modOverlay || w.world?.modOverlay || w.state?.modOverlay;
+    assert.ok(overlay?.avatars);
+    assert.deepEqual(overlay.avatars.map(a => a.archetype).sort(), ['claude','codex','deepseek','gemini','grok']);
+    const grok = overlay.avatars.find(a => a.archetype === 'grok');
+    const response = await fetch(base + grok.assetUrl);
+    assert.equal(response.status, 200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(new URL('../examples/mods/ai-companions/assets/grok.vrm', import.meta.url)));
+
 
     // Missing owner token rejected (401); wrong token rejected (403).
     const unauthRes = await fetch(`${base}/api/mods/catalog/ryuislabs.jade-academy.premium/unlock`, {

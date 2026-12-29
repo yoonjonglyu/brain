@@ -119,7 +119,7 @@ export function createAgentsLayer({
     if (entry.loading || entry.failed) return null;
     entry.loading = true;
     try {
-      const botArchetypeId = mesh.userData?.archetypeId
+      const botArchetypeId = entry.archetypeId || mesh.userData?.archetypeId
         || resolveAgentArchetype(mesh.userData?.entity, agentPresetOverrides.get(botId))?.id
         || 'claude';
       const next = await loadExternalAvatar(entry.url, {
@@ -128,6 +128,7 @@ export function createAgentsLayer({
         theme: getTheme(),
         showDragonAccessories: false,
         archetypeId: botArchetypeId,
+        preserveModelDesign: entry.preserveModelDesign,
       });
       if (agentCustomAvatars.get(botId) !== entry) {
         next.dispose?.();
@@ -165,14 +166,14 @@ export function createAgentsLayer({
     }
   }
 
-  async function loadAgentAvatar(botId, url, format = 'vrm') {
+  async function loadAgentAvatar(botId, url, format = 'vrm', { preserveModelDesign = false, archetypeId = null } = {}) {
     if (!botId || !url) return null;
     const prev = agentCustomAvatars.get(botId);
-    if (prev?.url === url && prev?.format === format) {
+    if (prev?.url === url && prev?.format === format && prev?.preserveModelDesign === preserveModelDesign && prev?.archetypeId === archetypeId) {
       const mesh = entityMeshes.get(botId);
       return mesh ? applyCustomAvatarToBotMesh(botId, mesh) : null;
     }
-    const entry = { url, format, avatar: prev?.avatar || null, appliedMesh: null, loading: false };
+    const entry = { url, format, preserveModelDesign, archetypeId, avatar: prev?.avatar || null, appliedMesh: null, loading: false };
     agentCustomAvatars.set(botId, entry);
     const mesh = entityMeshes.get(botId);
     if (mesh) {
