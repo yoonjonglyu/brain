@@ -2,7 +2,7 @@
 
 > **상태:** 설계 확정 (Phase 0 착수 기준 SSOT) · **작성일:** 2026-12-30  
 > **대상:** `apps/yongyeon` (`Core` · `Play Domain` · `Work Domain` · `.yymod` Mod Platform · `Work → Play` 단방향 투영 브리지)  
-> **빠른 이동:** [전체 문서 허브](README.md) · [기존 아키텍처](YONGYEON_ARCHITECTURE.md) · [버추얼 오피스/컴퍼니](YONGYEON_VIRTUAL_OFFICE.md) · [모드 플랫폼 RFC](YONGYEON_MOD_PLATFORM_RFC.md) · [모듈화 기록](YONGYEON_MODULARIZATION_PLAN.md) · [앱 README](../apps/yongyeon/README.md) · [모드 제작 가이드](../apps/yongyeon/docs/MOD_CREATOR_GUIDE.md)
+> **빠른 이동:** [전체 문서 허브](README.md) · [기존 아키텍처](YONGYEON_ARCHITECTURE.md) · [버추얼 오피스/컴퍼니](YONGYEON_VIRTUAL_OFFICE.md) · [모드 플랫폼 RFC](YONGYEON_MOD_PLATFORM_RFC.md) · [모듈화 기록](YONGYEON_MODULARIZATION_PLAN.md) · [모듈형 i18n 설계](I18N_ARCHITECTURE.md) · [앱 README](../apps/yongyeon/README.md) · [모드 제작 가이드](../apps/yongyeon/docs/MOD_CREATOR_GUIDE.md)
 
 ---
 
@@ -179,7 +179,7 @@ apps/yongyeon/src/
         ├── shells/                  # play-shell.js | work-shell.js | live-shell.js | lab-shell.js
         ├── play/                    # stage3d/, avatars/, mods-play-hud, games-hud, progression-hud, photo/mirror
         ├── work/                    # office2d/, task-board, collab-hub, company-ops, focus-whiteboard
-        └── shared/                  # state-store, sse-client, chat-voice, i18n, soundscape
+        └── shared/                  # state-store, sse-client, chat-voice, i18n (Pure JSON, React-ready), soundscape
 ```
 
 ### 5.2 SQLite 논리 소유권 매트릭스 (단일 파일 `yongyeon.db` 유지)

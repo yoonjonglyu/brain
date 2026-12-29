@@ -20,6 +20,7 @@
 | [Configuration (`CONFIG.md`)](../harness/brain/docs/CONFIG.md) | Active | 5단계 계층형 설정 오버라이드, Zod 부팅 검증, 시크릿 마스킹 |
 | [MCP (`MCP.md`)](../harness/brain/docs/MCP.md) | Active | 카탈로그, stdio/HTTP 전송, 도구·리소스·프롬프트 진단 |
 | [i18n (`I18N.md`)](../harness/brain/docs/I18N.md) | Active | UI 로케일, 세션별 응답 언어 선호 및 적용 범위 |
+| **[모듈형 i18n & Locale 아키텍처](I18N_ARCHITECTURE.md)** | **Phase 0 확정** | React 19 · `asharyu-design-react` 이관 대비 Pure JSON 사전, `brain_locale` 통일, `audit:i18n` 게이트 |
 
 ## Pillar 2 — 코어 하네스 & 인지 아키텍처 (Brain Core & Cognitive Methodology)
 

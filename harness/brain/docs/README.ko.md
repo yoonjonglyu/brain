@@ -73,7 +73,7 @@
 | :--- | :--- | :--- |
 | **[`APP.md`](./APP.md)** | **애플리케이션 프레임워크** | 에이전트 프로파일(전문가/캐릭터/도구), 다중 인터페이스(CLI/Web/API) 서빙 |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
-| **[`I18N.md`](./I18N.md)** | **i18n** | UI 언어 결정, 세션별 설정, 독립 응답 언어 선호 및 적용 범위 |
+| **[`I18N.md`](./I18N.md)** · **[모듈형 설계서](../../../docs/I18N_ARCHITECTURE.md)** | **i18n** | UI 언어 결정, 세션별 설정, 독립 응답 언어 선호, React 대비 Pure JSON 모듈화 및 `audit:i18n` |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드 (`apps/api` 통합)** | [`apps/api`](../../../apps/api/README.md) 내 선택형 멀티테넌트 SaaS 서브시스템 참고 명세 (`bk_live_...`, `agent_jobs.db`, 분산 텔레메트리, RFC 6455 웹소켓) |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **인그레스 게이트웨이** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램 승인 연동 |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **24/7 자율 비서** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐(`tasks.db`), 자율 브리핑 원장 |

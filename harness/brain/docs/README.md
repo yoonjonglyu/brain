@@ -73,7 +73,7 @@ The architecture and technical specifications across all subsystems are organize
 | :--- | :--- | :--- |
 | **[`APP.md`](./APP.md)** | **Application Framework** | Agent profiles (expert/character/tool), multi-interface serving (CLI/Web/API) |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI terminal (TTY/interactive), Mission Control Web Cockpit (Bento Overview, RSI Console, Live Inspector, SSE telemetry), REST/WS UX |
-| **[`I18N.md`](./I18N.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference and coverage |
+| **[`I18N.md`](./I18N.md)** · **[Modular Spec](../../../docs/I18N_ARCHITECTURE.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference, React-ready pure-JSON catalog plan & `audit:i18n` |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend (Unified in `apps/api`)** | Reference spec for multi-tenant SaaS subsystem unified inside [`apps/api`](../../../apps/api/README.md) (`bk_live_...`, `agent_jobs.db`, tracing, RFC 6455 WS) |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | Multi-channel ingress daemon, SSE/WebSocket normalization, Telegram bot integration |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 background worker, persistent task queue (`tasks.db`), autonomous briefing ledger |
