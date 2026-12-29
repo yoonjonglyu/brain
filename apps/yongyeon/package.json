@@ -21,7 +21,7 @@
     "mod:validate": "node src/cli.js mod validate",
     "mod:inspect": "node src/cli.js mod inspect",
     "mod:pack": "node src/cli.js mod pack",
-    "test": "node --test tests/core-kernel.test.mjs tests/http-world.test.mjs tests/peers-security.test.mjs tests/avatars-voice-live.test.mjs tests/mods.test.mjs tests/mods-p1.test.mjs tests/mods-p2.test.mjs tests/mods-p3.test.mjs tests/mods-creator.test.mjs tests/coop-games.test.mjs tests/cc0-avatars.test.mjs tests/company-p0.test.mjs tests/company-p1.test.mjs tests/company-p2.test.mjs tests/mcp-experience.test.mjs tests/realtime-gather.test.mjs tests/collab-rooms.test.mjs tests/collab-dag.test.mjs"
+    "test": "node --test tests/core-kernel.test.mjs tests/http-world.test.mjs tests/peers-security.test.mjs tests/avatars-voice-live.test.mjs tests/mods.test.mjs tests/mods-p1.test.mjs tests/mods-p2.test.mjs tests/mods-p3.test.mjs tests/mods-creator.test.mjs tests/coop-games.test.mjs tests/cc0-avatars.test.mjs tests/company-p0.test.mjs tests/company-p1.test.mjs tests/company-p2.test.mjs tests/mcp-experience.test.mjs tests/realtime-gather.test.mjs tests/collab-rooms.test.mjs tests/collab-dag.test.mjs tests/collab-ui.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

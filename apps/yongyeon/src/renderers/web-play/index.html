@@ -121,6 +121,7 @@
                   <span class="status-pill" id="stage-weather-badge" hidden>clear</span>
                   <button class="cam-btn" id="btn-coop-games" title="에이전트 협동 게임 (등불 릴레이 · 청옥 오목)">🎮</button>
                   <button class="cam-btn" id="btn-atmosphere-cycle" title="3D 신사 분위기 전환 (낮 · 황혼 · 달밤 · 안개비)">🌤️</button>
+                  <button class="cam-btn" id="btn-collab-hub" data-i18n-title="collab.openTitle" title="실시간 협업 허브 (회의실 · 태스크 DAG · 공유 보드)">🤝 협업</button>
                   <button class="cam-btn" id="btn-whiteboard-toggle" title="공간 화이트보드 열기">📋</button>
                   <button class="cam-btn" id="btn-cowork-toggle" title="공동작업 포모도로 타이머">⏱️</button>
                   <button class="cam-btn jade-pill-btn" id="btn-rewards-toggle" title="청옥 포인트 · 해금 · 응원 리액션">💎 <span id="jade-points-badge">0</span></button>
@@ -137,6 +138,7 @@
               <div class="coop-game-hud" id="coop-game-hud" hidden role="dialog" aria-label="에이전트 협동 게임"></div>
               <div class="game-settings-panel" id="game-settings-panel" hidden role="dialog" aria-label="게임 그래픽 및 아바타 설정"></div>
               <div class="office-2d-popover" id="office-2d-popover" hidden role="dialog" aria-label="2D 컴퍼니 협업 패널"></div>
+              <div class="collab-hub-panel" id="collab-hub-panel" hidden role="dialog" aria-label="실시간 협업 허브"></div>
               <div class="whiteboard-panel" id="whiteboard-panel" hidden role="dialog" aria-label="공간 화이트보드"></div>
               <div class="cowork-bar" id="cowork-bar" hidden role="region" aria-label="공동작업 포모도로 타이머">
                 <span class="cowork-label" id="cowork-status-label" data-i18n="cowork.ready">⏱️ 공동작업 집중</span>
@@ -320,6 +322,7 @@
                 <button type="button" class="btn btn-sm" id="btn-hideout-huddle" data-i18n="rail.btnHuddle">🤝 광장 모임</button>
                 <button type="button" class="btn btn-sm" id="btn-hideout-tea" data-i18n="rail.btnTea">🍵 차 나누기</button>
                 <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-collab" data-i18n="rail.btnCollab">💬 봇 협업</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-rooms" data-i18n="rail.btnRooms">🏛️ 협업실</button>
               </div>
               <div class="collab-list" id="hideout-collab-list"></div>
             </div>

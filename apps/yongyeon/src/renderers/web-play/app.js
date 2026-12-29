@@ -16,6 +16,7 @@ import { createMetaverseHudController } from './ui/metaverse-hud.js';
 import { createBroadcastBoothController } from './ui/broadcast-booth.js';
 import { createZoneDrawerController } from './ui/zone-drawer.js';
 import { createOfficePopoversController } from './ui/office-popovers.js';
+import { createCollabHubController } from './ui/collab-hub.js';
 import { connectWorldStream } from './ui/world-stream.js';
 
 const state = createAppState();
@@ -30,6 +31,7 @@ let metaverseHud = null;
 let broadcastBooth = null;
 let zoneDrawer = null;
 let officePopovers = null;
+let collabHub = null;
 
 const modsPanel = createModsPanelController({
   getLang,
@@ -151,40 +153,18 @@ function applyWorld(nextWorld, nextBridge, { force = false } = {}) {
 
 // Instantiate UI controllers
 stageCtrl = createStageController({
-  state,
-  api,
-  t,
-  soundscape,
-  showSpeech,
-  applyWorld,
+  state, api, t, soundscape, showSpeech, applyWorld,
   refreshBrief: () => feedPanel.refreshBrief(),
   renderTopHud: () => feedPanel.renderTopHud(),
   getApplyAvatarToStage: () => avatarCtrl?.applyAvatarToStage,
 });
-
 feedPanel = createFeedPanelController({
-  state,
-  api,
-  escapeHtml,
-  t,
-  getLang,
-  soundscape,
-  showSpeech,
-  applyWorld,
-  switchTab,
+  state, api, escapeHtml, t, getLang, soundscape, showSpeech, applyWorld, switchTab,
   ensureStageInitialized: () => stageCtrl.ensureStageInitialized(),
   updateCameraHud: () => stageCtrl.updateCameraHud(),
 });
-
 hideoutPanel = createHideoutPanelController({
-  state,
-  api,
-  escapeHtml,
-  t,
-  getLang,
-  soundscape,
-  showSpeech,
-  applyWorld,
+  state, api, escapeHtml, t, getLang, soundscape, showSpeech, applyWorld,
   refreshBrief: () => feedPanel.refreshBrief(),
   ensureStageInitialized: () => stageCtrl.ensureStageInitialized(),
   updateCameraHud: () => stageCtrl.updateCameraHud(),
@@ -192,47 +172,27 @@ hideoutPanel = createHideoutPanelController({
   setChatTarget: (id) => chatVoice.setChatTarget(id),
   getMetaverseHud: () => metaverseHud,
 });
-
 chatVoice = createChatVoiceController({
-  state,
-  api,
-  escapeHtml,
-  getLang,
-  showSpeech,
-  applyWorld,
+  state, api, escapeHtml, getLang, showSpeech, applyWorld, switchTab,
   refreshBrief: () => feedPanel.refreshBrief(),
   renderHideoutPanel: () => hideoutPanel.renderHideoutPanel(),
   runRollout: (goal) => feedPanel.runRollout(goal),
-  switchTab,
 });
-
 avatarCtrl = createAvatarController({
-  state,
-  showSpeech,
+  state, showSpeech, switchTab,
   renderOnboardingCard: () => feedPanel.renderOnboardingCard(),
-  switchTab,
   ensureStageInitialized: () => stageCtrl.ensureStageInitialized(),
 });
-
 metaverseHud = createMetaverseHudController({
-  api,
-  escapeHtml,
-  t,
-  getLang,
+  api, escapeHtml, t, getLang, showSpeech, soundscape,
   getWorld: () => state.world,
   getStage: () => state.stage,
-  showSpeech,
-  soundscape,
   triggerEmote: (em, txt) => stageCtrl.triggerEmote(em, txt),
   renderSpiritsRail: () => hideoutPanel.renderSpiritsRail(),
   onOpenAuroraFilter: () => broadcastBooth?.openAuroraFilter(),
 });
-
 broadcastBooth = createBroadcastBoothController({
-  api,
-  escapeHtml,
-  t,
-  getLang,
+  api, escapeHtml, t, getLang, showSpeech, soundscape, metaverseHud,
   getWorld: () => state.world,
   getStage: () => state.stage,
   getActiveTab: () => state.activeTab,
@@ -242,36 +202,27 @@ broadcastBooth = createBroadcastBoothController({
   ensureStageInitialized: () => stageCtrl.ensureStageInitialized(),
   updateCameraHud: () => stageCtrl.updateCameraHud(),
   getVoiceReplyEnabled: () => state.voiceReplyEnabled,
-  showSpeech,
-  soundscape,
   triggerEmote: (em, txt) => stageCtrl.triggerEmote(em, txt),
-  metaverseHud,
   gameSettings: state.gameSettings,
   saveGameSettings: () => state.saveGameSettings(),
   applyGameSettingsToStage: () => stageCtrl.applyGameSettingsToStage(),
   syncAgentVrmsToStage: () => stageCtrl.syncAgentVrmsToStage(),
   renderSpiritsRail: () => hideoutPanel.renderSpiritsRail(),
 });
-
 zoneDrawer = createZoneDrawerController({
-  api,
-  escapeHtml,
+  api, escapeHtml, applyWorld, showSpeech, soundscape,
   getWorld: () => state.world,
   getSelectedZoneId: () => state.selectedZoneId,
-  applyWorld,
-  showSpeech,
-  soundscape,
 });
-
 officePopovers = createOfficePopoversController({
-  api,
-  escapeHtml,
+  api, escapeHtml, applyWorld, showSpeech, soundscape, zoneDrawer,
   getWorld: () => state.world,
   getStage: () => state.stage,
-  applyWorld,
-  showSpeech,
-  soundscape,
-  zoneDrawer,
+});
+collabHub = createCollabHubController({
+  api, escapeHtml, applyWorld, showSpeech, soundscape,
+  getWorld: () => state.world,
+  getStage: () => state.stage,
 });
 
 async function boot() {
@@ -288,6 +239,7 @@ async function boot() {
   broadcastBooth.mount();
   zoneDrawer.mount();
   officePopovers.mount();
+  collabHub.mount();
 
   const [st, br, rt, av] = await Promise.all([
     api('/api/world/state'),
@@ -310,16 +262,9 @@ async function boot() {
   }
 
   connectWorldStream({
-    state,
-    soundscape,
-    applyWorld,
-    avatarCtrl,
-    stageCtrl,
-    hideoutPanel,
-    chatVoice,
-    modsPanel,
-    modPlayHud,
-    coopGameHud,
+    state, soundscape, applyWorld, avatarCtrl, stageCtrl,
+    hideoutPanel, chatVoice, modsPanel, modPlayHud, coopGameHud,
+    getCollabHub: () => collabHub,
   });
   void chatVoice.refreshUnifiedAgents();
   modPlayHud.refresh().catch(() => {});
@@ -334,6 +279,7 @@ async function boot() {
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      if (collabHub.isOpen()) collabHub.close();
       if (officePopovers.isOpen()) officePopovers.close();
       if (zoneDrawer.isOpen()) zoneDrawer.close();
     }
