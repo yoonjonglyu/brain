@@ -465,7 +465,12 @@ test('buildHideoutCrewActions distinguishes brain-profile vs world-local and gen
 
 test('SQLite snapshot retention caps at seq=0 plus latest 50 rows and indexes exist', async () => {
   const { SqliteWorldStore } = await import('../src/store/sqlite-store.js');
-  const store = new SqliteWorldStore(':memory:');
+  const { createInitialWorldState } = await import('../src/kernel/seed.js');
+  const { transition } = await import('../src/kernel/rules.js');
+  const store = new SqliteWorldStore(':memory:', {
+    createInitialState: createInitialWorldState,
+    applyTransition: transition,
+  });
   try {
     const base = store.loadOrInit();
     for (let i = 1; i <= 58; i++) {

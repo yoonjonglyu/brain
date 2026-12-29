@@ -3,7 +3,7 @@
 // into an honest Hideout/Office snapshot for Zone Inspector Drawers.
 
 import { sanitizePublicText } from '../kernel/rules.js';
-import { projectBrainRoutineCards } from '../bridge/brain-bridge.js';
+import { projectBrainRoutineCards } from './brief-and-routines.js';
 
 const KNOWN_TASK_STATUSES = new Set([
   'queued',

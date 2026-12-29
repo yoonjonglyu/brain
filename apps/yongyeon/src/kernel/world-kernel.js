@@ -4,13 +4,16 @@
 import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { sanitizePublicText, transition } from './rules.js';
-import { ZONE_MAP } from './seed.js';
+import { createInitialWorldState, ZONE_MAP } from './seed.js';
 import { SqliteWorldStore } from '../store/sqlite-store.js';
 import { computePredictionError, simulateRollout } from '../world-model/rollout.js';
 
 export class YongyeonKernel {
   constructor({ dbPath, seedOptions } = {}) {
-    this.store = new SqliteWorldStore(dbPath);
+    this.store = new SqliteWorldStore(dbPath, {
+      createInitialState: createInitialWorldState,
+      applyTransition: transition,
+    });
     const loaded = this.store.loadOrInit(seedOptions);
     // Backward-compatible hydration for older yongyeon.db snapshots
     if (!Array.isArray(loaded.feedCards)) loaded.feedCards = [];

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { resolveBrainDataDir } from '../store/sqlite-store.js';
+import { resolveBrainDataDir } from '../store/paths.js';
 
 function safeJsonParse(raw, fallback = null) {
   if (typeof raw !== 'string') return fallback;

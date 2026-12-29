@@ -1,7 +1,7 @@
 // apps/yongyeon/src/embodiment/brief-and-routines.js
 // Claude Duet-inspired Sanctuary Brief builder & executable Routines (Muse Spaces style).
 
-import { getEntity, getZone, round2 } from '../kernel/rules.js';
+import { getEntity, getZone, round2, sanitizePublicText } from '../kernel/rules.js';
 
 export const SANCTUARY_ROUTINES = [
   {
@@ -268,4 +268,49 @@ export async function executeRoutine(kernel, bridge, routineId) {
   }
 
   return { ok: false, error: `Unhandled routine '${routineId}'` };
+}
+
+/**
+ * Pure read-only projection mapping harness/brain cron schedules into
+ * Routine Cards for the Spatial Whiteboard & Company Office.
+ * Never fabricates routines when Brain is offline/standalone.
+ */
+export function projectBrainRoutineCards({ overview = null, bridgeStatus = {} } = {}) {
+  const mode = bridgeStatus?.mode || 'standalone';
+  const rawCrons = Array.isArray(overview?.assistant?.crons) ? overview.assistant.crons : [];
+  const rawRoutines = Array.isArray(overview?.assistant?.routines) ? overview.assistant.routines : [];
+  const combined = [...rawCrons, ...rawRoutines];
+  if (combined.length === 0) return [];
+
+  const provenance = mode === 'brain-api' ? 'brain-session' : 'brain-profile';
+  const seen = new Set();
+  const cards = [];
+  for (const item of combined.slice(0, 32)) {
+    const id = sanitizePublicText(String(item?.id || `cron_${cards.length + 1}`), 64);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const failureStreak = Number(item?.failureStreak || 0);
+    const rawStatus = String(item?.status || 'active').trim().toLowerCase();
+    let status = 'active';
+    if (failureStreak > 0 || rawStatus === 'error' || rawStatus === 'failed' || rawStatus === 'failing') {
+      status = 'failing';
+    } else if (rawStatus === 'paused' || rawStatus === 'disabled' || rawStatus === 'inactive') {
+      status = 'paused';
+    } else if (rawStatus !== 'active' && rawStatus !== 'enabled' && rawStatus !== 'ok' && rawStatus !== 'running') {
+      status = 'unknown';
+    }
+    cards.push({
+      id,
+      title: sanitizePublicText(String(item?.title || item?.name || '정기 루틴'), 120),
+      schedule: sanitizePublicText(String(item?.cron || item?.schedule || ''), 64),
+      status,
+      failureStreak,
+      lastRunAt: item?.lastRunAt || item?.updatedAt || null,
+      nextRunAt: item?.nextRunAt || item?.scheduledAt || null,
+      error: item?.error ? sanitizePublicText(String(item.error), 140) : null,
+      provenance,
+      readOnly: true,
+    });
+  }
+  return cards;
 }

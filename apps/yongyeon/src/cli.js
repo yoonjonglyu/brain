@@ -4,7 +4,7 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveDefaultYongyeonDbPath } from './store/sqlite-store.js';
+import { resolveDefaultYongyeonDbPath } from './store/paths.js';
 import { handleModCommand } from './cli/mod.js';
 import { handleAvatarCommand } from './cli/avatar.js';
 import { handleServeCommand } from './cli/serve.js';
