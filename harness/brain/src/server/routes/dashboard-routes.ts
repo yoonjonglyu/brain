@@ -23,6 +23,7 @@ import selfBoundaryGuard from '../../guards/rsi-boundary.js';
 import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
 import dollManager from '../../modules/dolls/index.js';
 import proprioceptionMonitor, { hostResourceCollector } from '../../infra/telemetry/index.js';
+import { buildExecutionReceipt } from '../../infra/execution-receipt.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import { parseJsonBody, sendJson } from '../middleware/http-utils.js';
 
@@ -418,6 +419,17 @@ export async function handleDashboardRoutes(
       decisionId,
       ...defaultDecisionEngine.ledger.getMetricsSummary(),
     });
+    return true;
+  }
+
+  if (pathname === '/v1/dashboard/receipts' && method === 'GET') {
+    const parsedUrl = url.parse(req.url || '', true);
+    const sessionId = String(parsedUrl.query.sessionId || 'default').trim() || 'default';
+    const limit = Math.min(200, Math.max(1, Number(parsedUrl.query.limit) || 50));
+    const activeSession = stateManager.loadSession(sessionId);
+    const tokenMeter = (activeSession?.context?.runtime as any)?.lastTurnMeter || null;
+    const receipt = buildExecutionReceipt({ sessionId, limit, tokenMeter });
+    sendJson(res, 200, { success: true, receipt });
     return true;
   }
 

@@ -37,6 +37,10 @@ export interface ToolExecutionRecord {
   error: string | null;
   summary: string | null;
   executionMs: number | null;
+  exitCode: number | null;
+  touchedFiles: string[];
+  policyDecision: string | null;
+  actorId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -50,6 +54,7 @@ export interface RecordToolAttemptInput {
   args?: unknown;
   riskTier?: number;
   parentCallId?: string | null;
+  actorId?: string | null;
 }
 
 export interface ToolExecutionOutcomeInput {
@@ -57,6 +62,9 @@ export interface ToolExecutionOutcomeInput {
   summary?: string;
   error?: string;
   executionMs?: number;
+  exitCode?: number | null;
+  touchedFiles?: string[];
+  policyDecision?: string | null;
 }
 
 const RETRY_LINK_WINDOW_MS = 10 * 60 * 1000;
@@ -109,6 +117,18 @@ function mapRow(row: any): ToolExecutionRecord {
     error: row.error ?? null,
     summary: row.summary ?? null,
     executionMs: row.execution_ms === null || row.execution_ms === undefined ? null : Number(row.execution_ms),
+    exitCode: row.exit_code === null || row.exit_code === undefined ? null : Number(row.exit_code),
+    touchedFiles: (() => {
+      if (!row.touched_files) return [];
+      try {
+        const parsed = JSON.parse(String(row.touched_files));
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    })(),
+    policyDecision: row.policy_decision ?? null,
+    actorId: row.actor_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -165,6 +185,10 @@ export class ToolExecutionJournal {
         error TEXT,
         summary TEXT,
         execution_ms INTEGER,
+        exit_code INTEGER,
+        touched_files TEXT,
+        policy_decision TEXT,
+        actor_id TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -173,6 +197,21 @@ export class ToolExecutionJournal {
       CREATE INDEX IF NOT EXISTS idx_tool_exec_parent ON tool_executions(parent_call_id);
       CREATE INDEX IF NOT EXISTS idx_tool_exec_retry ON tool_executions(session_id, skill, skill_name, args_hash, created_at DESC);
     `);
+    // Additive idempotent migrations for pre-existing tool_executions.db files
+    const existingCols = new Set(
+      (this.db.prepare('PRAGMA table_info(tool_executions)').all() as Array<{ name: string }>).map((c) => c.name)
+    );
+    const additions: Array<[string, string]> = [
+      ['exit_code', 'INTEGER'],
+      ['touched_files', 'TEXT'],
+      ['policy_decision', 'TEXT'],
+      ['actor_id', 'TEXT'],
+    ];
+    for (const [col, type] of additions) {
+      if (!existingCols.has(col)) {
+        this.db.exec(`ALTER TABLE tool_executions ADD COLUMN ${col} ${type}`);
+      }
+    }
     return this.db;
   }
 
@@ -223,8 +262,8 @@ export class ToolExecutionJournal {
         INSERT OR IGNORE INTO tool_executions (
           tool_call_id, session_id, iteration, skill, skill_name,
           args_hash, args_preview, risk_tier, status, attempt,
-          parent_call_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+          parent_call_id, actor_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
       `).run(
         input.toolCallId,
         sessionId,
@@ -236,6 +275,7 @@ export class ToolExecutionJournal {
         Number(input.riskTier ?? 1),
         attempt,
         parentCallId,
+        input.actorId || null,
         now,
         now
       );
@@ -252,7 +292,7 @@ export class ToolExecutionJournal {
       const db = this.ensureDb();
       db.prepare(`
         UPDATE tool_executions
-        SET status = 'awaiting_approval', interrupt_id = ?, updated_at = ?
+        SET status = 'awaiting_approval', interrupt_id = ?, policy_decision = 'hitl_awaiting_approval', updated_at = ?
         WHERE tool_call_id = ?
       `).run(interruptId, new Date().toISOString(), toolCallId);
     } catch (err: any) {
@@ -274,6 +314,7 @@ export class ToolExecutionJournal {
         UPDATE tool_executions
         SET status = ?,
             approval_scope = COALESCE(?, approval_scope),
+            policy_decision = ?,
             summary = COALESCE(?, summary),
             error = CASE WHEN ? = 'rejected' THEN COALESCE(?, error) ELSE error END,
             updated_at = ?
@@ -281,6 +322,7 @@ export class ToolExecutionJournal {
       `).run(
         status,
         scope || null,
+        approved ? 'hitl_approved' : 'hitl_rejected',
         safeDetail,
         status,
         safeDetail,
@@ -311,12 +353,19 @@ export class ToolExecutionJournal {
       const db = this.ensureDb();
       const safeSummary = outcome.summary ? scrubSecretsFromText(String(outcome.summary)).slice(0, 1000) : null;
       const safeError = outcome.error ? scrubSecretsFromText(String(outcome.error)).slice(0, 1000) : null;
+      const safeTouched =
+        Array.isArray(outcome.touchedFiles) && outcome.touchedFiles.length > 0
+          ? JSON.stringify(Array.from(new Set(outcome.touchedFiles.map(String))).slice(0, 20))
+          : null;
       db.prepare(`
         UPDATE tool_executions
         SET status = ?,
             summary = COALESCE(?, summary),
             error = COALESCE(?, error),
             execution_ms = COALESCE(?, execution_ms),
+            exit_code = COALESCE(?, exit_code),
+            touched_files = COALESCE(?, touched_files),
+            policy_decision = COALESCE(?, policy_decision),
             updated_at = ?
         WHERE tool_call_id = ?
       `).run(
@@ -324,6 +373,9 @@ export class ToolExecutionJournal {
         safeSummary,
         safeError,
         outcome.executionMs === undefined ? null : Number(outcome.executionMs),
+        outcome.exitCode === undefined || outcome.exitCode === null ? null : Number(outcome.exitCode),
+        safeTouched,
+        outcome.policyDecision || null,
         new Date().toISOString(),
         toolCallId
       );
@@ -391,6 +443,42 @@ export class ToolExecutionJournal {
     this.db = null;
     this.openedPath = undefined;
   }
+}
+
+const MUTATING_FILE_TOOL_RE = /^(?:write|append|delete|remove|move|rename|copy|replace|edit|patch|insert|create|mkdir|unlink|save)/i;
+
+export function extractShellExitCode(
+  skill: string,
+  skillName: string,
+  output: unknown,
+  success: boolean
+): number | null {
+  if (skill !== 'shell' || skillName !== 'executeCommandAsync') return null;
+  const text = typeof output === 'string' ? output.trim() : '';
+  const match = text.match(/Error \(Exit Code (\d+)\):/i);
+  if (match) return Number(match[1]);
+  if (/^Execution Error:/i.test(text)) return 1;
+  return success ? 0 : 1;
+}
+
+export function extractTouchedFiles(
+  skill: string,
+  skillName: string,
+  args: unknown,
+  success: boolean
+): string[] {
+  if (!success || (skill !== 'file' && skill !== 'editor')) return [];
+  if (!MUTATING_FILE_TOOL_RE.test(skillName)) return [];
+  if (!args || typeof args !== 'object') return [];
+  const a = args as Record<string, unknown>;
+  const candidates = [a.filePath, a.path, a.targetPath, a.destPath, a.destination];
+  const files: string[] = [];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) {
+      files.push(c.trim());
+    }
+  }
+  return Array.from(new Set(files));
 }
 
 export const toolExecutionJournal = ToolExecutionJournal.getInstance();

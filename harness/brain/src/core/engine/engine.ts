@@ -25,7 +25,7 @@ import pathGuard from '../../guards/path-guard.js';
 import modelManager from '../../models/index.js';
 import { defaultToolPipeline } from '../middleware/index.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
-import toolExecutionJournal from '../../infra/tool-execution-journal.js';
+import toolExecutionJournal, { extractShellExitCode, extractTouchedFiles } from '../../infra/tool-execution-journal.js';
 import auditLogger from '../../infra/audit-logger.js';
 import responseDispatcher from './response-dispatcher.js';
 import { READONLY_PULL_TOOLS } from '../seeds/index.js';
@@ -446,6 +446,7 @@ export class BrainEngine {
     toolCall.request_id = requestId;
     const startTime = Date.now();
     const sessionId = session?.sessionId || 'direct';
+    const actorId: string | null = (session?.context as any)?.agentIdentityId || null;
 
     try {
       let args = toolCall.args;
@@ -494,9 +495,10 @@ export class BrainEngine {
       ) {
         const executionMs = Date.now() - startTime;
         logger.warn(`[Engine] Unauthorized skill call blocked for profile: ${toolCall.skill}.${toolCall.skillName}`);
-        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4 });
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4, actorId });
         toolExecutionJournal.markOutcome(requestId, {
           status: 'blocked',
+          policyDecision: 'profile_denied',
           error: `Skill '${toolCall.skill}' is not enabled in the current profile.`,
           summary: `Authorization Error: Skill '${toolCall.skill}' is not permitted in active profile.`,
           executionMs,
@@ -524,9 +526,10 @@ export class BrainEngine {
       if (!pathCheck.isSafe) {
         const executionMs = Date.now() - startTime;
         logger.warn(`[Engine] Path security violation blocked: ${pathCheck.reason}`);
-        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4 });
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4, actorId });
         toolExecutionJournal.markOutcome(requestId, {
           status: 'blocked',
+          policyDecision: 'path_guard_blocked',
           error: pathCheck.reason,
           summary: `Security Violation: Protected path access blocked - '${pathCheck.offendingValue}'.`,
           executionMs,
@@ -557,6 +560,7 @@ export class BrainEngine {
         skillName: toolCall.skillName,
         args,
         riskTier: fnMeta ? (fnMeta.riskTier ?? 1) : 1,
+        actorId,
       });
       toolExecutionJournal.markExecuting(requestId);
 
@@ -640,6 +644,8 @@ export class BrainEngine {
         summary: finalToolResult.summary,
         error: finalToolResult.error,
         executionMs,
+        exitCode: extractShellExitCode(toolCall.skill, toolCall.skillName, finalToolResult.output, Boolean(finalToolResult.success)),
+        touchedFiles: extractTouchedFiles(toolCall.skill, toolCall.skillName, args, Boolean(finalToolResult.success)),
       });
 
       return { toolResult: finalToolResult };
@@ -650,6 +656,7 @@ export class BrainEngine {
         summary: `Tool failed: ${err.message}`,
         error: err.message,
         executionMs,
+        exitCode: extractShellExitCode(toolCall.skill, toolCall.skillName, `Execution Error: ${err.message}`, false),
       });
       return {
         toolResult: {

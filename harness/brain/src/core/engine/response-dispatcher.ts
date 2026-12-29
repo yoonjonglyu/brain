@@ -81,6 +81,7 @@ export class ResponseDispatcher {
     }
 
     // 1. Pre-normalize & resolve redirects BEFORE HITL/Hardline evaluation so aliases/redirects are always audited
+    const actorId: string | null = (ctx.session?.context as any)?.agentIdentityId || null;
     for (const tc of toolCalls) {
       const toolCallId = tc.request_id!;
       let currentCall = { ...tc, args: typeof tc.args === 'object' && tc.args ? { ...tc.args } : {} };
@@ -114,9 +115,11 @@ export class ResponseDispatcher {
           skillName: tc.skillName,
           args: tc.args,
           riskTier: 4,
+          actorId,
         });
         toolExecutionJournal.markOutcome(toolCallId, {
           status: 'blocked',
+          policyDecision: 'empty_command',
           error: 'Missing required argument: command',
           summary: 'shell.executeCommandAsync rejected due to empty command argument.',
         });
@@ -158,9 +161,11 @@ export class ResponseDispatcher {
           skillName: tc.skillName,
           args: tc.args,
           riskTier: 4,
+          actorId,
         });
         toolExecutionJournal.markOutcome(toolCallId, {
           status: 'blocked',
+          policyDecision: 'hardline_blocked',
           error: `Hardline Security Blocklist: ${hardline.reason}`,
           summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
         });
@@ -210,9 +215,11 @@ export class ResponseDispatcher {
           skillName: tc.skillName,
           args: tc.args,
           riskTier: 4,
+          actorId,
         });
         toolExecutionJournal.markOutcome(toolCallId, {
           status: 'blocked',
+          policyDecision: 'doll_sandbox_blocked',
           error: `Doll Autonomous Sandbox: Tool '${tc.skill}.${tc.skillName}' is not permitted.`,
           summary: `Blocked by Doll Autonomous Sandbox: ${tc.skill}.${tc.skillName}`,
         });
@@ -259,9 +266,11 @@ export class ResponseDispatcher {
               skillName: tc.skillName,
               args: tc.args,
               riskTier,
+              actorId,
             });
             toolExecutionJournal.markOutcome(toolCallId, {
               status: 'blocked',
+              policyDecision: 'unattended_config_blocked',
               error: `Unattended session cannot modify Tier ${riskTier} setting '${settingKey}'.`,
               summary: `Blocked unattended config mutation: ${settingKey}`,
             });
@@ -302,6 +311,7 @@ export class ResponseDispatcher {
         skillName: tc.skillName,
         args: tc.args,
         riskTier,
+        actorId,
       });
 
       const activeRole = getTurnRole(ctx.session) as GatewayRole | undefined;
@@ -318,6 +328,7 @@ export class ResponseDispatcher {
         });
         toolExecutionJournal.markOutcome(toolCallId, {
           status: 'blocked',
+          policyDecision: 'rbac_blocked',
           error: `RBAC denied: role '${activeRole}' cannot execute Tier ${riskTier} tool '${tc.skill}.${tc.skillName}'.`,
           summary: `Blocked by RBAC (${activeRole}): ${tc.skill}.${tc.skillName}`,
         });

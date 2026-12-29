@@ -11,6 +11,7 @@ import proprioceptionMonitor, {
   hostResourceCollector,
   formatResourceSummaryLine,
 } from '../infra/telemetry/index.js';
+import { formatTokenMeterLine, type TurnTokenMeter } from '../infra/execution-receipt.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const profileHandler: SlashCommandHandler = {
@@ -305,6 +306,7 @@ export const statusHandler: SlashCommandHandler = {
     });
     const walMb = Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10;
     const hostSummary = `${host.pressureLevel} (${formatResourceSummaryLine(resources)}, WAL ${walMb}MB, maxParallel=${host.recommendedParallelism}${host.preferCompactContext ? ', compact-prefer' : ''})`;
+    const tokenMeterSummary = formatTokenMeterLine((session.context?.runtime as any)?.lastTurnMeter as TurnTokenMeter | null);
 
     return {
       output: `=== 📊 Session & Agent Runtime Status ===\n` +
@@ -319,6 +321,7 @@ export const statusHandler: SlashCommandHandler = {
         `• 3-Stage Pipeline: ${pipelineSummary}\n` +
         `• Plan Mode: ${planMode}\n` +
         `• Session Fatigue: ${fatigueSummary}\n` +
+        `• Token Meter: ${tokenMeterSummary}\n` +
         `• Host Telemetry: ${hostSummary}\n` +
         `• History Length: ${historyLen} turns\n` +
         `• Working Memory Items: ${memItems.length} items recorded`,

@@ -17,6 +17,8 @@ import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
 import { getEngineDesktopHooks } from './runtime-hooks.js';
 import { SessionFatigueMonitor } from './fatigue-monitor.js';
 import proprioceptionMonitor from '../../infra/telemetry/index.js';
+import { estimateCostUsd } from '../budget/cost-ledger.js';
+import budgetManager from '../context/budget.js';
 import {
   consumeLastApprovedToolSig,
   getActiveAbortSignal,
@@ -105,6 +107,9 @@ export class AgentLoop {
     const currentHistory = [...history];
     let stickyTurnModel: string | null = null;
     let visionOmitted = false;
+    let turnPromptTokens = 0;
+    let turnCompletionTokens = 0;
+    let lastTurnModelId = String(modelOverride || session.context?.model || modelManager.getActiveModelId?.() || '');
     const lastApprovedSig = consumeLastApprovedToolSig(session);
     const toolGuardrailTracker = {
       lastSignature: '',
@@ -311,6 +316,11 @@ export class AgentLoop {
         const succeededModel = callMeta.modelId || (typeof (harness as any).getLastModelId === 'function'
           ? (harness as any).getLastModelId()
           : null);
+        if (succeededModel) lastTurnModelId = String(succeededModel);
+        if (callMeta.usage) {
+          turnPromptTokens += Number(callMeta.usage.prompt || 0);
+          turnCompletionTokens += Number(callMeta.usage.completion || 0);
+        }
         if (succeededModel || requestedStepModel) {
           proprioceptionMonitor.recordModelLatency(String(succeededModel || requestedStepModel), Date.now() - stepStartMs, true);
         }
@@ -576,6 +586,22 @@ export class AgentLoop {
         const rt = (session.context.runtime = session.context.runtime || {});
         (rt as any).fatigue = fatigueMonitor.getSnapshot();
         (rt as any).fatigueState = fatigueMonitor.toState();
+        const modelSettings = modelManager.modelSettings?.[lastTurnModelId];
+        const softBudget = typeof budgetManager.resolveSoftBudget === 'function'
+          ? budgetManager.resolveSoftBudget(modelSettings)
+          : undefined;
+        const promptTok = turnPromptTokens || Math.round((stats.tokens || 0) * 0.75);
+        const compTok = turnCompletionTokens || Math.max(0, (stats.tokens || 0) - promptTok);
+        (rt as any).lastTurnMeter = {
+          modelId: lastTurnModelId || 'unknown',
+          promptTokens: promptTok,
+          completionTokens: compTok,
+          cachedTokens: 0,
+          estimatedUsd: estimateCostUsd(lastTurnModelId || 'unknown', promptTok, compTok, 0),
+          contextUsedTokens: promptTok + compTok,
+          contextSoftBudget: softBudget,
+          updatedAt: new Date().toISOString(),
+        };
       }
       resetTurnEphemeral(session, {
         preserveForInterrupt: preservedForInterrupt,
