@@ -95,3 +95,26 @@
 | 검증 결과 | - | `build` PASS · `invariants` **#1–#6 PASS** · `harness-runner` PASS · `routing-profiles` **5/5** · `slash-flags` **6/6** · `vendor-sync` **6/6** · `test:context` **4/4** · `test:infra` **3/3** |
 
 - **적용 전략:** `kernelCommandRegistry` (Layer-0 공유 백킹 스토어) + `CommandRegistry(backing)` 위임, `PromptBookContract` (Layer-0 구조 인터페이스), `core/engine/slash-commands.ts`의 정적/동적 `commands` 역방향 결합 완전 제거 (테스트 `invariants`, `harness-runner`, `routing-profiles`, `slash-flags`, `vendor-sync`에 명시적 부트스트랩/커맨드 등록 반영).
+
+---
+
+## 6. Phase 2 완료 실측 결과 (`2026-12-29`)
+
+| 지표 | Phase 2 전 | Phase 2 후 |
+| :--- | ---: | ---: |
+| 총 소스 파일 (`harness/brain/src/`) | 401개 | **407개** (`server/web/` 신규 6개 모듈 추가) |
+| **1,000줄 이상 대형 파일 (`OVER_1000`)** | **10개** | **7개** (`app.js`, `cockpit-views.js`, `i18n.js` 해소) |
+| **700줄 이상 중·대형 파일 (`OVER_700`)** | **30개** | **27개** |
+| Web Cockpit JS `>= 1,000줄` | 3개 | **0개** (전부 `< 780줄`, 분해 대상·신규 파일 전부 `< 650줄`) |
+| `dist/src/server/web/` 동기화 | - | **39개 에셋** (`locales/` 하위 포함) |
+| 검증 결과 | - | `build` PASS · `test:server` **9/9 PASS** (`web-ui-parity` 포함, `locale-routes`에 `bootstrap.js` import 보완) · `invariants` **#1–#6 PASS** |
+
+### 분해 전·후 줄 수 (`harness/brain/src/server/web/`)
+- **`i18n.js`**: `1,064줄` → **`57줄`** (런타임) + `locales/en.js` (`512줄`), `locales/ko.js` (`512줄`)
+- **`cockpit-views.js`**: `1,085줄` → **`573줄`** + `cockpit-inspector.js` (`373줄`), `cockpit-rsi.js` (`236줄`)
+- **`app.js`**: `1,172줄` → **`643줄`** + `chat-renderer.js` (`277줄`), `static-i18n.js` (`229줄`)
+- 클래식 브라우저 스크립트 규칙(최상위 `import`/`export` 없음) 및 `app.js` 내 `/chat/stream`·`/approve`의 `locale: currentLocale` 계약 유지.
+- **후속 보완:** `tests/server/locale-routes.test.ts`에 `import '../../src/composition/bootstrap.js';`를 추가하여 Phase 1 이후 누락된 슬래시 커맨드 등록을 복구(`90.8s` LLM 폴백 타임아웃 → `9.98s` PASS).
+
+### 잔여 `OVER_1000` (7개 — Phase 3/4 대상)
+`models/index.ts` (1,794), `models/vendor-sync.ts` (1,320), `infra/updater.ts` (1,229), `infra/config/index.ts` (1,107), `core/memory/profile-memory.ts` (1,095), `agent-tools/system/index.ts` (1,093), `infra/config/self-registry.ts` (1,019).
