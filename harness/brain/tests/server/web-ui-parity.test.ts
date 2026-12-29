@@ -8,12 +8,12 @@ import http from 'http';
 import path from 'path';
 import vm from 'vm';
 import { spawnSync } from 'child_process';
-import BrainServer from '../../src/server/server.js';
+import BrainServer, { resolveCockpitStaticDir } from '../../src/server/server.js';
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
-const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
+const WEB_DIR = resolveCockpitStaticDir();
 const WEB_JS_FILES = ['locales/en.js', 'locales/ko.js', 'i18n.js', 'store.js', 'companion-ui.js', 'chat-renderer.js', 'static-i18n.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'resource-monitor.js', 'remote-desktop.js', 'cockpit-rsi.js', 'cockpit-inspector.js', 'cockpit-views.js', 'doll-view.js'];
 
 function fetchUrl(
@@ -52,7 +52,7 @@ async function runWebUiParityTests() {
 
   // ── 1. JS Syntax Check (node --check + classic browser script parse) ──────
   console.log('  ▶ 1. Checking syntax of all Web UI JS assets...');
-  const distWebDir = path.join(PROJECT_ROOT, 'dist', 'src', 'server', 'web');
+  const distWebDir = path.join(PROJECT_ROOT, 'dist', 'bundled-apps', 'cockpit', 'public');
   const hasDistWeb = fs.existsSync(distWebDir);
   for (const file of WEB_JS_FILES) {
     const full = path.join(WEB_DIR, file);
@@ -70,12 +70,12 @@ async function runWebUiParityTests() {
     );
     if (hasDistWeb) {
       const distFull = path.join(distWebDir, file);
-      assert.ok(fs.existsSync(distFull), `Built Web UI script missing: dist/src/server/web/${file}`);
+      assert.ok(fs.existsSync(distFull), `Built Web UI script missing: dist/bundled-apps/cockpit/public/${file}`);
       const distCode = fs.readFileSync(distFull, 'utf8');
-      new vm.Script(distCode, { filename: `dist/src/server/web/${file}` });
+      new vm.Script(distCode, { filename: `dist/bundled-apps/cockpit/public/${file}` });
       assert.ok(
         !/^\s*export\b/m.test(distCode),
-        `Built Web UI classic script dist/src/server/web/${file} must not contain top-level export statements (check tsconfig.build.json & post_build.js)`
+        `Built Web UI classic script dist/bundled-apps/cockpit/public/${file} must not contain top-level export statements (check post_build.js)`
       );
     }
   }

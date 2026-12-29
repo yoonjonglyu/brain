@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-const dir = path.resolve(import.meta.dirname, '../../src/server/web');
+import { resolveCockpitStaticDir } from '../../src/server/server.js';
+
+const dir = resolveCockpitStaticDir();
 const source = fs.readFileSync(path.join(dir, 'companion-ui.js'), 'utf8');
 const css = fs.readFileSync(path.join(dir, 'style.css'), 'utf8');
 const ids = new Map<string, any>();

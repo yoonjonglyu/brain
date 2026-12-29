@@ -16,8 +16,7 @@
     "dist",
     "tests",
     "scripts",
-    ".brain",
-    "src/server/web/**/*.js"
+    ".brain"
   ]
 }
 

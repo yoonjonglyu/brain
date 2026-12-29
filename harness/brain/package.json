@@ -40,7 +40,6 @@
     "dist",
     "!dist/**/*.js.map",
     "!dist/**/*.d.ts.map",
-    "!dist/src/server/web/*.d.ts",
     "assets/dolls",
     "bin",
     "config",

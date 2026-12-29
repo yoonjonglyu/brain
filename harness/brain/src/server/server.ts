@@ -2,6 +2,7 @@
 // Brain Agent Multi-Channel Gateway Server & Web Dashboard
 // Supports: Web SPA Dashboard, REST API, SSE Streaming, HITL Approval Broker
 
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import url from 'url';
@@ -36,6 +37,25 @@ export interface BrainServerOptions {
   enableApi?: boolean;
   enableCockpit?: boolean;
   skipRuntimeInit?: boolean;
+  staticDir?: string;
+}
+
+export function resolveCockpitStaticDir(explicitDir?: string): string {
+  if (explicitDir && explicitDir.trim()) {
+    return path.resolve(explicitDir);
+  }
+  const envDir = process.env.BRAIN_COCKPIT_DIR;
+  if (envDir && envDir.trim() && fs.existsSync(envDir.trim())) {
+    return path.resolve(envDir.trim());
+  }
+  const workspaceDir = path.resolve(PATHS.packageRoot, '../../apps/cockpit/public');
+  const bundledDir = path.resolve(PATHS.packageRoot, 'dist/bundled-apps/cockpit/public');
+  const forceProd = process.env.BRAIN_DEV === '0' || process.env.NODE_ENV === 'production';
+
+  if (!forceProd && fs.existsSync(workspaceDir)) return workspaceDir;
+  if (fs.existsSync(bundledDir)) return bundledDir;
+  if (fs.existsSync(workspaceDir)) return workspaceDir;
+  return bundledDir;
 }
 
 function isExternalApiPath(pathname: string): boolean {
@@ -64,7 +84,7 @@ export class BrainServer {
       ? port
       : Number(process.env.PORT) || config.get('server.port', DEFAULT_SERVER_PORT) || DEFAULT_SERVER_PORT;
     this.host = host || process.env.BRAIN_HOST || config.get('server.host', '127.0.0.1');
-    this.staticDir = path.join(import.meta.dirname, 'web');
+    this.staticDir = resolveCockpitStaticDir(options.staticDir);
     this.server = null;
     this.authRequired = resolveAuthRequired();
     this.serverToken = resolveServerToken();

@@ -1,0 +1,18 @@
+{
+  "name": "@ryuis-brain/cockpit",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Standalone zero-build Brain Mission Control Web Cockpit SPA & /v1/* reverse proxy decoupled from harness/brain.",
+  "license": "GPL-3.0-or-later",
+  "exports": {
+    ".": "./src/server.js"
+  },
+  "scripts": {
+    "serve": "node src/server.js",
+    "test": "node tests/cockpit-assets.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

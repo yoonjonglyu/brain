@@ -28,6 +28,8 @@
     "agent-backend:serve": "pnpm --filter @ryuis-brain/agent-backend run serve",
     "test:agent-backend": "pnpm --filter @ryuis-brain/agent-backend run test",
     "typecheck:agent-backend": "pnpm --filter @ryuis-brain/agent-backend run typecheck",
+    "cockpit:serve": "pnpm --filter @ryuis-brain/cockpit run serve",
+    "test:cockpit": "pnpm --filter @ryuis-brain/cockpit run test",
     "test:memory": "npm --workspace=ryuis-brain run test:memory --",
     "test:skills": "npm --workspace=ryuis-brain run test:skills --",
     "test:harness": "npm --workspace=ryuis-brain run test:harness --",

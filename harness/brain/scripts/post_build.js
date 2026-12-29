@@ -17,22 +17,23 @@ if (fs.existsSync(distTools) && fs.existsSync(srcTools)) {
   console.log('✅ [Build] Successfully synced all skill.json manifests to dist.');
 }
 
-// 2. Sync Web Dashboard static assets (index.html, style.css, etc.)
-const srcWeb = path.join(import.meta.dirname, '..', 'src', 'server', 'web');
-const distWeb = path.join(import.meta.dirname, '..', 'dist', 'src', 'server', 'web');
-
-if (fs.existsSync(srcWeb)) {
-  if (fs.existsSync(distWeb)) {
-    fs.rmSync(distWeb, { recursive: true, force: true });
-  }
-  const syncWebDir = (srcDir, dstDir) => {
+// 2. Stage Web Cockpit SPA (apps/cockpit) into dist/bundled-apps/cockpit for installed npm consumers.
+const legacyDistWeb = path.join(import.meta.dirname, '..', 'dist', 'src', 'server', 'web');
+if (fs.existsSync(legacyDistWeb)) {
+  fs.rmSync(legacyDistWeb, { recursive: true, force: true });
+}
+const workspaceCockpit = path.resolve(import.meta.dirname, '../../../apps/cockpit');
+const bundledCockpit = path.resolve(import.meta.dirname, '../dist/bundled-apps/cockpit');
+if (fs.existsSync(path.join(workspaceCockpit, 'public', 'index.html'))) {
+  const syncDir = (srcDir, dstDir) => {
     fs.mkdirSync(dstDir, { recursive: true });
     let count = 0;
     for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'tests' || entry.name.startsWith('.')) continue;
       const sPath = path.join(srcDir, entry.name);
       const dPath = path.join(dstDir, entry.name);
       if (entry.isDirectory()) {
-        count += syncWebDir(sPath, dPath);
+        count += syncDir(sPath, dPath);
       } else if (entry.isFile() && !/\.(ts|map)$/i.test(entry.name)) {
         fs.copyFileSync(sPath, dPath);
         count++;
@@ -40,8 +41,22 @@ if (fs.existsSync(srcWeb)) {
     }
     return count;
   };
-  const copiedWeb = syncWebDir(srcWeb, distWeb);
-  console.log(`✅ [Build] Successfully synced ${copiedWeb} web UI asset(s) to dist/src/server/web.`);
+  if (fs.existsSync(bundledCockpit)) {
+    fs.rmSync(bundledCockpit, { recursive: true, force: true });
+  }
+  fs.mkdirSync(bundledCockpit, { recursive: true });
+  let cockpitFiles = 0;
+  for (const meta of ['package.json', 'README.md', 'src/server.js']) {
+    const srcMeta = path.join(workspaceCockpit, meta);
+    if (fs.existsSync(srcMeta)) {
+      const dstMeta = path.join(bundledCockpit, meta);
+      fs.mkdirSync(path.dirname(dstMeta), { recursive: true });
+      fs.copyFileSync(srcMeta, dstMeta);
+      cockpitFiles++;
+    }
+  }
+  cockpitFiles += syncDir(path.join(workspaceCockpit, 'public'), path.join(bundledCockpit, 'public'));
+  console.log(`✅ [Build] Successfully staged Cockpit (${cockpitFiles} file(s)) to dist/bundled-apps/cockpit.`);
 }
 
  // 3. Stage official runtime-only plugin assets in dist for installed npm consumers.

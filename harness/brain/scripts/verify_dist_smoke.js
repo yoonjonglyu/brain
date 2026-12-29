@@ -79,9 +79,13 @@ function main() {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, manifestRel)), `Missing synced manifest: ${manifestRel}`);
   }
   for (const assetName of BUILT_WEB_ASSETS) {
-    const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
-    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
+    const assetRel = path.join('dist', 'bundled-apps', 'cockpit', 'public', assetName);
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing Cockpit UI asset: ${assetRel}`);
   }
+  assert.ok(
+    fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-apps', 'cockpit', 'src', 'server.js')),
+    'Missing bundled Cockpit server: dist/bundled-apps/cockpit/src/server.js'
+  );
   for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table', 'yongyeon-bridge']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-plugins', name, 'index.js')), 'Missing bundled plugin: ' + name);
   }

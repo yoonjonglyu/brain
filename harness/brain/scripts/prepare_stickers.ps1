@@ -1,7 +1,7 @@
 param(
   [string]$SourceJsonPath = "",
   [string]$AssetsDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) "assets\dolls\stickers"),
-  [string]$WebDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) "src\server\web\stickers"),
+  [string]$WebDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")) "apps\cockpit\public\stickers"),
   [int]$TargetSize = 512
 )
 
