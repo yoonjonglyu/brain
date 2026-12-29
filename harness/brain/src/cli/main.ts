@@ -147,10 +147,14 @@ Subcommands:
       process.exit(0);
     }
 
-    // 1. brain serve | web | api (delegates to unified composable @ryuis-brain/api launcher)
-    if (subCmd === 'serve' || subCmd === 'web' || subCmd === 'api') {
-      await import(pathToFileURL(path.join(PATHS.packageRoot, 'scripts', 'run_api.js')).href);
-      return;
+    // 1. Companion apps delegated through the unified app-launcher registry
+    if (subCmd === 'serve' || subCmd === 'web' || subCmd === 'api' || subCmd === 'cockpit' || subCmd === 'live-control' || subCmd === 'live') {
+      const { launchApp, resolveSubcommandApp } = await import(pathToFileURL(path.join(PATHS.packageRoot, 'scripts', 'app-launcher.js')).href);
+      const appName = resolveSubcommandApp(subCmd);
+      if (appName) {
+        await launchApp(appName, args, PATHS.packageRoot);
+        return;
+      }
     }
 
     // 2. brain gateway [setup|start|stop|status|restart|foreground|run]

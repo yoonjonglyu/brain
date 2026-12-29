@@ -12,6 +12,8 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const BUILT_ENTRYPOINTS = [
   'dist/src/main.js',
   'dist/src/runtime.js',
+  'scripts/app-launcher.js',
+  'scripts/gateway/os-service.js',
   'scripts/run_api.js',
   'scripts/run_gateway.js',
 ];
@@ -102,7 +104,7 @@ function main() {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, yyRel)), `Missing bundled Yongyeon asset: ${yyRel}`);
   }
   const pkgFiles = Array.isArray(pkg.files) ? pkg.files : [];
-  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'scripts/run_api.js', 'scripts/run_yongyeon.js', 'tools/nssm.exe']) {
+  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/app-launcher.js', 'scripts/gateway', 'scripts/gateway-service-config.js', 'scripts/run_api.js', 'scripts/run_yongyeon.js', 'tools/nssm.exe']) {
     assert.ok(pkgFiles.includes(reqFile), `package.json "files" must include '${reqFile}'`);
   }
   for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'docs/STATE.md', 'docs/GATEWAY_OPERATIONS.md', 'scripts/gateway-service-config.js', 'tools/nssm.exe', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {

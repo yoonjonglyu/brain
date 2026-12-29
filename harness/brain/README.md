@@ -518,7 +518,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains **108 core hermetic test suites** (plus **9** `@ryuis-brain/api`, **7** `@ryuis-brain/gateway`, and **2** `@ryuis-brain/cockpit` suites; including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains **109 core hermetic test suites** (plus **9** `@ryuis-brain/api`, **7** `@ryuis-brain/gateway`, and **2** `@ryuis-brain/cockpit` suites; including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -530,8 +530,8 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 30-scenario Golden Eval (plus baseline regression check)
 pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. All 108 core hermetic integration suites + 9 API + 7 Gateway suites
-pnpm run test:all && pnpm run test:api && pnpm run test:gateway:app
+# 4. All 109 core hermetic integration suites + all companion app suites
+pnpm run test:all && pnpm run test:apps
 ```
 
 ---

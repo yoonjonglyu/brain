@@ -52,6 +52,8 @@
     "config",
     "docs",
     "skills",
+    "scripts/app-launcher.js",
+    "scripts/gateway",
     "scripts/run_gateway.js",
     "scripts/run_api.js",
     "scripts/run_yongyeon.js",
@@ -68,6 +70,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/post_build.js",
+    "build:core": "tsc -p tsconfig.build.json",
     "prepare": "node -e \"const fs=require('fs'); if (!fs.existsSync('dist/src/main.js') && fs.existsSync('src/main.ts')) { require('child_process').execSync('npm run build', {stdio:'inherit'}); }\"",
     "prepack": "tsc -p tsconfig.build.json && node scripts/post_build.js",
     "doctor": "tsx bin/brain.js doctor",
