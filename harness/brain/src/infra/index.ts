@@ -4,8 +4,6 @@
 export { default as config, ConfigManager } from './config/index.js';
 export { default as stateManager, StateManager } from './state/index.js';
 export {
-  default as cacheManager,
-  CacheManager,
   TtlLruCache,
   apiResponseCache,
   buildApiCacheKey,

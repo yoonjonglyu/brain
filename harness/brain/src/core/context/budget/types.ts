@@ -9,7 +9,6 @@ export type BudgetConfig = BudgetConfigConstants;
 export interface EnforceBudgetOptions {
   history?: ConversationHistoryItem[];
   contextLayer?: any;
-  cacheXml?: string;
   iteration?: number;
   softBudget?: number;
   noDecay?: boolean;

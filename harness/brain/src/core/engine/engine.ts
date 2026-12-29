@@ -159,9 +159,6 @@ export class BrainEngine {
       (session.context as any)._userTurnIndex = Number((session.context as any)._userTurnIndex || 0) + 1;
       contextManager.pruneExpiredHydratedTools(session);
       session.context.layer.user_answer = effectiveInput;
-      if (session.context.cache && !session.context.cache.taskGoal) {
-        session.context.cache.taskGoal = effectiveInput.slice(0, 200);
-      }
     }
 
     // 1. Detect systematic plan mode flag (--plan flag, [plan] tag, plan: prefix, or session active flag)

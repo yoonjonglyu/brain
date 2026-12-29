@@ -12,7 +12,6 @@ import {
   renderPortableRepoContextXml,
 } from '../protocol/renderers.js';
 import { loadPortableRepoContext } from '../core/context/portable-context.js';
-import cacheManager from '../infra/cache/index.js';
 import type { ContextPlan } from '../core/context/context-router.js';
 import type { TurnInput } from 'types';
 import { PACKAGE_VERSION, PROTOCOL_VERSION } from '../infra/version.js';
@@ -34,7 +33,6 @@ import { resolveCronTimezone } from '../infra/cron-utils.js';
 import {
   getIdentityProvider,
   getSelfAwarenessAnchor,
-  getChronicleSnapshot,
   isDollMounted,
   renderPromptContributions,
 } from './contributors.js';
@@ -66,7 +64,6 @@ import {
 export interface PromptComposeOptions {
   history?: any[];
   contextLayer?: any;
-  cacheXml?: string;
   longTermMemoryXml?: string;
   iteration?: number;
   contextPlan?: ContextPlan;
@@ -315,9 +312,6 @@ export class PromptBook {
     );
 
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
-    const cacheXml = plan.includeCache !== false
-      ? (options.cacheXml !== undefined ? options.cacheXml : (options.session ? cacheManager.buildXmlContext(options.session) : ''))
-      : '';
     const queryText = plainUserText || originQuestion;
     let longTermMemoryXml = '';
     if (plan.includeLtm !== false && forcePushLtm) {
@@ -458,13 +452,7 @@ export class PromptBook {
         )
       : '';
 
-    // 4.9 Absorb chronicle snapshot DTO into <pull_catalog><memory> (zero XML regex parsing)
-    const chronicleSnap = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
-      ? getChronicleSnapshot()
-      : { entries: 0 };
-    const chronicleEntries = chronicleSnap.entries;
-    const chronicleAttr = chronicleEntries > 0 ? ` chronicle="${chronicleEntries}"` : '';
-
+    // 4.9 Expose pull-first memory catalog (chronicle stays pull-on-demand via memory.recallChronicleAsync, no per-turn SQLite probe)
     let memoryCatalogXml = '';
     if (canExposePullCatalog && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
@@ -477,7 +465,7 @@ export class PromptBook {
             'memory.recallDomainGuidanceAsync(query)',
             'memory.searchHistoryAsync(query)',
             'memory.listAsync()',
-            ...(chronicleEntries > 0 ? ['memory.recallChronicleAsync()'] : []),
+            'memory.recallChronicleAsync()',
             ...(canWriteMemory
               ? [
                   'memory.rememberAsync(entry, section)',
@@ -488,7 +476,7 @@ export class PromptBook {
           ].join(', ')
         : 'memory.recallAsync(query, scope)';
       const sectionsAttr = showPullCatalog && ltmSections.length > 0 ? ` sections="${escapeXml(ltmSections.join(', '))}"` : '';
-      memoryCatalogXml = `    <memory via="${memoryViaAttr}" domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr}${chronicleAttr} />`;
+      memoryCatalogXml = `    <memory via="${memoryViaAttr}" domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr} />`;
     }
 
     const pullCatalogChildren = [inactiveIndexXml, skillCatalogXml, memoryCatalogXml].filter(Boolean);
@@ -637,11 +625,10 @@ export class PromptBook {
           )
         : '';
 
-    // Group 3: Active session working state (<verified_state>, <context_layer>, <knowledge_cache>)
+    // Group 3: Active session working state (<verified_state>, <context_layer>)
     const sessionStateChildren = [
       verifiedStateXml,
       contextLayerXml ? `    ${contextLayerXml}` : '',
-      cacheXml ? `    ${cacheXml}` : '',
     ].filter(Boolean);
     const sessionStateXml = sessionStateChildren.length > 0
       ? `  <session_state>\n${sessionStateChildren.join('\n')}\n  </session_state>`

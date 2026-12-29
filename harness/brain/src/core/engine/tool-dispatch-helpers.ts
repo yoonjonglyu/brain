@@ -301,24 +301,6 @@ export function updateWorkingMemoryAndAssetCache(
     wmList.push(stepBrief);
   }
   session.context.layer.working_memory = { item: wmList.slice(-workingMemoryKeep) };
-
-  const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
-  if (targetAsset && typeof targetAsset === 'string' && session.context.cache) {
-    if (!Array.isArray(session.context.cache.processedAssets)) {
-      session.context.cache.processedAssets = [];
-    }
-    if (!session.context.cache.processedAssets.includes(targetAsset)) {
-      session.context.cache.processedAssets.push(targetAsset);
-    }
-    if (toolResult.success && summary) {
-      if (!session.context.cache.findings || typeof session.context.cache.findings !== 'object') {
-        session.context.cache.findings = {};
-      }
-      if (!session.context.cache.findings[targetAsset]) {
-        session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
-      }
-    }
-  }
 }
 
 /**

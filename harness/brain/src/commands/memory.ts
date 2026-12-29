@@ -6,6 +6,7 @@ import profileMemory, { type MemoryAtomKind } from '../core/memory/profile-memor
 import domainLibrary from '../core/memory/domain-library.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import { agentChronicle } from '../modules/chronicle/index.js';
+import inboxIngestor from '../modules/knowledge/inbox-ingestor.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 const VALID_ATOM_KINDS = new Set<MemoryAtomKind>(['fact', 'preference', 'commitment', 'episode', 'emotion', 'person']);
@@ -17,14 +18,147 @@ function parseBoolFlag(raw?: string): boolean | null {
   return null;
 }
 
+async function executeIngestSubcommand(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+  const sub = (args[0] || '').toLowerCase();
+  let scopeId =
+    typeof ctx?.flags?.scope === 'string' && ctx.flags.scope.trim()
+      ? ctx.flags.scope.trim()
+      : (ctx?.session?.profile?.profileId || 'developer');
+  let domain: string | undefined =
+    typeof ctx?.flags?.domain === 'string' && ctx.flags.domain.trim()
+      ? ctx.flags.domain.trim()
+      : undefined;
+  const targets: string[] = [];
+
+  for (let i = 0; i < args.length; i++) {
+    const tok = args[i];
+    if (tok.startsWith('--scope=')) {
+      scopeId = tok.slice(8).trim() || scopeId;
+    } else if (tok === '--scope' && args[i + 1]) {
+      scopeId = args[++i].trim() || scopeId;
+    } else if (tok.startsWith('--domain=')) {
+      domain = tok.slice(9).trim();
+    } else if (tok === '--domain' && args[i + 1]) {
+      domain = args[++i].trim();
+    } else {
+      targets.push(tok);
+    }
+  }
+
+  if (!sub || sub === 'status' || sub === 'help') {
+    return {
+      output:
+        `=== 📥 Knowledge Inbox & Ingestion Pipeline ===\n` +
+        `• Auto-Watch Inbox Directory: ${inboxIngestor.getInboxDir()}\n\n` +
+        `Usage:\n` +
+        `  • Scan inbox now:  /memory ingest scan\n` +
+        `  • Ingest file:     /memory ingest docs/ARCHITECTURE.md [--domain=devops] [--scope=developer]\n` +
+        `  • Ingest webpage:  /memory ingest https://example.com/guide [--domain=web-scraping]\n` +
+        `  (Alias: /ingest ...)`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  }
+
+  if (sub === 'scan') {
+    const summary = await inboxIngestor.scanInboxAsync({ scopeId, moveProcessed: true });
+    const lines = summary.files.length > 0
+      ? summary.files.map((f) => `  • ${f.file}: ${f.skipped ? 'skipped' : `${f.atomsAdded} atoms`}${f.error ? ` (error: ${f.error})` : ''}`).join('\n')
+      : '  (No pending documents in inbox.)';
+    return {
+      output:
+        `=== 📂 Inbox Scan Complete ===\n` +
+        `• Directory: ${summary.inboxDir}\n` +
+        `• Scanned: ${summary.scanned} | Ingested: ${summary.ingested} | Skipped: ${summary.skipped}\n${lines}`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  }
+
+  const target = targets.join(' ').trim();
+  const res = /^https?:\/\//i.test(target)
+    ? await inboxIngestor.ingestUrlAsync(target, { scopeId, domain })
+    : await inboxIngestor.ingestFileAsync(target, { scopeId, domain });
+
+  if (!res.success) {
+    return {
+      output: `❌ Ingestion failed (${target}): ${res.error || 'Unknown error'}`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  }
+
+  const preview = res.atoms.map((a, idx) => `  [${idx + 1}] (${a.kind}) ${a.content}`).join('\n');
+  return {
+    output:
+      `✅ [Knowledge Ingested] ${res.source}\n` +
+      `• Scope: ${res.scopeId} | Domain: ${res.domain} | Atoms Added: ${res.atoms.length} | Domain Lesson: ${res.lessonRecorded ? 'Yes' : 'No'}\n${preview}`,
+    stats: { apiCalls: 0, tokens: 0 },
+  };
+}
+
+async function executeChronicleSubcommand(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+  const session = ctx.session;
+  const profileId = session.profile?.profileId || 'developer';
+  const sub = (args[0] || 'list').toLowerCase();
+
+  if (sub === 'add' || sub === 'reflect') {
+    const text = args.slice(1).join(' ').trim();
+    const parts = text.split('|');
+    const ev = parts[0].trim();
+    const out = parts.length > 1 ? parts.slice(1).join('|').trim() : undefined;
+    if (!ev) {
+      return {
+        output: `Usage: /memory chronicle add <event/task> [| <outcome/deliverable>]`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+    agentChronicle.recordEntry({
+      event: ev,
+      outcome: out,
+      roleUsed: profileId,
+      significance: 'milestone',
+    });
+    return {
+      output: `📖 [Agent Chronicle Recorded] Saved to the agent journey log.\n• Event: ${ev}\n• Outcome: ${out || 'Done'} (Mode: ${profileId})`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  }
+
+  const chronicle = agentChronicle.getChronicle();
+  const recent = chronicle.episodes.slice(-5).reverse();
+  const epRows = recent.length > 0
+    ? recent.map((ep: any, idx: number) => {
+        const roleTag = ep.roleUsed ? ` [${ep.roleUsed}]` : '';
+        const sigTag = ep.significance === 'milestone' ? ' ⭐ [Milestone]' : '';
+        return `[${idx + 1}]${sigTag}${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.event}\n   └ Outcome: ${ep.outcome || 'Done'}`;
+      }).join('\n\n')
+    : '  (No chronicle entries recorded yet.)';
+
+  return {
+    output: `=== 📖 Agent Chronicle ===\n` +
+      `• Agent: ${chronicle.agentId}\n` +
+      `• Active Profile Mode: ${profileId}\n` +
+      `• Total Episodes: ${chronicle.episodes.length}\n\n` +
+      `[Recent Key Entries]\n${epRows}\n\n` +
+      `👉 Record event manually: /memory chronicle add [event] | [outcome]`,
+    stats: { apiCalls: 0, tokens: 0 },
+  };
+}
+
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
   aliases: ['memories'],
-  description: 'Inspect/control LTM, MemoryAtoms (/memory atoms ...), memoryPolicy, timeline, proactive probe, snapshot, or DomainLibrary (/memory domains|guidance|reflect)',
+  description: 'Unified memory command: LTM, MemoryAtoms (/memory atoms), policy, timeline, probe, snapshot, domains/guidance/reflect, ingest, and chronicle',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
     const activeProfileId = ctx?.session?.profile?.profileId || 'developer';
+
+    if (sub === 'ingest' || sub === 'absorb' || sub === 'inbox') {
+      return executeIngestSubcommand(args.slice(1), ctx);
+    }
+
+    if (sub === 'chronicle') {
+      return executeChronicleSubcommand(args.slice(1), ctx);
+    }
 
     if (sub === 'atoms' || sub === 'atom') {
       const action = (args[1] || '').toLowerCase();
@@ -329,7 +463,7 @@ export const memoryHandler: SlashCommandHandler = {
     return {
       output: `=== 🧠 Brain Long-Term Memory (.brain/memories.md) ===\n\n` +
         (memoryContent || '(No long-term memories stored.)') +
-        `\n\nSubcommands: /remember <rule> | /memory atoms [add|resolve|delete|q] | /memory policy [...] | /memory timeline [profileId] | /memory probe [profileId] | /memory snapshot [profileId]`,
+        `\n\nSubcommands: /remember <rule> | /memory atoms [add|resolve|delete|q] | /memory policy [...] | /memory timeline [profileId] | /memory probe [profileId] | /memory snapshot [profileId] | /memory ingest [status|scan|<file|url>] | /memory chronicle [list|add <event> | <outcome>]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -385,54 +519,9 @@ export const forgetHandler: SlashCommandHandler = {
 
 export const chronicleHandler: SlashCommandHandler = {
   name: 'chronicle',
-  description: 'View or record autobiographical agent chronicle and event journal (/chronicle [list|add|reflect <event> | <outcome>])',
+  description: 'Alias for /memory chronicle (view or record autobiographical agent chronicle)',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const session = ctx.session;
-    const profileId = session.profile?.profileId || 'developer';
-    const sub = (args[0] || 'list').toLowerCase();
-
-    if (sub === 'add' || sub === 'reflect') {
-      const text = args.slice(1).join(' ').trim();
-      const parts = text.split('|');
-      const ev = parts[0].trim();
-      const out = parts.length > 1 ? parts.slice(1).join('|').trim() : undefined;
-      if (!ev) {
-        return {
-          output: `Usage: /chronicle add <event/task> [| <outcome/deliverable>]`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      agentChronicle.recordEntry({
-        event: ev,
-        outcome: out,
-        roleUsed: profileId,
-        significance: 'milestone',
-      });
-      return {
-        output: `📖 [Agent Chronicle Recorded] Saved to the agent journey log.\n• Event: ${ev}\n• Outcome: ${out || 'Done'} (Mode: ${profileId})`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    const chronicle = agentChronicle.getChronicle();
-    const recent = chronicle.episodes.slice(-5).reverse();
-    const epRows = recent.length > 0
-      ? recent.map((ep: any, idx: number) => {
-          const roleTag = ep.roleUsed ? ` [${ep.roleUsed}]` : '';
-          const sigTag = ep.significance === 'milestone' ? ' ⭐ [Milestone]' : '';
-          return `[${idx + 1}]${sigTag}${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.event}\n   └ Outcome: ${ep.outcome || 'Done'}`;
-        }).join('\n\n')
-      : '  (No chronicle entries recorded yet.)';
-
-    return {
-      output: `=== 📖 Agent Chronicle ===\n` +
-        `• Agent: ${chronicle.agentId}\n` +
-        `• Active Profile Mode: ${profileId}\n` +
-        `• Total Episodes: ${chronicle.episodes.length}\n\n` +
-        `[Recent Key Entries]\n${epRows}\n\n` +
-        `👉 Record event manually: /chronicle add [event] | [outcome]`,
-      stats: { apiCalls: 0, tokens: 0 },
-    };
+    return memoryHandler.execute(['chronicle', ...args], ctx);
   },
 };

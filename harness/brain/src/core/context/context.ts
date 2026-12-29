@@ -1,7 +1,7 @@
 // core/context.ts
 // Single Source of Truth for session context
 // All reads/writes to session context go through this module exclusively.
-// Removed duplicate paths: consolidated into context.layer + context.cache
+// Removed duplicate paths: consolidated into context.layer + FactLedger (legacy cache/taskContext retired)
 
 import { buildContextLayerXml } from '../../protocol/builder.js';
 import config from '../../infra/config/index.js';
@@ -11,18 +11,10 @@ import factLedger from './fact-ledger.js';
 import { HYDRATED_TOOL_TTL_TURNS } from '../seeds/index.js';
 import type { Session, SessionContext, ContextLayer } from 'types';
 
-export interface ContextCache {
-  taskGoal: string;
-  discoveredAssets: string[];
-  processedAssets: string[];
-  findings: Record<string, any>;
-  [key: string]: any;
-}
-
 export class ContextManager {
   /**
    * Normalizes the session context structure.
-   * Migrates legacy paths (context_layer, activePlan, etc.) into context.layer.
+   * Migrates legacy paths (context_layer, activePlan, etc.) into context.layer and drops retired cache/taskContext.
    */
   normalize(session: Session): SessionContext {
     if (!session.context) session.context = {};
@@ -34,16 +26,6 @@ export class ContextManager {
         chat_summary: null,
         working_memory: null,
         active_plan: null,
-      };
-    }
-
-    // Ensure new structure: context.cache
-    if (!ctx.cache) {
-      ctx.cache = {
-        taskGoal: '',
-        discoveredAssets: [],
-        processedAssets: [],
-        findings: {},
       };
     }
 
@@ -60,9 +42,8 @@ export class ContextManager {
     if (ctx.activePlan && !ctx.layer.active_plan) {
       ctx.layer.active_plan = ctx.activePlan;
     }
-    if (ctx.taskContext) {
-      this._mergeCacheFromLegacy(ctx.cache, ctx.taskContext);
-    }
+    delete ctx.cache;
+    delete ctx.taskContext;
 
     // Normalize role/profile/model field names (role <- currentRole, model <- activeModel)
     if (!ctx.role) ctx.role = ctx.currentRole || 'developer';
@@ -95,14 +76,6 @@ export class ContextManager {
   getLayer(session: Session): ContextLayer {
     this.normalize(session);
     return session.context.layer!;
-  }
-
-  /**
-   * Returns the current context.cache.
-   */
-  getCache(session: Session): ContextCache {
-    this.normalize(session);
-    return (session.context as any).cache;
   }
 
   /**
@@ -218,13 +191,7 @@ export class ContextManager {
     ctx.hydratedSkills = [];
     // Keep recently hydrated tool schemas warm across turns until HYDRATED_TOOL_TTL_TURNS expires
     this.pruneExpiredHydratedTools(session);
-    // Also reset cache (prepare for new task)
-    (session.context as any).cache = {
-      taskGoal: '',
-      discoveredAssets: [],
-      processedAssets: [],
-      findings: {},
-    };
+    delete ctx.cache;
   }
 
   /**
@@ -239,17 +206,12 @@ export class ContextManager {
       working_memory: null,
       active_plan: null,
     };
-    ctx.cache = {
-      taskGoal: '',
-      discoveredAssets: [],
-      processedAssets: [],
-      findings: {},
-    };
     ctx.ledger = {
       entities: {},
       recentActions: [],
       pinnedFacts: [],
     };
+    delete ctx.cache;
     delete ctx.taskContext;
     delete ctx.context_layer;
     delete ctx.activePlan;
@@ -290,20 +252,6 @@ export class ContextManager {
     if (source.user_answer && !target.user_answer) target.user_answer = source.user_answer;
     if (source.working_memory && !target.working_memory) target.working_memory = source.working_memory;
     if (source.active_plan && !target.active_plan) target.active_plan = source.active_plan;
-  }
-
-  _mergeCacheFromLegacy(cache: any, taskContext: any): void {
-    if (!taskContext) return;
-    if (taskContext.taskGoal) cache.taskGoal = taskContext.taskGoal;
-    if (Array.isArray(taskContext.discoveredAssets)) {
-      cache.discoveredAssets = [...new Set([...cache.discoveredAssets, ...taskContext.discoveredAssets])];
-    }
-    if (Array.isArray(taskContext.processedAssets)) {
-      cache.processedAssets = [...new Set([...cache.processedAssets, ...taskContext.processedAssets])];
-    }
-    if (taskContext.findings && typeof taskContext.findings === 'object') {
-      cache.findings = { ...taskContext.findings, ...cache.findings };
-    }
   }
 }
 

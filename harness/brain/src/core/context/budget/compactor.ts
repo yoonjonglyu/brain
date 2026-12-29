@@ -206,26 +206,11 @@ export class BudgetCompactor {
   }
 
   /**
-   * L3: LRU eviction of older findings entries in Knowledge Cache
+   * L3: Legacy Knowledge Cache retired (FactLedger + context.layer are canonical).
+   * Kept as a no-op hook for backwards compatibility with BudgetManager stage orchestration.
    */
-  applyLevel3CacheEviction(session: any): void {
-    if (!session?.context?.cache) return;
-    const cache = session.context.cache;
-    const limits = this.getConfig().limits;
-
-    if (cache.findings && typeof cache.findings === 'object') {
-      const keys = Object.keys(cache.findings);
-      if (keys.length > limits.l3FindingsMin) {
-        const toEvict = keys.slice(0, Math.ceil(keys.length / 2));
-        for (const k of toEvict) {
-          delete cache.findings[k];
-        }
-      }
-    }
-
-    if (Array.isArray(cache.processedAssets) && cache.processedAssets.length > limits.l3ProcessedAssetsMax) {
-      cache.processedAssets = cache.processedAssets.slice(-limits.l3ProcessedAssetsMax);
-    }
+  applyLevel3CacheEviction(_session: any): void {
+    // No-op: legacy session.context.cache / <knowledge_cache> has been retired.
   }
 
   /**
@@ -360,16 +345,6 @@ export class BudgetCompactor {
 
       options.history.length = 0;
       options.history.push(...keptTurns);
-    }
-
-    if (session.context?.cache?.findings && typeof session.context.cache.findings === 'object') {
-      const keys = Object.keys(session.context.cache.findings);
-      if (keys.length > 2) {
-        const keepKeys = new Set(keys.slice(-2));
-        for (const k of keys) {
-          if (!keepKeys.has(k)) delete session.context.cache.findings[k];
-        }
-      }
     }
 
     const currentSummary = String(session.context.layer.chat_summary || '').trim();
@@ -666,10 +641,7 @@ export class BudgetCompactor {
         0
       );
       const summaryTokens = this.estimateTokens(session.context.layer?.chat_summary || '');
-      const cacheTokens =
-        this.estimateTokens(JSON.stringify(session.context.cache?.findings || {})) +
-        this.estimateTokens(JSON.stringify(session.context.cache?.processedAssets || []));
-      return historyTokens + summaryTokens + cacheTokens;
+      return historyTokens + summaryTokens;
     };
 
     const beforeTokens = calcSessionTokens();

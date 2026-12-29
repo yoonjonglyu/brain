@@ -201,23 +201,7 @@ export function normalizeSessionSchema(session: any): Session {
   }
   delete session.context.context_layer;
 
-  if (!session.context.cache) {
-    const legacyCache = session.context.taskContext;
-    session.context.cache =
-      legacyCache && typeof legacyCache === 'object'
-        ? {
-            taskGoal: typeof legacyCache.taskGoal === 'string' ? legacyCache.taskGoal : '',
-            discoveredAssets: Array.isArray(legacyCache.discoveredAssets) ? legacyCache.discoveredAssets : [],
-            processedAssets: Array.isArray(legacyCache.processedAssets) ? legacyCache.processedAssets : [],
-            findings: legacyCache.findings && typeof legacyCache.findings === 'object' ? legacyCache.findings : {},
-          }
-        : {
-            taskGoal: '',
-            discoveredAssets: [],
-            processedAssets: [],
-            findings: {},
-          };
-  }
+  delete session.context.cache;
   delete session.context.taskContext;
 
   if (session.interrupted && !session.interrupted.interruptId) {
@@ -283,6 +267,7 @@ export function preparePersistableSession(session: Session): Session {
     delete (rawContext as any)._activeAbortSignal;
     delete (rawContext as any)._turnSystem;
     delete (rawContext as any).context_layer;
+    delete (rawContext as any).cache;
     delete (rawContext as any).taskContext;
   }
   return rawContext ? { ...session, context: rawContext } : cloneDeep(session);

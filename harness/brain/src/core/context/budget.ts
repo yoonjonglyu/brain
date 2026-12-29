@@ -8,7 +8,6 @@ import logger from '../../infra/log/index.js';
 import modelManager from '../../models/index.js';
 import { resolveModelCapabilities } from '../../models/capabilities.js';
 import configManager from '../../infra/config/index.js';
-import cacheManager from '../../infra/cache/index.js';
 import { FlagParser } from '../../infra/flag-parser.js';
 import tokenEstimator from './budget/token-estimator.js';
 import slotInspector from './budget/slot-inspector.js';
@@ -160,7 +159,6 @@ export class ContextBudgetManager {
     workingHistory: ConversationHistoryItem[];
     workingOptions: EnforceBudgetOptions;
   } {
-    const rawCache = (session?.context as any)?.cache;
     const rawLayer = (session?.context as any)?.layer;
     const clonedLayer = {
       ...(rawLayer && typeof rawLayer === 'object' ? rawLayer : {}),
@@ -177,17 +175,6 @@ export class ContextBudgetManager {
           ? { hydratedToolMeta: { ...(session?.context as any).hydratedToolMeta } }
           : {}),
         layer: clonedLayer,
-        ...(rawCache
-          ? {
-              cache: {
-                ...rawCache,
-                findings: rawCache.findings ? { ...rawCache.findings } : {},
-                processedAssets: Array.isArray(rawCache.processedAssets)
-                  ? [...rawCache.processedAssets]
-                  : [],
-              },
-            }
-          : {}),
       },
     };
     const workingHistory: ConversationHistoryItem[] = Array.isArray(options.history)
@@ -394,7 +381,6 @@ export class ContextBudgetManager {
       if (this.compactor.evictUnusedHydratedTools(workingSession, 2) > 0) {
         delete workingOptions.contextPlan;
       }
-      workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
       workingOptions.maxLtmChars = policy.l3LtmCapChars;
       if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > policy.l3LtmCapChars) {
         workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, policy.l3LtmCapChars);

@@ -8,7 +8,7 @@ import { parseAgentXml, detectActionType, parseToolCall } from '../../src/protoc
 import { validate } from '../../src/protocol/validator.js';
 import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
 import editorSkill from '../../src/agent-tools/editor/index.js';
-import cacheManager from '../../src/infra/cache/index.js';
+import { TtlLruCache } from '../../src/infra/cache/index.js';
 import configManager from '../../src/infra/config/index.js';
 import skillTool from '../../src/agent-tools/skill/index.js';
 import stateManager from '../../src/infra/state/index.js';
@@ -88,19 +88,19 @@ Step 1: Replace line 10 in config.
   assert(valid3.success, 'Attribute-based tool_call with CDATA args must pass Zod validation');
   console.log('    ✅ Attribute-based <tool_call skill="..." skillName="..."> with CDATA <args> verified');
 
-  // Test 1-D: Infra CacheManager clearCache & ConfigManager deepMerge
-  const dummySession: any = { sessionId: 'test-cache-clear', context: {} };
-  cacheManager.updateCacheFromOutput(dummySession, '<task_goal>Fix bug</task_goal><discovered_assets>a.ts</discovered_assets>');
-  assert.strictEqual(cacheManager.initCache(dummySession).taskGoal, 'Fix bug');
-  cacheManager.clearCache(dummySession);
-  assert.strictEqual(cacheManager.initCache(dummySession).taskGoal, '', 'clearCache must reset both session.context.cache and taskContext');
-  assert.strictEqual(cacheManager.initCache(dummySession).discoveredAssets.length, 0);
+  // Test 1-D: Infra TtlLruCache & ConfigManager deepMerge
+  const lru = new TtlLruCache<string>({ maxEntries: 2, defaultTtlMs: 5000 });
+  lru.set('k1', 'v1');
+  lru.set('k2', 'v2');
+  lru.set('k3', 'v3');
+  assert.strictEqual(lru.get('k1'), undefined, 'TtlLruCache must evict least-recently-used entry');
+  assert.strictEqual(lru.get('k3'), 'v3');
 
   configManager.set('default.model', 'gemma-4-31b');
   const allCfg = configManager.getAll(false);
   assert.strictEqual(allCfg.default?.model, 'gemma-4-31b');
   assert(allCfg.default?.role, 'ConfigManager.getAll() must deep-merge runtimeOverrides without wiping default.role');
-  console.log('    ✅ Infra CacheManager.clearCache & ConfigManager.getAll deep-merge verified');
+  console.log('    ✅ Infra TtlLruCache & ConfigManager.getAll deep-merge verified');
 
   // ── 2. Hermes Fuzzy & Precision Code Editing ───────────────────────────────
   console.log('\n📝 2. Testing Hermes Precision & Fuzzy Search & Replace...');

@@ -211,10 +211,15 @@ async function run() {
       '',
       'Switching to new profile must not leak previous persona chat_summary'
     );
-    assert.deepStrictEqual(
-      isoSession.context.taskContext.discoveredAssets,
-      [],
-      'Switching profile must reset stale discoveredAssets'
+    assert.strictEqual(
+      isoSession.context.taskContext,
+      undefined,
+      'Switching profile must drop legacy taskContext'
+    );
+    assert.strictEqual(
+      isoSession.context.cache,
+      undefined,
+      'Switching profile must drop legacy cache'
     );
     assert(
       Array.isArray(isoSession.context.tools) && isoSession.context.tools.includes('cron'),

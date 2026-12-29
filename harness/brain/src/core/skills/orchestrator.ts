@@ -654,8 +654,6 @@ export class ProfileOrchestrator {
       }
       sessAny.profileContexts[oldProfileId] = {
         layer: session.context?.layer ? JSON.parse(JSON.stringify(session.context.layer)) : undefined,
-        cache: session.context?.cache ? JSON.parse(JSON.stringify(session.context.cache)) : undefined,
-        taskContext: session.context?.taskContext ? JSON.parse(JSON.stringify(session.context.taskContext)) : undefined,
       };
     }
 
@@ -693,17 +691,15 @@ export class ProfileOrchestrator {
       session.context.activeTask = false;
     }
 
-    // 3. Restore or initialize context layer/cache for the new profile (prevent summary/asset leakage across profiles)
+    // 3. Restore or initialize context layer for the new profile (prevent summary leakage across profiles)
     const savedProfileCtx = hasOwn(sessAny.profileContexts, newProfileId) ? sessAny.profileContexts[newProfileId] : undefined;
     if (savedProfileCtx && savedProfileCtx.layer) {
       session.context.layer = JSON.parse(JSON.stringify(savedProfileCtx.layer));
-      session.context.cache = savedProfileCtx.cache ? JSON.parse(JSON.stringify(savedProfileCtx.cache)) : { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
-      session.context.taskContext = savedProfileCtx.taskContext ? JSON.parse(JSON.stringify(savedProfileCtx.taskContext)) : { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
     } else {
       session.context.layer = { user_answer: '', chat_summary: '', working_memory: [], active_plan: [] };
-      session.context.cache = { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
-      session.context.taskContext = { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
     }
+    delete session.context.cache;
+    delete session.context.taskContext;
 
     // 4. Determine whether to restore previous history for the new profile
     const existingHistory = hasOwn(session.profileHistories, newProfileId) ? session.profileHistories[newProfileId] : undefined;

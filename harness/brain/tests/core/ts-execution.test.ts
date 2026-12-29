@@ -151,7 +151,7 @@ const { default: contextManager } = await import('../../src/core/context/context
 const testCtxSession: any = { id: 'test-session', context: {} };
 contextManager.normalize(testCtxSession);
 assert.ok(testCtxSession.context.layer);
-assert.ok(testCtxSession.context.cache);
+assert.strictEqual(testCtxSession.context.cache, undefined);
 testCtxSession.context.layer.working_memory = { item: ['TS memory item 1'] };
 const xml = contextManager.toPromptXml(testCtxSession, 'hello');
 assert.ok(xml.includes('<context_layer>'));
@@ -223,11 +223,10 @@ const stateInst = stateMod.default || stateMod;
 assert.ok(typeof stateInst.initSession === 'function' && typeof stateInst.loadSession === 'function');
 
 const cacheMod = await import('../../src/infra/cache/index.js');
-const cacheInst = cacheMod.default || cacheMod;
-assert.ok(typeof cacheInst.initCache === 'function' && typeof cacheInst.verifyCompleteness === 'function');
-const mockCacheSession: any = { sessionId: 'test', context: {} };
-const initializedCache = cacheInst.initCache(mockCacheSession);
-assert.ok(Array.isArray(initializedCache.discoveredAssets));
+assert.ok(typeof cacheMod.TtlLruCache === 'function' && cacheMod.apiResponseCache);
+const testLru = new cacheMod.TtlLruCache<string>({ maxEntries: 4, defaultTtlMs: 5000 });
+testLru.set('k', 'v');
+assert.strictEqual(testLru.get('k'), 'v');
 console.log('   ✅ Phase 1 modules verified cleanly.');
 
 // 20. Verify Phase 2 (Guards, Profiles, Harness, Models)

@@ -168,8 +168,8 @@ test('StateManager provides snapshot isolation, single-source schema cleanup, fl
     const migrated = sm._normalizeSession(legacy);
     assert.strictEqual((migrated.context as any).context_layer, undefined);
     assert.strictEqual((migrated.context as any).taskContext, undefined);
+    assert.strictEqual((migrated.context as any).cache, undefined);
     assert.strictEqual(migrated.context?.layer?.chat_summary, 'Legacy summary');
-    assert.strictEqual(migrated.context?.cache?.taskGoal, 'Old goal');
   } finally {
     sm.close();
   }

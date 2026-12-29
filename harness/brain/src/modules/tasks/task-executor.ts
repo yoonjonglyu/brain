@@ -98,7 +98,6 @@ export async function executeAssistantTask(
     };
     delete session.context.chatSummary;
     delete session.context.ledger;
-    delete session.context.cache;
     delete session.context.taskContext;
     if ((session as any).profileContexts && task.profileId) {
       delete (session as any).profileContexts[task.profileId];

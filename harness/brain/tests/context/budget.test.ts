@@ -60,19 +60,15 @@ async function runTests() {
   assert.strictEqual(historyManyTurns[0].output, historyManyTurns[0].summaryMeta.text);
   console.log('  ✅ Level 2 (Sliding Window Micro-Summarization) verified.');
 
-  // L3 Test: Cache Eviction
+  // L3 Test: Legacy Knowledge Cache Eviction is retired (safe no-op)
   const bigCacheSession: any = {
     context: {
-      cache: {
-        findings: { a: 1, b: 2, c: 3, d: 4 },
-        processedAssets: Array.from({ length: 20 }, (_, i) => `file_${i}.js`),
-      },
+      layer: { chat_summary: 'Active summary' },
     },
   };
   budgetManager._applyLevel3CacheEviction(bigCacheSession);
-  assert(Object.keys(bigCacheSession.context.cache.findings).length <= 2, 'L3 must evict half of findings');
-  assert(bigCacheSession.context.cache.processedAssets.length <= 10, 'L3 must prune processedAssets');
-  console.log('  ✅ Level 3 (Knowledge Cache Eviction) verified.');
+  assert.strictEqual(bigCacheSession.context.layer.chat_summary, 'Active summary', 'L3 no-op must preserve context.layer');
+  console.log('  ✅ Level 3 (Legacy Knowledge Cache Eviction no-op) verified.');
 
   // L4 Test: Emergency Compaction (must preserve recent user input verbatim while evicting older turns & compacting oversized output)
   const emergencyOptions: any = {
@@ -131,11 +127,6 @@ async function runTests() {
       role: 'developer',
       template: 'code-edit',
       layer: { chat_summary: 'original summary' },
-      cache: {
-        taskGoal: 'keep original state',
-        findings: { 'a.ts': 'detail a', 'b.ts': 'detail b', 'c.ts': 'detail c', 'd.ts': 'detail d' },
-        processedAssets: ['a.ts', 'b.ts'],
-      },
     },
   };
   const callerHistory = [
@@ -147,13 +138,12 @@ async function runTests() {
   const syncRes = budgetManager.enforceBudget(origSession, promptBook, 'developer', 'code-edit', 'Run compaction check', callerOptions);
   assert.strictEqual(syncRes.compacted, true, 'Sync enforceBudget must compact under tiny softBudget');
   assert.strictEqual(callerHistory.length, 2, 'Caller history array must NOT be cleared or mutated by enforceBudget');
-  assert.strictEqual(Object.keys(origSession.context.cache.findings).length, 4, 'Caller session cache.findings must NOT be evicted');
   assert.strictEqual(origSession.context.layer.chat_summary, 'original summary', 'Caller session chat_summary must NOT be overwritten');
 
   const asyncRes = await budgetManager.enforceBudgetAsync(origSession, promptBook, 'developer', 'code-edit', 'Run async compaction check', callerOptions);
   assert.strictEqual(asyncRes.compacted, true, 'Async enforceBudgetAsync must compact under tiny softBudget');
   assert.strictEqual(callerHistory.length, 2, 'Caller history array must remain intact after enforceBudgetAsync');
-  assert.strictEqual(Object.keys(origSession.context.cache.findings).length, 4, 'Caller session cache.findings must remain intact');
+  assert.strictEqual(origSession.context.layer.chat_summary, 'original summary', 'Caller session chat_summary must remain intact after enforceBudgetAsync');
   console.log('  ✅ Non-destructive prompt compaction (sync & async) verified.\n');
 
   // L8 Test: Audit regression guards (summary-past preservation, L3 dynamic LTM cap, targetLimitOverride floor, iteration>0 stability)
@@ -266,7 +256,6 @@ async function runTests() {
     const mixedSess: any = {
       context: {
         layer: { chat_summary: 'First milestone complete: parsed database schema.' },
-        cache: { findings: { 'f1.ts': 'a', 'f2.ts': 'b', 'f3.ts': 'c' } },
       },
     };
     const mixedOpts: any = {
@@ -283,7 +272,6 @@ async function runTests() {
       'L4 must preserve real user turn even when recent turns are all <tool_call>'
     );
     assert.strictEqual(mixedOpts.history.length, 3, 'L4 should keep 1 real user turn + 2 latest tool turns');
-    assert.strictEqual(Object.keys(mixedSess.context.cache.findings).length, 2, 'L4 should keep 2 most recent findings instead of wiping cache');
 
     const { default: ctxMgr } = await import('../../src/core/context/context.js');
     const mergeSess: any = {

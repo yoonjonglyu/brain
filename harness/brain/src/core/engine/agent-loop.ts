@@ -5,7 +5,6 @@ import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import { AdaptiveExecutionPolicy, type BasicExecutionConfig } from './adaptive-execution.js';
 import logger from '../../infra/log/index.js';
 import harness, { HarnessGuardrailError } from '../../harness/index.js';
-import cacheManager from '../../infra/cache/index.js';
 import contextManager from '../context/context.js';
 import modelManager from '../../models/index.js';
 import { validate } from '../../protocol/validator.js';
@@ -250,7 +249,6 @@ export class AgentLoop {
         return { output: 'Doll token budget exhausted.', stats, history: currentHistory, isAborted: true };
       }
       try {
-        if (originalGoal && session.context?.cache) session.context.cache.taskGoal = originalGoal.slice(0, 200);
         const baseLayer = contextManager.getLayer(session);
         const loopLayer = { ...baseLayer, ...(loopCompactedSummary ? {chat_summary: loopCompactedSummary} : {}), ...(originalGoal ? {user_answer: originalGoal} : {}) };
         const rawPendingImages = getPendingVisionImages(session).slice(-2);
@@ -420,8 +418,7 @@ export class AgentLoop {
         };
       }
 
-      // Cache sync & XML validation (reuse validated parse result from Harness.execute to avoid double XML/Zod parsing)
-      cacheManager.updateCacheFromOutput(session, rawOutput);
+      // XML validation (reuse validated parse result from Harness.execute to avoid double XML/Zod parsing)
       const cachedParsed = typeof (harness as any).getLastParsed === 'function'
         ? (harness as any).getLastParsed(rawOutput)
         : null;

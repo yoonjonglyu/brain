@@ -11,7 +11,9 @@ import { renderLtmXml } from '../../src/protocol/renderers.js';
 import promptBook from '../../src/prompts/index.js';
 import runner from '../../src/core/engine/runner.js';
 import engine from '../../src/core/engine/engine.js';
-import cacheManager from '../../src/infra/cache/index.js';
+import { TtlLruCache } from '../../src/infra/cache/index.js';
+import contextManager from '../../src/core/context/context.js';
+import factLedger from '../../src/core/context/fact-ledger.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
@@ -124,13 +126,16 @@ async function testSemanticTruncation() {
 }
 
 async function testCacheUnification() {
-  console.log('\n--- 5. Testing Cache Unification & Single Source of Truth ---');
-  const session: any = { sessionId: 'test-session', context: {} };
-  const ctx = cacheManager.initCache(session);
-
-  assert.strictEqual(session.context.cache, ctx, 'session.context.cache must equal ctx');
-  assert.strictEqual(session.context.taskContext, ctx, 'session.context.taskContext must equal ctx');
-  console.log('  ✔ session.context.cache & session.context.taskContext unified to single reference');
+  console.log('\n--- 5. Testing TtlLruCache & ContextManager/FactLedger SSOT ---');
+  const session: any = { sessionId: 'test-session', context: { taskContext: { taskGoal: 'legacy' } } };
+  contextManager.normalize(session);
+  assert.strictEqual(session.context.cache, undefined, 'Legacy session.context.cache must be retired');
+  assert.strictEqual(session.context.taskContext, undefined, 'Legacy session.context.taskContext must be retired');
+  assert.ok(factLedger.ensureLedger(session), 'FactLedger must be initialized');
+  const lru = new TtlLruCache<string>({ maxEntries: 4, defaultTtlMs: 5000 });
+  lru.set('a', '1');
+  assert.strictEqual(lru.get('a'), '1');
+  console.log('  ✔ TtlLruCache & ContextManager/FactLedger SSOT verified');
 }
 
 async function main() {
