@@ -5,7 +5,7 @@ import { buildOfficeProjection } from '../../embodiment/office-projection.js';
 import { readJsonBody, sendJson } from '../http-utils.js';
 
 export function createCompanyRouter(ctx) {
-  const { kernel, bridge, peerGateway, companyService, getCompanyBotIds, broadcast } = ctx;
+  const { kernel, work, bridge, peerGateway, companyService, getCompanyBotIds, broadcast } = ctx;
 
   return async function handleCompanyRoute(req, res, { pathname, method, parsedUrl }) {
     if (pathname === '/api/world/office' && method === 'GET') {
@@ -106,6 +106,31 @@ export function createCompanyRouter(ctx) {
         return true;
       }
       broadcast('company', { kind: 'queue_transition', taskId, status: result.task.status });
+      if (result.task.status === 'running') {
+        work.publishTaskStarted({
+          taskId,
+          botId: result.task.botId || null,
+          title: result.task.title || '',
+          zoneId: 'craft',
+          source: 'company_queue',
+        });
+      } else if (result.task.status === 'done') {
+        work.publishTaskCompleted({
+          taskId,
+          botId: result.task.botId || null,
+          title: result.task.title || '',
+          summary: result.task.resultSummary || '',
+          source: 'company_queue',
+        });
+      } else if (result.task.status === 'failed') {
+        work.publishTaskFailed({
+          taskId,
+          botId: result.task.botId || null,
+          title: result.task.title || '',
+          reason: result.task.errorSummary || '',
+          source: 'company_queue',
+        });
+      }
       sendJson(res, 200, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
       return true;
     }
@@ -266,6 +291,13 @@ export function createCompanyRouter(ctx) {
           provenance: body?.provenance || 'world-local',
         });
         broadcast('company', { kind: 'handover_requested', botId: result.handover.botId, handoverId: result.handover.id });
+        work.publishHandoverRequested({
+          handoverId: result.handover.id,
+          botId: result.handover.botId || null,
+          taskId: result.handover.taskId || null,
+          reason: result.handover.reason || 'login',
+          summary: result.handover.summary || '',
+        });
         sendJson(res, 201, { ...result, company: companyService.getSnapshot({ botIds: getCompanyBotIds() }) });
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err?.message || 'Invalid handover request' });

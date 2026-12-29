@@ -6,7 +6,7 @@ import { sanitizePublicText } from '../../kernel/rules.js';
 import { readJsonBody, sendJson } from '../http-utils.js';
 
 export function createHideoutMessagingRouter(ctx) {
-  const { kernel, peerGateway, peerRunner, passportAuthority, broadcast } = ctx;
+  const { kernel, work, peerGateway, peerRunner, passportAuthority, broadcast } = ctx;
 
   return async function handleHideoutMessagingRoute(req, res, { pathname, method, parsedUrl }) {
     if (pathname === '/api/world/hideout/broadcast' && method === 'POST') {
@@ -262,53 +262,7 @@ export function createHideoutMessagingRouter(ctx) {
     }
 
     if (pathname === '/api/world/agents/unified' && method === 'GET') {
-      const bots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
-      const peerMap = new Map(peerGateway.listPeers().map((p) => [p.botId, p]));
-      const agents = bots.map((b) => {
-        const peer = peerMap.get(b.id);
-        if (peer) {
-          return {
-            id: b.id,
-            name: b.name,
-            role: peer.role,
-            adapter: peer.adapter,
-            connectionMode: peer.connectionMode,
-            lifecycleState: peer.lifecycleState,
-            canReceiveRealtime: peer.canReceiveRealtime,
-            online: peer.online,
-            unreadCount: peer.unreadCount,
-            lastSeenAt: peer.lastSeenAt,
-            lastHeartbeatAt: peer.lastHeartbeatAt,
-            trustScope: peer.trustScope,
-            zoneId: b.zoneId,
-            currentTask: b.state?.currentTask || null,
-            capabilities: peer.capabilities,
-            webhookConfigured: peer.webhookConfigured,
-            provenance: 'external-peer',
-          };
-        }
-        const isWorking = b.state?.status === 'working';
-        return {
-          id: b.id,
-          name: b.name,
-          role: b.state?.role || 'assistant',
-          adapter: b.provenance === 'brain-session' ? 'brain-session' : 'builtin',
-          connectionMode: 'builtin',
-          lifecycleState: isWorking ? 'working' : 'idle',
-          canReceiveRealtime: true,
-          online: true,
-          unreadCount: 0,
-          lastSeenAt: new Date().toISOString(),
-          lastHeartbeatAt: null,
-          trustScope: 'hideout',
-          zoneId: b.zoneId,
-          currentTask: b.state?.currentTask || null,
-          capabilities: ['chat', 'emote', 'move', 'quests'],
-          webhookConfigured: false,
-          provenance: b.provenance || 'world-local',
-        };
-      });
-      sendJson(res, 200, { ok: true, agents });
+      sendJson(res, 200, { ok: true, agents: work.listUnifiedAgents() });
       return true;
     }
 
@@ -468,7 +422,24 @@ export function createHideoutMessagingRouter(ctx) {
         sendJson(res, 400, { ok: false, error: resAct.violations.join('; '), world: kernel.getViewModel() });
         return true;
       }
+      const updatedQuest = (resAct.nextState.quests || []).find((q) => q.id === questId);
+      if (op === 'claim') {
+        work.publishTaskStarted({
+          taskId: questId,
+          botId: updatedQuest?.assigneeId || body?.assigneeId || body?.actorId || null,
+          title: updatedQuest?.title || questId,
+          zoneId: updatedQuest?.zoneId || 'craft',
+          source: 'quest',
+        });
+      }
       if (op === 'complete') {
+        work.publishTaskCompleted({
+          taskId: questId,
+          botId: updatedQuest?.assigneeId || body?.actorId || null,
+          title: updatedQuest?.title || questId,
+          summary: body?.note || '',
+          source: 'quest',
+        });
         broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
         broadcast('collab', { fromId: body?.actorId || 'aria', toId: 'aria', kind: 'result_reported', summary: `퀘스트 완료: ${questId}`, worldLocal: true });
       }

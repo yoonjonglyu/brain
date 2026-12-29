@@ -9,7 +9,8 @@ import {
 import { WORLD_ACTION_HANDLERS } from './rules/world-actions.js';
 import { ENTITIES_CARDS_ACTION_HANDLERS } from './rules/entities-cards-actions.js';
 import { HIDEOUT_COLLAB_ACTION_HANDLERS } from './rules/hideout-collab-actions.js';
-import { QUESTS_GAMES_ACTION_HANDLERS } from './rules/quests-games-actions.js';
+import { PLAY_GAMES_ACTION_HANDLERS } from '../domains/play/world/orb-hunt-actions.js';
+import { WORK_QUEST_ACTION_HANDLERS } from '../domains/work/tasks/quest-actions.js';
 
 export {
   SECRET_PATTERNS,
@@ -31,7 +32,8 @@ const ACTION_HANDLERS = {
   ...WORLD_ACTION_HANDLERS,
   ...ENTITIES_CARDS_ACTION_HANDLERS,
   ...HIDEOUT_COLLAB_ACTION_HANDLERS,
-  ...QUESTS_GAMES_ACTION_HANDLERS,
+  ...PLAY_GAMES_ACTION_HANDLERS,
+  ...WORK_QUEST_ACTION_HANDLERS,
 };
 
 export function transition(state, action, ctx = {}) {

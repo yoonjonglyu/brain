@@ -8,7 +8,7 @@ import { readJsonBody, sendJson } from '../http-utils.js';
 const RESERVED_PEER_SEGMENTS = new Set(['register', 'runner']);
 
 export function createPeersRouter(ctx) {
-  const { kernel, peerGateway, sseClients, broadcast } = ctx;
+  const { kernel, work, peerGateway, sseClients, broadcast } = ctx;
 
   return async function handlePeersRoute(req, res, { pathname, method, parsedUrl }) {
     if (!pathname.startsWith('/api/world/peers')) return false;
@@ -169,6 +169,32 @@ export function createPeersRouter(ctx) {
           peerGateway.setPeerState(botId, 'working');
         } else if (action === 'report' || isComplete || action === 'fail') {
           peerGateway.setPeerState(botId, 'idle');
+        }
+        const questSnapshot = (resAct.nextState.quests || []).find((q) => q.id === questId);
+        if (action === 'accept' || action === 'retry') {
+          work.publishTaskStarted({
+            taskId: questId,
+            botId,
+            title: questSnapshot?.title || questId,
+            zoneId: questSnapshot?.zoneId || 'craft',
+            source: 'peer_quest',
+          });
+        } else if (action === 'report' || isComplete) {
+          work.publishTaskCompleted({
+            taskId: questId,
+            botId,
+            title: questSnapshot?.title || questId,
+            summary: noteText || '',
+            source: 'peer_quest',
+          });
+        } else if (action === 'fail') {
+          work.publishTaskFailed({
+            taskId: questId,
+            botId,
+            title: questSnapshot?.title || questId,
+            reason: body?.failureReason || noteText || '',
+            source: 'peer_quest',
+          });
         }
         broadcast('character_react', {
           botId,

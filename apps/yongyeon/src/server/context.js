@@ -1,7 +1,12 @@
 // apps/yongyeon/src/server/context.js
-// Shared ServerContext wiring all domain services, SSE broadcaster, and activity state.
+// Layered ServerContext assembling Core, Play, Work, and one-way projection adapters.
 
 import { YongyeonKernel } from '../kernel/world-kernel.js';
+import { createDomainEventBus } from '../core/event-bus.js';
+import { createAvatarPresetProvider } from '../core/avatar-preset-provider.js';
+import { createPlayDomain } from '../domains/play/index.js';
+import { createWorkDomain } from '../domains/work/index.js';
+import { createWorkToPlayProjector } from '../adapters/work-to-play-projector.js';
 import { BrainBridgeClient } from '../bridge/brain-bridge.js';
 import { createLiveStudioStore } from '../embodiment/live-studio.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
@@ -16,7 +21,40 @@ import { ModGameplayRuntime } from '../mods/commands.js';
 import { ModCatalogService } from '../mods/catalog.js';
 import { CoopGamesEngine } from '../games/coop-games.js';
 import { createOwnerAuth, deriveModCatalogSigningSecret } from '../mods/owner-auth.js';
-import { createAvatarStore, createAgentAvatarStore } from './avatar-store.js';
+import {
+  VALID_AGENT_ARCHETYPES,
+  createAvatarStore,
+  createAgentAvatarStore,
+} from './avatar-store.js';
+
+const PLAY_ONLY_EVENTS = new Set([
+  'choreography',
+  'coop_game',
+  'mod_registry',
+  'mod_state',
+  'avatar',
+  'agent_avatar',
+  'metaverse',
+  'projection_settings',
+  'play.event',
+]);
+
+const WORK_ONLY_EVENTS = new Set([
+  'company',
+  'dag_task',
+  'artifact',
+  'room_state',
+  'room_message',
+  'peer_state',
+  'office',
+  'work.event',
+]);
+
+function inferBroadcastScope(event) {
+  if (PLAY_ONLY_EVENTS.has(event)) return 'play';
+  if (WORK_ONLY_EVENTS.has(event)) return 'work';
+  return 'all';
+}
 
 export function createServerContext({
   dbPath,
@@ -29,22 +67,44 @@ export function createServerContext({
   let lastUserActivityAt = Date.now();
   let ambientStepIndex = 0;
 
+  const eventBus = createDomainEventBus();
   const kernel = new YongyeonKernel({ dbPath });
   const sseClients = new Set();
+  const sseClientScopes = new WeakMap();
 
-  const broadcast = (event, data) => {
+  const registerSseClient = (res, scope = 'all') => {
+    const normalized = scope === 'play' || scope === 'work' ? scope : 'all';
+    sseClientScopes.set(res, normalized);
+    sseClients.add(res);
+  };
+
+  const unregisterSseClient = (res) => {
+    sseClients.delete(res);
+    sseClientScopes.delete(res);
+  };
+
+  const broadcastScoped = (scope, event, data) => {
+    const targetScope = scope === 'play' || scope === 'work' ? scope : 'all';
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const res of Array.from(sseClients)) {
       if (res.writableEnded || res.destroyed) {
-        sseClients.delete(res);
+        unregisterSseClient(res);
+        continue;
+      }
+      const clientScope = sseClientScopes.get(res) || 'all';
+      if (targetScope !== 'all' && clientScope !== 'all' && clientScope !== targetScope) {
         continue;
       }
       try {
         res.write(msg);
       } catch {
-        sseClients.delete(res);
+        unregisterSseClient(res);
       }
     }
+  };
+
+  const broadcast = (event, data) => {
+    broadcastScoped(inferBroadcastScope(event), event, data);
   };
 
   const peerGateway = createPeerGateway({
@@ -121,6 +181,90 @@ export function createServerContext({
     enableApi: enableBrainBridge,
   });
 
+  const avatarPresetProvider = createAvatarPresetProvider({
+    listAgentAvatars: () => agentAvatarStore.list(),
+    getMetaverseAvatars: () => {
+      try {
+        const raw = kernel.store.getMeta('metaverse_state_v1');
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed?.agentAvatars && typeof parsed.agentAvatars === 'object' ? parsed.agentAvatars : {};
+      } catch {
+        return {};
+      }
+    },
+    listModAvatarPresets: () => {
+      try {
+        return modRuntime.getGameplayProjection()?.avatarPresets || [];
+      } catch {
+        return [];
+      }
+    },
+    listBuiltinArchetypes: () => Array.from(VALID_AGENT_ARCHETYPES),
+  });
+
+  const touchUserActivity = () => {
+    lastUserActivityAt = Date.now();
+  };
+  const getLastUserActivityAt = () => lastUserActivityAt;
+  const nextAmbientStepIndex = () => ambientStepIndex++;
+
+  const core = {
+    eventBus,
+    kernel,
+    store: kernel.store,
+    bridge,
+    ownerAuth,
+    passportAuthority,
+    avatarPresetProvider,
+    sseClients,
+    registerSseClient,
+    unregisterSseClient,
+    broadcast,
+    broadcastScoped,
+    touchUserActivity,
+    getLastUserActivityAt,
+    nextAmbientStepIndex,
+  };
+
+  const play = createPlayDomain({
+    core,
+    modStore,
+    modRegistry,
+    modRuntime,
+    modCatalog,
+    coopGames,
+    avatarStore,
+    agentAvatarStore,
+    liveStudio,
+    agentVrmCacheDir,
+  });
+
+  const work = createWorkDomain({
+    core,
+    peerGateway,
+    peerRunner,
+    companyService,
+    collabRooms,
+    collabDag,
+    getCompanyBotIds,
+  });
+
+  const workToPlayProjector = createWorkToPlayProjector({
+    eventBus,
+    playDomain: play,
+    store: kernel.store,
+    broadcastScoped,
+  });
+
+  const adapters = {
+    workToPlayProjector,
+  };
+
+  const unsubBusSse = eventBus.on('*', (envelope) => {
+    broadcastScoped(envelope.domain, `${envelope.domain}.event`, envelope);
+  });
+
   const unsubKernel = kernel.onDelta((payload) => {
     broadcast('delta', {
       ...payload,
@@ -128,7 +272,20 @@ export function createServerContext({
     });
   });
 
+  const dispose = () => {
+    workToPlayProjector.dispose();
+    unsubBusSse();
+    unsubKernel();
+    eventBus.clear();
+  };
+
   return {
+    core,
+    play,
+    work,
+    adapters,
+    dispose,
+    // Legacy flat aliases preserved for existing route modules
     kernel,
     bridge,
     peerGateway,
@@ -149,16 +306,11 @@ export function createServerContext({
     agentVrmCacheDir,
     sseClients,
     broadcast,
+    broadcastScoped,
     getCompanyBotIds,
     unsubKernel,
-    touchUserActivity() {
-      lastUserActivityAt = Date.now();
-    },
-    getLastUserActivityAt() {
-      return lastUserActivityAt;
-    },
-    nextAmbientStepIndex() {
-      return ambientStepIndex++;
-    },
+    touchUserActivity,
+    getLastUserActivityAt,
+    nextAmbientStepIndex,
   };
 }

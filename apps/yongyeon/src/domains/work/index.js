@@ -1,0 +1,147 @@
+// apps/yongyeon/src/domains/work/index.js
+// Work Domain facade: unified agent roster, quests/tasks/DAG, collab rooms, company ops, and office projection.
+// Architectural invariant: MUST NOT import domains/play, mods, or games.
+
+import { buildOfficeProjection } from '../../embodiment/office-projection.js';
+
+export function createWorkDomain({
+  core,
+  peerGateway,
+  peerRunner,
+  companyService,
+  collabRooms,
+  collabDag,
+  getCompanyBotIds,
+}) {
+  const { kernel, bridge, eventBus, avatarPresetProvider } = core;
+
+  const listUnifiedAgents = () => {
+    const bots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
+    const peerMap = new Map(peerGateway.listPeers().map((p) => [p.botId, p]));
+    const nowIso = new Date().toISOString();
+    return bots.map((b) => {
+      const peer = peerMap.get(b.id);
+      if (peer) {
+        return {
+          id: b.id,
+          name: b.name,
+          role: peer.role,
+          adapter: peer.adapter,
+          connectionMode: peer.connectionMode,
+          lifecycleState: peer.lifecycleState,
+          canReceiveRealtime: peer.canReceiveRealtime,
+          online: peer.online,
+          unreadCount: peer.unreadCount,
+          lastSeenAt: peer.lastSeenAt,
+          lastHeartbeatAt: peer.lastHeartbeatAt,
+          trustScope: peer.trustScope,
+          zoneId: b.zoneId,
+          currentTask: b.state?.currentTask || null,
+          capabilities: peer.capabilities,
+          webhookConfigured: peer.webhookConfigured,
+          provenance: 'external-peer',
+          visual: avatarPresetProvider.getCardVisual(b.id, {
+            name: b.name,
+            role: peer.role,
+            accentColor: peer.accentColor || b.state?.accentColor || '#7dd3fc',
+          }),
+        };
+      }
+      const isWorking = b.state?.status === 'working';
+      const role = b.state?.role || 'assistant';
+      return {
+        id: b.id,
+        name: b.name,
+        role,
+        adapter: b.provenance === 'brain-session' ? 'brain-session' : 'builtin',
+        connectionMode: 'builtin',
+        lifecycleState: isWorking ? 'working' : 'idle',
+        canReceiveRealtime: true,
+        online: true,
+        unreadCount: 0,
+        lastSeenAt: nowIso,
+        lastHeartbeatAt: null,
+        trustScope: 'hideout',
+        zoneId: b.zoneId,
+        currentTask: b.state?.currentTask || null,
+        capabilities: ['chat', 'emote', 'move', 'quests'],
+        webhookConfigured: false,
+        provenance: b.provenance || 'world-local',
+        visual: avatarPresetProvider.getCardVisual(b.id, {
+          name: b.name,
+          role,
+          accentColor: b.state?.accentColor || '#7dd3fc',
+        }),
+      };
+    });
+  };
+
+  return {
+    listUnifiedAgents,
+
+    getViewModel() {
+      const st = kernel.getState();
+      const company = companyService.getSnapshot({ botIds: getCompanyBotIds() });
+      const bridgeStatus = bridge.getStatus();
+      const office = buildOfficeProjection({
+        worldState: st,
+        overview: bridge.getLastOverview?.() || null,
+        bridgeStatus,
+        peers: peerGateway.listPeers(),
+        company,
+      });
+      return {
+        schemaVersion: st.schemaVersion,
+        worldId: st.worldId,
+        clock: st.clock,
+        agents: listUnifiedAgents(),
+        quests: st.quests || [],
+        collabLog: st.collabLog || [],
+        whiteboard: st.whiteboard || [],
+        pendingApprovals: st.pendingApprovals || [],
+        rooms: collabRooms.listRooms(30),
+        dagTasks: collabDag.listTasks({}),
+        artifacts: collabDag.listArtifacts({}),
+        company,
+        office,
+        runner: peerRunner.getStatus(),
+        bridge: bridgeStatus,
+      };
+    },
+
+    publishTaskStarted({ taskId = null, botId = null, title = '', zoneId = 'craft', source = 'task' } = {}) {
+      return eventBus.publish('work.task.started', { taskId, botId, title, zoneId, source });
+    },
+
+    publishTaskCompleted({ taskId = null, botId = null, reviewerId = null, title = '', summary = '', source = 'task' } = {}) {
+      return eventBus.publish('work.task.completed', { taskId, botId, reviewerId, title, summary, source });
+    },
+
+    publishTaskFailed({ taskId = null, botId = null, title = '', reason = '', source = 'task' } = {}) {
+      return eventBus.publish('work.task.failed', { taskId, botId, title, reason, source });
+    },
+
+    publishRoomMessage({ roomId = null, fromId = null, nextSpeakerId = null, body = '', autoClosed = false } = {}) {
+      return eventBus.publish('work.room.message', { roomId, fromId, nextSpeakerId, body, autoClosed });
+    },
+
+    publishDagHandoff({ fromTaskId = null, nextTaskId = null, assigneeId = null, title = '' } = {}) {
+      return eventBus.publish('work.dag.handoff', { fromTaskId, nextTaskId, assigneeId, title });
+    },
+
+    publishHandoverRequested({ handoverId = null, botId = null, taskId = null, reason = 'login', summary = '' } = {}) {
+      return eventBus.publish('work.handover.requested', { handoverId, botId, taskId, reason, summary });
+    },
+
+    roster: {
+      peerGateway,
+      peerRunner,
+      getCompanyBotIds,
+    },
+    collab: {
+      rooms: collabRooms,
+      dag: collabDag,
+    },
+    company: companyService,
+  };
+}

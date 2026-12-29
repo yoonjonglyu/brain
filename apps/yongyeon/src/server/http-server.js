@@ -12,7 +12,8 @@ import { createModsRouter } from './routes/mods.js';
 import { createWorldRouter } from './routes/world.js';
 import { createLiveVoiceRouter } from './routes/live-voice.js';
 import { createCompanyRouter } from './routes/company.js';
-import { createHideoutCoopRouter } from './routes/hideout-coop.js';
+import { createPlayGamesRouter } from './routes/play/play-games-routes.js';
+import { createWorkHideoutRouter } from './routes/work/work-hideout-routes.js';
 import { createCollabRouter } from './routes/collab.js';
 import { createHideoutMessagingRouter } from './routes/hideout-messaging.js';
 import { createPeersRouter } from './routes/peers.js';
@@ -53,7 +54,8 @@ export function createYongyeonServer({
     createWorldRouter(ctx),
     createLiveVoiceRouter(ctx),
     createCompanyRouter(ctx),
-    createHideoutCoopRouter(ctx),
+    createPlayGamesRouter(ctx),
+    createWorkHideoutRouter(ctx),
     createCollabRouter(ctx),
     createHideoutMessagingRouter(ctx),
     createPeersRouter(ctx),
@@ -117,7 +119,7 @@ export function createYongyeonServer({
   const close = async () => {
     bridgeLifecycle.stop();
     ctx.peerRunner.pauseAll('server_shutdown');
-    ctx.unsubKernel();
+    ctx.dispose();
     for (const res of ctx.sseClients) {
       try { res.end(); } catch {}
     }
@@ -139,6 +141,11 @@ export function createYongyeonServer({
     modRuntime: ctx.modRuntime,
     modCatalog: ctx.modCatalog,
     coopGames: ctx.coopGames,
+    eventBus: ctx.core.eventBus,
+    avatarPresetProvider: ctx.core.avatarPresetProvider,
+    playDomain: ctx.play,
+    workDomain: ctx.work,
+    workToPlayProjector: ctx.adapters.workToPlayProjector,
     ownerToken: ctx.ownerAuth.getToken(),
     start,
     close,

@@ -8,7 +8,7 @@ import { defaultPresetCandidatePlans } from '../../world-model/rollout.js';
 import { readJsonBody, sendJson } from '../http-utils.js';
 
 export function createWorldRouter(ctx) {
-  const { kernel, bridge, modRuntime, sseClients, broadcast } = ctx;
+  const { kernel, bridge, modRuntime, core, play, work, adapters, broadcast } = ctx;
 
   return async function handleWorldRoute(req, res, { pathname, method, parsedUrl }) {
     if (pathname === '/api/health' && method === 'GET') {
@@ -143,6 +143,54 @@ export function createWorldRouter(ctx) {
       return true;
     }
 
+    if (pathname === '/api/events' && method === 'GET') {
+      const rawScope = parsedUrl.searchParams.get('scope');
+      const scope = rawScope === null || rawScope === '' ? 'all' : rawScope;
+      if (!['all', 'play', 'work'].includes(scope)) {
+        sendJson(res, 400, { ok: false, error: `Invalid SSE scope '${scope}'. Expected all, play, or work` });
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+      const initialPayload = scope === 'play'
+        ? { scope, play: play.getViewModel({ projectionEnabled: adapters.workToPlayProjector.isEnabled() }) }
+        : scope === 'work'
+        ? { scope, work: work.getViewModel() }
+        : {
+            scope,
+            world: kernel.getViewModel(),
+            play: play.getViewModel({ projectionEnabled: adapters.workToPlayProjector.isEnabled() }),
+            work: work.getViewModel(),
+            bridge: bridge.getStatus(),
+          };
+      res.write(`event: state\ndata: ${JSON.stringify(initialPayload)}\n\n`);
+      core.registerSseClient(res, scope);
+      const keepalive = setInterval(() => {
+        if (res.writableEnded || res.destroyed) {
+          clearInterval(keepalive);
+          core.unregisterSseClient(res);
+          return;
+        }
+        try {
+          res.write(': keepalive\n\n');
+        } catch {
+          clearInterval(keepalive);
+          core.unregisterSseClient(res);
+        }
+      }, 25_000);
+      if (typeof keepalive.unref === 'function') keepalive.unref();
+      const cleanupStream = () => {
+        clearInterval(keepalive);
+        core.unregisterSseClient(res);
+      };
+      req.on('close', cleanupStream);
+      res.on('close', cleanupStream);
+      return true;
+    }
+
     if (pathname === '/api/world/stream' && method === 'GET') {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -155,24 +203,24 @@ export function createWorldRouter(ctx) {
           bridge: bridge.getStatus(),
         })}\n\n`
       );
-      sseClients.add(res);
+      core.registerSseClient(res, 'all');
       const keepalive = setInterval(() => {
         if (res.writableEnded || res.destroyed) {
           clearInterval(keepalive);
-          sseClients.delete(res);
+          core.unregisterSseClient(res);
           return;
         }
         try {
           res.write(': keepalive\n\n');
         } catch {
           clearInterval(keepalive);
-          sseClients.delete(res);
+          core.unregisterSseClient(res);
         }
       }, 25_000);
       if (typeof keepalive.unref === 'function') keepalive.unref();
       const cleanupStream = () => {
         clearInterval(keepalive);
-        sseClients.delete(res);
+        core.unregisterSseClient(res);
       };
       req.on('close', cleanupStream);
       res.on('close', cleanupStream);

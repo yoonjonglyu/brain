@@ -5,7 +5,7 @@ import { sanitizePublicText } from '../../kernel/rules.js';
 import { readJsonBody, sendJson } from '../http-utils.js';
 
 export function createCollabRouter(ctx) {
-  const { kernel, peerGateway, peerRunner, collabRooms, collabDag, broadcast } = ctx;
+  const { kernel, work, peerGateway, peerRunner, collabRooms, collabDag, broadcast } = ctx;
 
   return async function handleCollabRoute(req, res, { pathname, method, parsedUrl }) {
     if (
@@ -181,6 +181,13 @@ export function createCollabRouter(ctx) {
               lifecycleState: 'working',
             });
           }
+          work.publishTaskStarted({
+            taskId: task.id,
+            botId: task.assigneeId || null,
+            title: task.title || '',
+            zoneId: 'craft',
+            source: 'dag',
+          });
           broadcast('dag_task', { task });
           sendJson(res, 200, { ok: true, task });
           return true;
@@ -203,7 +210,20 @@ export function createCollabRouter(ctx) {
               lifecycleState: 'idle',
             });
           }
+          work.publishTaskCompleted({
+            taskId: task.id,
+            botId: task.assigneeId || null,
+            reviewerId: task.reviewerId || null,
+            title: task.title || '',
+            source: 'dag',
+          });
           for (const nextTask of unblockedTasks) {
+            work.publishDagHandoff({
+              fromTaskId: task.id,
+              nextTaskId: nextTask.id,
+              assigneeId: nextTask.assigneeId || null,
+              title: nextTask.title || '',
+            });
             if (nextTask.assigneeId && peerGateway.hasPeer(nextTask.assigneeId)) {
               peerGateway.emitEvent(nextTask.assigneeId, 'yongyeon.task_ready', {
                 botId: nextTask.assigneeId,
@@ -233,6 +253,13 @@ export function createCollabRouter(ctx) {
               lifecycleState: 'idle',
             });
           }
+          work.publishTaskFailed({
+            taskId: task.id,
+            botId: task.assigneeId || null,
+            title: task.title || '',
+            reason: task.failureReason || '',
+            source: 'dag',
+          });
           broadcast('dag_task', { task });
           sendJson(res, 200, { ok: true, task });
           return true;
@@ -364,6 +391,13 @@ export function createCollabRouter(ctx) {
         if (!posted.duplicate) {
           const { room, message } = posted;
           broadcast('room_message', { room, message });
+          work.publishRoomMessage({
+            roomId,
+            fromId,
+            nextSpeakerId: message.nextSpeakerId || null,
+            body: message.body || '',
+            autoClosed: Boolean(posted.autoClosed),
+          });
           if (fromId !== 'user' && fromId !== 'aria') {
             broadcast('character_react', {
               botId: fromId,
