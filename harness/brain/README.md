@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-80_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-123_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -96,6 +96,10 @@ brain yongyeon
 | **Biomimetic Architecture & Core Rules** | 1:1 physiological mapping (**Thalamus** routing, **Hippocampus** memory, **Amygdala** guards, **Nociception** fatigue, **Proprioception** host sensing) governed by the 6 [Core Engineering Rules](docs/CORE_RULES.md) and Two-Zone complexity separation ([Visual Atlas](docs/CORE_ARCHITECTURE_ATLAS.md)). |
 | **Typed Internal Boundary (Invariant #6)** | Pure TypeScript DTOs inside `src/core/`; XML serialization occurs strictly at the LLM wire boundary and is CI-locked via `tests/core/invariants.test.ts`. |
 | **Nociception & Proprioception Telemetry** | Multi-turn session fatigue sensing (`src/core/engine/fatigue-monitor.ts`) with clean-turn recovery and modular host resource collectors (`src/infra/telemetry/{index,cpu-sampler,disk-probe,gpu-probe,process-probe,host-resources}.ts`) covering CPU %, RAM, Disk volumes, optional NVIDIA GPU/VRAM/temp, Top 5 RAM/CPU processes, WAL & latency — surfaced in `/status`, `/desktop resources`, and Web Cockpit (`resource-monitor.js`). |
+| **Execution Receipts & Live Token Meter** | SQLite WAL `tool_executions.db` links canonical `toolCallId`, SHA-256 retry chains, `exit_code`, `touched_files`, `policy_decision`, and `actor_id` across engine/dispatcher/HITL. Exposed via `/receipt [last\|session [n]\|call <id>\|--json]`, `/status` `Token Meter:`, and `GET /v1/dashboard/receipts`. |
+| **Scoped Short-Lived Agent Identity** | SQLite WAL `agent_identities.db` stores SHA-256 hashed `bid_` tokens with TTL expiry, max risk tier, skill/path/domain scopes, and isolated per-identity revocation (`/identity [issue\|list\|bind\|unbind\|revoke]`, alias `/id`). Enforced in `ResponseDispatcher` (`policyDecision='identity_denied'`). |
+| **Defense-in-Depth Harness Security** | Dynamic identifier hardening (`safe-identifiers.ts`), context-aware shell policy (`command-prefixes.ts` + `command-classifier.ts`, `sideEffects` taxonomy, workspace-scoped `ws=` grants), outbound egress guard (`egress-guard.ts`: `allow_public` vs `allowlist` + wildcard blocklist), SHA-256 integrity lockfile (`integrity-lock.ts` + repo auto-exec config warnings via `/doctor --lock-integrity\|--verify-integrity` & opt-in `security.integrity.enforcePlugins`), and opt-in shell sandbox routing (`sandbox.enforceShell` / `BRAIN_SANDBOX_SHELL=true`). |
+| **Judgment-First Skills & `AGENTS.md` Bridge** | 12 core portable skills standardized with `## Check First`, `## Refuse Shortcuts`, and `## Required Evidence` (`references/brain-tool-examples.md`), paired with an untrusted `AGENTS.md` repo-context bridge rendered strictly at the wire boundary inside `<user_request>` (never `<system>`). |
 | **Single-Harness Dolls Identity (`Aria`)** | Optional mounted self (`src/modules/dolls/`, `dolls.db`) with Zero Core Coupling (`0` tokens unmounted), `<= 280` tok `<doll_identity>`, pluggable drives, fail-closed `dollAllowedTools` Heartbeat sandbox, bounded evolution + rollback, and switchable `shared` / `dedicated` Telegram embodiment. |
 | **Portable Multi-Environment Runtime** | Standalone global binaries (`brain`, `brain-gateway`), cross-platform one-line installers (`install.sh`, `install.ps1`), isolated user home (`~/.brain/`), `brain doctor` self-diagnostics, and Docker/systemd daemon support. |
 | **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
@@ -334,20 +338,23 @@ brain/
 │   │   └── coding.md       # Defensive coding, BRAIN.md persistence & TDD rules
 │   └── profiles/           # Agent profile specifications (developer, architect, chat, etc.)
 ├── data/                   # Persistent Runtime State (Ignored by VCS)
+│   ├── agent_identities.db # SQLite WAL: Scoped short-lived Agent Identities (SHA-256 hashed tokens)
 │   ├── audit.db            # SQLite WAL: Gateway RBAC & HITL immutable audit log
 │   ├── budget.db           # SQLite WAL: Token cost ledger & daily/monthly caps
 │   ├── chronicle.db        # SQLite WAL: Agent thought & action audit journal
 │   ├── dolls/dolls.db      # SQLite WAL: Mounted Doll identity genome, beliefs, state & snapshots
 │   ├── domain_library.db   # SQLite WAL: Harness² lessons & domain rules
 │   ├── gates.db            # SQLite WAL: CI/CD deployment approvals & tokens
+│   ├── harness-integrity.lock.json # SHA-256 digests of core configs, skills & local plugins
 │   ├── profiles.db         # SQLite WAL: Profile episodes & relational affinity
 │   ├── tasks.db            # SQLite WAL: 24/7 autonomous secretary queue
+│   ├── tool_executions.db  # SQLite WAL: Unified tool execution journal, retry chains & receipt evidence
 │   ├── webhooks.db         # SQLite WAL: Inbound webhook triggers & HMAC secrets
 │   ├── logs/               # Audit traces & distributed execution telemetry
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 91 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 123 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -387,7 +394,9 @@ brain/
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | Inspect USD token cost ledger & set budget caps (aliases: `/cost`, `/usage`) |
 | | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | Inspect or switch virtual execution sandbox & run isolated probe commands |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
-| | `/doctor` | `[--fix]` | Run core/optional runtime (`config/runtime-deps.json`), SQLite, telemetry & API diagnostics |
+| | `/doctor` | `[--fix \| --lock-integrity \| --verify-integrity]` | Run core/optional runtime (`config/runtime-deps.json`), SQLite, telemetry, API & SHA-256 integrity lockfile diagnostics |
+| | `/receipt` | `[last \| session [n] \| call <id> \| --json]` | Inspect verifiable execution receipts, boundary decisions, touched files & retry chains (alias: `/receipts`) |
+| | `/identity` | `[issue \| list [--all] \| bind <id> \| unbind \| revoke <id>]` | Manage scoped, short-lived, individually revocable Agent Identities (alias: `/id`) |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
 | | `/backup` | `[create \| list \| verify \| storage \| clean]` | Single `.tar.gz` backups (`.env` excluded), SHA-256/SQLite verification & cleanup (`restore`/`reset`/`uninstall` CLI-only) |
 | | `/desktop` | `[status \| resources \| snap \| windows \| focus \| allow \| stop \| resume \| help]` | Remote Desktop Cockpit, Host Resource Monitor (CPU/RAM/Disk/GPU/Top 5), Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |
@@ -396,7 +405,7 @@ brain/
 | **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
 | | `/pwd` | — | Print current workspace directory |
 | | `/workspace` | `[path]` | Inspect or switch workspace root |
-| | `/status` | — | Inspect session context, active profile, token budget, Nociception fatigue state, and Proprioception host telemetry |
+| | `/status` | — | Inspect session context, active profile, token budget, Live Token Meter, Nociception fatigue state, and Proprioception host telemetry |
 | | `/locale` | `[en\|ko\|auto\|response en\|ko\|auto]` | Set the session interface language or separate response preference ([guide](docs/I18N.md)) |
 | | `/compact` | `[keepTurns] [focus]` | Manually compact conversation history while preserving focus constraints & key anchors |
 | | `/scene` | `<description>` | View or override the dynamic scene state of the active persona |
@@ -454,7 +463,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
-  - `GET /v1/dashboard/overview`, `GET /v1/dashboard/resources` & `GET /v1/events/stream`: Mission Control live telemetry snapshot, on-demand host resources (`?fresh=1`, CPU/RAM/Disk/GPU/Top 5), & real-time SSE stream (`doll_activity`, `agent_activity`).
+  - `GET /v1/dashboard/overview`, `GET /v1/dashboard/resources`, `GET /v1/dashboard/receipts` & `GET /v1/events/stream`: Mission Control live telemetry snapshot, on-demand host resources (`?fresh=1`, CPU/RAM/Disk/GPU/Top 5), verifiable execution receipts (`?sessionId=...&limit=...`), & real-time SSE stream (`doll_activity`, `agent_activity`).
   - `GET /v1/dolls/status`, `GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback,interaction}`, `PATCH /v1/dolls/{traits,drives/:id}`: Single-harness Doll inspection, transparent SD sticker pack serving, reaction density controls, bounded evolution & drive settings.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI boundary, isolated diff proposals & update reconciliation.
   - `GET /v1/skills`: Inspect the 12-tool skillbook catalog and parameter schemas.
@@ -525,7 +534,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains **91+ hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains **123 hermetic test suites** (including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -534,10 +543,10 @@ pnpm run typecheck
 # 2. Pre-compiled distribution build & CLI smoke check (tsc -> dist/)
 pnpm run build && pnpm run test:smoke
 
-# 3. Environment & 24-scenario Golden Eval
-pnpm run doctor && pnpm run eval
+# 3. Environment & 30-scenario Golden Eval (plus baseline regression check)
+pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. All 91 hermetic integration suites (owned test-sandbox teardown)
+# 4. All 123 hermetic integration suites (owned test-sandbox teardown)
 pnpm run test:all
 ```
 

@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-80_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-123_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -96,6 +96,10 @@ brain yongyeon
 | **생체 모사 아키텍처 & 6대 코어룰** | **시상**(라우팅)·**해마**(기억)·**편도체**(가드)·**통각**(피로)·**고유수용감각**(호스트 계측)을 인체 생리에 1:1로 대응시키고, [6대 코어 엔지니어링 룰](docs/CORE_RULES.md)과 Two-Zone 복잡성 경계로 제어([아틀라스](docs/CORE_ARCHITECTURE_ATLAS.md)). |
 | **타입 기반 내부 프로토콜 경계 (Invariant #6)** | `src/core/` 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 `tests/core/invariants.test.ts`로 CI 잠금. |
 | **통각 피로 누적계 & 고유수용감각 텔레메트리** | 멀티턴 피로 누적·회복 감지(`src/core/engine/fatigue-monitor.ts`)와 모듈형 컴퓨터 자원 계측기(`src/infra/telemetry/{index,cpu-sampler,disk-probe,gpu-probe,process-probe,host-resources}.ts` — CPU %, RAM, 디스크, 선택적 NVIDIA GPU/VRAM/온도, Top 5 RAM/CPU 프로세스, WAL·지연)를 컨텍스트 압박 반사, `/status`, `/desktop resources`, 웹 콕핏(`resource-monitor.js`)에 통합. |
+| **실행 영수증 & 실시간 토큰 미터** | SQLite WAL `tool_executions.db`가 `toolCallId`, SHA-256 재시도 체인, `exit_code`, `touched_files`, `policy_decision`, `actor_id`를 통합 기록. `/receipt [last\|session [n]\|call <id>\|--json]`, `/status` `Token Meter:`, `GET /v1/dashboard/receipts` 제공. |
+| **스코프 제한 Agent Identity** | SQLite WAL `agent_identities.db`에 SHA-256 해시 `bid_` 토큰, TTL 만료, 최대 리스크 티어, 스킬/경로/도메인 스코프, 개별 폐기 저장(`/identity [issue\|list\|bind\|unbind\|revoke]`, 별칭 `/id`). `ResponseDispatcher`에서 `identity_denied` 차단 및 저널 기록. |
+| **하네스 다층 보안 방어** | 동적 식별자 하드닝(`safe-identifiers.ts`), 문맥 인식 셸 정책(`command-prefixes.ts` + `command-classifier.ts`, `sideEffects` 분류, `ws=` 스코프 승인), 아웃바운드 이그레스 가드(`egress-guard.ts`: `allow_public`/`allowlist` + 와일드카드 차단), SHA-256 무결성 락파일(`integrity-lock.ts` + 저장소 자동실행 설정 경고 `/doctor --lock-integrity\|--verify-integrity` 및 옵트인 `security.integrity.enforcePlugins`), 옵트인 셸 샌드박스 라우팅(`sandbox.enforceShell` / `BRAIN_SANDBOX_SHELL=true`). |
+| **판단 중심 스킬 & `AGENTS.md` 브릿지** | 핵심 이식 스킬 12종을 `## Check First`, `## Refuse Shortcuts`, `## Required Evidence`(`references/brain-tool-examples.md`) 구조로 통일하고, 신뢰되지 않은 저장소 `AGENTS.md` 컨텍스트는 `<user_request>` 내부 와이어 경계에만 주입(`<system>` 무변경). |
 | **단일 하네스 Dolls 자아 (`Aria`)** | 미장착 시 코어 비용 0인 선택적 자아(`src/modules/dolls/`, `dolls.db`), `<= 280` tok `<doll_identity>`, `dollAllowedTools` fail-closed Heartbeat, 유계 진화·롤백 및 `shared`/`dedicated` 텔레그램 채널 브리지 지원. |
 | **포터블 다중 환경 런타임** | 전역 실행 바이너리(`brain`, `brain-gateway`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 격리된 개인 홈(`~/.brain/`), `brain doctor` 자가 진단, Docker/systemd 데몬 완벽 지원. |
 | **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
@@ -334,20 +338,23 @@ brain/
 │   │   └── coding.md       # 방어적 코딩, BRAIN.md 영구 기록 및 TDD 규약
 │   └── profiles/           # 에이전트 페르소나 정의 (developer, architect 등)
 ├── data/                   # 런타임 영구 상태 디렉터리 (Git 제외)
+│   ├── agent_identities.db # SQLite WAL: 스코프 제한 단기 Agent Identity (SHA-256 해시 토큰)
 │   ├── audit.db            # SQLite WAL: 게이트웨이 RBAC & HITL 불변 감사 로그
 │   ├── budget.db           # SQLite WAL: 토큰 비용 원장 및 일/월 예산 상한
 │   ├── chronicle.db        # SQLite WAL: 에이전트 일일 저널
 │   ├── dolls/dolls.db      # SQLite WAL: 장착형 Doll 정체성 게놈·신념·상태·스냅샷
 │   ├── domain_library.db   # SQLite WAL: Harness² 도메인 교훈
 │   ├── gates.db            # SQLite WAL: 배포 승인 및 토큰
+│   ├── harness-integrity.lock.json # 핵심 설정·스킬·로컬 플러그인 SHA-256 무결성 락파일
 │   ├── profiles.db         # SQLite WAL: 프로파일 에피소드 및 친밀도
 │   ├── tasks.db            # SQLite WAL: 24/7 비서 작업 큐
+│   ├── tool_executions.db  # SQLite WAL: 통합 도구 실행 저널, 재시도 체인 및 영수증 증빙
 │   ├── webhooks.db         # SQLite WAL: 인바운드 웹훅 트리거 및 HMAC 시크릿
 │   ├── logs/               # 감사 추적 및 분산 텔레메트리 로그
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 91개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 123개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -389,7 +396,9 @@ brain/
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | API 비용 원장 조회 및 일/월 예산 상한 설정 (별칭: `/cost`, `/usage`) |
 | | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | 가상 실행 샌드박스 상태·드라이버 제어 및 격리 명령 테스트 실행 |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
-| | `/doctor` | `[--fix]` | 필수/선택 런타임(`config/runtime-deps.json`), SQLite, 텔레메트리 및 API 제공자 자가 진단 |
+| | `/doctor` | `[--fix \| --lock-integrity \| --verify-integrity]` | 필수/선택 런타임(`config/runtime-deps.json`), SQLite, 텔레메트리, API 및 SHA-256 무결성 락파일 진단 |
+| | `/receipt` | `[last \| session [n] \| call <id> \| --json]` | 검증 가능한 실행 영수증, 정책 경계 결정, 변경 파일 및 재시도 체인 조회 (별칭: `/receipts`) |
+| | `/identity` | `[issue \| list [--all] \| bind <id> \| unbind \| revoke <id>]` | 스코프 제한 단기·개별 폐기형 Agent Identity 발급 및 세션 바인딩 (별칭: `/id`) |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
 | | `/backup` | `[create \| list \| verify \| storage \| clean]` | 단일 `.tar.gz` 백업(`.env` 제외)·검증·용량 확인 및 임시 정리 (`restore`/`reset`/`uninstall`은 CLI 전용) |
 | | `/desktop` | `[status \| resources \| snap \| windows \| focus \| allow \| stop \| resume \| help]` | 원격 데스크톱 조종석, 컴퓨터 자원 모니터(CPU/RAM/디스크/GPU/Top 5), 텔레그램 스냅샷, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
@@ -398,7 +407,7 @@ brain/
 | **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 |
 | | `/pwd` | — | 현재 작업 공간 절대 경로 출력 |
 | | `/workspace` | `[경로]` | 작업 공간 루트 확인 또는 전환 |
-| | `/status` | — | 세션 컨텍스트, 활성 프로파일, 토큰 예산, 통각 피로 상태 및 고유수용감각 호스트 텔레메트리 점검 |
+| | `/status` | — | 세션 컨텍스트, 활성 프로파일, 토큰 예산, 실시간 토큰 미터, 통각 피로 상태 및 고유수용감각 호스트 텔레메트리 점검 |
 | | `/locale` | `[en\|ko\|auto\|response en\|ko\|auto]` | 세션 UI 언어 및 별도 응답 언어 선호 설정 ([가이드](docs/I18N.md)) |
 | | `/compact` | `[keepTurns] [focus]` | 대화 히스토리를 수동 압축하면서 지정한 핵심 조건/앵커 보존 |
 | | `/scene` | `<설명>` | 현재 페르소나의 동적 장면(Scene) 상태 조회 또는 전환 |
@@ -456,7 +465,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
-  - `GET /v1/dashboard/overview`, `GET /v1/dashboard/resources` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷, 즉시 갱신 가능한 컴퓨터 자원 API(`?fresh=1`, CPU/RAM/디스크/GPU/Top 5), 실시간 SSE 스트림(`doll_activity`, `agent_activity` 포함).
+  - `GET /v1/dashboard/overview`, `GET /v1/dashboard/resources`, `GET /v1/dashboard/receipts` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷, 즉시 갱신 가능한 컴퓨터 자원 API(`?fresh=1`, CPU/RAM/디스크/GPU/Top 5), 검증 가능한 실행 영수증 API(`?sessionId=...&limit=...`), 실시간 SSE 스트림(`doll_activity`, `agent_activity` 포함).
   - `GET /v1/dolls/status`, `GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback,interaction}`, `PATCH /v1/dolls/{traits,drives/:id}`: 단일 하네스 Doll 상태, 투명 SD 스티커 팩 서빙, 리액션 밀도 제어, 유계 진화·드라이브·성향 제어.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI 경계, 격리 Diff 제안 승격/거절 및 업스트림 정합성.
   - `GET /v1/skills`: 12대 아토믹 도구 카탈로그 및 스키마 조회.
@@ -495,7 +504,7 @@ export BRAIN_LOCALE=ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 별도 데이터 디렉터리를 사용하는 **91개+ 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **123개 헤르메틱 격리 테스트 슈트**(P0 동적 식별자·문맥 인식 셸 정책, P1 실행 정체성 및 RedMonk 2027 Stage 2~4 영수증·토큰 미터·이그레스/무결성/샌드박스·Agent Identity 스위트, Dolls 코어·Heartbeat·진화 스위트, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -504,10 +513,10 @@ pnpm run typecheck
 # 2. 사전 컴파일 배포 빌드 및 dist 스모크 테스트 (tsc -> dist/)
 pnpm run build && pnpm run test:smoke
 
-# 3. 환경 진단 및 24시나리오 Golden Eval
-pnpm run doctor && pnpm run eval
+# 3. 환경 진단 및 30시나리오 Golden Eval (기준선 회귀 검사 포함)
+pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. 전체 91개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
+# 4. 전체 123개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
 pnpm run test:all
 ```
 

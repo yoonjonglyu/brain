@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.1.0)
+# Brain System Architecture Documentation (v2.1.1)
 
 > [Getting Started](../../../docs/GETTING_STARTED.md) | [Official Website](https://archive.ryuislabs.com/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
@@ -142,9 +142,11 @@ Historical implementation roadmaps kept for design traceability:
 
 See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.
 
-### Current release v2.1.0 / 현재 릴리스
+### Current release v2.1.1 / 현재 릴리스
 
+- **P0/P1 Security, Receipts, Scoped Identity & RedMonk 2027 Readiness**: Dynamic identifier hardening (`safe-identifiers.ts`), context-aware shell policy (`command-prefixes.ts` + `command-classifier.ts`, `ws=` grants, opt-in `BRAIN_SANDBOX_SHELL=true`), outbound egress guard (`egress-guard.ts`), SHA-256 integrity lockfile (`/doctor --lock-integrity|--verify-integrity`), unified `tool_executions.db` Execution Receipts (`/receipt`, `GET /v1/dashboard/receipts`) + Live Token Meter, short-lived scoped Agent Identity (`/identity`), 12 judgment-first portable skills + `AGENTS.md` wire-boundary bridge, **123** hermetic test suites, and **30**-scenario `--baseline` Golden Eval.
+- **14 Built-in Providers & Host Resource Monitor**: Model Taxonomy v2, vendor catalog sync/enrichment, unified cross-channel voice (`voice.tts.*`/`voice.channels.*`), and modular host telemetry (`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`, `/desktop resources`).
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
 - [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [ten official bundled plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
 - [MCP setup and operations](MCP.md), [interface and reply language preferences](I18N.md), and [gateway cancellation boundaries](GATEWAY.md).
-- [v2.1.0 changelog](../CHANGELOG.md) and [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md) (planned, not implemented). The earlier v2.0.10 verification covered 94 hermetic suites without live provider calls. The adaptive context policy is a design proposal, not the implemented BASIC routing.
+- [Changelog](../CHANGELOG.md) and [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md) (planned, not implemented). The adaptive context policy is a design proposal, not the implemented BASIC routing.

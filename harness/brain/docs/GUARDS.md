@@ -69,7 +69,20 @@ Human-In-The-Loop approval coordinator, Hardline Blocklist SSOT, and role-based 
 - **`rbac.ts`**: Enforces sender-level `admin | operator | viewer` permissions on incoming slash commands (including admin-only `/rsi`, `/cron`, `/task`, `/self`), HITL callbacks, and turn-scoped tool execution (`canExecuteTier(activeRole, riskTier)` via `turn-scope.ts`). Discord and Slack `isChannelAllowed()` fail closed when no allowed channels are configured.
 - **`audit-logger.ts`**: Persists immutable gateway/RBAC/HITL/webhook decisions in SQLite WAL `audit.db` (inspectable via `/logs audit`).
 
-### 5. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
+### 5. Dynamic Identifier Hardening, Context-Aware Shell Policy & Opt-In Sandbox (`src/kernel/safe-identifiers.ts`, `src/guards/command-prefixes.ts`, `src/agent-tools/shell/index.ts`)
+- **`safe-identifiers.ts`**: Zero-import Layer-0 identifier and dynamic-key defense blocking prototype pollution keys (`__proto__`, `constructor`, `prototype`, etc.) across `Registry<T>` (atomic validation prior to mutation), XML parser (`parseLooseJsonArgs` + KV fallback), Tool Registry & `outputInterceptor` lookups, Profile Loader (`SAFE_PROFILE_ID_RE`, `ROLE_ALIASES` own-property check), and `FactLedger`.
+- **`command-prefixes.ts` + `command-classifier.ts`**: Extracts pure iterative prefix/wrapper stripping (`VAR=val`, `sudo`, `env`, `command`, `nohup`, `time`, `nice`, `ionice`, `stdbuf`, `timeout`, `xargs`, `&`, `.`) with per-stage Hardline re-checks, structured `sideEffects` taxonomy, CWD-change tracking, subshell/process-substitution escalation, hardened PowerShell `Where-Object` checks, and strict `git` subcommand classification. Shell approval grant signatures are workspace-scoped (`ws=<workspace>`), and broad `toolSig` grants are refused for `critical` commands.
+- **Opt-In Shell Sandbox Routing (`src/agent-tools/shell/index.ts`)**: When `sandbox.enforceShell` is `true` or `BRAIN_SANDBOX_SHELL=true`, non-daemon `shell.executeCommandAsync` commands route through `sandboxManager.execute()` after Hardline, `OutputInterceptor`, and `PathGuard` checks.
+
+### 6. Outbound Egress Guard & Harness Integrity Lockfile (`src/guards/egress-guard.ts`, `src/guards/integrity-lock.ts`)
+- **`egress-guard.ts`**: Layer-2 outbound URL policy supporting `allow_public` (default) vs strict `allowlist` mode plus exact and wildcard (`*.example.com`) domain blocklists via `security.egress.{mode,allowedDomains,blockedDomains}` or `BRAIN_EGRESS_{MODE,ALLOWLIST,BLOCKLIST}`. Enforced in `guards/web-fetch.ts` (`fetchUrlContentAsync`) and `agent-tools/web/index.ts` (`downloadFileAsync`), returning HTTP `403` on block.
+- **`integrity-lock.ts`**: Computes SHA-256 digests for core configs (`config/harness-policy.json`, `config/rsi-boundary.json`, `config/models.json`), `SKILL.md` files, and local plugins (`harness-integrity.lock.json`), and scans the active workspace root for risky repo-level auto-exec configs (`.vscode/tasks.json`, `.claude/settings.json`, `.cursor/mcp.json`, `.mcp.json`) as non-blocking warnings. Exposed via `/doctor --lock-integrity` and `/doctor --verify-integrity`, with opt-in `PluginLoader` blocking when `security.integrity.enforcePlugins: true`.
+
+### 7. Scoped Short-Lived Agent Identity (`src/infra/agent-identity.ts`, `src/commands/identity.ts`)
+- Stores only SHA-256 hashed `bid_` bearer tokens in SQLite WAL `agent_identities.db` with TTL expiration, `maxRiskTier`, optional `allowedSkills` / `allowedPaths` / `allowedDomains` scopes, and isolated per-identity revocation (`/identity issue|list|bind|unbind|revoke`, alias `/id`).
+- Enforced in `ResponseDispatcher.handleToolCall()` when `session.context.agentIdentityId` is bound: unauthorized calls are blocked with `policyDecision='identity_denied'` and recorded with `actorId` in `tool_executions.db` and `audit.db`.
+
+### 8. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
 Deterministic schema validation:
 - Validates parsed tool calls, function parameters, and XML response objects.
 - Automatically generates self-correction hints on validation failure to enable LLM auto-retry.

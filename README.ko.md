@@ -31,9 +31,9 @@
 
 | 핵심 축 | Brain의 설계 방식 |
 | :--- | :--- |
-| **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(적응형 3단계 컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드 및 `manual` / `auto` / `turbo` HITL 승인 모드), **통각**(멀티턴 피로 누적계), **고유수용감각**(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측 및 압박 반사). |
-| **Two-Zone 복잡성 경계 & 순수 DAG** | 복잡한 조율을 맡는 **Zone A**(명시적 상태 머신 · 순수 DTO)와 극단적으로 단순한 **Zone B**(상위 문맥 무지 · 원자적 도구)를 칼같이 가릅니다. `harness/brain/src/` **431개 파일** 기준 **1,000줄 초과 0개 · 700줄 초과 21개 · 파일 사이클 0건 · 정적/동적 상호 의존 0쌍 · Zone B 위반 0건**을 달성했고 Invariant #6을 CI(`tests/core/invariants.test.ts`)로 강제합니다. |
-| **로컬 주권 & 프로바이더 독립성** | 모든 상태는 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머뭅니다. API 키 없는 로컬 **Ollama**를 포함한 **14개 내장 프로바이더**(Gemini/Gemma 4, OpenRouter, OpenAI, NVIDIA NIM, Anthropic, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity), 벤더 카탈로그 동기화·메타데이터 보강·레이트리밋 학습, 전 채널 통합 음성(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` STT · 공통 `voice.tts.*` / `voice.channels.*` 정책), 모듈형 호스트 자원 모니터링(`/v1/dashboard/resources`, `/v1/desktop/resources`, `/desktop resources`, `/desktop help`), MCP 및 공식 번들 플러그인 10종을 지원합니다. |
+| **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(적응형 3단계 컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드 · 문맥 인식 셸 정책 · 아웃바운드 이그레스 가드 · 무결성 락파일 · `manual` / `auto` / `turbo` HITL 승인 모드), **통각**(멀티턴 피로 누적계), **고유수용감각**(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측 및 압박 반사). |
+| **Two-Zone 복잡성 경계 & 순수 DAG** | 복잡한 조율을 맡는 **Zone A**(명시적 상태 머신 · 순수 DTO)와 극단적으로 단순한 **Zone B**(상위 문맥 무지 · 원자적 도구)를 칼같이 가릅니다. `harness/brain/src/` **441개 파일** 기준 **1,000줄 초과 0개 · 700줄 초과 22개 · 파일 사이클 0건 · Zone B 위반 0건**을 유지하며, CI(`tests/core/invariants.test.ts`, **123개** 헤르메틱 슈트, **30개** 기준선 비교 Golden Eval)로 검증합니다. |
+| **로컬 주권 & 프로바이더 독립성** | 모든 상태는 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머뭅니다. API 키 없는 로컬 **Ollama**를 포함한 **14개 내장 프로바이더**(Gemini/Gemma 4, OpenRouter, OpenAI, NVIDIA NIM, Anthropic, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity)와 함께 **실행 영수증 & 실시간 토큰 미터**(`/receipt`, `GET /v1/dashboard/receipts`), **스코프 제한 Agent Identity**(`/identity`), **판단 중심 스킬 12종 + `AGENTS.md` 브릿지**, 전 채널 통합 음성(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` STT · 공통 `voice.tts.*` / `voice.channels.*`), 모듈형 호스트 자원 모니터링(`/v1/dashboard/resources`, `/v1/desktop/resources`, `/desktop resources`), MCP 및 공식 번들 플러그인 10종을 지원합니다. |
 | **선택적 자아 & 용연(龍淵) 협업 허브** | 터미널과 웹 콕핏(`brain serve 3199`)에 더해, 단일 하네스 자율 정체성(**Aria · 청룡**)과 3D 수묵 신사 **[용연(龍淵) / Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)**(`brain yongyeon`, **129 JS 모듈 · 0 사이클 · 105/105 테스트**)를 결합해 실시간 협업 허브(회의실·작업 DAG·SHA-256 산출물 BlackBoard), 14도구 MCP, 다구역 선언형 모드(`moon-garden` v0.2.0 · `jade-academy` v1.1.0 · `ai-companions`)를 제공합니다. |
 
 ## 한눈에 보는 생체 모사 아키텍처
@@ -69,7 +69,7 @@ brain             # 인터랙티브 터미널 REPL 시작
 
 Windows PowerShell의 `AllSigned` / `Restricted` 실행 정책 환경에서는 `brain` 대신 **`brain.cmd`**를 사용하세요.
 
-> **참고:** Brain v2.1.1에는 타입 기반 내부 프로토콜 경계(Invariant #6), 통각·피로 누적계, 고유수용감각 호스트 텔레메트리, Aria Live Studio가 포함되어 있습니다. 구현 내역은 [릴리스 변경 이력](harness/brain/CHANGELOG.md), 예정된 실전 검증 장치는 [Live Scenario Harness 명세](harness/brain/docs/LIVE_SCENARIO_HARNESS.md)를 참고하세요.
+> **참고:** Brain v2.1.1에는 타입 기반 내부 프로토콜 경계(Invariant #6), 통각·피로 누적계, 고유수용감각 호스트 텔레메트리, 검증 가능한 실행 영수증(`/receipt`), 실시간 토큰 미터, 스코프 제한 Agent Identity(`/identity`), 아웃바운드 이그레스 가드, 하네스 무결성 락파일(`/doctor --verify-integrity`), 문맥 인식 셸 정책·옵트인 샌드박스 라우팅, 판단 중심 이식 스킬 및 `AGENTS.md` 브릿지, 30시나리오 `--baseline` Golden Eval, Aria Live Studio가 포함되어 있습니다. 구현 내역은 [릴리스 변경 이력](harness/brain/CHANGELOG.md), 예정된 실전 검증 장치는 [Live Scenario Harness 명세](harness/brain/docs/LIVE_SCENARIO_HARNESS.md)를 참고하세요.
 
 ## 핵심 문서 가이드
 
