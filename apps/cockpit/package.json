@@ -10,6 +10,7 @@
   },
   "scripts": {
     "serve": "node src/server.js",
+    "sync:locales": "node scripts/sync-locales.mjs",
     "test": "node tests/cockpit-assets.test.mjs && node tests/doll-embodiment.test.mjs"
   },
   "engines": {

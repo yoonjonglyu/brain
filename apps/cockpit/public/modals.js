@@ -31,7 +31,7 @@ if (btnOpenSkills) {
         skillsCatalogList.innerHTML = `<div>${t('skillsEmpty')}</div>`;
       }
     } catch (err) {
-      skillsCatalogList.innerHTML = `<div style="color: #f43f5e;">Error loading skills: ${escapeHtml(err.message)}</div>`;
+      skillsCatalogList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('skillsLoadError', { error: err.message }))}</div>`;
     }
   });
 }
@@ -66,13 +66,13 @@ async function loadApprovalGrants() {
     }
     const grants = Array.isArray(data.grants) ? data.grants : [];
     if (grants.length === 0) {
-      approvalGrantsList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">No persistent approval grants recorded.</div>`;
+      approvalGrantsList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">${escapeHtml(t('grantsEmpty'))}</div>`;
       return;
     }
     approvalGrantsList.innerHTML = grants.map((g, idx) => `
       <div class="task-item-row">
         <div style="flex: 1; min-width: 0; padding-right: 10px; font-family: monospace; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis;">${idx + 1}. ${escapeHtml(g)}</div>
-        <button class="btn-action-task btn-revoke-grant" data-grant="${escapeHtml(g)}" title="Revoke grant">Revoke</button>
+        <button class="btn-action-task btn-revoke-grant" data-grant="${escapeHtml(g)}" title="${escapeHtml(t('grantsRevokeTitle'))}">${escapeHtml(t('grantsRevoke'))}</button>
       </div>
     `).join('');
     approvalGrantsList.querySelectorAll('.btn-revoke-grant').forEach(btn => {
@@ -87,7 +87,7 @@ async function loadApprovalGrants() {
       });
     });
   } catch (err) {
-    approvalGrantsList.innerHTML = `<div style="color: #f43f5e;">Error loading approval grants: ${escapeHtml(err.message)}</div>`;
+    approvalGrantsList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('grantsLoadError', { error: err.message }))}</div>`;
   }
 }
 
@@ -127,9 +127,9 @@ async function loadWorktreesList() {
           <div style="font-size: 0.74rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(wt.path || '')} (${escapeHtml((wt.head || '').slice(0, 7))})</div>
         </div>
         <div style="display: flex; gap: 6px;">
-          <button class="btn-action-task btn-wt-diff" data-branch="${escapeHtml(wt.branch || wt.path)}">Diff</button>
-          <button class="btn-action-task btn-wt-merge" data-branch="${escapeHtml(wt.branch)}">Merge</button>
-          <button class="btn-action-task btn-wt-del" data-target="${escapeHtml(wt.branch || wt.path)}" style="color:#f43f5e;">Prune</button>
+          <button class="btn-action-task btn-wt-diff" data-branch="${escapeHtml(wt.branch || wt.path)}">${escapeHtml(t('wtDiff'))}</button>
+          <button class="btn-action-task btn-wt-merge" data-branch="${escapeHtml(wt.branch)}">${escapeHtml(t('wtMerge'))}</button>
+          <button class="btn-action-task btn-wt-del" data-target="${escapeHtml(wt.branch || wt.path)}" style="color:#f43f5e;">${escapeHtml(t('wtPrune'))}</button>
         </div>
       </div>
     `).join('');
@@ -139,33 +139,33 @@ async function loadWorktreesList() {
         const target = e.currentTarget.getAttribute('data-branch');
         const r = await fetch(`/v1/worktrees/diff?target=${encodeURIComponent(target)}`);
         const d = await r.json();
-        alert(d.stat ? `${d.stat}\n\n${(d.patch || '').slice(0, 2000)}` : (d.message || 'No diff changes'));
+        alert(d.stat ? `${d.stat}\n\n${(d.patch || '').slice(0, 2000)}` : (d.message || t('wtNoDiff')));
       });
     });
     worktreesList.querySelectorAll('.btn-wt-merge').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         const branch = e.currentTarget.getAttribute('data-branch');
-        if (!branch || !confirm(`Merge worktree branch '${branch}' into current workspace?`)) return;
+        if (!branch || !confirm(t('wtConfirmMerge', { branch }))) return;
         const r = await fetch('/v1/worktrees/merge', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ branch }),
         });
         const d = await r.json();
-        alert(d.message || (d.success ? 'Merged' : 'Merge failed'));
+        alert(d.message || (d.success ? t('wtMerged') : t('wtMergeFailed')));
         loadWorktreesList();
       });
     });
     worktreesList.querySelectorAll('.btn-wt-del').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         const target = e.currentTarget.getAttribute('data-target');
-        if (!target || !confirm(`Remove worktree '${target}'?`)) return;
+        if (!target || !confirm(t('wtConfirmRemove', { target }))) return;
         await fetch(`/v1/worktrees?target=${encodeURIComponent(target)}`, { method: 'DELETE' });
         loadWorktreesList();
       });
     });
   } catch (err) {
-    worktreesList.innerHTML = `<div style="color: #f43f5e;">Failed to load worktrees: ${escapeHtml(err.message)}</div>`;
+    worktreesList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('wtLoadError', { error: err.message }))}</div>`;
   }
 }
 
@@ -206,9 +206,9 @@ async function loadTasksData() {
                 <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(tItem.profileId)} | ID: <code>${escapeHtml(tItem.id)}</code></div>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="task-badge-status task-status-${escapeHtml(tItem.status)}">${escapeHtml(tItem.status)}</span>
-                ${isStoppable ? `<button class="btn-action-task btn-cancel-task" data-id="${escapeHtml(tItem.id)}" title="Stop task">${escapeHtml(t('tasksStopBtn'))}</button>` : ''}
-                <button class="btn-action-task btn-delete-task" data-id="${escapeHtml(tItem.id)}" title="Delete task">${escapeHtml(t('tasksDeleteBtn'))}</button>
+                <span class="task-badge-status task-status-${escapeHtml(tItem.status)}">${escapeHtml(uiEnumLabel('status', tItem.status))}</span>
+                ${isStoppable ? `<button class="btn-action-task btn-cancel-task" data-id="${escapeHtml(tItem.id)}" title="${escapeHtml(t('tasksStopTitle'))}">${escapeHtml(t('tasksStopBtn'))}</button>` : ''}
+                <button class="btn-action-task btn-delete-task" data-id="${escapeHtml(tItem.id)}" title="${escapeHtml(t('tasksDeleteTitle'))}">${escapeHtml(t('tasksDeleteBtn'))}</button>
               </div>
             </div>
           `;

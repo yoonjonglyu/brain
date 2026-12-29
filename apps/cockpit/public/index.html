@@ -611,18 +611,18 @@
       <div class="modal-body">
         <!-- Segmented Tabs -->
         <div id="mem-hub-tabs" class="segmented-tabs">
-          <button class="mem-tab-btn active" data-mem-tab="ltm">📌 Long-Term</button>
-          <button class="mem-tab-btn" data-mem-tab="profile">🎭 Profile / Character</button>
-          <button class="mem-tab-btn" data-mem-tab="chronicle">📖 Chronicle</button>
-          <button class="mem-tab-btn" data-mem-tab="domains">🌐 Domain Library</button>
+          <button class="mem-tab-btn active" data-mem-tab="ltm" data-i18n-target="memTabLtm">📌 Long-Term</button>
+          <button class="mem-tab-btn" data-mem-tab="profile" data-i18n-target="memTabProfile">🎭 Profile / Character</button>
+          <button class="mem-tab-btn" data-mem-tab="chronicle" data-i18n-target="memTabChronicle">📖 Chronicle</button>
+          <button class="mem-tab-btn" data-mem-tab="domains" data-i18n-target="memTabDomains">🌐 Domain Library</button>
         </div>
 
         <!-- Tab 1: Long-Term Memory -->
         <div id="mem-tab-ltm" class="mem-tab-pane">
           <div class="form-row-flex">
-            <input type="text" id="mem-ltm-section" value="User Preferences & Guidelines" placeholder="Section title" class="select-input flex-col-sm">
-            <input type="text" id="mem-ltm-entry" placeholder="새 장기 기억/규칙 입력 (예: 항상 한국어로 간결하게 답변)" class="select-input flex-grow">
-            <button id="btn-mem-ltm-add" class="btn btn-primary btn-compact">➕ 저장</button>
+            <input type="text" id="mem-ltm-section" value="User Preferences & Guidelines" placeholder="Section title" data-i18n-placeholder="memLtmSectionPlaceholder" class="select-input flex-col-sm">
+            <input type="text" id="mem-ltm-entry" placeholder="새 장기 기억/규칙 입력 (예: 항상 한국어로 간결하게 답변)" data-i18n-placeholder="memLtmEntryPlaceholder" class="select-input flex-grow">
+            <button id="btn-mem-ltm-add" data-i18n-target="memLtmAddBtn" class="btn btn-primary btn-compact">➕ 저장</button>
           </div>
           <div id="mem-ltm-list" class="stack-list">
             <div class="loading-spinner">Loading long-term memory...</div>
@@ -632,43 +632,43 @@
         <!-- Tab 2: Profile & Character Memory -->
         <div id="mem-tab-profile" class="mem-tab-pane" style="display: none;">
           <div class="form-row-flex">
-            <label for="mem-profile-select" class="inline-label">Profile</label>
+            <label for="mem-profile-select" class="inline-label" data-i18n-target="memProfileLabel">Profile</label>
             <select id="mem-profile-select" class="select-input flex-grow"></select>
-            <button id="btn-mem-profile-refresh" class="btn-pill">🔄 새로고침</button>
-            <button id="btn-mem-snapshot-export" class="btn-pill" title="Self-state 스냅샷 백업 다운로드" data-i18n-title="snapshotExportTitle">📤 백업</button>
-            <label for="mem-snapshot-import-file" class="btn-pill" style="cursor: pointer;" title="스냅샷 JSON 복원" data-i18n-title="snapshotImportTitle">📥 복원</label>
+            <button id="btn-mem-profile-refresh" data-i18n-target="memRefreshBtn" class="btn-pill">🔄 새로고침</button>
+            <button id="btn-mem-snapshot-export" data-i18n-target="memExportBtn" class="btn-pill" title="Self-state 스냅샷 백업 다운로드" data-i18n-title="snapshotExportTitle">📤 백업</button>
+            <label for="mem-snapshot-import-file" data-i18n-target="memImportBtn" class="btn-pill" style="cursor: pointer;" title="스냅샷 JSON 복원" data-i18n-title="snapshotImportTitle">📥 복원</label>
             <input type="file" id="mem-snapshot-import-file" accept=".json,application/json" style="display: none;">
           </div>
 
           <div class="grid-2">
-            <input type="text" id="mem-prof-focus" placeholder="Current Focus (현재 작업/관심사)" class="select-input">
-            <input type="text" id="mem-prof-scene" placeholder="Current Scene (캐릭터 현재 장면)" class="select-input">
+            <input type="text" id="mem-prof-focus" placeholder="Current Focus (현재 작업/관심사)" data-i18n-placeholder="memFocusPlaceholder" class="select-input">
+            <input type="text" id="mem-prof-scene" placeholder="Current Scene (캐릭터 현재 장면)" data-i18n-placeholder="memScenePlaceholder" class="select-input">
           </div>
 
           <div class="form-row-flex">
-            <label for="mem-prof-affinity" class="inline-label">Affinity</label>
+            <label for="mem-prof-affinity" class="inline-label" data-i18n-target="memAffinityLabel">Affinity</label>
             <input type="number" id="mem-prof-affinity" min="0" max="100" value="0" class="select-input input-xs">
-            <label for="mem-prof-mood" class="inline-label">Mood</label>
-            <input type="text" id="mem-prof-mood" placeholder="pleasant / neutral / playful" class="select-input flex-grow">
-            <button id="btn-mem-prof-save" class="btn btn-primary btn-compact">💾 상태 저장</button>
+            <label for="mem-prof-mood" class="inline-label" data-i18n-target="memMoodLabel">Mood</label>
+            <input type="text" id="mem-prof-mood" placeholder="pleasant / neutral / playful" data-i18n-placeholder="memMoodPlaceholder" class="select-input flex-grow">
+            <button id="btn-mem-prof-save" data-i18n-target="memSaveStateBtn" class="btn btn-primary btn-compact">💾 상태 저장</button>
             <span id="mem-prof-feedback" class="feedback-text"></span>
           </div>
 
           <div class="grid-2">
             <div class="subpanel">
-              <h4 class="subpanel-title">👤 User Facts (사용자 정보)</h4>
+              <h4 class="subpanel-title" data-i18n-target="memFactsTitle">👤 User Facts (사용자 정보)</h4>
               <div class="form-row-tight">
-                <input type="text" id="mem-fact-key" placeholder="key (userName)" class="select-input input-sm">
-                <input type="text" id="mem-fact-val" placeholder="value (민수)" class="select-input flex-grow">
+                <input type="text" id="mem-fact-key" placeholder="key (userName)" data-i18n-placeholder="memFactKeyPlaceholder" class="select-input input-sm">
+                <input type="text" id="mem-fact-val" placeholder="value (민수)" data-i18n-placeholder="memFactValPlaceholder" class="select-input flex-grow">
                 <button id="btn-mem-fact-add" class="btn-pill">➕</button>
               </div>
               <div id="mem-prof-facts" class="stack-list-sm"></div>
             </div>
 
             <div class="subpanel">
-              <h4 class="subpanel-title">💞 Shared Memories (공유 기억)</h4>
+              <h4 class="subpanel-title" data-i18n-target="memSharedTitle">💞 Shared Memories (공유 기억)</h4>
               <div class="form-row-tight">
-                <input type="text" id="mem-shared-add" placeholder="공유 기억 추가..." class="select-input flex-grow">
+                <input type="text" id="mem-shared-add" placeholder="공유 기억 추가..." data-i18n-placeholder="memSharedPlaceholder" class="select-input flex-grow">
                 <button id="btn-mem-shared-add" class="btn-pill">➕</button>
               </div>
               <div id="mem-prof-shared" class="stack-list-sm scroll-sm"></div>
@@ -676,7 +676,7 @@
           </div>
 
           <div class="subpanel">
-            <h4 class="subpanel-title">🧬 Structured Memory Atoms &amp; Commitments</h4>
+            <h4 class="subpanel-title" data-i18n-target="memAtomsTitle">🧬 Structured Memory Atoms &amp; Commitments</h4>
             <div class="form-row-tight">
               <select id="mem-atom-kind" class="select-input input-sm">
                 <option value="fact">fact</option>
@@ -685,29 +685,29 @@
                 <option value="emotion">emotion</option>
                 <option value="person">person</option>
               </select>
-              <input type="text" id="mem-atom-slot" placeholder="slotKey (선택)" class="select-input flex-col-sm">
-              <input type="text" id="mem-atom-content" placeholder="기억/약속 내용..." class="select-input flex-grow">
+              <input type="text" id="mem-atom-slot" placeholder="slotKey (선택)" data-i18n-placeholder="memAtomSlotPlaceholder" class="select-input flex-col-sm">
+              <input type="text" id="mem-atom-content" placeholder="기억/약속 내용..." data-i18n-placeholder="memAtomContentPlaceholder" class="select-input flex-grow">
               <button id="btn-mem-atom-add" class="btn-pill">➕</button>
             </div>
             <div id="mem-prof-atoms" class="stack-list-sm scroll-sm"></div>
           </div>
 
           <div class="subpanel">
-            <h4 class="subpanel-title">📝 Recent Episodes &amp; Archived Rollups</h4>
+            <h4 class="subpanel-title" data-i18n-target="memEpisodesTitle">📝 Recent Episodes &amp; Archived Rollups</h4>
             <div id="mem-prof-episodes" class="stack-list-sm scroll-sm"></div>
           </div>
 
           <div class="subpanel">
             <h4 class="subpanel-title" id="mem-policy-title">⚙️ Memory Policy &amp; Proactive Presence</h4>
             <div class="policy-grid">
-              <label class="inline-check-label"><input type="checkbox" id="mem-pol-presence"> <span>Presence (&lt;temporal&gt; + behavior gate)</span></label>
-              <label class="inline-check-label"><input type="checkbox" id="mem-pol-consolidation"> <span>Async LLM Consolidation</span></label>
-              <label class="inline-check-label"><input type="checkbox" id="mem-pol-proactive"> <span>Proactive Check-ins</span></label>
-              <label class="inline-check-label"><input type="checkbox" id="mem-pol-autorecall"> <span>Auto-Recall (Semantic RRF)</span></label>
-              <label class="inline-check-label"><input type="checkbox" id="mem-pol-continuity"> <span>Cross-Channel Continuity</span></label>
-              <label class="inline-check-label"><input type="checkbox" id="mem-pol-voicesynth" checked> <span>Persona Proactive Voice</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-presence"> <span data-i18n-target="memPolPresence">Presence (temporal + behavior gate)</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-consolidation"> <span data-i18n-target="memPolConsolidation">Async LLM Consolidation</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-proactive"> <span data-i18n-target="memPolProactive">Proactive Check-ins</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-autorecall"> <span data-i18n-target="memPolAutoRecall">Auto-Recall (Semantic RRF)</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-continuity"> <span data-i18n-target="memPolContinuity">Cross-Channel Continuity</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-voicesynth" checked> <span data-i18n-target="memPolVoiceSynth">Persona Proactive Voice</span></label>
               <div class="inline-controls">
-                <label class="inline-label">Quiet Hours</label>
+                <label class="inline-label" data-i18n-target="memPolQuietHours">Quiet Hours</label>
                 <input type="number" id="mem-pol-quiet-start" min="0" max="23" value="23" class="select-input input-xs">
                 <span>~</span>
                 <input type="number" id="mem-pol-quiet-end" min="0" max="23" value="8" class="select-input input-xs">
@@ -728,8 +728,8 @@
           <div class="subpanel">
             <h4 class="subpanel-title" id="mem-ingest-title">📥 Quick Knowledge Ingest (URL / File / Excerpt)</h4>
             <div class="form-row-tight">
-              <input type="text" id="mem-ingest-input" placeholder="https://..., docs/guide.md, 또는 기억할 핵심 내용..." class="select-input flex-grow">
-              <input type="text" id="mem-ingest-domain" placeholder="domain (선택)" class="select-input input-sm">
+              <input type="text" id="mem-ingest-input" placeholder="https://..., docs/guide.md, 또는 기억할 핵심 내용..." data-i18n-placeholder="memIngestInputPlaceholder" class="select-input flex-grow">
+              <input type="text" id="mem-ingest-domain" placeholder="domain (선택)" data-i18n-placeholder="memIngestDomainPlaceholder" class="select-input input-sm">
               <button id="btn-mem-ingest-run" class="btn btn-primary btn-compact" type="button">Absorb</button>
               <button id="btn-mem-inbox-scan" class="btn-pill" type="button" title="Scan ~/.brain/inbox directory" data-i18n-title="scanInboxTitle">📂 Scan Inbox</button>
             </div>
@@ -740,9 +740,9 @@
         <!-- Tab 3: Chronicle -->
         <div id="mem-tab-chronicle" class="mem-tab-pane" style="display: none;">
           <div class="form-row-flex">
-            <input type="text" id="mem-chron-event" placeholder="마일스톤 / 사건 기록..." class="select-input flex-grow">
-            <input type="text" id="mem-chron-outcome" placeholder="결과 / 성과 (선택)" class="select-input flex-col-sm">
-            <button id="btn-mem-chron-add" class="btn btn-primary btn-compact">➕ 기록</button>
+            <input type="text" id="mem-chron-event" placeholder="마일스톤 / 사건 기록..." data-i18n-placeholder="memChronEventPlaceholder" class="select-input flex-grow">
+            <input type="text" id="mem-chron-outcome" placeholder="결과 / 성과 (선택)" data-i18n-placeholder="memChronOutcomePlaceholder" class="select-input flex-col-sm">
+            <button id="btn-mem-chron-add" data-i18n-target="memChronAddBtn" class="btn btn-primary btn-compact">➕ 기록</button>
           </div>
           <div id="mem-chronicle-list" class="stack-list"></div>
         </div>
@@ -859,11 +859,11 @@
         <!-- Core Identity Row -->
         <div class="grid-3">
           <select id="prof-input-base" class="select-input">
-            <option value="persona" selected>🎭 Character Chat (Persona)</option>
-            <option value="developer">💻 Developer (Full Tools + Coding Guard)</option>
-            <option value="chat">💬 Chat (Advisory / Writing)</option>
-            <option value="game-developer">🎮 Game Developer (3D / Blender)</option>
-            <option value="reviewer">🔍 Reviewer (Audit / QA)</option>
+            <option value="persona" data-i18n-target="profileBasePersona" selected>🎭 Character Chat (Persona)</option>
+            <option value="developer" data-i18n-target="profileBaseDeveloper">💻 Developer (Full Tools + Coding Guard)</option>
+            <option value="chat" data-i18n-target="profileBaseChat">💬 Chat (Advisory / Writing)</option>
+            <option value="game-developer" data-i18n-target="profileBaseGameDev">🎮 Game Developer (3D / Blender)</option>
+            <option value="reviewer" data-i18n-target="profileBaseReviewer">🔍 Reviewer (Audit / QA)</option>
           </select>
           <input type="text" id="prof-input-id" data-i18n-placeholder="profileIdPlaceholder" placeholder="Profile ID (예: character-seoyeon)" class="select-input">
           <input type="text" id="prof-input-name" data-i18n-placeholder="profileNamePlaceholder" placeholder="표시 이름 (예: 서연)" class="select-input">
@@ -903,7 +903,7 @@
         </div>
 
         <div class="section-head-row">
-          <h4>📋 Registered Profiles</h4>
+          <h4 data-i18n-target="profileRegisteredHeading">📋 Registered Profiles</h4>
         </div>
         <div class="briefings-list" id="profiles-manager-list">
           <div class="loading-spinner">Loading profiles...</div>
@@ -1011,7 +1011,7 @@
     <div class="cmd-palette-dialog" role="dialog" aria-label="Command Palette" data-i18n-aria="commandPalette">
       <div class="cmd-palette-head">
         <span class="cmd-icon">⌘</span>
-        <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Jump to view, session, model, profile, or action...">
+        <input type="text" id="cmd-palette-input" class="cmd-palette-input" data-i18n-placeholder="cmdPlaceholder" placeholder="Jump to view, session, model, profile, or action...">
         <button type="button" class="btn-close-modal" id="btn-close-cmd-palette" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="cmd-palette-list" id="cmd-palette-list"></div>

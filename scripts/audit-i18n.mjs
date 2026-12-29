@@ -193,25 +193,29 @@ function auditHarness() {
 
 function auditCockpit() {
   const pubDir = path.join(ROOT, 'apps/cockpit/public');
+  const dataDir = path.join(pubDir, 'locales/data');
   const en = {};
   const ko = {};
-  const sandbox = { globalThis: {} };
-  for (const loc of ['en', 'ko']) {
-    const file = path.join(pubDir, 'locales', `${loc}.js`);
-    if (fs.existsSync(file)) {
-      const code = fs.readFileSync(file, 'utf8');
-      vm.runInNewContext(code, sandbox, { timeout: 1000, filename: file });
+  if (fs.existsSync(dataDir)) {
+    mergeJsonCatalogDir(dataDir, en, ko);
+  } else {
+    const sandbox = { globalThis: {} };
+    for (const loc of ['en', 'ko']) {
+      const file = path.join(pubDir, 'locales', `${loc}.js`);
+      if (fs.existsSync(file)) {
+        const code = fs.readFileSync(file, 'utf8');
+        vm.runInNewContext(code, sandbox, { timeout: 1000, filename: file });
+      }
     }
+    Object.assign(en, sandbox.globalThis?.__BRAIN_LOCALES?.en || {});
+    Object.assign(ko, sandbox.globalThis?.__BRAIN_LOCALES?.ko || {});
   }
-  Object.assign(en, sandbox.globalThis?.__BRAIN_LOCALES?.en || {});
-  Object.assign(ko, sandbox.globalThis?.__BRAIN_LOCALES?.ko || {});
-  mergeJsonCatalogDir(path.join(pubDir, 'locales/data'), en, ko);
 
   const viewsWithZeroT = [];
   if (fs.existsSync(pubDir)) {
     for (const f of fs.readdirSync(pubDir).filter((x) => x.endsWith('.js') && !['i18n.js', 'static-i18n.js'].includes(x)).sort()) {
       const txt = fs.readFileSync(path.join(pubDir, f), 'utf8');
-      const hasT = /\bt\(['"]/.test(txt);
+      const hasT = /\b(?:t|tr|tt)\(['"]/.test(txt);
       const writesDom = /innerHTML\s*[+]?=|textContent\s*=/.test(txt);
       if (!hasT && writesDom) viewsWithZeroT.push(f);
     }

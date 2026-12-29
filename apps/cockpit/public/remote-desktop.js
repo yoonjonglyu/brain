@@ -435,7 +435,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        showFeedback(data.error || 'Focus failed', true);
+        showFeedback(data.error || t('deskFocusFailed'), true);
       } else {
         displayedObservationId = null;
         clearSomOverlayBadges();
@@ -456,7 +456,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        showFeedback(allowApps.length ? `Scope Lock: ${allowApps.join(', ')}` : 'Scope Lock cleared', false);
+        showFeedback(allowApps.length ? t('deskScopeApplied', { apps: allowApps.join(', ') }) : t('deskScopeCleared'), false);
       }
     });
   }

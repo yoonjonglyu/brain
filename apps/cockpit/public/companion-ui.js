@@ -174,7 +174,7 @@
       }
     }
 
-    if (nameEl) nameEl.textContent = state.name || state.profileId || 'Companion';
+    if (nameEl) nameEl.textContent = state.name || state.profileId || (typeof t === 'function' ? t('compDefaultName') : 'Companion');
 
     if (moodBadgeEl) {
       moodBadgeEl.className = `mood-pill ${meta.cls}`;
@@ -183,7 +183,7 @@
 
     const aff = Math.max(0, Math.min(100, Number(state.affinity || 0)));
     const lvl = state.tier?.level || 1;
-    const title = state.tier?.title || 'Distant Acquaintance';
+    const title = state.tier?.title || (typeof t === 'function' ? t('compDefaultTier') : 'Distant Acquaintance');
     if (tierTextEl) tierTextEl.textContent = `Lv.${lvl} ${title} · ${aff}/100`;
     if (affinityFillEl) affinityFillEl.style.width = `${aff}%`;
 
@@ -310,11 +310,16 @@
     if (nameEl) nameEl.textContent = dollSnap.name || 'Aria';
     if (moodBadgeEl) {
       moodBadgeEl.className = 'mood-pill mood-calm';
-      moodBadgeEl.textContent = `🐉 ${dollSnap.mood || '대기 중'}`;
+      const moodLabel = typeof uiEnumLabel === 'function' ? uiEnumLabel('mood', dollSnap.mood || 'calm') : (dollSnap.mood || 'calm');
+      moodBadgeEl.textContent = `🐉 ${moodLabel}`;
     }
     if (tierTextEl) {
       const energyPct = Math.round(Number(dollSnap.energy ?? 0.85) * 100);
-      tierTextEl.textContent = `Doll · Energy ${energyPct}% · ${dollSnap.interactionDensity || 'expressive'}`;
+      const densityKey = dollSnap.interactionDensity || 'expressive';
+      const densityLabel = typeof uiEnumLabel === 'function' ? uiEnumLabel('density', densityKey) : densityKey;
+      tierTextEl.textContent = typeof t === 'function'
+        ? t('compDollMeta', { energy: energyPct, density: densityLabel })
+        : `Doll · Energy ${energyPct}% · ${densityLabel}`;
     }
     if (affinityFillEl) {
       affinityFillEl.style.width = `${Math.round(Number(dollSnap.energy ?? 0.85) * 100)}%`;
@@ -384,6 +389,15 @@
     stopVoice,
     syncMotionButton,
     resetForSession,
+    refreshLabels: function () {
+      syncVoiceButton();
+      syncMotionButton();
+      if (window._brainCompanionState && (window._brainCompanionState.isPersona || window._brainCompanionState.avatar)) {
+        updateFromState(window._brainCompanionState);
+      } else if (window._brainDollSnapshot) {
+        syncDollIdle(window._brainDollSnapshot);
+      }
+    },
     getAvatarUrl: function getAvatarUrl(profileId) {
       const id = profileId || window._brainCompanionState?.profileId || '';
       return window._brainProfileAvatars[id] || (window._brainCompanionState?.profileId === id ? window._brainCompanionState?.avatar : null) || null;

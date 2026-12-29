@@ -105,7 +105,7 @@
                 <code class="cp-id">${esc(String(cid).slice(0, 10))}</code>
                 <span class="tabular-nums">${esc(cp.createdAt ? String(cp.createdAt).slice(11, 19) : '')}</span>
               </div>
-              <div class="cp-msg">${esc(cp.message || cp.label || 'Workspace snapshot')}</div>
+              <div class="cp-msg">${esc(cp.message || cp.label || tr('inspCpDefaultMsg'))}</div>
               <div class="cp-actions">
                 <button type="button" class="btn-pill btn-xs" data-action="cp-diff" data-cp-id="${esc(cid)}">${esc(tr('inspCpDiff'))}</button>
                 <button type="button" class="btn-pill btn-xs" data-action="cp-rollback" data-cp-id="${esc(cid)}">${esc(tr('inspCpRollback'))}</button>
@@ -368,5 +368,11 @@
     switchToSession,
     handleAction,
     initBindings,
+    refreshLabels: function () {
+      renderInspector();
+      if (window.BrainStore?.getState?.()?.cmdPaletteOpen) {
+        renderCommandPaletteList();
+      }
+    },
   };
 })();

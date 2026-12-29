@@ -14,17 +14,17 @@ function updateHeroDescription(profileId) {
   if (!descEl) return;
   const id = profileId || 'developer';
   if (id === 'chat') {
-    descEl.innerHTML = t('profileDescChat');
+    descEl.textContent = t('profileDescChat');
   } else if (id === 'architect') {
-    descEl.innerHTML = t('profileDescArchitect');
+    descEl.textContent = t('profileDescArchitect');
   } else if (id === 'reviewer') {
-    descEl.innerHTML = t('profileDescReviewer');
+    descEl.textContent = t('profileDescReviewer');
   } else if (id === 'game-developer') {
-    descEl.innerHTML = t('profileDescGameDev');
+    descEl.textContent = t('profileDescGameDev');
   } else if (id.startsWith('character-')) {
-    descEl.innerHTML = t('profileDescCharacter', { name: escapeHtml(id) });
+    descEl.textContent = t('profileDescCharacter', { name: id });
   } else {
-    descEl.innerHTML = t('profileDescDeveloper');
+    descEl.textContent = t('profileDescDeveloper');
   }
 }
 
@@ -114,7 +114,7 @@ function applyStaticTranslations() {
   const inputEl = document.getElementById('user-input');
   if (inputEl) inputEl.placeholder = t('inputPlaceholder');
   const envSub = document.getElementById('env-modal-sub');
-  if (envSub) envSub.innerHTML = t('envModalSub');
+  if (envSub) envSub.textContent = t('envModalSub');
   const cTopic = document.getElementById('council-topic-input');
   if (cTopic) cTopic.placeholder = t('tasksCouncilTopicPlaceholder');
 
@@ -186,8 +186,12 @@ function initShellUiBindings() {
       applyStaticTranslations();
       const tModal = document.getElementById('tasks-modal');
       const eModal = document.getElementById('env-modal');
+      const mModal = document.getElementById('harness2-modal');
+      const pModal = document.getElementById('profiles-modal');
       if (tModal && tModal.style.display === 'flex' && typeof loadTasksData === 'function') loadTasksData();
       if (eModal && eModal.style.display === 'flex' && typeof loadEnvData === 'function') loadEnvData();
+      if (mModal && mModal.style.display === 'flex' && window.BrainMemoryModal?.refreshActiveTab) window.BrainMemoryModal.refreshActiveTab();
+      if (pModal && pModal.style.display === 'flex' && window.BrainProfilesModal?.refresh) window.BrainProfilesModal.refresh();
     });
   }
 

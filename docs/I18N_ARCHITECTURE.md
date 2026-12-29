@@ -12,9 +12,9 @@
 
 | 영역 | 실측 현황 | 핵심 누락 · 결합 지점 |
 | :--- | :--- | :--- |
-| **Harness CLI 명령어** (`harness/brain/src/commands/`) | **26개 중 5개 적용 / 21개 미적용** | 적용: `locale`, `mcp`, `model`, `model-helpers`, `system`<br>미적용 21개: `session`(`/status`·`/info`), `doctor`, `receipt`, `identity`, `memory`, `rsi`, `doll`, `desktop`, `backup`, `update`, `budget`, `plugin`, `skill`, `task`, `council`, `compact`, `approval`, `gateway`, `sandbox`, `workspace`, `ingest` |
-| **Harness 코어 사전** ([`infra/i18n/index.ts`](../harness/brain/src/infra/i18n/index.ts)) | **23키**뿐 | 적용된 5개 커맨드조차 중앙 사전 대신 `cliLabel(en, ko)` / `cliMessage(ko)`가 파일 곳곳에 **189회** 인라인 분산됨 |
-| **Web Cockpit** ([`apps/cockpit/public/`](../apps/cockpit/README.md)) | **핵심 신규 뷰 6개 `t()=0`** | `cockpit-views.js`(Bento), `cockpit-inspector.js`(Live Inspector), `cockpit-rsi.js`, `resource-monitor.js`, `companion-ui.js`, `store.js` 전부 `0건`. `modals-memory.js`는 DOM 쓰기 36곳 중 `t()=3`. 단일 511줄 `locales/{en,ko}.js` + CSS 셀렉터 기반 `static-i18n.js` |
+| **Harness CLI 명령어** (`harness/brain/src/commands/`) | **25/25 적용 (`commandsRawOnly=0`)** | Phase 1 완료 (`ingest.ts`는 순수 alias 위임). 6개 모듈 카탈로그(`670` EN/KO 키, HTML 경고 `0`) |
+| **Harness 코어 사전** ([`infra/i18n/index.ts`](../harness/brain/src/infra/i18n/index.ts)) | **670키 (6개 모듈)** | `catalogs/{common,cli-core,commands-ops,commands-ai,commands-trust,commands-ext}.ts` |
+| **Web Cockpit** ([`apps/cockpit/public/`](../apps/cockpit/README.md)) | **657키 · Pure JSON 3개 네임스페이스 · `viewsWithZeroT=0`** | Phase 2 완료. `locales/data/{core,chat-doll,ops}.{en,ko}.json` → `sync:locales`, HTML 경고 `14 → 0`, `SUPPORTED_LOCALES`/`onLocaleChange`/`formatNumber`/`formatDateTime` 탑재, `static-i18n.js` 신규 셀렉터 `0건` |
 | **Yongyeon Web UI** ([`web-play/i18n.js`](../apps/yongyeon/src/renderers/web-play/i18n.js)) | **30개 중 24개 파일 미적용 (원시 한국어 910줄)** | `zone-drawer.js`(106줄), `live.html`(53줄), `company-ops-popover.js`(48줄), `collab-dag-view.js`(45줄), `office-popovers.js`(41줄), `collab-rooms-view.js`(39줄), `mobile.html`(31줄), `mods-panel.js`(29줄), `coop-game-hud.js`(24줄), `index.html` 잔여 다수 |
 | **Live Control Web** ([`apps/live-control/web/`](../apps/live-control/README.md)) | **0% (i18n 없음)** | `index.html`, `live-stream.js` 영어 고정 |
 | **브라우저 저장 키** | **4중 파편화** | `brain_locale`(Cockpit) · `yongyeon_lang`(Yongyeon) · `brain-site-locale`(Website) · `system.locale` / `BRAIN_LOCALE`(Harness) |
@@ -153,6 +153,6 @@ scripts/audit-i18n.mjs        # Phase 0 (전 워크스페이스 패리티·커�
 | :--- | :--- | :--- |
 | **Phase 0 (완료)** | 본 설계서(`docs/I18N_ARCHITECTURE.md`) + 상호 링크 + [`scripts/audit-i18n.mjs`](../scripts/audit-i18n.mjs) (`pnpm run audit:i18n`) | 전 앱 기준선 자동 계측, EN/KO 키 패리티·`{param}`·HTML 태그 검증 동작 |
 | **Phase 1 (완료)** | Harness `src/infra/i18n/catalogs/` (6개 모듈) 구축 + 미적용 21개 커맨드 전체 및 `cli/main.ts --help` 전면 전환 | CLI 커맨드 **25/25** 다국어 적용 (`commandsRawOnly=0`, `ingest.ts`는 순수 alias 위임), `cli-locale.test.ts` 통과, `audit:i18n` 통과 |
-| **Phase 2** | Cockpit `locales/data/` Pure JSON 분할 + `t()=0`인 6개 핵심 뷰(`cockpit-views`, `cockpit-inspector`, `cockpit-rsi`, `resource-monitor`, `companion-ui`, `store`) + `modals-memory/profiles` 전환 + `onLangChange()` 리렌더 | Cockpit 전 뷰·모달 실시간 EN/KO 전환, `static-i18n.js` 신규 셀렉터 **0건** |
+| **Phase 2 (완료)** | Cockpit `locales/data/` Pure JSON 분할 + `t()=0`인 6개 핵심 뷰(`cockpit-views`, `cockpit-inspector`, `cockpit-rsi`, `resource-monitor`, `companion-ui`, `store`) + `modals-memory/profiles` 전환 + HTML 태그 경고 `14 → 0` + `onLocaleChange()` 리렌더 | **657키 100% EN/KO 패리티**, `htmlWarnings=0`, `viewsWithZeroT=0`, `cockpit-assets.test.mjs` Pure-JSON/sync/runtime 검증 통과, `static-i18n.js` 신규 셀렉터 **0건** |
 | **Phase 3** | Yongyeon `i18n/{index.js,data/*.json}` 분할 + `brain_locale` 통일(`yongyeon_lang` 자동 이관) + 미적용 24개 파일 전환 | **Yongyeon v2 Play/Work 구조 분리와 합류**, 원시 한국어 하드코딩 대규모 해소 |
 | **Phase 4** | Live Control `web/i18n/` 도입 + Gateway 카탈로그 정리 + Website `brain-site-locale` → `brain_locale` 연동 + `audit:i18n` CI 래칫(ratchet) 잠금 | `pnpm run audit:i18n`을 `test:all`/CI에 편입해 신규 하드코딩 회귀 차단 |

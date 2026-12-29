@@ -80,7 +80,7 @@ function renderSafeMarkdown(rawText) {
     const safeLang = escapeHtml((lang || 'code').trim());
     const safeCode = escapeHtml(code.replace(/\n$/, ''));
     codeBlocks.push(
-      `<div class="code-block-wrap"><div class="code-block-header"><span>${safeLang}</span><button type="button" class="btn-copy-code">Copy</button></div><pre><code>${safeCode}</code></pre></div>`
+      `<div class="code-block-wrap"><div class="code-block-header"><span>${safeLang}</span><button type="button" class="btn-copy-code">${escapeHtml(t('copyCode'))}</button></div><pre><code>${safeCode}</code></pre></div>`
     );
     return `\n__BRAIN_CODE_BLOCK_${idx}__\n`;
   });

@@ -82,17 +82,16 @@
   function renderSsePill(status) {
     const pill = document.getElementById('sse-status-pill');
     if (!pill) return;
-    const translate = typeof t === 'function' ? t : (k) => k;
     pill.classList.remove('sse-live', 'sse-reconnecting', 'sse-connecting');
     if (status === 'live') {
       pill.classList.add('sse-live');
-      pill.textContent = translate('sseLive');
+      pill.textContent = typeof t === 'function' ? t('sseLive') : 'sseLive';
     } else if (status === 'reconnecting') {
       pill.classList.add('sse-reconnecting');
-      pill.textContent = translate('sseReconnecting');
+      pill.textContent = typeof t === 'function' ? t('sseReconnecting') : 'sseReconnecting';
     } else {
       pill.classList.add('sse-connecting');
-      pill.textContent = translate('sseConnecting');
+      pill.textContent = typeof t === 'function' ? t('sseConnecting') : 'sseConnecting';
     }
   }
 
@@ -218,7 +217,10 @@
         const payload = JSON.parse(evt.data);
         if (payload && payload.sessionId && payload.sessionId !== state.currentSessionId) {
           const prefix = payload.isSuccess ? '✓' : '!';
-          toast(`${prefix} ${payload.sessionId} (${payload.profileId || 'agent'})`, payload.isSuccess ? 'info' : 'warn');
+          const msg = typeof t === 'function'
+            ? t('toastTurnCompleted', { prefix, session: payload.sessionId, profile: payload.profileId || t('toastDefaultAgent') })
+            : `${prefix} ${payload.sessionId} (${payload.profileId || 'agent'})`;
+          toast(msg, payload.isSuccess ? 'info' : 'warn');
         }
       } catch (_) {}
     });

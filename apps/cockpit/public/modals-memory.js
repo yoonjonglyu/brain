@@ -78,13 +78,13 @@ document.querySelectorAll('.mem-tab-btn').forEach((btn) => {
 async function loadMemoryLtm() {
   if (!memLtmList) return;
   try {
-    memLtmList.innerHTML = '<div class="loading-spinner">Loading long-term memory...</div>';
+    memLtmList.innerHTML = `<div class="loading-spinner">${escapeHtml(t('memLtmLoading'))}</div>`;
     const res = await fetch('/v1/memory');
     const data = await res.json();
     const sections = data?.ltm?.sections || {};
     const keys = Object.keys(sections);
     if (keys.length === 0) {
-      memLtmList.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">No long-term memories stored yet.</div>';
+      memLtmList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">${escapeHtml(t('memLtmEmpty'))}</div>`;
       return;
     }
     memLtmList.innerHTML = keys.map((sec) => {
@@ -99,7 +99,7 @@ async function loadMemoryLtm() {
           ${items.map((item) => `
             <div class="task-item-row" style="padding: 5px 6px;">
               <div style="flex: 1; font-size: 0.82rem; padding-right: 8px;">${escapeHtml(item)}</div>
-              <button class="btn-action-task btn-mem-ltm-del" data-kw="${escapeHtml(item.slice(0, 60))}" title="Forget this memory">🗑️</button>
+              <button class="btn-action-task btn-mem-ltm-del" data-kw="${escapeHtml(item.slice(0, 60))}" title="${escapeHtml(t('memLtmForgetTitle'))}">🗑️</button>
             </div>
           `).join('')}
         </div>
@@ -116,7 +116,7 @@ async function loadMemoryLtm() {
       });
     });
   } catch (err) {
-    memLtmList.innerHTML = `<div style="color: #f43f5e;">Failed to load LTM: ${escapeHtml(err.message)}</div>`;
+    memLtmList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('memLtmLoadError', { error: err.message }))}</div>`;
   }
 }
 
@@ -153,7 +153,7 @@ async function loadSelectedProfileMemory() {
     const facts = Object.entries(m.userFacts || {});
     if (memProfFacts) {
       memProfFacts.innerHTML = facts.length === 0
-        ? '<div style="color: var(--text-muted);">No user facts recorded.</div>'
+        ? `<div style="color: var(--text-muted);">${escapeHtml(t('memFactsEmpty'))}</div>`
         : facts.map(([k, v]) => `
             <div class="task-item-row" style="padding: 4px 6px;">
               <div style="flex: 1;"><strong>${escapeHtml(k)}</strong>: ${escapeHtml(String(v))}</div>
@@ -176,7 +176,7 @@ async function loadSelectedProfileMemory() {
     const shared = Array.isArray(m.relational?.sharedMemories) ? m.relational.sharedMemories : [];
     if (memProfShared) {
       memProfShared.innerHTML = shared.length === 0
-        ? '<div style="color: var(--text-muted);">No shared memories yet.</div>'
+        ? `<div style="color: var(--text-muted);">${escapeHtml(t('memSharedEmpty'))}</div>`
         : shared.map((txt, idx) => `
             <div class="task-item-row" style="padding: 4px 6px;">
               <div style="flex: 1;">${escapeHtml(txt)}</div>
@@ -208,7 +208,7 @@ async function loadSelectedProfileMemory() {
       const rollHtml = rollups.map((r) => `<div style="padding: 4px 6px; color: var(--text-muted); font-style: italic;">📦 ${escapeHtml(r)}</div>`).join('');
       memProfEpisodes.innerHTML = (epHtml || rollHtml)
         ? `${epHtml}${rollHtml}`
-        : '<div style="color: var(--text-muted);">No episodes recorded yet.</div>';
+        : `<div style="color: var(--text-muted);">${escapeHtml(t('memEpisodesEmpty'))}</div>`;
       memProfEpisodes.querySelectorAll('.btn-mem-ep-del').forEach((btn) => {
         btn.addEventListener('click', async (e) => {
           const idx = Number(e.currentTarget.getAttribute('data-idx'));
@@ -225,18 +225,18 @@ async function loadSelectedProfileMemory() {
     const atoms = Array.isArray(data.atoms) ? data.atoms : [];
     if (memProfAtoms) {
       memProfAtoms.innerHTML = atoms.length === 0
-        ? '<div style="color: var(--text-muted);">No structured MemoryAtoms recorded yet.</div>'
+        ? `<div style="color: var(--text-muted);">${escapeHtml(t('memAtomsEmpty'))}</div>`
         : atoms.map((a) => `
             <div class="task-item-row" style="padding: 4px 6px;">
               <div style="flex: 1;">
                 <span class="skill-category">${escapeHtml(a.kind)}</span>
                 ${a.slotKey ? `<code style="font-size:0.72rem; opacity:0.8;">${escapeHtml(a.slotKey)}</code> ` : ''}
                 ${escapeHtml(a.content || '')}
-                ${a.dueAt ? `<span style="color:#fbbf24; font-size:0.72rem;"> (due: ${escapeHtml(a.dueAt.slice(0, 10))})</span>` : ''}
+                ${a.dueAt ? `<span style="color:#fbbf24; font-size:0.72rem;"> (${escapeHtml(t('memAtomDue', { date: a.dueAt.slice(0, 10) }))})</span>` : ''}
               </div>
               <div style="display:flex; gap:4px;">
-                <button class="btn-action-task btn-mem-atom-resolve" data-id="${escapeHtml(a.id)}" title="Mark resolved">✓</button>
-                <button class="btn-action-task btn-mem-atom-del" data-id="${escapeHtml(a.id)}" title="Delete">&times;</button>
+                <button class="btn-action-task btn-mem-atom-resolve" data-id="${escapeHtml(a.id)}" title="${escapeHtml(t('memAtomResolveTitle'))}">✓</button>
+                <button class="btn-action-task btn-mem-atom-del" data-id="${escapeHtml(a.id)}" title="${escapeHtml(t('commonDelete'))}">&times;</button>
               </div>
             </div>
           `).join('');
@@ -273,7 +273,7 @@ async function loadSelectedProfileMemory() {
     const timeline = Array.isArray(data.timeline) ? data.timeline : [];
     if (memProfTimeline) {
       memProfTimeline.innerHTML = timeline.length === 0
-        ? '<div style="color: var(--text-muted);">No cross-channel timeline events recorded yet.</div>'
+        ? `<div style="color: var(--text-muted);">${escapeHtml(t('memTimelineEmpty'))}</div>`
         : timeline.map((ev) => `
             <div class="task-item-row" style="padding: 4px 6px;">
               <div style="flex: 1;">
@@ -286,19 +286,19 @@ async function loadSelectedProfileMemory() {
           `).join('');
     }
   } catch (err) {
-    if (memProfEpisodes) memProfEpisodes.innerHTML = `<div style="color: #f43f5e;">Failed to load profile memory: ${escapeHtml(err.message)}</div>`;
+    if (memProfEpisodes) memProfEpisodes.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('memProfileLoadError', { error: err.message }))}</div>`;
   }
 }
 
 async function loadMemoryChronicle() {
   if (!memChronicleList) return;
   try {
-    memChronicleList.innerHTML = '<div class="loading-spinner">Loading chronicle...</div>';
+    memChronicleList.innerHTML = `<div class="loading-spinner">${escapeHtml(t('memChronLoading'))}</div>`;
     const res = await fetch('/v1/memory/chronicle?limit=20');
     const data = await res.json();
     const episodes = Array.isArray(data.episodes) ? data.episodes : [];
     if (episodes.length === 0) {
-      memChronicleList.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">No chronicle entries recorded yet.</div>';
+      memChronicleList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">${escapeHtml(t('memChronEmpty'))}</div>`;
       return;
     }
     memChronicleList.innerHTML = episodes.map((ep) => `
@@ -310,14 +310,14 @@ async function loadMemoryChronicle() {
       </div>
     `).join('');
   } catch (err) {
-    memChronicleList.innerHTML = `<div style="color: #f43f5e;">Failed to load chronicle: ${escapeHtml(err.message)}</div>`;
+    memChronicleList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('memChronLoadError', { error: err.message }))}</div>`;
   }
 }
 
 async function loadHarness2Domains() {
   if (!harness2DomainsList) return;
   try {
-    harness2DomainsList.innerHTML = '<div class="loading-spinner">Loading domain library...</div>';
+    harness2DomainsList.innerHTML = `<div class="loading-spinner">${escapeHtml(t('memDomainsLoading'))}</div>`;
     const res = await fetch('/v1/memory/domains');
     const data = await res.json();
 
@@ -345,7 +345,7 @@ async function loadHarness2Domains() {
       harness2DomainsList.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">${t('harness2EmptyDomains')}</div>`;
     }
   } catch (err) {
-    harness2DomainsList.innerHTML = `<div style="color: #f43f5e;">Failed to load domain library: ${escapeHtml(err.message)}</div>`;
+    harness2DomainsList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('memDomainsLoadError', { error: err.message }))}</div>`;
   }
 }
 
@@ -384,7 +384,7 @@ if (btnMemProfSave) {
       }),
     });
     if (memProfFeedback) {
-      memProfFeedback.textContent = '✅ Saved';
+      memProfFeedback.textContent = t('memSaved');
       setTimeout(() => { memProfFeedback.textContent = ''; }, 2000);
     }
     loadSelectedProfileMemory();
@@ -481,12 +481,12 @@ if (memSnapshotImportFile) {
         body: JSON.stringify({ snapshot: parsed.snapshot || parsed, targetProfileId: pid }),
       });
       if (memProfFeedback) {
-        memProfFeedback.textContent = '📥 Snapshot restored';
+        memProfFeedback.textContent = t('memSnapshotRestored');
         setTimeout(() => { memProfFeedback.textContent = ''; }, 2500);
       }
       loadSelectedProfileMemory();
     } catch (err) {
-      alert(`Snapshot import failed: ${err.message}`);
+      alert(t('memSnapshotImportError', { error: err.message }));
     } finally {
       e.target.value = '';
     }
@@ -520,7 +520,7 @@ if (btnMemPolicySave) {
       });
       const data = await res.json();
       if (memPolProbeResult) {
-        memPolProbeResult.textContent = data.success ? '✅ Policy saved' : `❌ ${data.error || 'Failed'}`;
+        memPolProbeResult.textContent = data.success ? t('memPolicySaved') : `❌ ${data.error || t('commonFailed')}`;
         setTimeout(() => { if (memPolProbeResult) memPolProbeResult.textContent = ''; }, 2500);
       }
     } catch (err) {
@@ -531,7 +531,7 @@ if (btnMemPolicySave) {
 if (btnMemPolicyProbe) {
   btnMemPolicyProbe.addEventListener('click', async () => {
     const pid = memProfileSelect?.value || 'developer';
-    if (memPolProbeResult) memPolProbeResult.textContent = '🔍 Probing...';
+    if (memPolProbeResult) memPolProbeResult.textContent = t('memProbing');
     try {
       const res = await fetch('/v1/memory/impulses/probe', {
         method: 'POST',
@@ -542,8 +542,8 @@ if (btnMemPolicyProbe) {
       const count = Array.isArray(data.impulses) ? data.impulses.length : 0;
       if (memPolProbeResult) {
         memPolProbeResult.textContent = count > 0
-          ? `🔔 ${count} impulse(s): ${data.impulses[0].message.slice(0, 70)}`
-          : '😴 No impulses triggered right now';
+          ? t('memImpulsesFound', { count, preview: data.impulses[0].message.slice(0, 70) })
+          : t('memNoImpulses');
       }
     } catch (err) {
       if (memPolProbeResult) memPolProbeResult.textContent = `❌ ${err.message}`;
@@ -565,7 +565,7 @@ if (btnMemIngestRun) {
       : (looksLikeFile
           ? { filePath: raw, scopeId: pid, domain }
           : { text: raw, scopeId: pid, domain });
-    if (memIngestFeedback) memIngestFeedback.textContent = '⏳ Extracting knowledge...';
+    if (memIngestFeedback) memIngestFeedback.textContent = t('memExtracting');
     try {
       const res = await fetch('/v1/memory/ingest', {
         method: 'POST',
@@ -575,10 +575,10 @@ if (btnMemIngestRun) {
       const data = await res.json();
       if (data.success) {
         if (memIngestInput) memIngestInput.value = '';
-        if (memIngestFeedback) memIngestFeedback.textContent = `✅ Added ${data.atoms?.length || 0} atom(s) [${data.domain || 'general'}]`;
+        if (memIngestFeedback) memIngestFeedback.textContent = t('memIngestSuccess', { count: data.atoms?.length || 0, domain: data.domain || 'general' });
         loadSelectedProfileMemory();
       } else {
-        if (memIngestFeedback) memIngestFeedback.textContent = `❌ ${data.error || 'Ingest failed'}`;
+        if (memIngestFeedback) memIngestFeedback.textContent = `❌ ${data.error || t('memIngestFailed')}`;
       }
     } catch (err) {
       if (memIngestFeedback) memIngestFeedback.textContent = `❌ ${err.message}`;
@@ -588,7 +588,7 @@ if (btnMemIngestRun) {
 if (btnMemInboxScan) {
   btnMemInboxScan.addEventListener('click', async () => {
     const pid = memProfileSelect?.value || 'developer';
-    if (memIngestFeedback) memIngestFeedback.textContent = '📂 Scanning inbox...';
+    if (memIngestFeedback) memIngestFeedback.textContent = t('memInboxScanning');
     try {
       const res = await fetch('/v1/memory/inbox/scan', {
         method: 'POST',
@@ -598,7 +598,7 @@ if (btnMemInboxScan) {
       const data = await res.json();
       const s = data.summary;
       if (memIngestFeedback) {
-        memIngestFeedback.textContent = `📂 Scanned ${s?.scanned || 0}, ingested ${s?.ingested || 0} file(s)`;
+        memIngestFeedback.textContent = t('memInboxScanned', { scanned: s?.scanned || 0, ingested: s?.ingested || 0 });
       }
       loadSelectedProfileMemory();
     } catch (err) {
@@ -606,6 +606,16 @@ if (btnMemInboxScan) {
     }
   });
 }
+
+window.BrainMemoryModal = {
+  refreshActiveTab: function () {
+    const activeTab = document.querySelector('.mem-tab-btn.active')?.getAttribute('data-mem-tab') || 'ltm';
+    if (activeTab === 'ltm') loadMemoryLtm();
+    else if (activeTab === 'profile') loadSelectedProfileMemory();
+    else if (activeTab === 'chronicle') loadMemoryChronicle();
+    else if (activeTab === 'domains') loadHarness2Domains();
+  },
+};
 
 if (btnOpenHarness2) {
   btnOpenHarness2.addEventListener('click', async () => {

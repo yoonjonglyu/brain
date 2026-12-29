@@ -47,9 +47,9 @@
     const d = Math.floor(s / 86400);
     const h = Math.floor((s % 86400) / 3600);
     const m = Math.floor((s % 3600) / 60);
-    if (d > 0) return `${d}d ${h}h`;
-    if (h > 0) return `${h}h ${m}m`;
-    return `${m}m`;
+    if (d > 0) return tr('resUptimeDays', { d, h });
+    if (h > 0) return tr('resUptimeHours', { h, m });
+    return tr('resUptimeMins', { m });
   }
 
   function buildSparklineSvg(values, strokeColor) {
@@ -112,6 +112,7 @@
     const gpu = res.gpu || { available: false, gpus: [] };
     const topProcs = res.topProcesses || { available: false, byCpu: [], byMemory: [] };
     const pressure = res.pressureLevel || state.lastHost?.pressureLevel || 'nominal';
+    const pressureLabel = typeof uiEnumLabel === 'function' ? uiEnumLabel('pressure', pressure) : pressure;
     const walMb = res.storage ? Math.round((Number(res.storage.walTotalBytes || 0) / (1024 * 1024)) * 10) / 10 : 0;
 
     const cpuValText = typeof cpu.usagePct === 'number' ? `${cpu.usagePct}%` : '—';
@@ -157,10 +158,10 @@
         <table class="res-proc-table tabular-nums">
           <thead>
             <tr>
-              <th>PID</th>
-              <th>Name</th>
-              <th class="num">RAM</th>
-              <th class="num">CPU</th>
+              <th>${esc(tr('resColPid'))}</th>
+              <th>${esc(tr('resColName'))}</th>
+              <th class="num">${esc(tr('resColRam'))}</th>
+              <th class="num">${esc(tr('resColCpu'))}</th>
             </tr>
           </thead>
           <tbody>
@@ -188,7 +189,7 @@
       <div class="bento-card-head">
         <div class="res-title-group">
           <h3>${esc(tr('ovResourcesTitle'))}</h3>
-          <span class="pulse-chip ${pressureBadgeClass}">${esc(pressure)}</span>
+          <span class="pulse-chip ${pressureBadgeClass}">${esc(pressureLabel)}</span>
           <span class="res-host-meta tabular-nums">${esc(res.hostname || '')} · ${esc(formatUptime(res.uptimeSec || 0))}</span>
         </div>
         <button type="button" class="btn-pill btn-xs" data-action="ov-refresh-resources" ${state.refreshing ? 'disabled' : ''}>${esc(tr('ovResourcesRefresh'))}</button>
@@ -225,9 +226,9 @@
             <strong>${esc(mem.processRssMb ?? 0)} MB</strong>
           </div>
           <div class="res-proc-stats">
-            <div><span>Heap</span><strong>${esc(mem.heapUsedMb ?? 0)} / ${esc(mem.heapTotalMb ?? 0)} MB</strong></div>
-            <div><span>WAL</span><strong>${esc(walMb)} MB (${esc(res.storage?.walFiles ?? 0)})</strong></div>
-            <div><span>Parallel</span><strong>P${esc(res.recommendedParallelism ?? 4)}</strong></div>
+            <div><span>${esc(tr('resLabelHeap'))}</span><strong>${esc(mem.heapUsedMb ?? 0)} / ${esc(mem.heapTotalMb ?? 0)} MB</strong></div>
+            <div><span>${esc(tr('resLabelWal'))}</span><strong>${esc(walMb)} MB (${esc(res.storage?.walFiles ?? 0)})</strong></div>
+            <div><span>${esc(tr('resLabelParallel'))}</span><strong>P${esc(res.recommendedParallelism ?? 4)}</strong></div>
           </div>
         </div>
       </div>
@@ -324,5 +325,9 @@
     renderOverviewCard,
     renderDesktopStrip,
     refreshNow,
+    refreshLabels: function () {
+      renderOverviewCard(state.lastResources, state.lastHost);
+      renderDesktopStrip(state.lastResources);
+    },
   };
 })();

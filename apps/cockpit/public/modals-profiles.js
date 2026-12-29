@@ -97,7 +97,7 @@ async function activateProfileInCockpit(id, greetingText) {
   if (profileSelect) profileSelect.value = id;
   if (typeof updateTopbarContext === 'function') updateTopbarContext();
   updateHeroDescription(id);
-  appendSystemMessage(`🔄 Switched profile to '${id}'.`);
+  appendSystemMessage(t('profileSwitchedMsg', { id }));
   if (greetingText && typeof appendAgentResponse === 'function') {
     appendAgentResponse(greetingText);
   }
@@ -111,15 +111,15 @@ async function loadProfilesManager() {
     const list = Array.isArray(data.profiles) ? data.profiles : [];
     refreshHeaderProfileDropdown(list.map((p) => p.profileId), currentProfileId);
     if (list.length === 0) {
-      profilesManagerList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">No profiles found.</div>`;
+      profilesManagerList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">${escapeHtml(t('profileEmptyList'))}</div>`;
       return;
     }
     profilesManagerList.innerHTML = list.map((p) => {
       const isPersona = p.category === 'persona' || p.isConversational || Boolean(p.character);
       const typeIcon = isPersona ? '🎭' : '💻';
       const badge = p.isCustom
-        ? '<span class="badge-v2" style="font-size: 0.7rem; margin-left: 6px;">Custom</span>'
-        : '<span class="meta-tag" style="font-size: 0.7rem; margin-left: 6px;">Built-in</span>';
+        ? `<span class="badge-v2" style="font-size: 0.7rem; margin-left: 6px;">${escapeHtml(t('profileBadgeCustom'))}</span>`
+        : `<span class="meta-tag" style="font-size: 0.7rem; margin-left: 6px;">${escapeHtml(t('profileBadgeBuiltin'))}</span>`;
       return `
         <div class="task-item-row" style="align-items: center;">
           <div style="flex: 1; min-width: 0; padding-right: 10px;">
@@ -127,10 +127,10 @@ async function loadProfilesManager() {
             <div style="font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(p.instruction || p.description || '')}</div>
           </div>
           <div style="display: flex; gap: 6px;">
-            <button class="btn-action-task btn-prof-use" data-id="${escapeHtml(p.profileId)}">Use</button>
-            <button class="btn-action-task btn-prof-edit" data-id="${escapeHtml(p.profileId)}" title="Load into form to edit or customize">Edit</button>
-            <button class="btn-action-task btn-prof-export" data-id="${escapeHtml(p.profileId)}" title="Download profile JSON">JSON</button>
-            ${p.isCustom ? `<button class="btn-action-task btn-prof-del" data-id="${escapeHtml(p.profileId)}" style="color:#f43f5e;">Delete</button>` : ''}
+            <button class="btn-action-task btn-prof-use" data-id="${escapeHtml(p.profileId)}">${escapeHtml(t('profileBtnUse'))}</button>
+            <button class="btn-action-task btn-prof-edit" data-id="${escapeHtml(p.profileId)}" title="${escapeHtml(t('profileBtnEditTitle'))}">${escapeHtml(t('profileBtnEdit'))}</button>
+            <button class="btn-action-task btn-prof-export" data-id="${escapeHtml(p.profileId)}" title="${escapeHtml(t('profileBtnJsonTitle'))}">${escapeHtml(t('profileBtnJson'))}</button>
+            ${p.isCustom ? `<button class="btn-action-task btn-prof-del" data-id="${escapeHtml(p.profileId)}" style="color:#f43f5e;">${escapeHtml(t('commonDelete'))}</button>` : ''}
           </div>
         </div>
       `;
@@ -154,7 +154,7 @@ async function loadProfilesManager() {
         const d = await r.json();
         if (d.success && d.profile) {
           populateProfileForm(d.profile);
-          if (profSaveFeedback) profSaveFeedback.textContent = `✏️ Loaded '${id}' into editor. Modify and click Save.`;
+          if (profSaveFeedback) profSaveFeedback.textContent = t('profileLoadedEditor', { id });
         }
       });
     });
@@ -255,7 +255,7 @@ async function importCharacterCardFile(file) {
     });
     const data = await res.json();
     if (!data.success) {
-      if (profSaveFeedback) profSaveFeedback.textContent = `❌ Import failed: ${data.error || 'Unknown error'}`;
+      if (profSaveFeedback) profSaveFeedback.textContent = t('profileImportFailed', { error: data.error || t('commonFailed') });
       return;
     }
     if (data.profile?.profileId && data.profile?.character?.avatar) {
@@ -264,10 +264,10 @@ async function importCharacterCardFile(file) {
     }
     populateProfileForm(data.profile);
     refreshHeaderProfileDropdown(data.profiles, data.profile.profileId);
-    if (profSaveFeedback) profSaveFeedback.textContent = `📥 Imported '${data.profile.profileId}' (${data.profile.name})!`;
+    if (profSaveFeedback) profSaveFeedback.textContent = t('profileImported', { id: data.profile.profileId, name: data.profile.name });
     await loadProfilesManager();
   } catch (err) {
-    if (profSaveFeedback) profSaveFeedback.textContent = `❌ Card import error: ${err.message}`;
+    if (profSaveFeedback) profSaveFeedback.textContent = t('profileImportError', { error: err.message });
   }
 }
 
@@ -330,7 +330,7 @@ if (btnSaveProfile) {
       .filter(Boolean);
 
     if (!profileId || !instruction) {
-      if (profSaveFeedback) profSaveFeedback.textContent = '❌ Profile ID와 성격/지시문(Instruction)은 필수입니다.';
+      if (profSaveFeedback) profSaveFeedback.textContent = t('profileRequiredFields');
       return;
     }
 
@@ -357,13 +357,13 @@ if (btnSaveProfile) {
       });
       const data = await res.json();
       if (!data.success) {
-        if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${data.error || 'Save failed'}`;
+        if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${data.error || t('profileSaveFailed')}`;
         return;
       }
 
       refreshHeaderProfileDropdown(data.profiles, data.profile.profileId);
       await activateProfileInCockpit(data.profile.profileId, data.profile.character?.greeting);
-      if (profSaveFeedback) profSaveFeedback.textContent = `✅ '${data.profile.profileId}' 저장 및 대화 전환 완료!`;
+      if (profSaveFeedback) profSaveFeedback.textContent = t('profileSavedAndSwitched', { id: data.profile.profileId });
       await loadProfilesManager();
       profilesModal.style.display = 'none';
     } catch (err) {
@@ -372,7 +372,9 @@ if (btnSaveProfile) {
   });
 }
 
-// 6. Multi-Profile Council Runner (inside Tasks Modal)
+window.BrainProfilesModal = {
+  refresh: loadProfilesManager,
+};
 const btnRunCouncil = document.getElementById('btn-run-council');
 const councilTopicInput = document.getElementById('council-topic-input');
 const councilModeSelect = document.getElementById('council-mode-select');
@@ -400,16 +402,16 @@ if (btnRunCouncil && councilTopicInput) {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        if (councilFeedback) councilFeedback.textContent = `❌ ${data.error || 'Council failed'}`;
+        if (councilFeedback) councilFeedback.textContent = `❌ ${data.error || t('councilFailed')}`;
         return;
       }
       const turns = Array.isArray(data.result?.turns) ? data.result.turns : [];
       const combined = turns
         .map((tr) => `### [${tr.stage}] ${tr.profileName} (${tr.durationMs}ms)\n${tr.output}`)
         .join('\n\n---\n\n');
-      appendAgentResponse(combined || data.result?.summary || 'Council finished.');
+      appendAgentResponse(combined || data.result?.summary || t('councilFinished'));
       councilTopicInput.value = '';
-      if (councilFeedback) councilFeedback.textContent = '✅ Done';
+      if (councilFeedback) councilFeedback.textContent = t('commonDone');
       if (tasksModal) tasksModal.style.display = 'none';
     } catch (err) {
       if (councilFeedback) councilFeedback.textContent = `❌ ${err.message}`;

@@ -19,7 +19,7 @@
 
   function formatColorDiff(diffText) {
     const raw = String(diffText || '').trim();
-    if (!raw) return '<div class="empty-hint">(No diff preview)</div>';
+    if (!raw) return `<div class="empty-hint">${esc(tr('rsiNoDiffPreview'))}</div>`;
     return raw.split('\n').map((line) => {
       let cls = 'diff-ctx';
       if (line.startsWith('+') && !line.startsWith('+++')) cls = 'diff-add';
@@ -86,7 +86,7 @@
               <span class="rsi-status-pill status-${esc(p.status)}">${esc(uiEnumLabel('status', p.status))}</span>
             </div>
             <div class="rsi-item-title">${esc(p.title)}</div>
-            <div class="rsi-item-meta tabular-nums">${esc((p.changedFiles || []).length)} files · ${esc(p.estimatedLoc || 0)} LOC</div>
+            <div class="rsi-item-meta tabular-nums">${esc(tr('rsiFilesMeta', { files: (p.changedFiles || []).length, loc: p.estimatedLoc || 0 }))}</div>
           </button>
         `).join('');
       }
@@ -106,7 +106,7 @@
             <div class="rsi-detail-badges">
               <span class="tier-pill tier-${esc(selected.effectiveTier)}">Tier ${esc(selected.effectiveTier)}</span>
               <span class="rsi-status-pill status-${esc(selected.status)}">${esc(uiEnumLabel('status', selected.status))}</span>
-              ${selected.gateReport?.antiGamingSafe ? '<span class="gate-pass-pill">anti-gaming PASS</span>' : ''}
+              ${selected.gateReport?.antiGamingSafe ? `<span class="gate-pass-pill">${esc(tr('rsiAntiGamingPass'))}</span>` : ''}
             </div>
             <h3>${esc(selected.title)}</h3>
             <div class="rsi-detail-sub">${esc(selected.id)} · ${esc(selected.diagnosisRef)}</div>
@@ -186,7 +186,7 @@
     }
     if (action === 'rsi-reject') {
       const pid = btn.getAttribute('data-id');
-      const reason = prompt(tr('rsiRejectPrompt'), 'Rejected from Web Dashboard');
+      const reason = prompt(tr('rsiRejectPrompt'), tr('rsiRejectDefaultReason'));
       if (reason === null) return true;
       const res = await fetch(`/v1/rsi/proposals/${encodeURIComponent(pid)}/reject`, {
         method: 'POST',

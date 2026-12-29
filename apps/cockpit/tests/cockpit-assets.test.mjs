@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { COCKPIT_PUBLIC_DIR, createCockpitServer } from '../src/server.js';
+import { loadMergedLocalesFromJson } from '../scripts/sync-locales.mjs';
 
 const WEB_JS_FILES = [
   'locales/en.js',
@@ -104,11 +105,37 @@ async function run() {
   assert.deepEqual(missingIds, [], `Missing DOM IDs: ${missingIds.join(', ')}`);
   console.log(`  ✅ 3. DOM ID parity verified (${htmlIds.size} static IDs)`);
 
-  // 4. EN/KO i18n dictionary key parity
+  // 4. Pure-JSON namespace catalogs + generated classic script drift check + i18n runtime check
+  const localeDataDir = path.join(COCKPIT_PUBLIC_DIR, 'locales/data');
+  const expectedNamespaces = ['core', 'chat-doll', 'ops'];
+  const htmlTagRe = /<\/?(?:a|b|br|code|div|em|h[1-6]|hr|i|img|li|ol|p|pre|span|strong|table|td|th|tr|ul)\b[^>]*>/i;
+  for (const ns of expectedNamespaces) {
+    const enPath = path.join(localeDataDir, `${ns}.en.json`);
+    const koPath = path.join(localeDataDir, `${ns}.ko.json`);
+    assert.ok(fs.existsSync(enPath), `Missing pure-JSON catalog: ${ns}.en.json`);
+    assert.ok(fs.existsSync(koPath), `Missing pure-JSON catalog: ${ns}.ko.json`);
+    const enNs = JSON.parse(fs.readFileSync(enPath, 'utf8'));
+    const koNs = JSON.parse(fs.readFileSync(koPath, 'utf8'));
+    const nsEnOnly = Object.keys(enNs).filter((k) => !Object.prototype.hasOwnProperty.call(koNs, k));
+    const nsKoOnly = Object.keys(koNs).filter((k) => !Object.prototype.hasOwnProperty.call(enNs, k));
+    assert.deepEqual(nsEnOnly, [], `${ns}: EN keys missing in KO: ${nsEnOnly.join(', ')}`);
+    assert.deepEqual(nsKoOnly, [], `${ns}: KO keys missing in EN: ${nsKoOnly.join(', ')}`);
+    for (const [loc, dict] of [['en', enNs], ['ko', koNs]]) {
+      for (const [k, v] of Object.entries(dict)) {
+        assert.ok(!htmlTagRe.test(v), `HTML tag disallowed in ${ns}.${loc}.json -> ${k}`);
+      }
+    }
+  }
+
+  const mergedJson = loadMergedLocalesFromJson(localeDataDir);
   const g = {};
   const sandbox = { window: g, globalThis: g };
   vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'locales/en.js'), 'utf8'), sandbox);
   vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'locales/ko.js'), 'utf8'), sandbox);
+  // Compare plain clones to avoid vm realm Object.prototype mismatch in deepStrictEqual
+  assert.deepEqual({ ...(g.__BRAIN_LOCALES?.en || {}) }, mergedJson.en, 'locales/en.js is out of sync with locales/data/*.en.json (run sync:locales)');
+  assert.deepEqual({ ...(g.__BRAIN_LOCALES?.ko || {}) }, mergedJson.ko, 'locales/ko.js is out of sync with locales/data/*.ko.json (run sync:locales)');
+
   const enKeys = collectDictKeys(g.__BRAIN_LOCALES?.en);
   const koKeys = collectDictKeys(g.__BRAIN_LOCALES?.ko);
   assert.ok(enKeys.size > 0 && koKeys.size > 0, 'Both EN and KO dictionaries must be non-empty');
@@ -116,7 +143,38 @@ async function run() {
   const koOnly = [...koKeys].filter((k) => !enKeys.has(k));
   assert.deepEqual(enOnly, [], `EN keys missing in KO: ${enOnly.join(', ')}`);
   assert.deepEqual(koOnly, [], `KO keys missing in EN: ${koOnly.join(', ')}`);
-  console.log(`  ✅ 4. EN/KO i18n parity verified (${enKeys.size} keys)`);
+
+  // Runtime check for i18n.js (SUPPORTED_LOCALES, onLocaleChange, formatNumber, uiEnumLabel)
+  const memStore = new Map();
+  const docEl = { lang: '' };
+  const rtSandbox = {
+    globalThis: {},
+    document: { documentElement: docEl },
+    localStorage: {
+      getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+      setItem: (k, v) => memStore.set(k, String(v)),
+    },
+    Intl,
+  };
+  rtSandbox.window = rtSandbox.globalThis;
+  vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'locales/en.js'), 'utf8'), rtSandbox);
+  vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'locales/ko.js'), 'utf8'), rtSandbox);
+  vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'i18n.js'), 'utf8'), rtSandbox);
+  const rt = rtSandbox.globalThis.BrainI18n;
+  assert.ok(rt && Array.isArray(rt.SUPPORTED_LOCALES) && rt.SUPPORTED_LOCALES.includes('en') && rt.SUPPORTED_LOCALES.includes('ko'));
+  const seenLocales = [];
+  const unsub = rt.onLocaleChange((loc) => seenLocales.push(loc));
+  assert.equal(rt.setLocale('ko-KR'), true);
+  assert.equal(docEl.lang, 'ko');
+  assert.equal(memStore.get('brain_locale'), 'ko');
+  assert.deepEqual(seenLocales, ['ko']);
+  assert.equal(rt.uiEnumLabel('pressure', 'nominal'), '정상');
+  assert.equal(rt.formatNumber(12345), '12,345');
+  assert.equal(rt.setLocale('xx-YY'), false);
+  unsub();
+  assert.equal(rt.setLocale('en'), true);
+  assert.deepEqual(seenLocales, ['ko']);
+  console.log(`  ✅ 4. Pure-JSON catalogs, sync parity & i18n runtime verified (${enKeys.size} keys, 0 HTML tags)`);
 
   // 5. Standalone HTTP static server + path traversal guard + /v1/* reverse proxy
   const upstream = http.createServer((req, res) => {

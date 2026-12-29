@@ -22,16 +22,16 @@
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
     const rem = s % 60;
-    if (h > 0) return `${h}h ${m}m`;
-    if (m > 0) return `${m}m ${rem}s`;
-    return `${rem}s`;
+    if (h > 0) return tr('ovDurHours', { h, m });
+    if (m > 0) return tr('ovDurMins', { m, s: rem });
+    return tr('ovDurSecs', { s: rem });
   }
 
   function formatCountdown(isoTarget) {
     if (!isoTarget) return '--:--:--';
     const diffSec = Math.floor((new Date(isoTarget).getTime() - Date.now()) / 1000);
     if (!Number.isFinite(diffSec)) return '--:--:--';
-    if (diffSec <= 0) return 'DUE NOW';
+    if (diffSec <= 0) return tr('ovCronDueNow');
     const h = Math.floor(diffSec / 3600);
     const m = Math.floor((diffSec % 3600) / 60);
     const s = diffSec % 60;
@@ -116,18 +116,20 @@
       const hostT = ov.telemetry?.host;
       const fatigueT = ov.telemetry?.fatigue;
       const hostLevel = hostT?.pressureLevel || 'nominal';
+      const hostLevelLabel = typeof uiEnumLabel === 'function' ? uiEnumLabel('pressure', hostLevel) : hostLevel;
       const hostChipClass = hostLevel === 'nominal' ? 'chip-ok' : 'chip-warn';
       const hostChipHtml = hostT
-        ? `<div class="pulse-chip ${hostChipClass} tabular-nums" title="${esc(`Host pressure: ${hostLevel}${hostT.preferCompactContext ? ' (compact-prefer)' : ''}`)}">
-            <span>⚡ ${esc(hostLevel)}${typeof hostT.cpuUsagePct === 'number' ? ` · CPU ${esc(hostT.cpuUsagePct)}%` : ''} · RAM ${esc(hostT.ramUsedPct)}% · WAL ${esc(hostT.walMb)}MB · P${esc(hostT.recommendedParallelism)}</span>
+        ? `<div class="pulse-chip ${hostChipClass} tabular-nums" title="${esc(tr('ovHostPressureTitle', { level: hostLevelLabel, hint: hostT.preferCompactContext ? tr('ovHostCompactHint') : '' }))}">
+            <span>⚡ ${esc(hostLevelLabel)}${typeof hostT.cpuUsagePct === 'number' ? ` · CPU ${esc(hostT.cpuUsagePct)}%` : ''} · RAM ${esc(hostT.ramUsedPct)}% · WAL ${esc(hostT.walMb)}MB · P${esc(hostT.recommendedParallelism)}</span>
           </div>`
         : '';
       const fatigueLevel = fatigueT?.level || 'fresh';
+      const fatigueLevelLabel = typeof uiEnumLabel === 'function' ? uiEnumLabel('fatigue', fatigueLevel) : fatigueLevel;
       const fatigueScore = Number(fatigueT?.score || 0);
       const fatigueChipClass = fatigueLevel === 'fresh' ? 'chip-muted' : 'chip-warn';
       const fatigueChipHtml = fatigueT
-        ? `<div class="pulse-chip ${fatigueChipClass} tabular-nums" title="${esc(`Session fatigue: ${fatigueLevel} (${fatigueScore}/100, action=${fatigueT.recommendation || 'continue'})`)}">
-            <span>🩺 ${esc(fatigueLevel)} (${esc(fatigueScore)}/100)</span>
+        ? `<div class="pulse-chip ${fatigueChipClass} tabular-nums" title="${esc(tr('ovFatigueTitle', { level: fatigueLevelLabel, score: fatigueScore, action: fatigueT.recommendation || 'continue' }))}">
+            <span>🩺 ${esc(fatigueLevelLabel)} (${esc(fatigueScore)}/100)</span>
           </div>`
         : '';
       pulseStrip.innerHTML = `
@@ -227,8 +229,8 @@
             <div class="budget-gauge-center tabular-nums">${pct}%</div>
           </div>
           <div class="budget-metrics tabular-nums">
-            <div class="metric-kv"><span>${esc(tr('ovBudgetToday'))}</span><strong>$${todayUsd.toFixed(4)} (${Number(b.todayTokens || 0).toLocaleString()} tok)</strong></div>
-            <div class="metric-kv"><span>${esc(tr('ovBudgetMonth'))}</span><strong>$${monthUsd.toFixed(4)} (${Number(b.monthTokens || 0).toLocaleString()} tok)</strong></div>
+            <div class="metric-kv"><span>${esc(tr('ovBudgetToday'))}</span><strong>$${todayUsd.toFixed(4)} (${(typeof formatNumber === 'function' ? formatNumber(Number(b.todayTokens || 0)) : Number(b.todayTokens || 0).toLocaleString())} ${esc(tr('ovBudgetTokUnit'))})</strong></div>
+            <div class="metric-kv"><span>${esc(tr('ovBudgetMonth'))}</span><strong>$${monthUsd.toFixed(4)} (${(typeof formatNumber === 'function' ? formatNumber(Number(b.monthTokens || 0)) : Number(b.monthTokens || 0).toLocaleString())} ${esc(tr('ovBudgetTokUnit'))})</strong></div>
           </div>
         </div>
         ${topModels.length > 0 ? `
@@ -265,13 +267,13 @@
                   <div class="cron-title-line">
                     <strong>${esc(c.title)}</strong>
                     <code class="cron-expr">${esc(c.cron || '')}</code>
-                    ${c.stateless ? '<span class="mini-badge">stateless</span>' : ''}
+                    ${c.stateless ? `<span class="mini-badge">${esc(tr('ovCronStateless'))}</span>` : ''}
                     ${c.timezone ? `<span class="mini-badge">${esc(c.timezone)}</span>` : ''}
                     ${c.deliver ? `<span class="mini-badge">→ ${esc(c.deliver)}</span>` : ''}
                   </div>
                   <div class="cron-meta-line tabular-nums">
                     <span class="countdown-pill" data-countdown-target="${esc(c.scheduledAt || '')}">${esc(formatCountdown(c.scheduledAt))}</span>
-                    <span class="streak-dots" title="Failure Streak: ${streak}">${dots}</span>
+                    <span class="streak-dots" title="${esc(tr('ovCronFailureStreak', { count: streak }))}">${dots}</span>
                     ${c.error ? `<span class="cron-err-tag" title="${esc(c.error)}">${esc(c.error.slice(0, 48))}</span>` : ''}
                   </div>
                 </div>
@@ -461,7 +463,7 @@
           out.style.display = 'block';
           out.textContent = res.ok
             ? `valid=${data.valid} | riskHints=${(data.riskHints || []).join(', ') || 'none'} | ${JSON.stringify(data.predictedDeltas || {})}`
-            : `Error: ${data.error || res.status}`;
+            : tr('errorDetail', { error: data.error || res.status });
         }
       } finally {
         btn.disabled = false;
@@ -561,10 +563,20 @@
       window.BrainStore.renderSsePill(st.sseStatus);
       if (st.overview) renderOverview(st.overview);
       if (st.rsi) renderRsiConsole(st.rsi);
+      if (window.BrainResourceMonitor && window.BrainResourceMonitor.refreshLabels) {
+        window.BrainResourceMonitor.refreshLabels();
+      }
+      if (window.BrainCompanion && window.BrainCompanion.refreshLabels) {
+        window.BrainCompanion.refreshLabels();
+      }
       if (window.BrainDollView && window.BrainDollView.refreshLabels) {
         window.BrainDollView.refreshLabels();
       }
-      renderInspector();
+      if (window.BrainInspectorView && window.BrainInspectorView.refreshLabels) {
+        window.BrainInspectorView.refreshLabels();
+      } else {
+        renderInspector();
+      }
     },
   };
 
