@@ -304,7 +304,8 @@ export class AgentLoop {
           fatigueMonitor.getSnapshot(),
           proprioceptionMonitor.sample(),
           stats,
-          currentHistory
+          currentHistory,
+          consecutiveXmlFailures > 0 || consecutiveSecurityBreaches > 0
         );
         if (stepMethodology.escalationResult) {
           return stepMethodology.escalationResult;

@@ -71,7 +71,8 @@ export function evaluateStepMethodology(
   fatigue: FatigueSnapshot,
   host: ProprioceptionSnapshot,
   stats: ExecutionStats,
-  history: any[]
+  history: any[],
+  inActiveGuardrailRetry: boolean = false
 ): {
   directive: MethodologyDirectiveDto | null;
   pullDomainLessons: boolean;
@@ -81,7 +82,7 @@ export function evaluateStepMethodology(
     return { directive: null, pullDomainLessons: false };
   }
   const reflex = evaluateClosedLoopReflex(ctx.state, fatigue, host, ctx.rules);
-  if (iteration > 0 && reflex.action === 'escalate') {
+  if (iteration > 0 && reflex.action === 'escalate' && !inActiveGuardrailRetry) {
     ctx.state.phase = 'ESCALATE';
     ctx.state.lastReflexAction = 'escalate';
     const ledgerSnap = factLedger.getSnapshot(session);

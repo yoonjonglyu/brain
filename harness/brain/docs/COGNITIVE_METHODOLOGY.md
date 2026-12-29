@@ -1,9 +1,9 @@
 # Brain Cognitive Methodology & Decision Sequencing Specification
 
-> **문서 버전**: 1.0.0 (Draft / Planned Core Slot — `src/core/methodology/`)
-> **적용 범위**: `harness/brain` Zone A 실행 엔진 (`agent-loop.ts`, `plan-coordinator.ts`, `context-router.ts`, `preturn-router.ts`)
+> **문서 버전**: 2.0.0 (Implemented — `src/core/methodology/` + `src/core/engine/methodology-loop-bridge.ts` + `config/methodology-rules.json`)
+> **적용 범위**: `harness/brain` Zone A 실행 엔진 (`agent-loop.ts`, `methodology-loop-bridge.ts`, `response-dispatcher.ts`) · Zone B 방법론 커널 (`src/core/methodology/*`) · LLM 경계 렌더러 (`protocol/renderers.ts`, `protocol/builder.ts`)
 > **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md) · [`HARNESS.md`](./HARNESS.md)
-> **핵심 목적**: 이미 구축된 Brain의 "하드웨어(도구·가드·기억·통각·고유수용감각)" 위에서 **어떤 상황에 무엇을 먼저 확인하고, 어떤 순서와 검증 기준으로 문제를 풀 것인지**를 결정론적 방법론(Cognitive Kernel)으로 규격화한다.
+> **핵심 목적**: 이미 구축된 Brain의 "하드웨어(도구·가드·기억·통각·고유수용감각)" 위에서 **어떤 상황에 무엇을 먼저 확인하고, 어떤 순서와 검증 기준으로 문제를 풀 것인지**를 동적 Key-Value 데이터 기반 결정론적 방법론(Cognitive Kernel)으로 구현한다.
 
 ---
 
@@ -94,13 +94,14 @@ stateDiagram-v2
     ESCALATE --> [*]
 ```
 
-### 4.1 결정론적 완료 게이트 (`CompletionGate`)
+### 4.1 결정론적 완료 게이트 (`CompletionGate` — `tool_executions.db` + `FactLedger` 재사용)
 
-쓰기/수정 도구(`editor`, `file` 쓰기, `shell` 변이, `git` 커밋 등)가 1회 이상 성공한 턴에서 모델이 최종 응답을 생성하려 할 때, 엔진은 `EvidenceLedger`를 검사합니다.
+중복 `EvidenceLedger` DB를 신설하지 않고, 기존의 **`tool_executions.db`**(`src/infra/tool-execution-journal.ts`)와 **`FactLedger`**(`src/core/context/fact-ledger.ts`)를 1차 진실 원천으로 그대로 재사용합니다. 쓰기/수정 도구(`editor`, `file` 쓰기, `shell` 변이, `git` 커밋 등)가 1회 이상 성공한 턴에서 모델이 최종 응답을 생성하려 할 때, 엔진은 `collectTurnEvidence()`로 현재 턴의 `lastMutationIndex` **이후** 실행된 검증 증거를 검사합니다.
 
-- **통과 조건 A (Verified)**: 해당 아키타입의 검증 증거(테스트 실행, 타입체크, 빌드, 상태 재조회 등)가 `EvidenceLedger`에 `passed`로 기록됨.
-- **통과 조건 B (Honest Unverified)**: 환경 제약(예: 샌드박스 정책, 외부 권한 부재)으로 검증을 실행할 수 없었던 사실이 구조화되어 기록되고, 최종 응답에 미검증 범위와 로컬 검증 명령이 명시됨.
-- **차단 (Gate Reject)**: 위 두 조건 모두 없으면 최종 응답을 보류하고, 1회 검증 단계(`VERIFY`)로 되돌립니다.
+- **통과 조건 A (Verified)**: 변이 이후 실행된 검증 명령(동적 KV `methodology_verification:verify_command` 매칭, `exitCode === 0`) 또는 문서 전용 변경의 readback(`file.read*`, `git.diff*`, `git.status*`)이 기록됨.
+- **통과 조건 B (Honest Unverified)**: 환경/정책 제약(`blocked`/`rejected`)으로 검증을 실행할 수 없었던 사실이 기록되고, 최종 응답이 동적 KV `methodology_verification:honest_unverified` 기준으로 미검증 범위를 정직하게 명시함.
+- **차단 (Gate Reject — 최대 1회)**: 위 두 조건 모두 없으면 최종 응답을 보류하고 `<system_feedback type="methodology_gate">`로 1회 검증 단계(`VERIFY`)로 되돌림. 2회차에도 미검증 상태이면 무한루프를 막고 `[Unverified Changes]` 배지를 부착해 정직하게 통과(`unverified_after_retry`).
+- **무해성 보장**: `direct` 아키타입, 페르소나/대화형 프로필, 무인 Doll, 그리고 변이 0회 턴에는 개입하지 않음(`not_applicable`).
 
 ### 4.2 생체 신호 ↔ 전략 전이 폐루프 (Closed-Loop Reflexes)
 
@@ -118,18 +119,27 @@ stateDiagram-v2
 
 `CORE_RULES.md` **Rule 2(Zone A/B 분리)**, **Rule 3(경계막 무결성)**, **Rule 5(예정 슬롯의 정직한 승격)**에 따라, 이 방법론 로직을 `agent-loop.ts`에 임시 조건문으로 덧대지 않고 독립된 Zone A 모듈과 선언형 규칙 매니페스트로 분리합니다.
 
-### 5.1 파일 배치 (예정 슬롯)
+### 5.1 파일 배치 (구현 완료)
 
 - **선언형 규칙 SSOT**: `harness/brain/config/methodology-rules.json`
-  - 6대 아키타입별 `phaseGraph`, `sourcePriority`, `requiredEvidence`, `pivotThresholds`를 코드와 분리해 관리.
-- **코어 엔진 모듈**: `harness/brain/src/core/methodology/`
-  - `types.ts` — `TaskArchetype`, `MethodologyPhase`, `EvidenceRecord`, `MethodologyState` 순수 DTO (Invariant #6 준수)
-  - `classifier.ts` — 결정론적 1차 아키타입 분류기 (0-LLM, 필요 시 System 1 보조)
-  - `playbooks.ts` — `config/methodology-rules.json` 로더 및 단계별 프롬프트 컨트리뷰터 DTO 생성
-  - `gate.ts` — `CompletionGate` 및 `Fatigue/Proprioception → Pivot/Escalate` 전이 판정기 (순수 함수, Zone B 수준 단위 테스트 가능)
+  - 6대 아키타입별 `priority`, `sourceOrder`, `phases`, `requiresVerification`, `maxGateRejects`, `firstMove`, `dodRule`, `templateArchetypeMap`, `evidence` 변이/문서 readback 맵, `closedLoop` 임계값, 선택형 `signalOverrides` 관리 (하드코딩 키워드/정규식 0건).
+- **동적 Key-Value 시드 및 학습 저장소**: `src/core/seeds/intent-seeds.ts` + `IntentDictionary` (`semantic_dictionary.db`) + `SemanticMatcher`
+  - `methodology_archetype` (`debug`, `implement`, `refactor`, `design`, `investigate`, `direct`) · `methodology_verification` (`verify_command`, `honest_unverified`) 카테고리.
+  - 기본 시드는 `source='seed'`로 동기화되며, 사용자/학습 데이터(`source='user'|'learned'`)는 `learnMethodologySignal()` 및 `matchMethodologyArchetypeAsync()`를 통해 코드 수정 없이 영속 확장됨.
+- **코어 엔진 모듈 (Zone B 순수 DTO/판정기)**: `harness/brain/src/core/methodology/`
+  - `types.ts` — `TaskArchetype`, `MethodologyPhase`, `MethodologyState`, `MethodologyDirectiveDto`, `TurnEvidenceSummary`, `GateDecision`, `ClosedLoopReflexDecision` 순수 DTO (Invariant #6 준수)
+  - `rules-loader.ts` — `config/methodology-rules.json` mtime 캐시 로더, 안전한 기본값, `signalOverrides` KV 동기화
+  - `classifier.ts` — `IntentDictionary` 동적 Key-Value 분류기 (`conversational` L0 패스트 패스 + 우선순위 타이브레이크 + 비동기 `SemanticMatcher` 학습)
+  - `playbooks.ts` — `MethodologyState` 팩토리 및 단계별 델타 `MethodologyDirectiveDto` 생성기 (`direct` 턴 토큰 0)
+  - `gate.ts` — `tool_executions.db` 재사용 `collectTurnEvidence`, `evaluateCompletionGate`, `advanceMethodologyAfterTools`, `evaluateClosedLoopReflex`
+  - `index.ts` — 공개 파사드 re-export
+- **Zone A 얇은 조율 브리지 & LLM 경계**:
+  - `src/core/engine/methodology-loop-bridge.ts` — `agent-loop.ts`를 700줄 미만(`663줄`)으로 유지하며 상태 초기화·반사 전이·`CompletionGate` 회송을 봉인
+  - `src/protocol/renderers.ts` (`renderMethodologyDirectiveXml`) · `src/protocol/builder.ts` (`buildMethodologyGateXml`) — XML 직렬화를 경계면에만 격리 (`<system>` 100% 바이트 불변, Invariant #1)
+  - `src/commands/session.ts` (`/status`) · `src/infra/execution-receipt.ts` & `src/commands/receipt.ts` (`/receipt`) — 런타임 방법론 1줄 요약 노출
 
-### 5.2 3단계 승격 로드맵
+### 5.2 3단계 승격 현황 (전 단계 구현 완료)
 
-1. **Phase 1 — 선언형 규격 & 정보원 우선순위 주입**: `config/methodology-rules.json`, `classifier.ts`, `playbooks.ts`를 구현해 턴 진입 시 아키타입과 L0~L5 정보원 우선순위를 구조화된 컨텍스트 DTO로 주입 (`PromptBook` 경계에서만 직렬화).
-2. **Phase 2 — 결정론적 완료 게이트 (`CompletionGate`)**: 쓰기 도구 호출 후 검증 증거 누락을 감지하는 `gate.ts`를 `agent-loop.ts` 종료 경계에 연결하고, `tests/core/methodology.test.ts`로 상태 전이·게이트 회귀 테스트 고정.
-3. **Phase 3 — 생체 신호 폐루프 통합**: `SessionFatigueMonitor`, `ProprioceptionMonitor`, `domain-library`를 `gate.ts`의 `Pivot`/`Escalate` 전이 입력으로 공식 연결하고, `CORE_ARCHITECTURE.md`의 예정 슬롯을 `구현 완료`로 승격.
+1. **Phase 1 — 동적 KV 시드 · 선언형 규격 · L0~L5 우선순위 주입** (`완료`): `config/methodology-rules.json`, `intent-seeds.ts` KV 카테고리, `classifier.ts`, `playbooks.ts`, `renderMethodologyDirectiveXml()`, `PromptBook` `<user_request><directives>` 주입 완료 (`<system>` 바이트 불변).
+2. **Phase 2 — 결정론적 완료 게이트 (`CompletionGate`)** (`완료`): `tool_executions.db` 기반 `collectTurnEvidence()` 및 `evaluateCompletionGate()`를 `methodology-loop-bridge.ts`로 `agent-loop.ts`에 연결하고 `tests/core/methodology.test.ts`로 회귀 테스트 고정.
+3. **Phase 3 — 생체 신호 폐루프 통합 & 관측성** (`완료`): `SessionFatigueMonitor`(`elevated`/`fatigued`/`critical`), `ProprioceptionMonitor`(`high`/`critical` 병렬 상한 2), `DomainLibrary`(동일 에러 ≥ 2회 시 자동 교훈 pull)를 폐루프 연결하고 `/status` · `/receipt` 노출 및 `CORE_ARCHITECTURE.md` `구현 완료` 승격.

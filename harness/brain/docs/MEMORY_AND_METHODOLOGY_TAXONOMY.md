@@ -1,6 +1,6 @@
 # Brain Memory, State, Cache & Methodology Taxonomy
 
-> **문서 버전**: 1.4.0 (Code-Verified Ground Truth — `harness/brain` `370` pure TS source files [`0` JS shims] · `13` SQLite DBs · `31` tables; `api` [incl. lazy SaaS], `gateway`, `cockpit`, `live-control` extracted to `apps/`)
+> **문서 버전**: 1.5.0 (Code-Verified Ground Truth — `harness/brain` `377` pure TS source files [`0` JS shims] · `13` SQLite DBs · `31` tables; Tier 2 Diet & Cognitive Methodology Kernel Implemented)
 > **적용 범위**: `harness/brain` 전체 저장소 · 캐시 · 세션 · 기억 · 증빙 · 자아 · 절차 · 방법론 경계
 > **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md) · [`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md) · [`STATE.md`](./STATE.md) · [`GUARDS.md`](./GUARDS.md)
 > **목적**: 흔히 "기억" 또는 "방법론"으로 뭉뚱그려 부르는 **세션 · 캐시 · 히스토리 · 도메인 · 돌(Doll) · 일대기 · 메모리 · 스킬 · 플러그인 · MCP · 증빙 · 거버넌스**를 실제 코드·DB·프롬프트 경계 기준으로 정밀 분해하고, 다이어트 판정(Keep / Merge / Externalize / Retire)과 `src/core/methodology/` 설계의 단일 기준선(SSOT)을 제공한다.
@@ -27,7 +27,6 @@ flowchart TD
     subgraph P1["Plane 1: Ephemeral Turn and Cache (TTL / Volatile)"]
         direction LR
         C_API["apiResponseCache (TtlLruCache)"]
-        C_OLD["CacheManager (deprecated knowledge_cache)"]
         C_CTX["ContextManager (context.layer)"]
         C_PFX["LLM Prefix Cache (byte-stable system)"]
         C_SUB["Subsystem TTL Caches (disk/RAM)"]
@@ -76,7 +75,7 @@ flowchart TD
         T_MC["MCP (mcp.json, McpClientManager)"]
         T_SD["semantic_dictionary.db (routing lookup)"]
         T_AG["AGENTS.md / BRAIN.md (untrusted repo context)"]
-        T_MT["Planned: src/core/methodology/ (L0-L5 + Gate)"]
+        T_MT["src/core/methodology/ (L0-L5 + CompletionGate)"]
     end
 
     P1 --> P2
@@ -91,7 +90,7 @@ flowchart TD
 
 ## 2. 전수 해부표 (코드 · DB · 생명주기 · 프롬프트 슬롯 1:1 명세)
 
-> 전체 실측 기준: `harness/brain/src/` **370개 순수 TS 파일**(JS shim `0`개) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (HTTP/REST API + `tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 통합 조합형 `apps/api/`로, 24/7 메신저·IPC 게이트웨이는 `apps/gateway/`로, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료 — `harness/brain` 내 HTTP·메신저 서버 코드 0개).
+> 전체 실측 기준: `harness/brain/src/` **377개 순수 TS 파일**(JS shim `0`개) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (HTTP/REST API + `tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 통합 조합형 `apps/api/`로, 24/7 메신저·IPC 게이트웨이는 `apps/gateway/`로, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료 — `harness/brain` 내 HTTP·메신저 서버 코드 0개).
 
 ### 2.1 세션 & 작업 상태 / 복구 (Plane 2)
 
@@ -109,7 +108,7 @@ flowchart TD
 
 | 캐시 종류 | 실제 경로 | 매체 · 키 | 만료(TTL) / 무효화 | 현재 역할 및 상태 |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. `CacheManager` (작업 메모리)** | `src/infra/cache/index.ts` | `session.context.cache` (`taskGoal`, `discoveredAssets`, `processedAssets`, `findings`) | `/clear` 또는 새 작업 시 초기화 | **`@deprecated`** — `context.layer`와 `FactLedger`로 대체 중이나 `<knowledge_cache>` XML 직렬화 및 `session.context.cache` 호환 잔존 |
+| **1. `CacheManager` (구 작업 메모리)** | *(제거 완료 — `TtlLruCache`만 `src/infra/cache/index.ts`에 잔존)* | *(폐기됨)* | 세션 정규화 시 구 필드 안전 폐기 | **Retired** — `context.layer`와 `FactLedger`로 완전 통합 완료 |
 | **2. `TtlLruCache` / `apiResponseCache`** | `src/infra/cache/lru-cache.ts` | 인메모리 LRU (`buildApiCacheKey`) | 설정된 TTL + 최대 항목 LRU 제거 | OpenAI 호환 API/반복 요청 응답 캐시 (정식 런타임 캐시) |
 | **3. LLM Prefix Cache 정렬** | `src/prompts/index.ts` | 공급자 서버 측 (`cachedTokens`) | `<system>` 바이트 불변 유지 (Invariant #1) | 정적 `<system>`과 동적 `<user_request>` 분리로 캐시 적중률 극대화 (`agent-loop.ts` `lastTurnMeter` 계측) |
 | **4. 서브시스템 TTL 캐시** | `src/core/skills/skill-loader.ts`, `src/infra/telemetry/host-resources.ts`, `src/models/metadata-enricher.ts` | 메모리/디스크 캐시 | 스킬 `1.5s`, 호스트 자원 `3s/10s`, 원격 카탈로그 `6h` | 반복 디스크·네트워크 I/O 억제 |
@@ -153,7 +152,7 @@ flowchart TD
 | **MCP** | `src/plugins/mcp/mcp-client.ts`, `src/plugins/mcp/mcp-transport.ts` | `mcp.json` (외부 `stdio`/`HTTP` 서버) | **외부 원격 프로토콜**: 별도 프로세스/서비스의 도구·리소스를 표준 프로토콜로 연결 | 등록된 도구만 `kernelToolRegistry` 경유 노출 |
 | **`IntentDictionary`** | `src/core/intent/intent-dictionary.ts`, `src/core/intent/semantic-matcher.ts` | `semantic_dictionary.db` (`semantic_dictionary`) | **라우팅 색인**: 자연어 키워드 → 스킬/도메인/의도 고속 매핑 | 미주입 (`ContextRouter` 내부 판정) |
 | **`AGENTS.md` / `BRAIN.md`** | `src/core/context/portable-context.ts`, `src/protocol/renderers.ts` | 저장소 루트 Markdown | **이식 가능한 저장소 컨텍스트**: 타 에이전트와 공유하는 규칙 (신뢰되지 않은 데이터로 취급) | `<user_request><repo_context>` (Tier > 0, `iteration == 0`, `<system>` 금지) |
-| **인지 방법론 커널 *(예정)*** | *(미구현 — `src/core/methodology/` + `config/methodology-rules.json`)* | 순수 DTO 상태 머신 + JSON 규칙 | **사고 순서 & 완료 검증**: L0~L5 우선순위, 6대 아키타입 플레이북, `CompletionGate`, 통각/고유수용감각 폐루프 Pivot | `<user_request><directives>` 예정 |
+| **인지 방법론 커널** | `src/core/methodology/` + `src/core/engine/methodology-loop-bridge.ts` + `config/methodology-rules.json` | 순수 DTO 상태 머신 + JSON 규칙 + `IntentDictionary` 동적 KV | **사고 순서 & 완료 검증**: L0~L5 우선순위, 6대 아키타입 플레이북, `tool_executions.db` 기반 `CompletionGate`, 통각/고유수용감각 폐루프 Pivot | `<user_request><directives><methodology>` |
 
 ### 2.7 주변부 운영 저장소 (코어 기억·방법론 외곽)
 
@@ -219,7 +218,7 @@ flowchart LR
 | `<user_request>` | `<doll_identity>` | Doll 장착 시에만 (`<= 280` 토큰 목표) | Zero Core Coupling |
 | `<user_request>` | `<repo_context>` (`AGENTS.md` / `BRAIN.md`) | `!isChar && !isUnattendedDoll && tier > 0 && iteration === 0` | 신뢰되지 않은 데이터로만 취급 |
 | `<user_request>` | `<memory_context>` (`<long_term_memory>`, `<current_scene>`, `<profile_context>`) | 정책(`memoryPolicy`) 및 Pull 요청 시 | 페르소나 자동 회상 / 코딩 Pull-First |
-| `<user_request>` | `<session_state>` (`<verified_state>`, `<context_layer>`, `<knowledge_cache>`) | 실행 중 세션 상태 요약 | `FactLedger`는 결정론적, `knowledge_cache`는 deprecated |
+| `<user_request>` | `<session_state>` (`<verified_state>`, `<context_layer>`) | 실행 중 세션 상태 요약 | `FactLedger`는 결정론적 (`<knowledge_cache>` 폐기 완료) |
 | `<user_request>` | `<history>`, `<runtime_environment>`, `<user_input>` | 동적 꼬리 영역 (`user_input` CDATA 보호) | L1~L4 압축 시 사용자 입력 보존 (**Invariant #2**) |
 
 ---
@@ -341,10 +340,10 @@ flowchart TD
 | **`agent_identities.db` · `audit.db` · `budget.db`** | SQLite 3 (4테이블) | 없음 (신원 · 감사 · 비용 각 1 SSOT) | **Keep** | 유지 |
 | **`dolls.db`** | SQLite 1 (11테이블) | Zero Core Coupling 충족 | **Keep (Optional)** | 미장착 시 비용 0 계약 유지 |
 | **`TtlLruCache` / Prefix Cache** | `lru-cache.ts` (177줄) | 없음 | **Keep** | 정식 런타임 캐시 SSOT |
-| **`CacheManager` (`<knowledge_cache>`)** | `src/infra/cache/index.ts` (196줄) | Cluster 1 (`context.layer`·`FactLedger` 중복) | **Retire** | 구 테스트 호환 정리 후 제거 여부 |
-| **`src/core/utils/`** | 빈 폴더 (0파일) | 잔재 | **Retire** | 즉시 삭제 가능 |
-| **`/ingest` (`src/commands/ingest.ts`)** | 89줄 (모듈 `inbox-ingestor.ts` 유지) | Cluster 3 (`/memory`와 진입점 분산) | **Merge** | `/memory ingest`로 통합할지 유지할지 |
-| **`chronicle.db` (`/chronicle`)** | 3파일 · 421줄 · SQLite 1 (2테이블) | Cluster 2 (`/receipt`·`audit`·`doll_journal`과 중복) | **Merge / Retire** | 유지할지 `/memory chronicle` 통합 또는 폐기할지 |
+| **`CacheManager` (`<knowledge_cache>`)** | *(제거 완료)* | Cluster 1 (`context.layer`·`FactLedger` 중복) | **Retired** | 제거 완료 (`TtlLruCache`/`apiResponseCache`만 유지) |
+| **빈 `core/utils` 디렉터리** | *(삭제 완료)* | 잔재 | **Retired** | 삭제 완료 |
+| **`/ingest` (`src/commands/ingest.ts`)** | 얇은 alias (모듈 `inbox-ingestor.ts` 유지) | Cluster 3 (`/memory`와 진입점 분산) | **Merged** | `/memory ingest` 정규 진입점 통합 완료 (구 `/ingest` alias 유지) |
+| **`chronicle.db` (`/chronicle`)** | 3파일 · 421줄 · SQLite 1 (2테이블) | Cluster 2 (`/receipt`·`audit`·`doll_journal`과 중복) | **Merged (B안)** | `/memory chronicle` 통합 및 상시 Turn-0 SQLite 프로브 제거 완료 (구 `/chronicle` alias 유지) |
 | **`apps/api/`** | **통합 조합형 API 분리 완료 · 선택형 SaaS SQLite 3 (4테이블)** | Cluster 5 (코어 순수 런타임 vs HTTP/SaaS) | **Externalized** | `harness/brain`은 `ryuis-brain/runtime` 인프로세스 파사드만 제공하며 HTTP 서버 코드 0개. `saas` DB는 기본 `local` 프리셋에서 열리지 않음 |
 | **`apps/live-control/`** | **독립 앱 분리 완료** | Cluster 5 (실험 프로토타입) | **Externalized** | Gemini Live WebSocket 브릿지 및 Live Studio UI를 별도 앱으로 분리 |
 | **`council/` (`/council`)** | 2파일 · 330줄 | Cluster 5 (용연 협업 허브와 역할 중첩) | **Keep or Retire** | 용연 없이 CLI 단독 멀티 프로필 원탁을 쓸지 |
@@ -353,8 +352,8 @@ flowchart TD
 
 ---
 
-## 6. 다음 실행 순서 권장
+## 6. 구현 완료 현황 및 향후 선택 과제
 
-1. 위 표의 **미결정 4개 항목**(`CacheManager`, `/ingest`, `chronicle`, `council`/`webhooks`/`plugins` — `apps/api`, `apps/gateway`, `apps/live-control`은 독립 앱 분리 완료)에 대해 **Keep / Merge / Externalize / Retire**를 확정한다.
-2. 확정 결과로 **2단계 다이어트**를 수행하고, `COGNITIVE_METHODOLOGY.md`의 `EvidenceLedger` 설계를 `tool_executions.db` + `FactLedger` 재사용 기준으로 동기화한다 (`CORE_ARCHITECTURE.md`의 구 참조 정리는 본 문서와 함께 반영 완료).
-3. 깨끗해진 6대 평면 위에 **`src/core/methodology/` Phase 1~3**(`config/methodology-rules.json`, `classifier.ts`, `playbooks.ts`, `gate.ts`)을 구현하고 `tool_executions.db` + `FactLedger` + 통각 + 고유수용감각을 폐루프로 연결한다.
+1. **Tier 2 다이어트 완료**: `CacheManager` 제거, 빈 `core/utils` 디렉터리 삭제, `/memory ingest` · `/memory chronicle` 통합(B안, 구 명령 alias 유지), `council`/`webhooks`/`plugins` 유지 확정.
+2. **인지 방법론 커널 구현 완료**: `src/core/methodology/` + `src/core/engine/methodology-loop-bridge.ts` + `config/methodology-rules.json` + 동적 KV `IntentDictionary` 시드(`methodology_archetype`, `methodology_verification`) + `tool_executions.db` 재사용 `CompletionGate` + 통각/고유수용감각/도메인 교훈 폐루프 연결 완료.
+3. **향후 선택 과제**: 필요 시 `council`/`webhooks`/번들 `plugins/` 10종 중 미사용 항목 정리, 수면 기억 공고화(`src/modules/consolidation/`), 원격 위임(`guards/delegation-guard.ts`).
