@@ -24,3 +24,4 @@
 - [월드 모델 × System 1 판단 모델(Jev) 연동 설계 플랜](WORLD_MODEL_DECISION_PLAN.md)
 - [google/GNM 연동 기술 검토 (모션 리타게팅 · 표정 사이드카)](GNM_INTEGRATION_REVIEW.md)
 - [용연 모드 플랫폼 설계 초안 (RFC)](YONGYEON_MOD_PLATFORM_RFC.md) — 선언형 모드·게임성·안전한 설치·상업 콘텐츠 모델
+- [용연 모듈화 및 확장 아키텍처 설계서](YONGYEON_MODULARIZATION_PLAN.md) — `http-server.js` · `stage-3d.js` · `app.js` 단계별 분리 계획 및 4대 확장 규약
