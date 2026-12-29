@@ -25,6 +25,8 @@ import pathGuard from '../../guards/path-guard.js';
 import modelManager from '../../models/index.js';
 import { defaultToolPipeline } from '../middleware/index.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
+import toolExecutionJournal from '../../infra/tool-execution-journal.js';
+import auditLogger from '../../infra/audit-logger.js';
 import responseDispatcher from './response-dispatcher.js';
 import { READONLY_PULL_TOOLS } from '../seeds/index.js';
 import {
@@ -196,6 +198,8 @@ export class BrainEngine {
 
     const savedState = session.interrupted;
     const { toolCall, state } = savedState;
+    const toolCallId = toolCall.request_id || savedState.toolCallId || uuidv4();
+    toolCall.request_id = toolCallId;
     restoreInterruptState(session, state);
     const currentHistory = [...(state.currentHistory || [])];
     const stats: ExecutionStats = state.stats || { apiCalls: 0, tokens: 0 };
@@ -208,6 +212,10 @@ export class BrainEngine {
       if (approved) {
         throw new Error('The approved tool may already have executed. Verify the outcome before clearing the recovery marker; automatic retry is blocked.');
       }
+      toolExecutionJournal.markOutcome(toolCallId, {
+        status: 'uncertain',
+        summary: 'Recovery marker cleared without re-executing the approved tool.',
+      });
       clearInterrupt();
       return {
         output: 'Recovery marker cleared without re-executing the approved tool. The prior outcome is unknown; verify the external state before repeating the operation.',
@@ -217,9 +225,19 @@ export class BrainEngine {
 
     if (!approved) {
       clearInterrupt();
+      toolExecutionJournal.markApprovalDecision(toolCallId, false, undefined, feedback || 'User denied execution');
+      auditLogger.log({
+        platform: String((session?.context as any)?.platform || 'cli'),
+        sessionId: session.sessionId,
+        actionType: 'hitl',
+        actionName: `${toolCall.skill}.${toolCall.skillName}`,
+        decision: 'rejected',
+        detail: `toolCallId=${toolCallId} interruptId=${interruptId} feedback=${feedback || 'User denied execution'}`,
+      });
       logger.audit({
         type: 'HITL_REJECTED',
         sessionId: session.sessionId,
+        toolCallId,
         interruptId,
         skill: toolCall.skill,
         skillName: toolCall.skillName,
@@ -233,6 +251,7 @@ export class BrainEngine {
         input: `${toolCall.skill}.${toolCall.skillName}()`,
         output: summary,
         toolMeta: {
+          request_id: toolCallId,
           skill: toolCall.skill,
           skillName: toolCall.skillName,
           status: 'error',
@@ -243,7 +262,7 @@ export class BrainEngine {
       nextInput = {
         kind: 'tool_feedback',
         toolResults: [{
-          request_id: toolCall.request_id || uuidv4(),
+          request_id: toolCallId,
           skill: toolCall.skill,
           skillName: toolCall.skillName,
           success: false,
@@ -255,12 +274,30 @@ export class BrainEngine {
     } else {
       // Claim the persisted interrupt before recording grants or invoking the tool.
       stateManager.claimInterruptForExecution(session, interruptId);
+      const effectiveScope =
+        scope ||
+        (/^(?:always|항상|영구)$/i.test(String(feedback || '').trim())
+          ? 'always'
+          : /^(?:session|세션|이번\s*세션)$/i.test(String(feedback || '').trim())
+            ? 'session'
+            : 'once');
+      toolExecutionJournal.markApprovalDecision(toolCallId, true, effectiveScope, feedback || 'Approved by user');
+      auditLogger.log({
+        platform: String((session?.context as any)?.platform || 'cli'),
+        sessionId: session.sessionId,
+        actionType: 'hitl',
+        actionName: `${toolCall.skill}.${toolCall.skillName}`,
+        decision: 'approved',
+        detail: `toolCallId=${toolCallId} interruptId=${interruptId} scope=${effectiveScope}`,
+      });
       logger.audit({
         type: 'HITL_APPROVED',
         sessionId: session.sessionId,
+        toolCallId,
         interruptId,
         skill: toolCall.skill,
         skillName: toolCall.skillName,
+        scope: effectiveScope,
         feedback: feedback || 'Approved by user',
       });
 
@@ -270,13 +307,14 @@ export class BrainEngine {
       if (onProgress) {
         onProgress({
           type: 'tool_call',
+          toolCallId,
           skill: toolCall.skill,
           skillName: toolCall.skillName,
           args: toolCall.args,
           message: `Executing approved tool: ${toolCall.skill}.${toolCall.skillName}...`,
         });
       }
-      const approvedTc = { ...toolCall, isApproved: true };
+      const approvedTc = { ...toolCall, request_id: toolCallId, isApproved: true };
       const { toolResult } = await this._executeTool(approvedTc, session, state.iteration || 0);
 
       const summary = responseDispatcher.recordToolExecutionEffects(
@@ -289,6 +327,7 @@ export class BrainEngine {
       if (onProgress) {
         onProgress({
           type: 'tool_result',
+          toolCallId,
           skill: toolCall.skill,
           skillName: toolCall.skillName,
           success: toolResult.success,
@@ -303,6 +342,7 @@ export class BrainEngine {
         input: compactArgs ? `${toolCall.skill}.${toolCall.skillName}(${compactArgs})` : `${toolCall.skill}.${toolCall.skillName}()`,
         output: summary,
         toolMeta: {
+          request_id: toolCallId,
           skill: toolCall.skill,
           skillName: toolCall.skillName,
           ...(compactArgs ? { args: compactArgs } : {}),
@@ -403,7 +443,9 @@ export class BrainEngine {
    */
   async _executeTool(toolCall: any, session: Session | null = null, iteration: number = 0): Promise<{ toolResult: any }> {
     const requestId = toolCall.request_id || uuidv4();
+    toolCall.request_id = requestId;
     const startTime = Date.now();
+    const sessionId = session?.sessionId || 'direct';
 
     try {
       let args = toolCall.args;
@@ -450,7 +492,15 @@ export class BrainEngine {
         !isDynamicExtension &&
         !isPullReadAllowed
       ) {
+        const executionMs = Date.now() - startTime;
         logger.warn(`[Engine] Unauthorized skill call blocked for profile: ${toolCall.skill}.${toolCall.skillName}`);
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4 });
+        toolExecutionJournal.markOutcome(requestId, {
+          status: 'blocked',
+          error: `Skill '${toolCall.skill}' is not enabled in the current profile.`,
+          summary: `Authorization Error: Skill '${toolCall.skill}' is not permitted in active profile.`,
+          executionMs,
+        });
         return {
           toolResult: {
             request_id: requestId,
@@ -463,7 +513,7 @@ export class BrainEngine {
             error: `Skill '${toolCall.skill}' is not enabled in the current profile.`,
             hint: `Available skills in the current profile are [${allowedSkills.join(', ')}].`,
             tokens_used: 0,
-            execution_ms: Date.now() - startTime,
+            execution_ms: executionMs,
           },
         };
       }
@@ -472,7 +522,15 @@ export class BrainEngine {
       // Pre-emptively block if any skill's file/path parameter points to OS-protected directories or sensitive areas
       const pathCheck = pathGuard.validateToolArgs(toolCall.skill, toolCall.skillName, args);
       if (!pathCheck.isSafe) {
+        const executionMs = Date.now() - startTime;
         logger.warn(`[Engine] Path security violation blocked: ${pathCheck.reason}`);
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4 });
+        toolExecutionJournal.markOutcome(requestId, {
+          status: 'blocked',
+          error: pathCheck.reason,
+          summary: `Security Violation: Protected path access blocked - '${pathCheck.offendingValue}'.`,
+          executionMs,
+        });
         return {
           toolResult: {
             request_id: requestId,
@@ -485,10 +543,22 @@ export class BrainEngine {
             error: pathCheck.reason,
             hint: 'Access to OS system folders and sensitive credential directories is strictly prohibited by security policy.',
             tokens_used: 0,
-            execution_ms: Date.now() - startTime,
+            execution_ms: executionMs,
           },
         };
       }
+
+      const fnMeta = skillRegistry.getFunctionMetadata(toolCall.skill, toolCall.skillName);
+      toolExecutionJournal.recordAttempt({
+        toolCallId: requestId,
+        sessionId,
+        iteration,
+        skill: toolCall.skill,
+        skillName: toolCall.skillName,
+        args,
+        riskTier: fnMeta ? (fnMeta.riskTier ?? 1) : 1,
+      });
+      toolExecutionJournal.markExecuting(requestId);
 
       let result: any;
       const activeSignal: AbortSignal | undefined = getActiveAbortSignal(session);
@@ -565,9 +635,22 @@ export class BrainEngine {
         },
         initialToolResult
       );
+      toolExecutionJournal.markOutcome(requestId, {
+        status: finalToolResult.success ? 'succeeded' : 'failed',
+        summary: finalToolResult.summary,
+        error: finalToolResult.error,
+        executionMs,
+      });
 
       return { toolResult: finalToolResult };
     } catch (err: any) {
+      const executionMs = Date.now() - startTime;
+      toolExecutionJournal.markOutcome(requestId, {
+        status: 'failed',
+        summary: `Tool failed: ${err.message}`,
+        error: err.message,
+        executionMs,
+      });
       return {
         toolResult: {
           request_id: requestId,
@@ -580,7 +663,7 @@ export class BrainEngine {
           error: err.message,
           hint: 'An exception occurred during tool execution. Verify parameter types and file paths.',
           tokens_used: 0,
-          execution_ms: Date.now() - startTime,
+          execution_ms: executionMs,
         },
       };
     }

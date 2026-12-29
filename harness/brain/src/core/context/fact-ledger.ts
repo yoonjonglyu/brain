@@ -25,6 +25,7 @@ export interface RecordToolLedgerOptions {
   success: boolean;
   iteration?: number;
   mutationHint?: 'upsert' | 'remove' | 'read';
+  requestId?: string;
 }
 
 function tryParseJsonPayload(raw?: string): any | null {
@@ -219,6 +220,7 @@ export class FactLedgerManager {
       tool: `${opts.skill}.${opts.skillName}`,
       ok: opts.success,
       ...(targetLabel ? { target: targetLabel } : {}),
+      ...(opts.requestId ? { requestId: opts.requestId } : {}),
       summary: rawSummary.slice(0, 110) || (opts.success ? 'OK' : 'FAIL'),
     };
     ledger.recentActions.push(action);

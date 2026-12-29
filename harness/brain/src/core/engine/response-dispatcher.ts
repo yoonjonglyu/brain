@@ -20,6 +20,8 @@ import { desktopObservationEvidence, isDesktopInput, structuredOutcome, type Ada
 import { getOutboundAttachments, getTurnRole, snapshotInterruptState } from '../session/turn-scope.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
 import proprioceptionMonitor from '../../infra/telemetry/index.js';
+import toolExecutionJournal from '../../infra/tool-execution-journal.js';
+import auditLogger from '../../infra/audit-logger.js';
 import {
   canRunReadOnlyInParallel,
   computeDesktopInputSignature,
@@ -66,8 +68,21 @@ export class ResponseDispatcher {
     const maxParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
     const toolCalls = rawToolCalls.slice(0, maxParallel); // Max N concurrent parallel calls
 
+    // 0. Assign canonical unique toolCallId (request_id) per call before any guard, journal, progress, or HITL step.
+    const seenIds = new Set<string>();
+    for (const tc of toolCalls) {
+      const candidate = typeof tc.request_id === 'string' ? tc.request_id.trim() : '';
+      if (!candidate || seenIds.has(candidate) || toolExecutionJournal.getByCallId(candidate)) {
+        tc.request_id = uuidv4();
+      } else {
+        tc.request_id = candidate;
+      }
+      seenIds.add(tc.request_id);
+    }
+
     // 1. Pre-normalize & resolve redirects BEFORE HITL/Hardline evaluation so aliases/redirects are always audited
     for (const tc of toolCalls) {
+      const toolCallId = tc.request_id!;
       let currentCall = { ...tc, args: typeof tc.args === 'object' && tc.args ? { ...tc.args } : {} };
       for (const mw of [redirectMiddleware, normalizeMiddleware]) {
         if (typeof mw.beforeExecute === 'function') {
@@ -88,14 +103,29 @@ export class ResponseDispatcher {
       tc.skill = currentCall.skill;
       tc.skillName = currentCall.skillName;
       tc.args = currentCall.args;
+      tc.request_id = toolCallId;
 
       if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync' && !String(tc.args?.command || '').trim()) {
+        toolExecutionJournal.recordAttempt({
+          toolCallId,
+          sessionId: ctx.session.sessionId,
+          iteration: ctx.iteration,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          riskTier: 4,
+        });
+        toolExecutionJournal.markOutcome(toolCallId, {
+          status: 'blocked',
+          error: 'Missing required argument: command',
+          summary: 'shell.executeCommandAsync rejected due to empty command argument.',
+        });
         return {
           action: 'continue',
           nextInput: {
             kind: 'tool_feedback',
             toolResults: [{
-              request_id: tc.request_id || uuidv4(),
+              request_id: toolCallId,
               skill: tc.skill,
               skillName: tc.skillName,
               success: false,
@@ -114,17 +144,40 @@ export class ResponseDispatcher {
         logger.audit({
           type: 'HITL_HARDLINE_BLOCKED',
           sessionId: ctx.session.sessionId,
+          toolCallId,
           skill: tc.skill,
           skillName: tc.skillName,
           args: tc.args,
           reason: hardline.reason,
+        });
+        toolExecutionJournal.recordAttempt({
+          toolCallId,
+          sessionId: ctx.session.sessionId,
+          iteration: ctx.iteration,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          riskTier: 4,
+        });
+        toolExecutionJournal.markOutcome(toolCallId, {
+          status: 'blocked',
+          error: `Hardline Security Blocklist: ${hardline.reason}`,
+          summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
+        });
+        auditLogger.log({
+          platform: String((ctx.session?.context as any)?.platform || 'cli'),
+          sessionId: ctx.session.sessionId,
+          actionType: 'hitl',
+          actionName: `${tc.skill}.${tc.skillName}`,
+          decision: 'deny',
+          detail: `hardline_blocked toolCallId=${toolCallId} reason=${hardline.reason}`,
         });
         return {
           action: 'continue',
           nextInput: {
             kind: 'tool_feedback',
             toolResults: [{
-              request_id: tc.request_id || uuidv4(),
+              request_id: toolCallId,
               skill: tc.skill,
               skillName: tc.skillName,
               success: false,
@@ -144,16 +197,31 @@ export class ResponseDispatcher {
         logger.audit({
           type: 'DOLL_TOOL_BLOCKED',
           sessionId: ctx.session.sessionId,
+          toolCallId,
           skill: tc.skill,
           skillName: tc.skillName,
           allowedTools: ctx.session.context.dollAllowedTools || [],
+        });
+        toolExecutionJournal.recordAttempt({
+          toolCallId,
+          sessionId: ctx.session.sessionId,
+          iteration: ctx.iteration,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          riskTier: 4,
+        });
+        toolExecutionJournal.markOutcome(toolCallId, {
+          status: 'blocked',
+          error: `Doll Autonomous Sandbox: Tool '${tc.skill}.${tc.skillName}' is not permitted.`,
+          summary: `Blocked by Doll Autonomous Sandbox: ${tc.skill}.${tc.skillName}`,
         });
         return {
           action: 'continue',
           nextInput: {
             kind: 'tool_feedback',
             toolResults: [{
-              request_id: tc.request_id || uuidv4(),
+              request_id: toolCallId,
               skill: tc.skill,
               skillName: tc.skillName,
               success: false,
@@ -183,12 +251,26 @@ export class ResponseDispatcher {
           // Unattended autonomous runs (Doll heartbeat / background cron) must never mutate Tier 3/4 settings.
           const isUnattended = Boolean(ctx.session?.context?.unattendedDoll || ctx.session?.context?.unattended);
           if (isUnattended && riskTier >= 3 && !tc.args?.dryRun) {
+            toolExecutionJournal.recordAttempt({
+              toolCallId,
+              sessionId: ctx.session.sessionId,
+              iteration: ctx.iteration,
+              skill: tc.skill,
+              skillName: tc.skillName,
+              args: tc.args,
+              riskTier,
+            });
+            toolExecutionJournal.markOutcome(toolCallId, {
+              status: 'blocked',
+              error: `Unattended session cannot modify Tier ${riskTier} setting '${settingKey}'.`,
+              summary: `Blocked unattended config mutation: ${settingKey}`,
+            });
             return {
               action: 'continue',
               nextInput: {
                 kind: 'tool_feedback',
                 toolResults: [{
-                  request_id: tc.request_id || uuidv4(),
+                  request_id: toolCallId,
                   skill: tc.skill,
                   skillName: tc.skillName,
                   success: false,
@@ -212,23 +294,48 @@ export class ResponseDispatcher {
         }
       }
 
+      toolExecutionJournal.recordAttempt({
+        toolCallId,
+        sessionId: ctx.session.sessionId,
+        iteration: ctx.iteration,
+        skill: tc.skill,
+        skillName: tc.skillName,
+        args: tc.args,
+        riskTier,
+      });
+
       const activeRole = getTurnRole(ctx.session) as GatewayRole | undefined;
       if (activeRole && !canExecuteTier(activeRole, riskTier)) {
         logger.warn(`[Engine] RBAC blocked ${tc.skill}.${tc.skillName} (tier ${riskTier}) for role '${activeRole}'`);
         logger.audit({
           type: 'RBAC_TOOL_BLOCKED',
           sessionId: ctx.session.sessionId,
+          toolCallId,
           role: activeRole,
           skill: tc.skill,
           skillName: tc.skillName,
           riskTier,
+        });
+        toolExecutionJournal.markOutcome(toolCallId, {
+          status: 'blocked',
+          error: `RBAC denied: role '${activeRole}' cannot execute Tier ${riskTier} tool '${tc.skill}.${tc.skillName}'.`,
+          summary: `Blocked by RBAC (${activeRole}): ${tc.skill}.${tc.skillName}`,
+        });
+        auditLogger.log({
+          platform: String((ctx.session?.context as any)?.platform || 'cli'),
+          role: activeRole,
+          sessionId: ctx.session.sessionId,
+          actionType: 'tool',
+          actionName: `${tc.skill}.${tc.skillName}`,
+          decision: 'deny',
+          detail: `rbac_blocked toolCallId=${toolCallId} tier=${riskTier}`,
         });
         return {
           action: 'continue',
           nextInput: {
             kind: 'tool_feedback',
             toolResults: [{
-              request_id: tc.request_id || uuidv4(),
+              request_id: toolCallId,
               skill: tc.skill,
               skillName: tc.skillName,
               success: false,
@@ -253,6 +360,7 @@ export class ResponseDispatcher {
         const interruptId = uuidv4();
         const interruptPayload = {
           interruptId,
+          toolCallId,
           sessionId: ctx.session.sessionId,
           status: 'interrupted',
           riskTier: 4,
@@ -284,9 +392,20 @@ export class ResponseDispatcher {
           throw new Error(`Cannot persist the approval request; no tool executed: ${saveErr?.message || saveErr}`);
         }
 
+        toolExecutionJournal.markAwaitingApproval(toolCallId, interruptId);
+        auditLogger.log({
+          platform: String((ctx.session?.context as any)?.platform || 'cli'),
+          sessionId: ctx.session.sessionId,
+          actionType: 'hitl',
+          actionName: `${tc.skill}.${tc.skillName}`,
+          decision: 'deny',
+          detail: `awaiting_approval toolCallId=${toolCallId} interruptId=${interruptId}`,
+        });
+
         logger.audit({
           type: 'HITL_INTERRUPT_REQUIRED',
           sessionId: ctx.session.sessionId,
+          toolCallId,
           interruptId,
           skill: tc.skill,
           skillName: tc.skillName,
@@ -297,6 +416,7 @@ export class ResponseDispatcher {
         if (ctx.onProgress) {
           ctx.onProgress({
             type: 'interrupt',
+            toolCallId,
             skill: tc.skill,
             skillName: tc.skillName,
             message: `Paused for approval (${tc.skill}.${tc.skillName})`,
@@ -331,6 +451,7 @@ export class ResponseDispatcher {
       if (ctx.onProgress) {
         ctx.onProgress({
           type: 'tool_call',
+          toolCallId: tc.request_id,
           skill: tc.skill,
           skillName: tc.skillName,
           args: tc.args,
@@ -348,6 +469,9 @@ export class ResponseDispatcher {
       for (const tc of toolCalls) {
         const isDesktopGui = isDesktopGuiTool(tc);
         if (blockedDesktopReason && isDesktopGui) {
+          const skipErr = `Skipped because preceding desktop action was blocked: ${blockedDesktopReason}`;
+          const skipSum = `Skipped ${tc.skill}.${tc.skillName} after desktop guardrail halt.`;
+          toolExecutionJournal.markOutcome(tc.request_id!, { status: 'skipped', error: skipErr, summary: skipSum });
           executed.push({
             tc,
             toolResult: {
@@ -357,14 +481,17 @@ export class ResponseDispatcher {
               success: false,
               blocked: true,
               skipped: true,
-              error: `Skipped because preceding desktop action was blocked: ${blockedDesktopReason}`,
-              summary: `Skipped ${tc.skill}.${tc.skillName} after desktop guardrail halt.`,
+              error: skipErr,
+              summary: skipSum,
             },
           });
           continue;
         }
         const inputSignature = computeDesktopInputSignature(tc);
         if (inputSignature && (ctx.toolGuardrailTracker.pendingDesktopObservation || ctx.toolGuardrailTracker.lastDesktopMutationSignature === inputSignature)) {
+          const skipErr = 'Desktop input not dispatched: inspect the current state before repeating an input or acting on an uncertain prior outcome.';
+          const skipSum = 'Fresh desktop observation required.';
+          toolExecutionJournal.markOutcome(tc.request_id!, { status: 'skipped', error: skipErr, summary: skipSum });
           executed.push({
             tc,
             toolResult: {
@@ -375,13 +502,16 @@ export class ResponseDispatcher {
               skipped: true,
               doNotRetry: true,
               requiresObservation: true,
-              error: 'Desktop input not dispatched: inspect the current state before repeating an input or acting on an uncertain prior outcome.',
-              summary: 'Fresh desktop observation required.',
+              error: skipErr,
+              summary: skipSum,
             },
           });
           continue;
         }
         if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
+          const skipErr = 'Skipped because execution was aborted by kill-switch.';
+          const skipSum = `Skipped ${tc.skill}.${tc.skillName} (session aborted).`;
+          toolExecutionJournal.markOutcome(tc.request_id!, { status: 'skipped', error: skipErr, summary: skipSum });
           executed.push({
             tc,
             toolResult: {
@@ -390,8 +520,8 @@ export class ResponseDispatcher {
               skillName: tc.skillName,
               success: false,
               skipped: true,
-              error: 'Skipped because execution was aborted by kill-switch.',
-              summary: `Skipped ${tc.skill}.${tc.skillName} (session aborted).`,
+              error: skipErr,
+              summary: skipSum,
             },
           });
           break;
@@ -417,6 +547,9 @@ export class ResponseDispatcher {
       const maxParallel = proprioceptionMonitor.sample().recommendedParallelism;
       executed = await runWithConcurrencyLimit(toolCalls, maxParallel, async (tc) => {
         if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
+          const skipErr = 'Skipped because execution was aborted by kill-switch.';
+          const skipSum = `Skipped ${tc.skill}.${tc.skillName} (session aborted).`;
+          toolExecutionJournal.markOutcome(tc.request_id!, { status: 'skipped', error: skipErr, summary: skipSum });
           return {
             tc,
             toolResult: {
@@ -425,8 +558,8 @@ export class ResponseDispatcher {
               skillName: tc.skillName,
               success: false,
               skipped: true,
-              error: 'Skipped because execution was aborted by kill-switch.',
-              summary: `Skipped ${tc.skill}.${tc.skillName} (session aborted).`,
+              error: skipErr,
+              summary: skipSum,
             },
           };
         }
@@ -498,6 +631,7 @@ export class ResponseDispatcher {
       if (ctx.onProgress) {
         ctx.onProgress({
           type: 'tool_result',
+          toolCallId: tc.request_id,
           skill: tc.skill,
           skillName: tc.skillName,
           success: toolResult.success,
@@ -513,6 +647,7 @@ export class ResponseDispatcher {
         input: compactArgs ? `${tc.skill}.${tc.skillName}(${compactArgs})` : `${tc.skill}.${tc.skillName}()`,
         output: summary,
         toolMeta: {
+          request_id: tc.request_id,
           skill: tc.skill,
           skillName: tc.skillName,
           ...(compactArgs ? { args: compactArgs } : {}),
@@ -701,6 +836,7 @@ export class ResponseDispatcher {
         success: Boolean(toolResult.success),
         iteration,
         mutationHint: (fnMeta as any)?.ledger?.mutation,
+        requestId: tc.request_id,
       });
     } catch (ledgerErr: any) {
       logger.debug(`[ResponseDispatcher] FactLedger record skipped: ${ledgerErr?.message || ledgerErr}`);

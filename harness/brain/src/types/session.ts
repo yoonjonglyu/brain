@@ -59,6 +59,7 @@ export interface LedgerAction {
   ok: boolean;
   target?: string;
   summary: string;
+  requestId?: string;
 }
 
 export interface SessionLedger {
