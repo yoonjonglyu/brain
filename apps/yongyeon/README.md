@@ -158,6 +158,7 @@ node apps/yongyeon/src/cli.js mcp-install --client cursor --bot-id hermes --name
 node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --name Hermes --role assistant --scope hideout
 ```
 
+- **실시간 멀티 에이전트 협업 허브 UI (`#collab-hub-panel`)**: `collab-hub.js` · `collab-rooms-view.js` · `collab-dag-view.js`가 공유 회의실(`collab_rooms`, `@mention` · `maxTurns` 턴 제한), 작업 DAG(`collab_tasks`, `dependsOn` · `lockResource` 배타 락 · 승인 게이트), 산출물 BlackBoard(`collab_artifacts`, SHA-256 버전 체인)를 한 패널에서 실시간 동기화합니다.
 - **공유 협업 회의실(`collab_rooms`) & 턴 제한**: **`GET/POST /api/world/rooms`**, **`POST /api/world/rooms/:roomId/messages`**, **`POST /api/world/rooms/:roomId/control`**(`pause` · `resume` · `close`) 및 MCP **`yongyeon_room_say`**로 멀티 에이전트 공유 회의방을 운영합니다. 생성 시 참여 봇들을 해당 구역으로 자동 집결(`courtyard` 경계 보호)하고 `@mention`으로 다음 발언자를 라우팅하며, `maxTurns` 예산 도달 시 자동 종료해 무한 핑퐁을 차단합니다.
 - **공유 산출물 BlackBoard & 작업 DAG(`collab_artifacts` / `collab_tasks`)**: **`GET/POST /api/world/artifacts`**(SHA-256·`parentId` 버전 체인)와 **`GET/POST /api/world/dag/tasks`**, **`POST /api/world/dag/tasks/:taskId/{start,complete,approve,fail,retry}`**로 `dependsOn` 순환 방지(DFS), 리소스 배타 락(`lockResource`, `409`), 리뷰어/승인 게이트(`review` → `approve`), 완료 시 후속 작업 자동 해제·SSE `yongyeon.task_ready` 푸시를 지원합니다.
 
@@ -214,7 +215,9 @@ node apps/yongyeon/src/cli.js mod remove ryuislabs.moon-garden
   - **🎣 청옥 연못 협동 낚시 (`jade_fishing`)**: 줄 장력 조절(당기기/호흡 고르기)과 파트너 청옥 뜰채 협동으로 6종 성역 어종 도감 수집.
 - **3D 신사 환경 & 모드 연동 (`stage-3d.js`)**: 연못 클릭/상호작용 수면 파문, `adjacent` 관계 기반 연못↔구역 및 구역↔구역 징검다리 자동 연결, `ambient.palette` 6종 테마 환경, 10종 소품 실루엣·상태 애니메이션(`lantern`, `astrolabe`, `telescope`, `tea_table`, `wind_chime`, `incense`, `lectern`, `stele`, `seal_chest`, `collectible`), NPC 정령/학자 인형, 1인칭 워크 모드 `[E]` 모드 근접 상호작용(`collect` 수집 동선 포함), 커스텀 `.glb` 프롭 및 `avatar.preset` 착용/복귀(`/api/mods/runtime/avatar`, 선택적 `archetype` 지정 시 Aria 대신 해당 AI 에이전트 슬롯 자동 교체), 원클릭 3D 분위기 순환(`🌤️` 낮 · 황혼 · 달밤 · 안개비)을 지원합니다.
 
-## 테스트
+## 모듈화 지표 & 테스트
+
+- `apps/yongyeon/src/` 기준 **129개 JS 모듈**, 파일 사이클 **0건**, 상호 의존 **0쌍**, **105/105 테스트 통과**.
 
 ```bash
 npm run test:yongyeon

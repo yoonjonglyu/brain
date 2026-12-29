@@ -31,10 +31,10 @@
 
 | 핵심 축 | Brain의 설계 방식 |
 | :--- | :--- |
-| **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(적응형 3단계 컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드 및 `manual` / `auto` / `turbo` HITL 승인 모드), **통각**(멀티턴 피로 누적계), **고유수용감각**(CPU/RAM/WAL/모델 지연 실시간 계측). |
-| **Two-Zone 복잡성 경계 & Invariant #6** | 복잡한 조율을 맡는 **Zone A**(명시적 상태 머신 · 순수 DTO)와 극단적으로 단순한 **Zone B**(상위 문맥 무지 · 원자적 도구)를 칼같이 가릅니다. 내부 계통은 순수 타입 객체만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 CI(`tests/core/invariants.test.ts`)로 강제합니다. |
-| **로컬 주권 & 프로바이더 독립성** | 모든 상태는 사용자 기기의 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머물며 기존 사용자 데이터는 이동하지 않습니다. 클라우드 프로바이더·원격 MCP·메신저 연동은 사용자가 직접 설정하고 사용할 때만 외부로 전송됩니다. 로컬 **Ollama**와 클라우드 모델(Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM), 로컬 오픈소스 STT(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`, `BRAIN_STT_CMD` 및 클라우드 폴백), MCP(도구·리소스·프롬프트)와 플러그인 SDK·공식 번들 플러그인 10종(`yongyeon-bridge` 포함)을 지원합니다. |
-| **선택적 자아 & 용연(龍淵) 3D 성역** | 터미널과 웹 콕핏(`brain serve 3199`)에 더해, 단일 하네스 자율 정체성(**Aria · 청룡**)과 1인칭 동양 수묵 3D 성역 **[용연(龍淵) / Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)**(`brain yongyeon`)을 선택적으로 결합할 수 있습니다. |
+| **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(적응형 3단계 컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드 및 `manual` / `auto` / `turbo` HITL 승인 모드), **통각**(멀티턴 피로 누적계), **고유수용감각**(실시간 CPU%·RAM·Disk·GPU·WAL·지연 계측 및 압박 반사). |
+| **Two-Zone 복잡성 경계 & 순수 DAG** | 복잡한 조율을 맡는 **Zone A**(명시적 상태 머신 · 순수 DTO)와 극단적으로 단순한 **Zone B**(상위 문맥 무지 · 원자적 도구)를 칼같이 가릅니다. `harness/brain/src/` **431개 파일** 기준 **1,000줄 초과 0개 · 700줄 초과 21개 · 파일 사이클 0건 · 정적/동적 상호 의존 0쌍 · Zone B 위반 0건**을 달성했고 Invariant #6을 CI(`tests/core/invariants.test.ts`)로 강제합니다. |
+| **로컬 주권 & 프로바이더 독립성** | 모든 상태는 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머뭅니다. API 키 없는 로컬 **Ollama**를 포함한 **14개 내장 프로바이더**(Gemini/Gemma 4, OpenRouter, OpenAI, NVIDIA NIM, Anthropic, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity), 벤더 카탈로그 동기화·메타데이터 보강·레이트리밋 학습, 전 채널 통합 음성(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` STT · 공통 `voice.tts.*` / `voice.channels.*` 정책), 모듈형 호스트 자원 모니터링(`/v1/dashboard/resources`, `/v1/desktop/resources`, `/desktop resources`, `/desktop help`), MCP 및 공식 번들 플러그인 10종을 지원합니다. |
+| **선택적 자아 & 용연(龍淵) 협업 허브** | 터미널과 웹 콕핏(`brain serve 3199`)에 더해, 단일 하네스 자율 정체성(**Aria · 청룡**)과 3D 수묵 신사 **[용연(龍淵) / Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)**(`brain yongyeon`, **129 JS 모듈 · 0 사이클 · 105/105 테스트**)를 결합해 실시간 협업 허브(회의실·작업 DAG·SHA-256 산출물 BlackBoard), 14도구 MCP, 다구역 선언형 모드(`moon-garden` v0.2.0 · `jade-academy` v1.1.0 · `ai-companions`)를 제공합니다. |
 
 ## 한눈에 보는 생체 모사 아키텍처
 
