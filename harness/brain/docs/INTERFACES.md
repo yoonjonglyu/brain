@@ -71,7 +71,7 @@ Tier 4 고위험 도구 실행 감지 시 콘솔에 HITL 승인 배너와 대기
 - `/tasks`: 24시간 비서 워커 가동 상태 및 태스크 큐 현황 조회.
 - `/task <제목> | <내용>`: 백그라운드 태스크 수동 등록.
 - `/briefing`: 최근 비서 업무 완료 브리핑 목록 조회.
-- `/harness2 [status|domains|guidance|reflect]`: Google Research Harness² 8대 컴포넌트 및 도메인 라이브러리 조회.
+- `/memory [atoms|policy|timeline|probe|snapshot|domains|guidance|reflect]`: LTM, `MemoryAtoms`, `memoryPolicy`, 크로스 채널 타임라인, 백업 및 `DomainLibrary` 도메인 교훈 조회·기록.
 - `/profile [list|<id>]`: 에이전트 프로파일 전환.
 - `/model [list|help|sync|endpoint|<id>]`: 활성 LLM 모델 조회·변경, 실시간 벤더 카탈로그 동기화 및 엔드포인트 관리.
 - `/status`: 현재 세션, 메모리, 토큰 상태, **실시간 토큰 미터(`Token Meter:`)**, 통각 피로 및 호스트 자원 요약 출력.
@@ -104,7 +104,7 @@ Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Ap
 │   └── <ResetButton>
 ├── <MainChatWorkspace>
 │   ├── <WelcomeCard>
-│   │   └── <QuickTags> (/goal 3D 블렌더 착수, /skills, /tasks, /harness2)
+│   │   └── <QuickTags> (/goal 3D 블렌더 착수, /skills, /tasks, /memory domains)
 │   └── <MessageStream>
 │       ├── <UserBubble>
 │       └── <AgentBubble>

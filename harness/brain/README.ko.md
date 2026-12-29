@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-123_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-122_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -113,10 +113,10 @@ brain yongyeon
 | **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
 | **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 모델 용량별 병렬 읽기 관찰 유지(`keepRecent`), 포커스·앵커 보존 `/compact` 및 사용자 입력을 끝까지 보존하는 L1~L4 컴팩션. |
 | **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(실시간 태그 검증)** 라우팅과 프로토콜 기반 실시간 벤더 카탈로그 동기화(`/model sync`), 동적 동일 벤더 폴백, 30분 영구 오류 격리, 서킷 브레이커, TPM 페이서 지원. |
-| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
+| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `budget.db`, `audit.db`, `tool_executions.db`, `agent_identities.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
 | **스마트 HITL · Hardline Blocklist · 보안 가드** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, 웹/CLI `[1회 / 세션 / 항상 / 거절]` 및 메신저 `[Once / Session / Reject]` 3버튼 승인 범위, 절대 우회 불가 **Hardline Blocklist**, **SSRF Guard**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
 | **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
-| **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 및 원클릭 `/recipe` 자동화 템플릿 지원. [MCP 운영 가이드](docs/MCP.md) |
+| **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 지원. [MCP 운영 가이드](docs/MCP.md) |
 | **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 통합 인증(`BRAIN_SERVER_TOKEN` / `bk_live_...`) 및 테넌트 소유권(IDOR) 격리, 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
 | **안전 폐루프 자가개선 (RSI-1~4)** | 4계층 TCB 불변/가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 패치 제안(`/rsi`), HITL `GatewayWatchdog` 자동 롤백, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` 오버레이 분리 및 `RsiUpdateReconciler`. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐(`tasks.db`), 기본 `run_once` 미실행 보완 및 절전 복귀 복구, 반복 크론 기본 Stateless 실행, `<runtime_environment now="..." tz="..." />` 시각 주입 및 브리핑 자동 생성. |
@@ -343,8 +343,7 @@ brain/
 │   ├── budget.db           # SQLite WAL: 토큰 비용 원장 및 일/월 예산 상한
 │   ├── chronicle.db        # SQLite WAL: 에이전트 일일 저널
 │   ├── dolls/dolls.db      # SQLite WAL: 장착형 Doll 정체성 게놈·신념·상태·스냅샷
-│   ├── domain_library.db   # SQLite WAL: Harness² 도메인 교훈
-│   ├── gates.db            # SQLite WAL: 배포 승인 및 토큰
+│   ├── domain_library.db   # SQLite WAL: 도메인 교훈 및 가이드
 │   ├── harness-integrity.lock.json # 핵심 설정·스킬·로컬 플러그인 SHA-256 무결성 락파일
 │   ├── profiles.db         # SQLite WAL: 프로파일 에피소드 및 친밀도
 │   ├── tasks.db            # SQLite WAL: 24/7 비서 작업 큐
@@ -354,13 +353,13 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 123개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 122개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
 │   ├── agent-tools/        # 스키마 동봉 12대 아토믹 도구 모듈 (self 포함)
 │   ├── cli/                # 대화형 TTY REPL, env-wizard & gateway-wizard
-│   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (/budget, /mcp, /recipe 등)
+│   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (/budget, /mcp, /receipt, /identity 등)
 │   ├── core/               # 코어 서브시스템 (budget, checkpoints, context, engine + fatigue-monitor, memory, sandbox 등)
 │   ├── gateway/            # 멀티 게이트웨이 데몬 (Telegram, Slack, Discord, media, progress)
 │   ├── guards/             # RBAC, Zod 스키마, 경로 가드, 쉘 읽기전용 필터
@@ -430,18 +429,16 @@ brain/
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Tier 4 승인 범위 지정, 그랜트 관리 및 승인 정책 모드 전환 |
 | | `/reject` | `[사유]` | 고위험 작업 거절 및 루프 재개 |
 | | `/yolo` | `[on \| off]` (별칭 `/turbo`) | Turbo 자동 승인 모드 토글 (Hardline Blocklist 강제, 삭제/다운로드 등 치명 작업은 확인 유지) |
-| **메모리 & 지식** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot]` | LTM, 구조화 `MemoryAtom`, `memoryPolicy`, 크로스 채널 타임라인, 선제 알림 점검 및 스냅샷 백업 |
+| **메모리 & 지식** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot \| domains \| guidance \| reflect]` | LTM, 구조화 `MemoryAtom`, `memoryPolicy`, 크로스 채널 타임라인, 선제 알림 점검, 스냅샷 백업 및 `DomainLibrary` 도메인 교훈 |
 | | `/remember` | `<내용>` | 프로젝트 영구 제약조건 또는 사용자 선호도 저장 |
 | | `/forget` | `<아이디>` | 저장된 기억 항목 삭제 |
 | | `/ingest` | `[status \| scan \| <파일\|URL>]` | 파일, URL 또는 `~/.brain/inbox/` 문서를 `MemoryAtom` 및 `DomainLibrary`에 흡수 |
 | | `/chronicle` | `[개수]` | 에이전트 사고 및 의사결정 일일 저널 열람 |
 | **스킬 & 확장** | `/skills` | — | 로드된 아토믹 도구 및 워크플로우 스킬셋 점검 |
 | | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | 표준 MCP 서버(`stdio`/`HTTP`) 연결 및 `kernelToolRegistry` 등록 ([가이드](docs/MCP.md)) |
-| | `/recipe` | `[list \| install <id> [platform] [channelId]]` | 원클릭 실무 자동화 및 웹훅 레시피 설치 |
 | | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | 시스템 로그 및 게이트웨이 RBAC/HITL 감사 로그(`audit.db`) 조회 |
 | | `/skill-install` | `<경로 \| 패키지>` | `SKILL.md` 패키지 동적 설치 및 검증 |
 | | `/skill-uninstall`| `<아이디>` | 설치된 스킬 패키지 안전 제거 |
-| | `/harness2` | `[status \| domains \| guidance \| reflect]` | Harness² PPC 재귀 및 도메인 교훈 라이브러리 질의 |
 
 ---
 
@@ -504,7 +501,7 @@ export BRAIN_LOCALE=ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 별도 데이터 디렉터리를 사용하는 **123개 헤르메틱 격리 테스트 슈트**(P0 동적 식별자·문맥 인식 셸 정책, P1 실행 정체성 및 RedMonk 2027 Stage 2~4 영수증·토큰 미터·이그레스/무결성/샌드박스·Agent Identity 스위트, Dolls 코어·Heartbeat·진화 스위트, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **122개 헤르메틱 격리 테스트 슈트**(P0 동적 식별자·문맥 인식 셸 정책, P1 실행 정체성 및 RedMonk 2027 Stage 2~4 영수증·토큰 미터·이그레스/무결성/샌드박스·Agent Identity 스위트, Dolls 코어·Heartbeat·진화 스위트, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -516,7 +513,7 @@ pnpm run build && pnpm run test:smoke
 # 3. 환경 진단 및 30시나리오 Golden Eval (기준선 회귀 검사 포함)
 pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. 전체 123개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
+# 4. 전체 122개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
 pnpm run test:all
 ```
 

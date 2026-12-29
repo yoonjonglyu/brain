@@ -144,7 +144,7 @@
 
 ### Current release v2.1.1 / 현재 릴리스
 
-- **P0/P1 보안 · 실행 영수증 · Agent Identity · RedMonk 2027 대응**: 동적 식별자 하드닝(`safe-identifiers.ts`), 문맥 인식 셸 정책(`command-prefixes.ts` + `command-classifier.ts`, `ws=` 승인 그랜트, 옵트인 `BRAIN_SANDBOX_SHELL=true`), 아웃바운드 이그레스 가드(`egress-guard.ts`), SHA-256 무결성 락파일(`/doctor --lock-integrity|--verify-integrity`), `tool_executions.db` 통합 실행 영수증(`/receipt`, `GET /v1/dashboard/receipts`) + 실시간 토큰 미터, 스코프 제한 단기 Agent Identity(`/identity`), 판단 중심 이식 스킬 12종 + `AGENTS.md` 와이어 경계 브릿지, **123개** 헤르메틱 테스트 슈트, **30시나리오** `--baseline` Golden Eval.
+- **P0/P1 보안 · 실행 영수증 · Agent Identity · RedMonk 2027 대응**: 동적 식별자 하드닝(`safe-identifiers.ts`), 문맥 인식 셸 정책(`command-prefixes.ts` + `command-classifier.ts`, `ws=` 승인 그랜트, 옵트인 `BRAIN_SANDBOX_SHELL=true`), 아웃바운드 이그레스 가드(`egress-guard.ts`), SHA-256 무결성 락파일(`/doctor --lock-integrity|--verify-integrity`), `tool_executions.db` 통합 실행 영수증(`/receipt`, `GET /v1/dashboard/receipts`) + 실시간 토큰 미터, 스코프 제한 단기 Agent Identity(`/identity`), 판단 중심 이식 스킬 12종 + `AGENTS.md` 와이어 경계 브릿지, 레거시 `/gate`·`/recipe`·`/harness2` 제거(`DomainLibrary`를 `/memory domains|guidance|reflect` · `/v1/memory/domains*`로 이관), **122개** 헤르메틱 테스트 슈트, **30시나리오** `--baseline` Golden Eval.
 - **14개 내장 프로바이더 & 호스트 자원 모니터**: Model Taxonomy v2, 벤더 카탈로그 동기화·보강, 전 채널 통합 음성(`voice.tts.*`/`voice.channels.*`), 모듈형 호스트 자원 계측(`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`, `/desktop resources`).
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
 - [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [공식 번들 플러그인 10종](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).

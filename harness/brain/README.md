@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-123_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-122_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -113,10 +113,10 @@ brain yongyeon
 | **Pluggable Virtual Sandbox Isolation** | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks. |
 | **Model-Aware Elastic Context Engine** | Pull-First skill/knowledge loading, dynamic soft-budget scaling from each model's `contextWindow`/`tpmLimit`, model-aware parallel-read retention (`keepRecent` decay), focus/anchor-preserving `/compact`, and user-input-preserving L1–L4 compaction. |
 | **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (live-verified)** with protocol-driven live vendor catalog sync (`/model sync`), dynamic same-vendor fallback, permanent-error quarantine, TPM pacing, and circuit breakers. |
-| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
+| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `budget.db`, `audit.db`, `tool_executions.db`, `agent_identities.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
 | **Smart HITL, Hardline Blocklist & Security** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice Web/CLI & 3-button Messenger HITL scopes (`Once` / `Session` / `Reject`), unbypassable **Hardline Blocklist**, **SSRF Guard**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
 | **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
-| **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. [MCP operations](docs/MCP.md) |
+| **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry` and HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`). [MCP operations](docs/MCP.md) |
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`BRAIN_SERVER_TOKEN` / `bk_live_...`) with strict tenant IDOR isolation, token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **Safe Closed-Loop RSI (RSI-1~4)** | 4-Tier TCB mutability boundary (`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12th built-in tool `self`, isolated Git worktree patch engine (`/rsi`), HITL `GatewayWatchdog` rollback, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` overlays, and upstream `RsiUpdateReconciler`. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), default `run_once` catch-up + sleep/wake recovery, stateless recurring runs, runtime datetime injection (`<runtime_environment now="..." tz="..." />`), and Markdown briefings. |
@@ -343,8 +343,7 @@ brain/
 │   ├── budget.db           # SQLite WAL: Token cost ledger & daily/monthly caps
 │   ├── chronicle.db        # SQLite WAL: Agent thought & action audit journal
 │   ├── dolls/dolls.db      # SQLite WAL: Mounted Doll identity genome, beliefs, state & snapshots
-│   ├── domain_library.db   # SQLite WAL: Harness² lessons & domain rules
-│   ├── gates.db            # SQLite WAL: CI/CD deployment approvals & tokens
+│   ├── domain_library.db   # SQLite WAL: Domain lessons & empirical guidance
 │   ├── harness-integrity.lock.json # SHA-256 digests of core configs, skills & local plugins
 │   ├── profiles.db         # SQLite WAL: Profile episodes & relational affinity
 │   ├── tasks.db            # SQLite WAL: 24/7 autonomous secretary queue
@@ -354,13 +353,13 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 123 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 122 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
 │   ├── agent-tools/        # 12 Built-in Atomic Tool Modules (incl. self) with Co-located Schemas
 │   ├── cli/                # Interactive TTY REPL, env-wizard & gateway-wizard
-│   ├── commands/           # Modular Domain Command Handlers (/profile, /approve, /yolo, /budget, /mcp, /recipe, etc.)
+│   ├── commands/           # Modular Domain Command Handlers (/profile, /approve, /yolo, /budget, /mcp, /receipt, /identity, etc.)
 │   ├── core/               # Core Subsystems (budget, checkpoints, context, engine + fatigue-monitor, memory, middleware, sandbox, skills)
 │   ├── gateway/            # Multi-channel ingress gateway (Telegram, Slack, Discord, media, progress)
 │   ├── guards/             # RBAC, Hardline Blocklist, Approval Grants, Interceptors, Path/Shell Guard & Zod Schemas
@@ -428,18 +427,16 @@ brain/
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
 | | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
 | | `/yolo` | `[on \| off]` (alias `/turbo`) | Toggle Turbo auto-approval mode (Hardline Blocklist enforced; destructive deletes/downloads still confirmed) |
-| **Memory & Knowledge** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot]` (alias `/memories`) | Inspect LTM, structured `MemoryAtoms`, `memoryPolicy`, cross-channel timeline, proactive check-ins & backups |
+| **Memory & Knowledge** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot \| domains \| guidance \| reflect]` (alias `/memories`) | Inspect LTM, structured `MemoryAtoms`, `memoryPolicy`, cross-channel timeline, proactive check-ins, backups & `DomainLibrary` lessons |
 | | `/remember` | `<text>` | Store permanent project constraint or user preference |
 | | `/forget` | `<id>` | Delete a stored memory record |
 | | `/ingest` | `[status \| scan \| <file\|url>]` | Absorb files, URLs, or `~/.brain/inbox/` into `MemoryAtoms` & `DomainLibrary` |
 | | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
 | **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
 | | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` ([guide](docs/MCP.md)) |
-| | `/recipe` | `[list \| install <id> [platform] [channelId]]` | Install one-click automation workflows & webhook recipes |
 | | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | Inspect system logs and gateway RBAC/HITL audit trail (`audit.db`) |
 | | `/skill-install` | `<path \| package>` | Dynamically install and verify a SKILL.md package |
 | | `/skill-uninstall` | `<id>` | Safely remove an installed skill package |
-| | `/harness2` | `[status \| domains \| guidance \| reflect]` | Query Harness² PPC recursion & domain library lessons |
 
 ---
 
@@ -478,9 +475,9 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `POST /v1/assistant/tasks`: Enqueue a background task.
   - `POST /v1/assistant/tasks/:id/cancel` & `POST /v1/assistant/crons/:id/{trigger,pause,resume}`: Cancel tasks or trigger/pause/resume crons.
   - `GET /v1/assistant/briefings`: Retrieve executive task briefing history.
-  - `GET /v1/harness2/status` / `GET /v1/harness2/domains` / `POST /v1/harness2/reflect`: Harness² domain library.
+  - `GET /v1/memory/domains`, `GET /v1/memory/domains/guidance?domain=...`, `POST /v1/memory/domains/reflect`: Domain knowledge library lessons & reflection.
   - `POST /v1/projects/decompose`: Decompose complex goals into sequenced milestones.
-  - `GET /v1/gateway/status` & `GET /v1/gateway/gates`: Ingress gateway and deployment gates.
+  - `GET /v1/gateway/status`: Ingress gateway runtime, active model, profile, and assistant status.
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 authenticated inbound webhook triggers & management.
   - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: Shadow-Git diff preview & rollback.
   - `GET /v1/budget`: Real-time daily/monthly USD cost ledger summary & limits.
@@ -534,7 +531,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains **123 hermetic test suites** (including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains **122 hermetic test suites** (including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -546,7 +543,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 30-scenario Golden Eval (plus baseline regression check)
 pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. All 123 hermetic integration suites (owned test-sandbox teardown)
+# 4. All 122 hermetic integration suites (owned test-sandbox teardown)
 pnpm run test:all
 ```
 
