@@ -147,19 +147,19 @@ brain yongyeon
 flowchart TD
     User([User / CLI / Web / Telegram / npm]) --> Entry[Main Entrypoint / Ingress Gateway]
 
-    subgraph UI_Layer ["Interface & Command Layer (src/cli, src/commands, src/gateway, src/runtime.ts)"]
+    subgraph UI_Layer ["Interface & Command Layer (src/cli, src/commands, src/runtime.ts)"]
         Entry --> CLI["CLI Interactive Terminal & One-Shot (src/cli/)"]
-        Entry --> GW_Service["Ingress Gateway Daemon (src/gateway/)"]
         CLI --> CmdRegistry["Command Registry & Domain Handlers (src/commands/)"]
-        GW_Service --> CmdRegistry
     end
 
     subgraph Companion_Apps ["Companion Apps (apps/)"]
         ApiApp["Unified Composable API + SaaS (apps/api :3199)"]
+        GwApp["Messenger & IPC Gateway (apps/gateway)"]
         CockpitApp["Web Cockpit SPA (apps/cockpit :3198)"]
         LiveControlApp["apps/live-control (:3200)"]
         CockpitApp -.->|"/v1/* proxy"| ApiApp
         ApiApp -->|"in-process ryuis-brain/runtime"| CmdRegistry
+        GwApp -->|"in-process ryuis-brain/runtime"| CmdRegistry
     end
 
     subgraph Kernel_Layer ["Kernel & Extension Core (src/kernel/, src/plugins/)"]
@@ -518,7 +518,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains **114 core hermetic test suites** (plus **9** `@ryuis-brain/api` suites and **2** `@ryuis-brain/cockpit` suites; including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains **108 core hermetic test suites** (plus **9** `@ryuis-brain/api`, **7** `@ryuis-brain/gateway`, and **2** `@ryuis-brain/cockpit` suites; including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -530,8 +530,8 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 30-scenario Golden Eval (plus baseline regression check)
 pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. All 114 core hermetic integration suites + 9 API suites (owned test-sandbox teardown)
-pnpm run test:all && pnpm run test:api
+# 4. All 108 core hermetic integration suites + 9 API + 7 Gateway suites
+pnpm run test:all && pnpm run test:api && pnpm run test:gateway:app
 ```
 
 ---

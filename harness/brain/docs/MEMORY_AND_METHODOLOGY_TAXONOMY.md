@@ -1,6 +1,6 @@
 # Brain Memory, State, Cache & Methodology Taxonomy
 
-> **문서 버전**: 1.3.0 (Code-Verified Ground Truth — `harness/brain` `381` source files [`380` TS + `1` JS shim] · `13` SQLite DBs · `31` tables; `api` [incl. lazy SaaS], `cockpit`, `live-control` extracted to `apps/`)
+> **문서 버전**: 1.4.0 (Code-Verified Ground Truth — `harness/brain` `370` pure TS source files [`0` JS shims] · `13` SQLite DBs · `31` tables; `api` [incl. lazy SaaS], `gateway`, `cockpit`, `live-control` extracted to `apps/`)
 > **적용 범위**: `harness/brain` 전체 저장소 · 캐시 · 세션 · 기억 · 증빙 · 자아 · 절차 · 방법론 경계
 > **연계 문서**: [`CORE_RULES.md`](./CORE_RULES.md) · [`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md) · [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md) · [`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md) · [`STATE.md`](./STATE.md) · [`GUARDS.md`](./GUARDS.md)
 > **목적**: 흔히 "기억" 또는 "방법론"으로 뭉뚱그려 부르는 **세션 · 캐시 · 히스토리 · 도메인 · 돌(Doll) · 일대기 · 메모리 · 스킬 · 플러그인 · MCP · 증빙 · 거버넌스**를 실제 코드·DB·프롬프트 경계 기준으로 정밀 분해하고, 다이어트 판정(Keep / Merge / Externalize / Retire)과 `src/core/methodology/` 설계의 단일 기준선(SSOT)을 제공한다.
@@ -91,7 +91,7 @@ flowchart TD
 
 ## 2. 전수 해부표 (코드 · DB · 생명주기 · 프롬프트 슬롯 1:1 명세)
 
-> 전체 실측 기준: `harness/brain/src/` **381개 파일**(`380` TS + `1` JS shim) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (HTTP/REST API + `tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 통합 조합형 `apps/api/`로, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료 — `harness/brain` 내 HTTP 서버 코드 0개).
+> 전체 실측 기준: `harness/brain/src/` **370개 순수 TS 파일**(JS shim `0`개) · **13개 SQLite DB** (`doctor.ts`의 `:memory:` `_test` 제외) · **31개 테이블** (HTTP/REST API + `tenants.db`·`agent_jobs.db`·`traces.db` 4테이블은 통합 조합형 `apps/api/`로, 24/7 메신저·IPC 게이트웨이는 `apps/gateway/`로, 웹 콕핏 정적 UI 38에셋은 `apps/cockpit/`으로 분리 완료 — `harness/brain` 내 HTTP·메신저 서버 코드 0개).
 
 ### 2.1 세션 & 작업 상태 / 복구 (Plane 2)
 

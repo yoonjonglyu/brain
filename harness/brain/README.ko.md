@@ -147,19 +147,19 @@ brain yongyeon
 flowchart TD
     User([사용자 / CLI / 웹 / 텔레그램 / npm]) --> Entry[엔트리포인트 / 인그레스 게이트웨이]
 
-    subgraph UI_Layer ["인터페이스 및 커맨드 계층 (src/cli, src/commands, src/gateway, src/runtime.ts)"]
+    subgraph UI_Layer ["인터페이스 및 커맨드 계층 (src/cli, src/commands, src/runtime.ts)"]
         Entry --> CLI["CLI 대화형 터미널 & 단발 실행 (src/cli/)"]
-        Entry --> GW_Service["인그레스 게이트웨이 데몬 (src/gateway/)"]
         CLI --> CmdRegistry["커맨드 레지스트리 & 도메인 핸들러 (src/commands/)"]
-        GW_Service --> CmdRegistry
     end
 
     subgraph Companion_Apps ["분리된 독립 앱 (apps/)"]
         ApiApp["통합 조합형 API + SaaS (apps/api :3199)"]
+        GwApp["메신저 & IPC 게이트웨이 (apps/gateway)"]
         CockpitApp["웹 콕핏 SPA (apps/cockpit :3198)"]
         LiveControlApp["apps/live-control (:3200)"]
         CockpitApp -.->|"/v1/* 프록시"| ApiApp
         ApiApp -->|"인프로세스 ryuis-brain/runtime"| CmdRegistry
+        GwApp -->|"인프로세스 ryuis-brain/runtime"| CmdRegistry
     end
 
     subgraph Kernel_Layer ["커널 및 플러그인 확장 코어 (src/kernel/, src/plugins/)"]
