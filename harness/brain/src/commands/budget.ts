@@ -1,6 +1,7 @@
 // src/commands/budget.ts
 // Token Cost Ledger & Hard Budget Cap Slash Command (/budget, /cost, /usage)
 
+import { t } from '../infra/i18n/index.js';
 import costLedger, { type BudgetAction } from '../core/budget/cost-ledger.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -17,27 +18,27 @@ export const budgetHandler: SlashCommandHandler = {
       const rawVal = (args[2] || '').toLowerCase();
       if (scope !== 'daily' && scope !== 'monthly') {
         return {
-          output: 'Usage: /budget limit <daily|monthly> <usd|off> (e.g., /budget limit daily 2.5)',
+          output: t('cmd.budget.limitUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       if (rawVal === 'off' || rawVal === 'none' || rawVal === '0') {
         costLedger.setLimit(scope, null);
         return {
-          output: `✅ [${scope}] budget cap has been removed.`,
+          output: t('cmd.budget.limitRemoved', { scope }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const num = Number(rawVal);
       if (!Number.isFinite(num) || num <= 0) {
         return {
-          output: `❌ Please enter a valid amount (USD): ${args[2] || ''}`,
+          output: t('cmd.budget.invalidUsd', { val: args[2] || '' }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       costLedger.setLimit(scope, num);
       return {
-        output: `✅ [${scope}] budget cap set to $${num.toFixed(2)}.`,
+        output: t('cmd.budget.limitSet', { scope, usd: num.toFixed(2) }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -46,29 +47,29 @@ export const budgetHandler: SlashCommandHandler = {
       const act = (args[1] || '').toLowerCase() as BudgetAction;
       if (act !== 'warn' && act !== 'downgrade' && act !== 'pause') {
         return {
-          output: 'Usage: /budget action <warn|downgrade|pause>',
+          output: t('cmd.budget.actionUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       costLedger.setAction(act);
       return {
-        output: `✅ Over-budget policy set to '${act}'.`,
+        output: t('cmd.budget.actionSet', { action: act }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     const s = costLedger.getSummary();
-    const dailyCap = s.dailyLimitUsd !== null ? `$${s.dailyLimitUsd.toFixed(2)}` : 'Unlimited';
-    const monthlyCap = s.monthlyLimitUsd !== null ? `$${s.monthlyLimitUsd.toFixed(2)}` : 'Unlimited';
+    const dailyCap = s.dailyLimitUsd !== null ? `$${s.dailyLimitUsd.toFixed(2)}` : t('common.unlimited');
+    const monthlyCap = s.monthlyLimitUsd !== null ? `$${s.monthlyLimitUsd.toFixed(2)}` : t('common.unlimited');
     const lines = [
-      '=== 💰 API Cost Ledger & Budget Guardrails ===',
-      `• Today's Usage   : $${s.todayUsd.toFixed(4)} (${s.todayTokens.toLocaleString()} tokens) / Limit: ${dailyCap}`,
-      `• Monthly Total   : $${s.monthUsd.toFixed(4)} (${s.monthTokens.toLocaleString()} tokens) / Limit: ${monthlyCap}`,
-      `• Exceed Policy   : ${s.action} (warn | downgrade | pause)`,
+      t('cmd.budget.header'),
+      t('cmd.budget.today', { usd: s.todayUsd.toFixed(4), tokens: s.todayTokens.toLocaleString(), cap: dailyCap }),
+      t('cmd.budget.month', { usd: s.monthUsd.toFixed(4), tokens: s.monthTokens.toLocaleString(), cap: monthlyCap }),
+      t('cmd.budget.policy', { action: s.action }),
     ];
 
     if (s.byModel.length > 0) {
-      lines.push('', '📊 Top Models This Month:');
+      lines.push('', t('cmd.budget.topModels'));
       for (const m of s.byModel) {
         lines.push(`  • ${m.modelId}: $${Number(m.costUsd).toFixed(4)} (${m.tokens.toLocaleString()} tokens, ${m.calls} calls)`);
       }
@@ -76,16 +77,16 @@ export const budgetHandler: SlashCommandHandler = {
 
     lines.push(
       '',
-      'Over-budget actions:',
-      '  • warn      : Log warning and continue normally',
-      '  • downgrade : Auto-switch to low-cost/local model when cap is exceeded',
-      '  • pause     : Block further paid LLM calls until next reset or cap raise',
+      t('cmd.budget.actionsHeader'),
+      t('cmd.budget.actWarn'),
+      t('cmd.budget.actDowngrade'),
+      t('cmd.budget.actPause'),
       '',
-      '👉 Examples:',
-      '  • /budget limit daily 2.0        (Daily cap $2)',
-      '  • /budget limit monthly 30.0     (Monthly cap $30)',
-      '  • /budget limit daily off        (Remove daily cap)',
-      '  • /budget action downgrade       (Set exceed policy)'
+      t('cmd.budget.examples'),
+      '  • /budget limit daily 2.0',
+      '  • /budget limit monthly 30.0',
+      '  • /budget limit daily off',
+      '  • /budget action downgrade'
     );
 
     return {

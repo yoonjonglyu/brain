@@ -1,6 +1,7 @@
 // src/commands/sandbox.ts
 // Sandbox Isolation & Cloud MicroVM Management Slash Command: /sandbox
 
+import { t } from '../infra/i18n/index.js';
 import { sandboxManager } from '../core/sandbox/index.js';
 import config from '../infra/config/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -20,36 +21,36 @@ export const sandboxHandler: SlashCommandHandler = {
       const driversInfo = Object.entries(status.drivers || {})
         .map(([name, info]: [string, any]) => {
           const mark = info.available ? '✅' : '⚪';
-          const isActive = name === status.activeDriver ? ' (Active)' : '';
-          return `  ${mark} ${name.padEnd(12)}: Available: ${info.available}${isActive}`;
+          const isActive = name === status.activeDriver ? ` (${t('common.active')})` : '';
+          return t('cmd.sandbox.driverLine', { mark, name: name.padEnd(12), avail: info.available, active: isActive });
         })
         .join('\n');
 
       const cloudConfig = config.get('sandbox.cloud', {}) as any;
-      const cloudEndpoint = cloudConfig.endpoint || process.env.BRAIN_CLOUD_SANDBOX_URL || '(Not set)';
+      const cloudEndpoint = cloudConfig.endpoint || process.env.BRAIN_CLOUD_SANDBOX_URL || t('common.notSet');
       const cloudKeyMasked = cloudConfig.apiKey
         ? cloudConfig.apiKey.substring(0, 4) + '***'
-        : (process.env.BRAIN_CLOUD_SANDBOX_KEY ? '***(env)' : '(Not set)');
+        : (process.env.BRAIN_CLOUD_SANDBOX_KEY ? '***(env)' : t('common.notSet'));
 
       return {
         output:
-          `=== 🛡️ Brain Sandbox Isolation Framework ===\n` +
-          `• Enabled:          ${status.enabled ? 'Yes' : 'No'}\n` +
-          `• Active Driver:    ${status.activeDriver}\n` +
-          `• Fallback to Host: ${status.fallbackToHost ? 'Yes' : 'No'}\n\n` +
-          `[Driver Availability]\n${driversInfo}\n\n` +
-          `[Cloud MicroVM Config]\n` +
-          `• Endpoint: ${cloudEndpoint}\n` +
-          `• API Key:  ${cloudKeyMasked}\n\n` +
-          `[Active Policy]\n` +
-          `• Timeout:     ${status.policy?.timeout_ms ?? 30000}ms\n` +
-          `• Network:     ${status.policy?.allow_network ? 'Allowed' : 'Blocked'}\n` +
-          `• Max Memory:  ${status.policy?.max_memory_mb ?? 512}MB\n\n` +
-          `Usage:\n` +
-          `• Switch driver:   /sandbox driver <host-jail|docker|cloud>\n` +
-          `    (host-jail=local path/process guard, docker=container isolation, cloud=remote MicroVM)\n` +
-          `• Configure cloud: /sandbox cloud <url> [apiKey] [provider: custom|e2b|modal]\n` +
-          `• Test execution:  /sandbox test [command]`,
+          `${t('cmd.sandbox.header')}\n` +
+          `${t('cmd.sandbox.enabled', { val: status.enabled ? t('common.yes') : t('common.no') })}\n` +
+          `${t('cmd.sandbox.driver', { driver: status.activeDriver })}\n` +
+          `${t('cmd.sandbox.fallback', { val: status.fallbackToHost ? t('common.yes') : t('common.no') })}\n\n` +
+          `${t('cmd.sandbox.driversTitle')}\n${driversInfo}\n\n` +
+          `${t('cmd.sandbox.cloudTitle')}\n` +
+          `${t('cmd.sandbox.endpoint', { val: cloudEndpoint })}\n` +
+          `${t('cmd.sandbox.apiKey', { val: cloudKeyMasked })}\n\n` +
+          `${t('cmd.sandbox.policyTitle')}\n` +
+          `${t('cmd.sandbox.timeout', { ms: status.policy?.timeout_ms ?? 30000 })}\n` +
+          `${t('cmd.sandbox.network', { val: status.policy?.allow_network ? t('cmd.sandbox.allowed') : t('cmd.sandbox.blocked') })}\n` +
+          `${t('cmd.sandbox.maxMem', { mb: status.policy?.max_memory_mb ?? 512 })}\n\n` +
+          `${t('cmd.sandbox.usageTitle')}\n` +
+          `${t('cmd.sandbox.usageDriver')}\n` +
+          `${t('cmd.sandbox.usageDriverHint')}\n` +
+          `${t('cmd.sandbox.usageCloud')}\n` +
+          t('cmd.sandbox.usageTest'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -60,14 +61,14 @@ export const sandboxHandler: SlashCommandHandler = {
       const validDrivers: SandboxDriverType[] = ['host-jail', 'docker', 'cloud'];
       if (!targetDriver || !validDrivers.includes(targetDriver)) {
         return {
-          output: `❌ Unsupported driver. Available drivers: [${validDrivers.join(', ')}]`,
+          output: t('cmd.sandbox.badDriver', { drivers: validDrivers.join(', ') }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       sandboxManager.updateConfig({ driver: targetDriver });
       return {
-        output: `✅ Active sandbox driver switched to '${targetDriver}'.`,
+        output: t('cmd.sandbox.driverSwitched', { driver: targetDriver }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -80,7 +81,7 @@ export const sandboxHandler: SlashCommandHandler = {
 
       if (!endpoint) {
         return {
-          output: `Usage: /sandbox cloud <url> [apiKey] [provider: custom|e2b|modal]`,
+          output: t('cmd.sandbox.cloudUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -96,11 +97,11 @@ export const sandboxHandler: SlashCommandHandler = {
 
       return {
         output:
-          `✅ [Cloud MicroVM Configured]\n` +
-          `• Endpoint: ${endpoint}\n` +
-          `• Provider: ${provider}\n` +
-          `• API Key:  ${apiKey ? 'Configured' : 'Not set (public endpoint)'}\n\n` +
-          `💡 Switch driver with '/sandbox driver cloud' to enable remote MicroVM isolated execution.`,
+          `${t('cmd.sandbox.cloudSaved')}\n` +
+          `${t('cmd.sandbox.endpoint', { val: endpoint })}\n` +
+          `${t('cmd.sandbox.provider', { provider })}\n` +
+          `${t('cmd.sandbox.apiKey', { val: apiKey ? t('cmd.sandbox.configured') : t('cmd.sandbox.publicEndpoint') })}\n\n` +
+          t('cmd.sandbox.cloudTip'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -113,27 +114,27 @@ export const sandboxHandler: SlashCommandHandler = {
       const cmdToRun = rawAfterTest || args.slice(1).join(' ').trim() || 'node -e "console.log(\'Sandbox probe OK\')"';
       try {
         const result = await sandboxManager.execute(cmdToRun, { timeoutMs: 10000 });
-        const status = result.success ? '✅ SUCCESS' : '❌ FAILED';
+        const status = result.success ? t('cmd.sandbox.probeOk') : t('cmd.sandbox.probeFail');
         return {
           output:
-            `=== 🧪 Sandbox Execution Probe (${status}) ===\n` +
-            `• Command:     ${cmdToRun}\n` +
-            `• Exit Code:   ${result.exitCode}\n` +
-            `• Duration:    ${result.durationMs}ms\n` +
-            `• Stdout:\n${result.stdout ? result.stdout.trim() : '(empty)'}\n` +
-            `• Stderr:\n${result.stderr ? result.stderr.trim() : '(empty)'}`,
+            `${t('cmd.sandbox.probeHeader', { status })}\n` +
+            `${t('cmd.sandbox.probeCmd', { cmd: cmdToRun })}\n` +
+            `${t('cmd.sandbox.probeExit', { code: result.exitCode })}\n` +
+            `${t('cmd.sandbox.probeDur', { ms: result.durationMs })}\n` +
+            `• Stdout:\n${result.stdout ? result.stdout.trim() : t('common.empty')}\n` +
+            `• Stderr:\n${result.stderr ? result.stderr.trim() : t('common.empty')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
         return {
-          output: `❌ Sandbox execution failed: ${err.message}`,
+          output: t('cmd.sandbox.execFail', { error: err.message }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
     }
 
     return {
-      output: `Usage: /sandbox [status|driver <name>|cloud <url> [key]|test [command]]`,
+      output: t('cmd.sandbox.usage'),
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

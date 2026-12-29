@@ -1,3 +1,4 @@
+import { t } from '../infra/i18n/index.js';
 import { cliLabel, cliMessage } from './locale-messages.js';
 // src/commands/system.ts
 // System & Configuration Slash Commands: /setup, /config, /clear, /help
@@ -29,26 +30,26 @@ export const configHandler: SlashCommandHandler = {
     if (sub === 'list') {
       const masked = config.getAll(true);
       const keysSummary = Object.entries(masked.keys || {})
-        .map(([p, k]) => `  • ${p.padEnd(12)}: ${k ? k : '(Not set)'}`)
+        .map(([p, k]) => `  • ${p.padEnd(12)}: ${k ? k : t('common.notSet')}`)
         .join('\n');
       return {
-        output: `=== Brain System & User Configuration ===\n` +
-          `💡 Type '/setup' for a guided numbered setup menu.\n` +
-          `• Settings Overlay: ${config.getSettingsFilePath()}\n\n` +
-          `[Default Runtime Settings]\n` +
-          `• Default Profile:  ${masked.default?.profile || 'developer'} (${config.getValueSource('default.profile')})\n` +
-          `• Default Model:    ${masked.default?.model || modelManager.defaultModelId} (${config.getValueSource('default.model')})\n` +
-          `• Default Role:     ${masked.default?.role || masked.default?.profile || 'developer'}\n` +
-          `• Default Template: ${masked.default?.template || 'code-edit'} (${config.getValueSource('default.template')})\n` +
-          `• Locale / LogLevel:${masked.system?.locale || 'en'} / ${masked.system?.logLevel || 'info'}\n\n` +
-          `[API Key Status (.env)]\n${keysSummary}\n\n` +
-          `Usage:\n` +
-          `• Schema list:  /config schema [prefix]\n` +
-          `• Get value:    /config get <key>\n` +
-          `• Set (saved):  /config set <key> <value> [--temp] [--dry-run]\n` +
-          `• History:      /config history [limit]\n` +
-          `• Revert:       /config revert [changeId]\n` +
-          `• Set API key:  /key <number|name> <apiKey>`,
+        output: `${t('cmd.config.header')}\n` +
+          `${t('cmd.config.setupTip')}\n` +
+          `${t('cmd.config.overlay', { path: config.getSettingsFilePath() })}\n\n` +
+          `${t('cmd.config.sectionDefaults')}\n` +
+          `${t('cmd.config.profile', { val: masked.default?.profile || 'developer', source: config.getValueSource('default.profile') })}\n` +
+          `${t('cmd.config.model', { val: masked.default?.model || modelManager.defaultModelId, source: config.getValueSource('default.model') })}\n` +
+          `${t('cmd.config.role', { val: masked.default?.role || masked.default?.profile || 'developer' })}\n` +
+          `${t('cmd.config.template', { val: masked.default?.template || 'code-edit', source: config.getValueSource('default.template') })}\n` +
+          `${t('cmd.config.localeLog', { locale: masked.system?.locale || 'en', logLevel: masked.system?.logLevel || 'info' })}\n\n` +
+          `${t('cmd.config.sectionKeys')}\n${keysSummary}\n\n` +
+          `${t('cmd.config.usageHeader')}\n` +
+          `${t('cmd.config.usageSchema')}\n` +
+          `${t('cmd.config.usageGet')}\n` +
+          `${t('cmd.config.usageSet')}\n` +
+          `${t('cmd.config.usageHistory')}\n` +
+          `${t('cmd.config.usageRevert')}\n` +
+          t('cmd.config.usageKey'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -57,13 +58,13 @@ export const configHandler: SlashCommandHandler = {
       const prefix = args[1];
       const schemas = await listSettingSchemas(prefix);
       if (schemas.length === 0) {
-        return { output: `ℹ️ No controllable settings matching '${prefix || ''}'.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.config.schemaEmpty', { prefix: prefix || '' }), stats: { apiCalls: 0, tokens: 0 } };
       }
       const rows = schemas.map(
         (s) => `• \`${s.key}\` = ${JSON.stringify(s.currentValue)} (${s.source}, Tier ${s.riskTier}, ${s.valueType}${s.allowedValues ? ` [${s.allowedValues.join('|')}]` : ''})\n   └ ${s.description}`
       );
       return {
-        output: `=== 🎛️ Controllable Settings (${schemas.length}) ===\n${rows.join('\n')}`,
+        output: `${t('cmd.config.schemaHeader', { count: schemas.length })}\n${rows.join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -72,13 +73,13 @@ export const configHandler: SlashCommandHandler = {
       const limit = Number(args[1]) || 10;
       const items = getSelfConfigHistory(limit);
       if (items.length === 0) {
-        return { output: 'ℹ️ No configuration changes recorded yet.', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.config.historyEmpty'), stats: { apiCalls: 0, tokens: 0 } };
       }
       const rows = items.map(
-        (e) => `• [${e.changeId}]${e.reverted ? ' (reverted)' : ''} ${e.key}: ${JSON.stringify(e.oldValue)} -> ${JSON.stringify(e.newValue)} (${e.persistence}, ${e.timestamp.slice(0, 19)})`
+        (e) => `• [${e.changeId}]${e.reverted ? t('cmd.config.reverted') : ''} ${e.key}: ${JSON.stringify(e.oldValue)} -> ${JSON.stringify(e.newValue)} (${e.persistence}, ${e.timestamp.slice(0, 19)})`
       );
       return {
-        output: `=== 🕘 Config Change History (${items.length}) ===\n${rows.join('\n')}`,
+        output: `${t('cmd.config.historyHeader', { count: items.length })}\n${rows.join('\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -98,11 +99,15 @@ export const configHandler: SlashCommandHandler = {
 
     if (sub === 'get') {
       const key = args[1];
-      if (!key) return { output: 'Usage: /config get <key>', stats: { apiCalls: 0, tokens: 0 } };
+      if (!key) return { output: t('cmd.config.getUsage'), stats: { apiCalls: 0, tokens: 0 } };
       const val = config.get(key);
       const source = config.getValueSource(key);
       return {
-        output: `• [Config] ${key} = ${val !== undefined ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) : '(undefined)'} (source: ${source})`,
+        output: t('cmd.config.getResult', {
+          key,
+          val: val !== undefined ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) : '(undefined)',
+          source,
+        }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -114,7 +119,7 @@ export const configHandler: SlashCommandHandler = {
       const filteredValArgs = args.slice(2).filter((a) => a !== '--temp' && a !== '--dry-run');
       const valRaw = filteredValArgs.join(' ');
       if (!key || filteredValArgs.length === 0) {
-        return { output: 'Usage: /config set <key> <value> [--temp] [--dry-run]', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.config.setUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       let parsed: any = valRaw;
       try { parsed = JSON.parse(valRaw); } catch (_) {}

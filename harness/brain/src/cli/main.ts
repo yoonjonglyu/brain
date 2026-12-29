@@ -1,4 +1,5 @@
-import { resolveSessionLocale } from '../infra/i18n/session-locale.js';
+import { configuredLocale, resolveSessionLocale } from '../infra/i18n/session-locale.js';
+import { t, withLocale } from '../infra/i18n/index.js';
 // src/main.ts
 // Brain Harness CLI — Main Loop
 // runner.run() returns { output, stats } (result nesting removed).
@@ -71,43 +72,45 @@ export const main = async (): Promise<void> => {
 
     // Help flag
     if (subCmd === '-h' || subCmd === '--help' || subCmd === 'help') {
-      console.log(`
-🧠 Brain Agent CLI v${PACKAGE_VERSION} — Autonomous AI Agent Harness
+      withLocale(configuredLocale(), () => {
+        console.log(`
+${t('cli.help.header', { version: PACKAGE_VERSION })}
 
-Usage:
-  brain                        Start interactive REPL session
-  brain "<prompt>"             One-shot autonomous execution
-  brain -p "<prompt>"          Explicit prompt execution
-  brain -C <dir>               Bind specific workspace directory
+${t('cli.help.usage')}
+  brain                        ${t('cli.help.usageRepl')}
+  brain "<prompt>"             ${t('cli.help.usagePrompt')}
+  brain -p "<prompt>"          ${t('cli.help.usageExplicit')}
+  brain -C <dir>               ${t('cli.help.usageWorkspace')}
 
-Management & Services:
-  brain init                   Interactive .env onboarding wizard
-  brain wizard [list|init|gateway] Unified interactive wizard registry
-  brain env [list|set|unset]   View, set, or unset .env environment variables
-  brain setup                  Interactive setup wizard (model/pipeline/keys)
-  brain doctor [--fix|--verify-integrity] System health, integrity & API diagnostics
-  brain update [check|apply|sync] Check for updates, self-update & sync ~/.brain
-  brain backup [create|list|verify] Single .tar.gz backups (.env excluded)
-  brain desktop [status|resources|windows|focus|stop|resume|help] Remote desktop cockpit, host resources & Computer Use
-  brain serve [port]           Start Unified API + Web Cockpit server (default: 3199)
-  brain api [flags]            Start standalone composable API server
-  brain cockpit                Start standalone Web Cockpit UI
-  brain live                   Launch Live Control Studio (Gemini Live)
-  brain yongyeon [cmd]         Launch Yongyeon 3D Sanctuary (default: 3299)
-  brain gateway <cmd>          Control 24/7 gateway daemon (setup|plan|start|stop|restart|status|startup|shutdown)
+${t('cli.help.sectionMgmt')}
+  brain init                   ${t('cli.help.init')}
+  brain wizard [list|init|gateway] ${t('cli.help.wizard')}
+  brain env [list|set|unset]   ${t('cli.help.env')}
+  brain setup                  ${t('cli.help.setup')}
+  brain doctor [--fix|--verify-integrity] ${t('cli.help.doctor')}
+  brain update [check|apply|sync] ${t('cli.help.update')}
+  brain backup [create|list|verify] ${t('cli.help.backup')}
+  brain desktop [status|resources|windows|focus|stop|resume|help] ${t('cli.help.desktop')}
+  brain serve [port]           ${t('cli.help.serve')}
+  brain api [flags]            ${t('cli.help.api')}
+  brain cockpit                ${t('cli.help.cockpit')}
+  brain live                   ${t('cli.help.live')}
+  brain yongyeon [cmd]         ${t('cli.help.yongyeon')}
+  brain gateway <cmd>          ${t('cli.help.gateway')}
 
-Subcommands:
-  brain model [list|add|use|sync|endpoint] Model management, switching, and vendor sync
-  brain profile [list|<name>]  Switch agent profile (developer, architect, chat, etc.)
-  brain status                 Display session, methodology, token, and pipeline status
-  brain receipt [last|session|call] Inspect verifiable execution receipts & retry chains
-  brain identity [list|issue|revoke] Manage scoped agent delegation identities
-  brain mcp [catalog|install|list] Manage MCP servers & presets
-  brain plugin [catalog|install|list] Manage runtime plugins
-  brain tasks                  24/7 background task queue
-  brain cron [list|add|pause]  Scheduled cronjob management
-  brain memory [atoms|policy|timeline|ingest|chronicle|...] Unified memory & KV signals
+${t('cli.help.sectionSub')}
+  brain model [list|add|use|sync|endpoint] ${t('cli.help.model')}
+  brain profile [list|<name>]  ${t('cli.help.profile')}
+  brain status                 ${t('cli.help.status')}
+  brain receipt [last|session|call] ${t('cli.help.receipt')}
+  brain identity [list|issue|revoke] ${t('cli.help.identity')}
+  brain mcp [catalog|install|list] ${t('cli.help.mcp')}
+  brain plugin [catalog|install|list] ${t('cli.help.plugin')}
+  brain tasks                  ${t('cli.help.tasks')}
+  brain cron [list|add|pause]  ${t('cli.help.cron')}
+  brain memory [atoms|policy|timeline|ingest|chronicle|...] ${t('cli.help.memory')}
 `);
+      });
       process.exit(0);
     }
 
@@ -134,19 +137,23 @@ Subcommands:
       const { listWizards, resolveWizardId, runWizard } = await import('../wizards/index.js');
       const target = (args[1] || 'list').toLowerCase();
       if (target === 'list' || target === '--help' || target === '-h') {
-        console.log('\n=== 🧙 Brain Interactive Wizards ===');
-        for (const w of listWizards()) {
-          console.log(`  • [${w.id}] ${w.title}`);
-          console.log(`     ├ ${w.description}`);
-          console.log(`     └ Run: brain wizard ${w.id}  (or: ${w.cliInvocation})`);
-        }
-        console.log('');
+        withLocale(configuredLocale(), () => {
+          console.log(`\n${t('cli.wizard.header')}`);
+          for (const w of listWizards()) {
+            console.log(`  • [${w.id}] ${w.title}`);
+            console.log(`     ├ ${w.description}`);
+            console.log(`     └ ${t('cli.wizard.run')} brain wizard ${w.id}  (${w.cliInvocation})`);
+          }
+          console.log('');
+        });
         process.exit(0);
       }
       const resolved = resolveWizardId(target);
       if (!resolved) {
         const ids = listWizards().map((w) => w.id).join(', ');
-        console.error(`❌ Unknown wizard '${target}'. Available: ${ids}`);
+        withLocale(configuredLocale(), () => {
+          console.error(t('cli.wizard.unknown', { target, ids }));
+        });
         process.exit(1);
       }
       if (resolved === 'gateway') {

@@ -1,17 +1,18 @@
 // src/commands/identity.ts
 // Scoped, short-lived, individually revocable Agent Identity management (/identity)
 
+import { t } from '../infra/i18n/index.js';
 import agentIdentityStore from '../infra/agent-identity.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 function readOpt(tokens: string[], name: string): string | undefined {
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t === `--${name}` && tokens[i + 1] && !tokens[i + 1].startsWith('--')) {
+    const tok = tokens[i];
+    if (tok === `--${name}` && tokens[i + 1] && !tokens[i + 1].startsWith('--')) {
       return tokens[i + 1];
     }
-    if (t.startsWith(`--${name}=`)) {
-      return t.slice(name.length + 3);
+    if (tok.startsWith(`--${name}=`)) {
+      return tok.slice(name.length + 3);
     }
   }
   return undefined;
@@ -56,13 +57,13 @@ export const identityHandler: SlashCommandHandler = {
       const id = issued.identity;
       return {
         output: [
-          `🆔 Issued Agent Identity: ${id.identityId} (${id.label})`,
-          `• Token (shown once): ${issued.token}`,
-          `• Prefix: ${id.tokenPrefix}... | Max Risk Tier: ${id.maxRiskTier} | Expires: ${id.expiresAt}`,
-          `• Skills: ${id.allowedSkills ? id.allowedSkills.join(', ') : '*'}`,
-          `• Paths: ${id.allowedPaths ? id.allowedPaths.join(', ') : '(workspace policy)'}`,
-          `• Domains: ${id.allowedDomains ? id.allowedDomains.join(', ') : '(egress policy)'}`,
-          `Use '/identity bind ${id.identityId}' to scope the current session.`,
+          t('cmd.identity.issued', { id: id.identityId, label: id.label }),
+          t('cmd.identity.tokenOnce', { token: issued.token }),
+          t('cmd.identity.meta', { prefix: id.tokenPrefix, tier: id.maxRiskTier, expires: id.expiresAt }),
+          t('cmd.identity.skills', { skills: id.allowedSkills ? id.allowedSkills.join(', ') : '*' }),
+          t('cmd.identity.paths', { paths: id.allowedPaths ? id.allowedPaths.join(', ') : t('cmd.identity.pathsDefault') }),
+          t('cmd.identity.domains', { domains: id.allowedDomains ? id.allowedDomains.join(', ') : t('cmd.identity.domainsDefault') }),
+          t('cmd.identity.bindTip', { id: id.identityId }),
         ].join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -74,17 +75,17 @@ export const identityHandler: SlashCommandHandler = {
       const boundId = (session?.context as any)?.agentIdentityId || null;
       if (list.length === 0) {
         return {
-          output: 'No Agent Identities issued yet. Use `/identity issue --label <name> --ttl 60 --max-tier 2`.',
+          output: t('cmd.identity.empty'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const lines = ['=== 🆔 Agent Identities ==='];
+      const lines = [t('cmd.identity.listHeader')];
       for (const id of list) {
         const expired = Date.parse(id.expiresAt) <= Date.now();
-        const state = id.revokedAt ? 'REVOKED' : expired ? 'EXPIRED' : 'ACTIVE';
+        const stateKey = id.revokedAt ? 'status.enum.revoked' : expired ? 'status.enum.expired' : 'status.enum.active';
         const marker = boundId === id.identityId ? ' [BOUND]' : '';
         lines.push(
-          `• ${id.identityId}${marker} (${id.label}) — ${state} | tier<=${id.maxRiskTier} | prefix=${id.tokenPrefix} | exp=${id.expiresAt}`
+          `• ${id.identityId}${marker} (${id.label}) — ${t(stateKey)} | tier<=${id.maxRiskTier} | prefix=${id.tokenPrefix} | exp=${id.expiresAt}`
         );
       }
       return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
@@ -93,24 +94,24 @@ export const identityHandler: SlashCommandHandler = {
     if (sub === 'bind') {
       const identityId = String(tokens[1] || '').trim();
       if (!identityId) {
-        return { output: 'Usage: /identity bind <identityId>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.identity.bindUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       const id = agentIdentityStore.getIdentity(identityId);
       if (!id) {
-        return { output: `❌ Agent Identity '${identityId}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.identity.notFound', { id: identityId }), stats: { apiCalls: 0, tokens: 0 } };
       }
       if (id.revokedAt) {
-        return { output: `❌ Agent Identity '${identityId}' is revoked.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.identity.isRevoked', { id: identityId }), stats: { apiCalls: 0, tokens: 0 } };
       }
       if (Date.parse(id.expiresAt) <= Date.now()) {
-        return { output: `❌ Agent Identity '${identityId}' is expired.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.identity.isExpired', { id: identityId }), stats: { apiCalls: 0, tokens: 0 } };
       }
       if (session) {
         if (!session.context) session.context = {} as any;
         (session.context as any).agentIdentityId = id.identityId;
       }
       return {
-        output: `✅ Session bound to Agent Identity '${id.identityId}' (${id.label}, maxTier=${id.maxRiskTier}).`,
+        output: t('cmd.identity.bound', { id: id.identityId, label: id.label, tier: id.maxRiskTier }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -121,7 +122,7 @@ export const identityHandler: SlashCommandHandler = {
         delete (session.context as any).agentIdentityId;
       }
       return {
-        output: prev ? `✅ Unbound Agent Identity '${prev}' from session.` : 'ℹ️ No Agent Identity was bound to this session.',
+        output: prev ? t('cmd.identity.unbound', { id: prev }) : t('cmd.identity.noneBound'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -129,24 +130,24 @@ export const identityHandler: SlashCommandHandler = {
     if (sub === 'revoke') {
       const identityId = String(tokens[1] || '').trim();
       if (!identityId) {
-        return { output: 'Usage: /identity revoke <identityId> [--reason <text>]', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.identity.revokeUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       const reason = readOpt(tokens, 'reason') || readOpt(rawTokens, 'reason') || 'revoked_by_owner';
       const ok = agentIdentityStore.revokeIdentity(identityId, reason);
       if (!ok) {
-        return { output: `❌ Could not revoke '${identityId}' (not found or already revoked).`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.identity.revokeFail', { id: identityId }), stats: { apiCalls: 0, tokens: 0 } };
       }
       if ((session?.context as any)?.agentIdentityId === identityId) {
         delete (session!.context as any).agentIdentityId;
       }
       return {
-        output: `🛑 Revoked Agent Identity '${identityId}' (${reason}). Owner account remains unaffected.`,
+        output: t('cmd.identity.revoked', { id: identityId, reason }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     return {
-      output: 'Usage: /identity [issue --label <name> [--ttl <min>] [--max-tier <0-4>] [--skills a,b] [--paths p1,p2] [--domains d1,d2] | list [--all] | bind <id> | unbind | revoke <id> [--reason <text>]]',
+      output: t('cmd.identity.usage'),
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

@@ -2,6 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { t } from '../infra/i18n/index.js';
 import pathGuard from '../guards/path-guard.js';
 import config from '../infra/config/index.js';
 import { resolveDefaultGlobalWorkspace } from '../infra/paths.js';
@@ -25,9 +26,9 @@ export const workspaceCommand: SlashCommandHandler = {
     if (!subArg || rawCmd === '/pwd') {
       return {
         output:
-          `📂 [Workspace Root]: ${currentWs}\n` +
-          `🌐 [Global Default]: ${globalDefaultWs}\n` +
-          `💡 Tips: /cd <dir> (session workspace) | /workspace reset | /workspace default <dir>`,
+          `${t('cmd.workspace.root', { dir: currentWs })}\n` +
+          `${t('cmd.workspace.globalDefault', { dir: globalDefaultWs })}\n` +
+          t('cmd.workspace.tips'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -43,7 +44,7 @@ export const workspaceCommand: SlashCommandHandler = {
         pathGuard.setWorkspaceRoot(null);
       }
       return {
-        output: `🔄 Session workspace reset to default:\n📂 [Workspace Root]: ${pathGuard.getWorkspaceRoot()}`,
+        output: `${t('cmd.workspace.reset')}\n${t('cmd.workspace.root', { dir: pathGuard.getWorkspaceRoot() })}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -52,7 +53,7 @@ export const workspaceCommand: SlashCommandHandler = {
       const nextDefaultRaw = args.slice(1).join(' ').trim();
       if (!nextDefaultRaw) {
         return {
-          output: `🌐 [Global Default Workspace]: ${globalDefaultWs}\nUsage: /workspace default <dirPath>`,
+          output: `${t('cmd.workspace.defaultHeader', { dir: globalDefaultWs })}\n${t('cmd.workspace.defaultUsage')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -61,7 +62,7 @@ export const workspaceCommand: SlashCommandHandler = {
         : path.resolve(currentWs, nextDefaultRaw);
       if (!fs.existsSync(resolvedDefault) || !fs.statSync(resolvedDefault).isDirectory()) {
         return {
-          output: `❌ Error: Directory does not exist or is not a folder: ${resolvedDefault}`,
+          output: t('cmd.workspace.dirInvalid', { dir: resolvedDefault }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -71,7 +72,7 @@ export const workspaceCommand: SlashCommandHandler = {
         ctx.session.context.workspaceRoot = resolvedDefault;
       }
       return {
-        output: `✅ Global default workspace saved to .env (BRAIN_WORKSPACE):\n🌐 [New Global Default]: ${resolvedDefault}`,
+        output: `${t('cmd.workspace.defaultSaved')}\n${t('cmd.workspace.newGlobal', { dir: resolvedDefault })}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -84,7 +85,7 @@ export const workspaceCommand: SlashCommandHandler = {
 
       if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
         return {
-          output: `❌ Error: Directory does not exist or is not a folder: ${resolved}`,
+          output: t('cmd.workspace.dirInvalid', { dir: resolved }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -97,12 +98,12 @@ export const workspaceCommand: SlashCommandHandler = {
         pathGuard.setWorkspaceRoot(resolved);
       }
       return {
-        output: `✅ Workspace updated:\n📂 [New Workspace Root]: ${resolved}`,
+        output: `${t('cmd.workspace.updated')}\n${t('cmd.workspace.newRoot', { dir: resolved })}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
       return {
-        output: `❌ Failed to update workspace: ${err.message}`,
+        output: t('cmd.workspace.updateFail', { error: err.message }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

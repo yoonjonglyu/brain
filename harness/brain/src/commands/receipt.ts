@@ -1,6 +1,7 @@
 // src/commands/receipt.ts
 // Execution Receipts & Retry-Chain Inspection Slash Command (/receipt)
 
+import { t } from '../infra/i18n/index.js';
 import toolExecutionJournal from '../infra/tool-execution-journal.js';
 import {
   buildExecutionReceipt,
@@ -22,34 +23,34 @@ export const receiptHandler: SlashCommandHandler = {
     const wantJson =
       Boolean(flags.json) ||
       args.some((a) => a.toLowerCase() === '--json') ||
-      rawTokens.some((t) => t.toLowerCase() === '--json');
+      rawTokens.some((tok) => tok.toLowerCase() === '--json');
     const cleanArgs = args.filter((a) => a.toLowerCase() !== '--json');
     const sub = (cleanArgs[0] || 'last').toLowerCase();
 
     if (sub === 'call') {
       const callId = String(cleanArgs[1] || '').trim();
       if (!callId) {
-        return { output: 'Usage: /receipt call <toolCallId> [--json]', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.receipt.callUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       const chain = toolExecutionJournal.listRetryChain(callId);
       if (chain.length === 0) {
-        return { output: `❌ No tool execution found for ID '${callId}'.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.receipt.callNotFound', { id: callId }), stats: { apiCalls: 0, tokens: 0 } };
       }
       if (wantJson) {
         return { output: JSON.stringify({ toolCallId: callId, chain }, null, 2), stats: { apiCalls: 0, tokens: 0 } };
       }
-      const lines = [`=== 🧾 Tool Call Chain (${callId}) ===`];
+      const lines = [t('cmd.receipt.callHeader', { id: callId })];
       for (const r of chain) {
         const code = r.exitCode === null ? '-' : String(r.exitCode);
         lines.push(
-          `• Attempt ${r.attempt}: ${r.toolCallId} | ${r.skill}.${r.skillName} | status=${r.status} | exit=${code}` +
+          t('cmd.receipt.attempt', { attempt: r.attempt, callId: r.toolCallId, skill: r.skill, name: r.skillName, status: r.status, code }) +
             `${r.policyDecision ? ` | policy=${r.policyDecision}` : ''}` +
             `${r.interruptId ? ` | interrupt=${r.interruptId}` : ''}` +
             `${r.approvalScope ? ` | scope=${r.approvalScope}` : ''}` +
             `${r.actorId ? ` | actor=${r.actorId}` : ''}`
         );
-        if (r.touchedFiles.length > 0) lines.push(`  files: ${r.touchedFiles.join(', ')}`);
-        if (r.error) lines.push(`  error: ${r.error.slice(0, 200)}`);
+        if (r.touchedFiles.length > 0) lines.push(t('cmd.receipt.files', { files: r.touchedFiles.join(', ') }));
+        if (r.error) lines.push(t('cmd.receipt.error', { error: r.error.slice(0, 200) }));
       }
       return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
     }

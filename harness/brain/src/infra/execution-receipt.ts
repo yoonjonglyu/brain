@@ -1,6 +1,7 @@
 // src/infra/execution-receipt.ts
 // Layer-1 Receipts & Live Token Meter aggregator built strictly on ToolExecutionJournal (zero upward imports).
 
+import { t } from './i18n/index.js';
 import toolExecutionJournal, { type ToolExecutionJournal, type ToolExecutionRecord } from './tool-execution-journal.js';
 
 export interface TurnTokenMeter {
@@ -155,7 +156,7 @@ export function buildExecutionReceipt(options: {
 }
 
 export function formatTokenMeterLine(meter: TurnTokenMeter | null | undefined): string {
-  if (!meter) return 'No turn metrics yet';
+  if (!meter) return t('receipt.noMetrics');
   const prompt = Math.max(0, Math.round(meter.promptTokens || 0));
   const completion = Math.max(0, Math.round(meter.completionTokens || 0));
   const cached = Math.max(0, Math.round(meter.cachedTokens || 0));
@@ -174,10 +175,15 @@ export function formatTokenMeterLine(meter: TurnTokenMeter | null | undefined): 
 
 export function formatReceiptCompactFooter(receipt: ExecutionReceipt): string {
   const parts = [
-    `Receipt: ${receipt.totalCalls} call(s) (${receipt.succeededCount} ok, ${receipt.failedCount} fail, ${receipt.blockedCount} blocked)`,
+    t('receipt.footer', {
+      total: receipt.totalCalls,
+      ok: receipt.succeededCount,
+      fail: receipt.failedCount,
+      blocked: receipt.blockedCount,
+    }),
   ];
   if (receipt.testsRun.length > 0) {
-    const passed = receipt.testsRun.filter((t) => t.status === 'succeeded' && (t.exitCode === 0 || t.exitCode === null)).length;
+    const passed = receipt.testsRun.filter((tr) => tr.status === 'succeeded' && (tr.exitCode === 0 || tr.exitCode === null)).length;
     parts.push(`tests ${passed}/${receipt.testsRun.length}`);
   }
   if (receipt.filesTouched.length > 0) {
@@ -192,35 +198,41 @@ export function formatReceiptCompactFooter(receipt: ExecutionReceipt): string {
 
 export function formatReceiptMarkdown(receipt: ExecutionReceipt): string {
   const lines = [
-    `=== 🧾 Execution Receipt (${receipt.sessionId}) ===`,
-    `• Calls: ${receipt.totalCalls} total (${receipt.succeededCount} ok · ${receipt.failedCount} failed · ${receipt.blockedCount} blocked · ${receipt.retryCount} retried)`,
+    t('receipt.header', { sessionId: receipt.sessionId }),
+    t('receipt.calls', {
+      total: receipt.totalCalls,
+      ok: receipt.succeededCount,
+      fail: receipt.failedCount,
+      blocked: receipt.blockedCount,
+      retry: receipt.retryCount,
+    }),
   ];
   if (receipt.tokenMeter) {
-    lines.push(`• Token Meter: ${formatTokenMeterLine(receipt.tokenMeter)}`);
+    lines.push(t('receipt.tokenMeter', { line: formatTokenMeterLine(receipt.tokenMeter) }));
   }
   if (receipt.methodology) {
     const m = receipt.methodology;
-    lines.push(`• Methodology: ${m.archetype} / ${m.phase} (gate=${m.gateOutcome}, pivots=${m.pivots})`);
+    lines.push(t('receipt.methodology', { archetype: m.archetype, phase: m.phase, gate: m.gateOutcome, pivots: m.pivots }));
   }
   if (receipt.filesTouched.length > 0) {
-    lines.push(`• Files Touched (${receipt.filesTouched.length}): ${receipt.filesTouched.join(', ')}`);
+    lines.push(t('receipt.filesTouched', { count: receipt.filesTouched.length, files: receipt.filesTouched.join(', ') }));
   }
   if (receipt.testsRun.length > 0) {
-    lines.push('', '🧪 Verification / Test Commands:');
-    for (const t of receipt.testsRun) {
-      const code = t.exitCode === null ? '-' : String(t.exitCode);
-      lines.push(`  • [${t.status}] (exit=${code}) \`${t.command}\` (${t.toolCallId.slice(0, 8)})`);
+    lines.push('', t('receipt.testsHeader'));
+    for (const tr of receipt.testsRun) {
+      const code = tr.exitCode === null ? '-' : String(tr.exitCode);
+      lines.push(`  • [${tr.status}] (exit=${code}) \`${tr.command}\` (${tr.toolCallId.slice(0, 8)})`);
     }
   }
   if (receipt.commandsRun.length > 0) {
-    lines.push('', '💻 Shell Commands:');
+    lines.push('', t('receipt.cmdsHeader'));
     for (const c of receipt.commandsRun.slice(-15)) {
       const code = c.exitCode === null ? '-' : String(c.exitCode);
       lines.push(`  • [${c.status}] (exit=${code}, attempt=${c.attempt}) \`${c.command}\``);
     }
   }
   if (receipt.boundariesTriggered.length > 0) {
-    lines.push('', '🛡️ Permission & Policy Boundaries:');
+    lines.push('', t('receipt.boundsHeader'));
     for (const b of receipt.boundariesTriggered) {
       const scope = b.approvalScope ? `, scope=${b.approvalScope}` : '';
       const actor = b.actorId ? `, actor=${b.actorId}` : '';
@@ -228,7 +240,7 @@ export function formatReceiptMarkdown(receipt: ExecutionReceipt): string {
     }
   }
   if (receipt.totalCalls === 0) {
-    lines.push('', '(No tool executions recorded for this session yet.)');
+    lines.push('', t('receipt.empty'));
   }
   return lines.join('\n');
 }

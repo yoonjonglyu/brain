@@ -96,7 +96,7 @@ function compareDicts(en, ko) {
   const placeholderMismatches = [];
   const htmlTagWarnings = [];
 
-  const htmlTagRe = /<[a-z][^>]*>/i;
+  const htmlTagRe = /<\/?(?:a|b|br|code|div|em|h[1-6]|hr|i|img|li|ol|p|pre|span|strong|table|td|th|tr|ul)\b[^>]*>/i;
 
   for (const k of enKeys) {
     if (htmlTagRe.test(String(en[k] ?? ''))) {
@@ -145,24 +145,28 @@ function mergeJsonCatalogDir(dirPath, enTarget, koTarget) {
 
 function auditHarness() {
   const indexFile = path.join(ROOT, 'harness/brain/src/infra/i18n/index.ts');
+  const catalogsDir = path.join(ROOT, 'harness/brain/src/infra/i18n/catalogs');
   const en = {};
   const ko = {};
-  if (fs.existsSync(indexFile)) {
-    const src = fs.readFileSync(indexFile, 'utf8');
-    const pair = extractLocalePairFromSource(src, /const\s+translations\s*(?::[^=]+)?=\s*\{/);
-    Object.assign(en, pair.en);
-    Object.assign(ko, pair.ko);
-  }
-  const catalogsDir = path.join(ROOT, 'harness/brain/src/infra/i18n/catalogs');
+  let loadedCatalog = false;
   if (fs.existsSync(catalogsDir)) {
     mergeJsonCatalogDir(catalogsDir, en, ko);
-    for (const entry of fs.readdirSync(catalogsDir, { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(catalogsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
       const src = fs.readFileSync(path.join(catalogsDir, entry.name), 'utf8');
       const pair = extractLocalePairFromSource(src, /export\s+const\s+\w+\s*(?::[^=]+)?=\s*\{/);
       Object.assign(en, pair.en);
       Object.assign(ko, pair.ko);
+      loadedCatalog = true;
     }
+  }
+  if (!loadedCatalog && fs.existsSync(indexFile)) {
+    const src = fs.readFileSync(indexFile, 'utf8');
+    try {
+      const pair = extractLocalePairFromSource(src, /const\s+translations\s*(?::[^=]+)?=\s*\{/);
+      Object.assign(en, pair.en);
+      Object.assign(ko, pair.ko);
+    } catch {}
   }
 
   const cmdDir = path.join(ROOT, 'harness/brain/src/commands');

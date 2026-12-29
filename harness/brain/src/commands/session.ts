@@ -1,6 +1,7 @@
 // src/commands/session.ts
 // Session, Profile & Context Slash Commands: /profile, /switch, /status, /plan, /scene, /rewind, /session
 
+import { t } from '../infra/i18n/index.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import modelManager from '../models/index.js';
 import approvalGrantManager from '../guards/approval-grants.js';
@@ -33,37 +34,37 @@ export const profileHandler: SlashCommandHandler = {
       const lookup = args[1] || session.profile?.profileId || 'developer';
       const p = orchestrator.getProfile(lookup);
       if (!p) {
-        return { output: `❌ Profile '${lookup}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.notFound', { id: lookup }), stats: { apiCalls: 0, tokens: 0 } };
       }
-      const origin = orchestrator.isCustomProfile(p.profileId) ? 'Custom (~/.brain/profiles)' : 'Built-in';
-      const tools = (p.tools || p.skills || []).join(', ') || '(none — pure dialogue)';
-      const standardSkills = (p.standardSkills || []).join(', ') || '(none)';
+      const origin = orchestrator.isCustomProfile(p.profileId) ? `${t('common.custom')} (~/.brain/profiles)` : t('common.builtin');
+      const tools = (p.tools || p.skills || []).join(', ') || t('cmd.profile.noneDialogue');
+      const standardSkills = (p.standardSkills || []).join(', ') || t('common.none');
       const guards = (p.guards || ['agent']).join(', ');
       const pol = p.memoryPolicy;
       const policySummary = pol
         ? `presence=${Boolean(pol.enablePresence)}, consolidation=${Boolean(pol.enableConsolidation)}, proactive=${Boolean(pol.enableProactive)}${pol.readScopes?.length ? `, scopes=[${pol.readScopes.join(', ')}]` : ''}`
-        : 'default';
+        : t('common.default');
       const charLines = p.character
         ? [
-            `• Tone: ${p.traits?.tone || '(default)'}`,
-            `• Scenario: ${p.character.scenario || '(none)'}`,
-            `• Greeting: ${p.character.greeting || '(none)'}`,
-            `• Dialogue Examples: ${Array.isArray(p.character.examples) ? p.character.examples.length : 0} sample(s)`,
+            t('cmd.profile.fieldTone', { tone: p.traits?.tone || t('common.default') }),
+            t('cmd.profile.fieldScenario', { scenario: p.character.scenario || t('common.none') }),
+            t('cmd.profile.fieldGreeting', { greeting: p.character.greeting || t('common.none') }),
+            t('cmd.profile.fieldExamples', { count: Array.isArray(p.character.examples) ? p.character.examples.length : 0 }),
           ].join('\n') + '\n'
         : '';
       return {
         output:
-          `=== 👤 Profile Details: ${p.profileId} ===\n` +
-          `• Name: ${p.name} [${origin}]\n` +
-          `• Category: ${p.category || (p.isConversational ? 'persona' : 'work')}\n` +
-          `• Instruction: ${p.instruction || '(none)'}\n` +
-          `• Context: ${p.context || '(none)'}\n` +
+          `${t('cmd.profile.detailsHeader', { id: p.profileId })}\n` +
+          `${t('cmd.profile.fieldName', { name: p.name, origin })}\n` +
+          `${t('cmd.profile.fieldCategory', { category: p.category || (p.isConversational ? 'persona' : 'work') })}\n` +
+          `${t('cmd.profile.fieldInstruction', { instruction: p.instruction || t('common.none') })}\n` +
+          `${t('cmd.profile.fieldContext', { context: p.context || t('common.none') })}\n` +
           charLines +
-          `• Tools: [${tools}]\n` +
-          `• Standard Skills: [${standardSkills}]\n` +
-          `• Memory Policy: ${policySummary}\n` +
-          `• Guards: [${guards}]\n` +
-          `• Max Iterations: ${p.runtime?.maxIterations ?? 20} | Temperature: ${p.runtime?.temperature ?? 0.3} | History Limit: ${(p as any).historyLimit ?? 5}`,
+          `${t('cmd.profile.fieldTools', { tools })}\n` +
+          `${t('cmd.profile.fieldStdSkills', { skills: standardSkills })}\n` +
+          `${t('cmd.profile.fieldMemPolicy', { policy: policySummary })}\n` +
+          `${t('cmd.profile.fieldGuards', { guards })}\n` +
+          t('cmd.profile.fieldRuntime', { maxIter: p.runtime?.maxIterations ?? 20, temp: p.runtime?.temperature ?? 0.3, history: (p as any).historyLimit ?? 5 }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -74,9 +75,9 @@ export const profileHandler: SlashCommandHandler = {
       if (!concept) {
         return {
           output:
-            `=== 🎭 AI Character Forge ===\n` +
-            `Usage: /profile forge <1-line character concept>\n\n` +
-            `Examples:\n` +
+            `${t('cmd.profile.forgeHeader')}\n` +
+            `${t('cmd.profile.forgeUsage')}\n\n` +
+            `${t('cmd.profile.examples')}\n` +
             `  • /profile forge 비 오는 밤 골목 책방 주인 서연, 따뜻하고 차분한 누나 말투\n` +
             `  • /profile forge Tsundere cyberpunk netrunner named Sera who calls the user 'Boss'`,
           stats: { apiCalls: 0, tokens: 0 },
@@ -90,13 +91,13 @@ export const profileHandler: SlashCommandHandler = {
         const greeting = res.profile.character?.greeting ? `\n\n💬 ${res.profile.name}:\n${res.profile.character.greeting}` : '';
         return {
           output:
-            `🎭 [Character Forged & Activated] '${res.profile.profileId}' (${res.profile.name})\n` +
-            `• Tone: ${res.profile.traits?.tone || 'expressive'} | Temp: ${res.profile.runtime?.temperature ?? 0.85} | Examples: ${(res.profile.character?.examples || []).length}\n` +
-            `• Saved to: ${res.filePath}${greeting}`,
+            `${t('cmd.profile.forged', { id: res.profile.profileId, name: res.profile.name })}\n` +
+            `${t('cmd.profile.forgeMeta', { tone: res.profile.traits?.tone || 'expressive', temp: res.profile.runtime?.temperature ?? 0.85, examples: (res.profile.character?.examples || []).length })}\n` +
+            `${t('cmd.profile.savedTo', { path: res.filePath })}${greeting}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Character forge failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.forgeFailed', { error: err.message }), stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -105,10 +106,10 @@ export const profileHandler: SlashCommandHandler = {
       const lookup = args[1] || session.profile?.profileId || 'developer';
       const p = orchestrator.getProfile(lookup);
       if (!p) {
-        return { output: `❌ Profile '${lookup}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.notFound', { id: lookup }), stats: { apiCalls: 0, tokens: 0 } };
       }
       return {
-        output: `=== 📤 Profile JSON Export: ${p.profileId} ===\n\`\`\`json\n${JSON.stringify(p, null, 2)}\n\`\`\``,
+        output: `${t('cmd.profile.exportHeader', { id: p.profileId })}\n\`\`\`json\n${JSON.stringify(p, null, 2)}\n\`\`\``,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -125,9 +126,9 @@ export const profileHandler: SlashCommandHandler = {
       if (!cleaned) {
         return {
           output:
-            `=== ➕ Create Custom Profile ===\n` +
-            `Usage: /profile create <id> <Name> | <System Instruction> [--base <developer|chat|persona|game-developer>]\n\n` +
-            `Examples:\n` +
+            `${t('cmd.profile.createHeader')}\n` +
+            `${t('cmd.profile.createUsage')}\n\n` +
+            `${t('cmd.profile.examples')}\n` +
             `  • /profile create jarvis J.A.R.V.I.S. | Calm, witty personal AI assistant managing my projects --base developer\n` +
             `  • /profile create writer Tech Writer | Write clear, concise technical docs and blog posts --base chat\n` +
             `  • /profile create character-mina Mina | Friendly English conversation tutor --base persona`,
@@ -144,7 +145,7 @@ export const profileHandler: SlashCommandHandler = {
 
       if (!newId || !instruction) {
         return {
-          output: `❌ Please provide both ID and instruction separated by '|'.\nExample: /profile create jarvis J.A.R.V.I.S. | Calm personal AI assistant --base developer`,
+          output: `${t('cmd.profile.createNeedPipe')}\n${t('cmd.profile.createExample')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -159,14 +160,14 @@ export const profileHandler: SlashCommandHandler = {
         orchestrator.switchProfile(session, res.profile.profileId);
         return {
           output:
-            `✅ [Profile ${res.created ? 'Created' : 'Updated'} & Activated] '${res.profile.profileId}' (${res.profile.name})\n` +
-            `• Saved to: ${res.filePath}\n` +
-            `• Base: ${baseProfileId || (res.profile.isConversational ? 'persona' : 'developer')}\n` +
-            `• Tools: [${(res.profile.tools || []).join(', ') || 'none'}]`,
+            `${t(res.created ? 'cmd.profile.created' : 'cmd.profile.updated', { id: res.profile.profileId, name: res.profile.name })}\n` +
+            `${t('cmd.profile.savedTo', { path: res.filePath })}\n` +
+            `${t('cmd.profile.base', { base: baseProfileId || (res.profile.isConversational ? 'persona' : 'developer') })}\n` +
+            t('cmd.profile.fieldTools', { tools: (res.profile.tools || []).join(', ') || 'none' }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Failed to create profile: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.createFailed', { error: err.message }), stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -177,18 +178,18 @@ export const profileHandler: SlashCommandHandler = {
       const newName = args.slice(3).join(' ').trim() || undefined;
       if (!srcId || !newId) {
         return {
-          output: 'Usage: /profile clone <sourceId> <newId> [Display Name]\nExample: /profile clone developer my-dev My Developer',
+          output: `${t('cmd.profile.cloneUsage')}\nExample: /profile clone developer my-dev My Developer`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       try {
         const res = orchestrator.cloneProfile(srcId, newId, newName ? { name: newName } : {});
         return {
-          output: `✅ Cloned profile '${srcId}' -> '${res.profile.profileId}' (${res.profile.name})\n• File: ${res.filePath}\n👉 Switch: /profile ${res.profile.profileId}`,
+          output: `${t('cmd.profile.cloned', { src: srcId, id: res.profile.profileId, name: res.profile.name })}\n${t('cmd.profile.file', { path: res.filePath })}\n${t('cmd.profile.switchTip', { id: res.profile.profileId })}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Clone failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.cloneFailed', { error: err.message }), stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -196,17 +197,17 @@ export const profileHandler: SlashCommandHandler = {
     if (sub === 'delete' || sub === 'remove' || sub === 'rm') {
       const delId = args[1];
       if (!delId) {
-        return { output: 'Usage: /profile delete <customProfileId>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.deleteUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       try {
         const res = orchestrator.deleteProfile(delId);
         if (!res.removed) {
-          return { output: `❌ Custom profile '${delId}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: t('cmd.profile.customNotFound', { id: delId }), stats: { apiCalls: 0, tokens: 0 } };
         }
         if (session.profile?.profileId === delId.toLowerCase()) {
           orchestrator.switchProfile(session, orchestrator.getDefaultProfileId());
         }
-        return { output: `🗑️ Deleted custom profile '${delId}'.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.deleted', { id: delId }), stats: { apiCalls: 0, tokens: 0 } };
       } catch (err: any) {
         return { output: `❌ ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
@@ -217,16 +218,16 @@ export const profileHandler: SlashCommandHandler = {
 
     if (!target || sub === 'list') {
       const summary = profiles.map((p, idx) => {
-        const marker = p.profileId === active ? ' ⭐ [Active]' : '';
-        const badge = orchestrator.isCustomProfile(p.profileId) ? ' [Custom]' : '';
+        const marker = p.profileId === active ? ` ⭐ [${t('common.active')}]` : '';
+        const badge = orchestrator.isCustomProfile(p.profileId) ? ` [${t('common.custom')}]` : '';
         return `[${idx + 1}] ${p.profileId.padEnd(16)} - ${p.name}${badge}${marker}`;
       }).join('\n');
       return {
-        output: `=== 👤 Agent Profile Selection ===\n${summary}\n\n` +
-          `👉 Switch: /profile <number|id>  |  Inspect: /profile show <id>  |  Export: /profile export <id>\n` +
-          `👉 Character Forge (AI): /profile forge <1-line character concept>\n` +
-          `👉 Create: /profile create <id> <Name> | <Instruction> [--base developer|chat|persona]\n` +
-          `👉 Clone / Delete: /profile clone <src> <newId>  |  /profile delete <id>`,
+        output: `${t('cmd.profile.listHeader')}\n${summary}\n\n` +
+          `${t('cmd.profile.listTip1')}\n` +
+          `${t('cmd.profile.listTip2')}\n` +
+          `${t('cmd.profile.listTip3')}\n` +
+          t('cmd.profile.listTip4'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -236,7 +237,7 @@ export const profileHandler: SlashCommandHandler = {
       if (idx >= 0 && idx < profiles.length) {
         target = profiles[idx].profileId;
       } else {
-        return { output: `❌ Invalid profile number: ${target} (choose 1..${profiles.length})`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.profile.invalidNum', { num: target, max: profiles.length }), stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -244,15 +245,15 @@ export const profileHandler: SlashCommandHandler = {
       orchestrator.switchProfile(session, target);
       const stdSkills = session.context.standardSkills || [];
       const rawTools = session.context.tools || session.context.skills || [];
-      const standardSkills = stdSkills.length > 0 ? `\n- Standard Skills: [${stdSkills.join(', ')}]` : '';
-      const coreTools = rawTools.length > 0 ? `\n- Core Tools: [${rawTools.join(', ')}]` : '';
+      const standardSkills = stdSkills.length > 0 ? `\n${t('cmd.profile.switchedStdSkills', { skills: stdSkills.join(', ') })}` : '';
+      const coreTools = rawTools.length > 0 ? `\n${t('cmd.profile.switchedTools', { tools: rawTools.join(', ') })}` : '';
       return {
-        output: `🔄 Agent profile switched to '${target}'.\n- Role: ${session.context.role}\n- Default Skill: ${session.context.defaultSkill || session.context.template || 'auto'}${standardSkills}${coreTools}`,
+        output: `${t('cmd.profile.switched', { id: target })}\n${t('cmd.profile.switchedRole', { role: session.context.role })}\n${t('cmd.profile.switchedSkill', { skill: session.context.defaultSkill || session.context.template || 'auto' })}${standardSkills}${coreTools}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
       return {
-        output: `❌ Failed to switch profile: ${err.message}`,
+        output: t('cmd.profile.switchFailed', { error: err.message }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -265,18 +266,18 @@ export const statusHandler: SlashCommandHandler = {
   category: 'session',
   async execute(_args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
-    const role = session.context?.role || 'Not set';
+    const role = session.context?.role || t('common.notSet');
     const defaultSkill = session.context?.defaultSkill || session.context?.template || 'auto';
     const stdSkills = session.context?.standardSkills || [];
     const rawTools = session.context?.tools || session.context?.skills || [];
-    const standardSkills = stdSkills.length > 0 ? stdSkills.join(', ') : 'Ecosystem-wide JIT matching';
-    const tools = rawTools.length > 0 ? rawTools.join(', ') : 'All';
+    const standardSkills = stdSkills.length > 0 ? stdSkills.join(', ') : t('cmd.status.jitMatching');
+    const tools = rawTools.length > 0 ? rawTools.join(', ') : t('common.all');
     const model = session.context?.model || modelManager.activeModelId;
     const modelHealth = modelManager.getModelRuntimeStatus ? modelManager.getModelRuntimeStatus(model) : 'verified';
     const approvalMode = approvalGrantManager.getMode(session);
     const approvalBadge =
       approvalMode === 'turbo'
-        ? '⚡ turbo (critical delete/download still confirmed)'
+        ? t('cmd.status.approvalTurbo')
         : approvalMode === 'auto'
         ? '🛡️ auto'
         : '🔒 manual';
@@ -284,11 +285,11 @@ export const statusHandler: SlashCommandHandler = {
     const profile = session.profile?.profileId || 'developer';
     const historyLen = session.history ? session.history.length : 0;
     const memItems = session.context?.layer?.working_memory?.item || [];
-    const planMode = session.context?.activeTask ? '🟢 Active (Plan Mode)' : '⚪ Inactive';
+    const planMode = session.context?.activeTask ? t('cmd.status.planActive') : t('cmd.status.planInactive');
     const stages: any = modelManager.getStageModels ? modelManager.getStageModels() : {};
     const pipelineSummary = stages.planner
       ? `[Plan] ${stages.planner} ➡️ [Work] ${stages.worker} ➡️ [Verify] ${stages.verifier}`
-      : 'Single Model';
+      : t('cmd.status.singleModel');
     const fatigue: any = (session.context?.runtime as any)?.fatigue;
     const fatigueSummary = fatigue
       ? `${fatigue.level} (${fatigue.score}/100${fatigue.dominantPainSource ? `, top=${fatigue.dominantPainSource}` : ''}, action=${fatigue.recommendation})`
@@ -313,23 +314,23 @@ export const statusHandler: SlashCommandHandler = {
     const tokenMeterSummary = formatTokenMeterLine((session.context?.runtime as any)?.lastTurnMeter as TurnTokenMeter | null);
 
     return {
-      output: `=== 📊 Session & Agent Runtime Status ===\n` +
-        `• Session ID: ${session.sessionId || 'default'}\n` +
-        `• Profile: ${profile}\n` +
-        `• Role: ${role}\n` +
-        `• Default Skill: ${defaultSkill}\n` +
-        `• Standard Skills: [${standardSkills}]\n` +
-        `• Core Tools: [${tools}]\n` +
-        `• Active Model: ${model} (${modelHealth})\n` +
-        `• Approval Mode: ${approvalBadge} (${grantCount} saved grants)\n` +
-        `• 3-Stage Pipeline: ${pipelineSummary}\n` +
-        `• Plan Mode: ${planMode}\n` +
-        `• Session Fatigue: ${fatigueSummary}\n` +
-        `• Methodology: ${methodologySummary}\n` +
-        `• Token Meter: ${tokenMeterSummary}\n` +
-        `• Host Telemetry: ${hostSummary}\n` +
-        `• History Length: ${historyLen} turns\n` +
-        `• Working Memory Items: ${memItems.length} items recorded`,
+      output: `${t('cmd.status.header')}\n` +
+        `${t('cmd.status.sessionId', { id: session.sessionId || 'default' })}\n` +
+        `${t('cmd.status.profile', { profile })}\n` +
+        `${t('cmd.status.role', { role })}\n` +
+        `${t('cmd.status.defaultSkill', { skill: defaultSkill })}\n` +
+        `${t('cmd.status.stdSkills', { skills: standardSkills })}\n` +
+        `${t('cmd.status.coreTools', { tools })}\n` +
+        `${t('cmd.status.activeModel', { model, health: modelHealth })}\n` +
+        `${t('cmd.status.approvalMode', { badge: approvalBadge, count: grantCount })}\n` +
+        `${t('cmd.status.pipeline', { summary: pipelineSummary })}\n` +
+        `${t('cmd.status.planMode', { mode: planMode })}\n` +
+        `${t('cmd.status.fatigue', { summary: fatigueSummary })}\n` +
+        `${t('cmd.status.methodology', { summary: methodologySummary })}\n` +
+        `${t('cmd.status.tokenMeter', { summary: tokenMeterSummary })}\n` +
+        `${t('cmd.status.hostTelemetry', { summary: hostSummary })}\n` +
+        `${t('cmd.status.historyLen', { count: historyLen })}\n` +
+        t('cmd.status.workingMemory', { count: memItems.length }),
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -347,26 +348,19 @@ export const planHandler: SlashCommandHandler = {
     if (sub === 'on' || sub === 'enable') {
       session.context.activeTask = true;
       return {
-        output: `📋 [Plan Mode ON] Multi-stage autonomous planning flag is now ON.\n(💡 Single-turn planning can also be invoked on demand with '/plan <task>' or '[Plan] <task>' without setting flags.)`,
+        output: `${t('cmd.plan.on')}\n${t('cmd.plan.onHint')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     if (sub === 'off' || sub === 'disable') {
       session.context.activeTask = false;
       return {
-        output: `📋 [Plan Mode OFF] Multi-stage autonomous planning flag is now OFF.`,
+        output: t('cmd.plan.off'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     return {
-      output: `=== 📋 Autonomous Planning Guide (Plan Mode) ===\n` +
-        `Initiate multi-stage autonomous planning and execution using keywords or slash commands.\n\n` +
-        `[Usage Options]\n` +
-        `• Slash Command: /plan <task description>\n` +
-        `  Example: /plan Build high-performance caching layer and unit tests\n\n` +
-        `• Natural Keyword: [Plan] <task> or plan: <task>\n` +
-        `  Example: [Plan] Implement user auth API and write unit tests\n\n` +
-        `• Persistent Flag Toggle: /plan on | /plan off`,
+      output: `${t('cmd.plan.header')}\n${t('cmd.plan.intro')}\n\n${t('cmd.plan.options')}\n${t('cmd.plan.slash')}\n${t('cmd.plan.slashEx')}\n\n${t('cmd.plan.keyword')}\n${t('cmd.plan.keywordEx')}\n\n${t('cmd.plan.toggle')}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -381,15 +375,15 @@ export const sceneHandler: SlashCommandHandler = {
     const activeProfileId = session.profile?.profileId || session.context?.role || 'developer';
     const newScene = args.join(' ').trim();
     if (!newScene || newScene === 'get' || newScene === 'status') {
-      const current = profileMemory.getCurrentScene(activeProfileId) || '(No dynamic scene set — using default profile scenario)';
+      const current = profileMemory.getCurrentScene(activeProfileId) || t('cmd.scene.empty');
       return {
-        output: `🎬 [Current Scene State (${activeProfileId})]\n${current}\n\n👉 Update scene: /scene <new situation description>`,
+        output: `${t('cmd.scene.header', { profile: activeProfileId })}\n${current}\n\n${t('cmd.scene.tip')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     profileMemory.updateCurrentScene(activeProfileId, newScene);
     return {
-      output: `🎬 Scene state for [${activeProfileId}] updated:\n"${newScene}"`,
+      output: `${t('cmd.scene.updated', { profile: activeProfileId })}\n"${newScene}"`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -417,16 +411,16 @@ export const rewindHandler: SlashCommandHandler = {
       const diffRes = await checkpointManager.diffCheckpoint(cwd, diffTarget);
       if (!diffRes.success || !diffRes.checkpoint) {
         return {
-          output: `❌ Failed to retrieve checkpoint diff: ${diffRes.error || 'Checkpoint not found.'}`,
+          output: t('cmd.rewind.diffFail', { error: diffRes.error || t('cmd.rewind.notFound') }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const preview = diffRes.diff
         ? diffRes.diff.slice(0, 3000) + (diffRes.diff.length > 3000 ? '\n... (truncated)' : '')
-        : '(No changes)';
+        : t('cmd.rewind.noChanges');
       return {
-        output: `=== 🔍 Checkpoint Diff (Turn #${diffRes.checkpoint.turnIndex}) ===\n` +
-          `• Commit: ${diffRes.checkpoint.commitHash.substring(0, 7)} | Files: ${diffRes.filesChanged.length}\n` +
+        output: `${t('cmd.rewind.diffHeader', { turn: diffRes.checkpoint.turnIndex })}\n` +
+          `${t('cmd.rewind.diffMeta', { hash: diffRes.checkpoint.commitHash.substring(0, 7), count: diffRes.filesChanged.length })}\n` +
           `${diffRes.summary ? `${diffRes.summary}\n` : ''}\n${preview}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -435,7 +429,7 @@ export const rewindHandler: SlashCommandHandler = {
     if (!target || target === 'list') {
       if (checkpoints.length === 0) {
         return {
-          output: `ℹ️ No checkpoint snapshots found in the current workspace.\n(Checkpoints are automatically created when modifying files or applying code patches.)`,
+          output: `${t('cmd.rewind.none')}\n${t('cmd.rewind.noneHint')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -446,8 +440,7 @@ export const rewindHandler: SlashCommandHandler = {
       }).join('\n');
 
       return {
-        output: `=== ⏪ Shadow Git Checkpoint Snapshots ===\n${listStr}\n\n` +
-          `👉 Rollback to a specific point: /rewind <turn_number|id> (e.g., /rewind 1 or /rollback)`,
+        output: `${t('cmd.rewind.listHeader')}\n${listStr}\n\n${t('cmd.rewind.listTip')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -455,7 +448,7 @@ export const rewindHandler: SlashCommandHandler = {
     const res = await checkpointManager.rollback(cwd, target);
     if (!res.success || !res.checkpoint) {
       return {
-        output: `❌ Rollback failed: ${res.error || 'Specified checkpoint not found.'}`,
+        output: t('cmd.rewind.fail', { error: res.error || t('cmd.rewind.notFound') }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -473,7 +466,7 @@ export const rewindHandler: SlashCommandHandler = {
     }
 
     return {
-      output: `✅ [Rewind Complete] Filesystem and session restored to Turn #${cp.turnIndex}.\n• Commit: ${cp.commitHash.substring(0, 7)}\n• Description: ${cp.description}\n• Timestamp: ${cp.timestamp}`,
+      output: `${t('cmd.rewind.done', { turn: cp.turnIndex })}\n${t('cmd.rewind.commit', { hash: cp.commitHash.substring(0, 7) })}\n${t('cmd.rewind.desc', { desc: cp.description })}\n${t('cmd.rewind.ts', { ts: cp.timestamp })}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -490,24 +483,24 @@ export const sessionHandler: SlashCommandHandler = {
       const sessions = stateManager.viewSessions();
       if (sessions.length > 0) {
         return {
-          output: `=== 📁 Available Sessions (${sessions.length}) ===\n` +
+          output: `${t('cmd.session.listHeader', { count: sessions.length })}\n` +
             sessions.map((s: string) => `• ${s}`).join('\n') +
-            `\n\n👉 Switch session: /session <id>\n👉 Delete session: /session delete <id>`,
+            `\n\n${t('cmd.session.switchTip')}\n${t('cmd.session.deleteTip')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      return { output: 'No sessions found.', stats: { apiCalls: 0, tokens: 0 } };
+      return { output: t('cmd.session.none'), stats: { apiCalls: 0, tokens: 0 } };
     }
 
     if (action === 'delete') {
       const id = args[1];
       if (!id) {
-        return { output: 'Usage: /session delete <id>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.session.deleteUsage'), stats: { apiCalls: 0, tokens: 0 } };
       }
       if (stateManager.deleteSession(id)) {
-        return { output: `✨ Session deleted: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.session.deleted', { id }), stats: { apiCalls: 0, tokens: 0 } };
       } else {
-        return { output: `❌ Session not found: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.session.notFound', { id }), stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -522,12 +515,12 @@ export const sessionHandler: SlashCommandHandler = {
         Object.assign(ctx.session, loaded);
       }
       return {
-        output: `🔄 Switched to session '${id}'.`,
+        output: t('cmd.session.switched', { id }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
       return {
-        output: `❌ Failed to switch session: ${err.message}`,
+        output: t('cmd.session.switchFail', { error: err.message }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

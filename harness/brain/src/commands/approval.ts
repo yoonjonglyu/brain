@@ -1,6 +1,7 @@
 // src/commands/approval.ts
 // HITL Approval, Policy Mode & /yolo Slash Commands
 
+import { t } from '../infra/i18n/index.js';
 import approvalGrantManager from '../guards/approval-grants.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -21,25 +22,25 @@ export const approveHandler: SlashCommandHandler = {
         const current = approvalGrantManager.getMode(session);
         return {
           output:
-            `=== 🛡️ HITL Approval Policy Mode ===\n` +
-            `• Current Mode: ${current.toUpperCase()}\n\n` +
-            `• manual : Always prompt for Tier 4 actions not in Allowlist\n` +
-            `• auto   : Read-only & Allowlist auto-approved; Tier 4 asks once (default)\n` +
-            `• turbo  : Auto-approve all commands except Hardline Blocklist (alias: /yolo)\n\n` +
-            `Switch: /approve mode <manual|auto|turbo>`,
+            `${t('cmd.approval.modeHeader')}\n` +
+            `${t('cmd.approval.currentMode', { mode: current.toUpperCase() })}\n\n` +
+            `${t('cmd.approval.descManual')}\n` +
+            `${t('cmd.approval.descAuto')}\n` +
+            `${t('cmd.approval.descTurbo')}\n\n` +
+            t('cmd.approval.switchTip'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const normalized = approvalGrantManager.normalizeMode(target);
       if (!normalized) {
         return {
-          output: `❌ Unknown approval mode '${target}'. Choose: manual | auto | turbo`,
+          output: t('cmd.approval.unknownMode', { mode: target }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       approvalGrantManager.setMode(normalized, session, true);
       return {
-        output: `✅ HITL Approval Mode switched to '${normalized.toUpperCase()}' (Hardline Blocklist always active).`,
+        output: t('cmd.approval.switched', { mode: normalized.toUpperCase() }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -52,18 +53,18 @@ export const approveHandler: SlashCommandHandler = {
         : [];
       const lines = persistent.length > 0
         ? persistent.map((g, i) => `  ${i + 1}. ${g}`).join('\n')
-        : '  (No persistent approval grants recorded.)';
+        : t('cmd.approval.noPersistent');
       const sessionGrantLines = sessionGrants.length > 0
-        ? sessionGrants.map((g, i) => `  • ${g}`).join('\n')
-        : '  (No session grants recorded.)';
+        ? sessionGrants.map((g) => `  • ${g}`).join('\n')
+        : t('cmd.approval.noSession');
       return {
         output:
-          `=== 🛡️ HITL Approval Grants ===\n` +
-          `• Approval Mode: ${mode.toUpperCase()}\n` +
-          `• Persistent Grants (${persistent.length}, always scope):\n${lines}\n` +
-          `• Session Grants (${sessionGrants.length}, current session only):\n${sessionGrantLines}\n\n` +
-          `Scopes: once=single request | session=until session reset | always=persisted across sessions\n` +
-          `Commands: /approve mode <manual|auto|turbo> | /approve list | /approve revoke <persistent-index|pattern> | /approve clear`,
+          `${t('cmd.approval.listHeader')}\n` +
+          `${t('cmd.approval.approvalMode', { mode: mode.toUpperCase() })}\n` +
+          `${t('cmd.approval.persistent', { count: persistent.length })}\n${lines}\n` +
+          `${t('cmd.approval.sessionGrants', { count: sessionGrants.length })}\n${sessionGrantLines}\n\n` +
+          `${t('cmd.approval.scopes')}\n` +
+          t('cmd.approval.commands'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -71,7 +72,7 @@ export const approveHandler: SlashCommandHandler = {
     if (rawCmd === '/approve' && (sub === 'clear' || sub === 'reset')) {
       const removedCount = approvalGrantManager.clearGrants(session);
       return {
-        output: `🧹 Cleared ${removedCount} persistent approval grant(s) and session grants.`,
+        output: t('cmd.approval.cleared', { count: removedCount }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -80,15 +81,15 @@ export const approveHandler: SlashCommandHandler = {
       const target = args.slice(1).join(' ').trim();
       if (!target) {
         return {
-          output: 'Usage: /approve revoke <persistent-index|pattern> (inspect with /approve list)',
+          output: t('cmd.approval.revokeUsage'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const res = approvalGrantManager.revokeGrant(target, session);
       return {
         output: res.removed
-          ? `🗑️ Revoked approval grant: ${res.removed}`
-          : `❌ No matching approval grant found for '${target}'.`,
+          ? t('cmd.approval.revoked', { grant: res.removed })
+          : t('cmd.approval.revokeNotFound', { target }),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -97,9 +98,9 @@ export const approveHandler: SlashCommandHandler = {
       const mode = approvalGrantManager.getMode(session);
       return {
         output:
-          `No pending Tier 4 approval requests.\n` +
-          `• Current Approval Mode: ${mode.toUpperCase()}\n` +
-          `👉 Manage policy: /approve mode <manual|auto|turbo> | /approve list | /yolo [on|off]`,
+          `${t('cmd.approval.noPending')}\n` +
+          `${t('cmd.approval.currentMode', { mode: mode.toUpperCase() })}\n` +
+          t('cmd.approval.manageTip'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -133,9 +134,7 @@ export const yoloHandler: SlashCommandHandler = {
     }
     approvalGrantManager.setMode(next, session, true);
     return {
-      output: next === 'turbo'
-        ? '⚡ [Turbo / YOLO Mode ON] Non-catastrophic tools auto-approve without HITL prompts. (Hardline Blocklist remains active.)'
-        : '🛡️ [Turbo / YOLO Mode OFF] Restored default AUTO approval mode.',
+      output: next === 'turbo' ? t('cmd.yolo.on') : t('cmd.yolo.off'),
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

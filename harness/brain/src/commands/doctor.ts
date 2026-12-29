@@ -1,6 +1,7 @@
 // src/commands/doctor.ts
 // Hermes-style diagnostic environment health check.
 
+import { t } from '../infra/i18n/index.js';
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
@@ -50,12 +51,10 @@ export const doctorHandler: SlashCommandHandler = {
 
     if (lockIntegrity || verifyIntegrity) {
       const wsRoot = pathGuard.getWorkspaceRoot();
-      const out: string[] = ['🔐 [Brain Harness Integrity]'];
+      const out: string[] = [t('cmd.doctor.integrityHeader')];
       if (lockIntegrity) {
         const res = writeIntegrityLockfile({ workspaceRoot: wsRoot });
-        out.push(
-          `✅ Recorded ${Object.keys(res.lockfile.entries).length} SHA-256 digest(s) to ${res.lockfilePath}`
-        );
+        out.push(t('cmd.doctor.integrityRecorded', { count: Object.keys(res.lockfile.entries).length, path: res.lockfilePath }));
       }
       if (verifyIntegrity || lockIntegrity) {
         const report = verifyHarnessIntegrity({ workspaceRoot: wsRoot });
@@ -65,7 +64,7 @@ export const doctorHandler: SlashCommandHandler = {
     }
 
     const lines: string[] = [];
-    lines.push(`🩺 [Brain Diagnostics & Doctor Report${fixMode ? ' — Auto-Fix Mode' : ''}]\n`);
+    lines.push(`${t('cmd.doctor.header', { suffix: fixMode ? t('cmd.doctor.autoFixSuffix') : '' })}\n`);
 
     // 1. Runtime & OS (manifest-driven via config/runtime-deps.json)
     const buildStamp = getBuildStamp({ refresh: true });
@@ -77,48 +76,45 @@ export const doctorHandler: SlashCommandHandler = {
     const nodeDep = depReport.core.find((d) => d.id === 'node');
     const gitDep = depReport.core.find((d) => d.id === 'git');
     const isNodeOk = nodeDep?.status === 'ok';
-    lines.push(`• Runtime Environment:`);
-    lines.push(`  🧠 Brain Version: v${PACKAGE_VERSION} (${buildStamp.installMode}${buildStamp.commit ? ` @ ${buildStamp.commit}` : ''})`);
+    lines.push(t('cmd.doctor.sectionRuntime'));
+    lines.push(t('cmd.doctor.version', { version: PACKAGE_VERSION, mode: `${buildStamp.installMode}${buildStamp.commit ? ` @ ${buildStamp.commit}` : ''}` }));
     const cachedUpdate = brainUpdater.getStartupNoticeSync();
     if (cachedUpdate?.updateAvailable) {
       lines.push(
-        `  ⬆️ Update Available: v${cachedUpdate.currentVersion} ➔ ${
-          cachedUpdate.latestVersion ? `v${cachedUpdate.latestVersion}` : cachedUpdate.remoteCommit || 'latest'
-        } (Run '/update apply' or 'brain update apply')`
+        t('cmd.doctor.updateAvail', {
+          current: cachedUpdate.currentVersion,
+          latest: cachedUpdate.latestVersion ? `v${cachedUpdate.latestVersion}` : cachedUpdate.remoteCommit || 'latest',
+        })
       );
     }
-    lines.push(
-      `  ${isNodeOk ? '✅' : '❌'} Node.js: ${process.version} (Required: >= v${nodeDep?.minVersion || '22.12.0'})`
-    );
+    lines.push(t('cmd.doctor.node', { icon: isNodeOk ? '✅' : '❌', version: process.version, min: nodeDep?.minVersion || '22.12.0' }));
     if (gitDep) {
       const gitIcon = gitDep.status === 'ok' ? '✅' : gitDep.required ? '❌' : '⚪';
-      const gitVer = gitDep.detectedVersion ? `v${gitDep.detectedVersion}` : 'Not installed';
-      lines.push(
-        `  ${gitIcon} Git: ${gitVer} (min >= v${gitDep.minVersion}, ${gitDep.required ? 'required for git mode' : 'optional in npm mode'})`
-      );
+      const gitVer = gitDep.detectedVersion ? `v${gitDep.detectedVersion}` : t('cmd.doctor.gitNotInstalled');
+      lines.push(t('cmd.doctor.git', { icon: gitIcon, version: gitVer, min: gitDep.minVersion, req: gitDep.required ? t('cmd.doctor.gitReq') : t('cmd.doctor.gitOpt') }));
     }
-    lines.push(`  ℹ️ OS/Arch: ${process.platform} (${os.type()} ${os.release()}) / ${process.arch}`);
+    lines.push(t('cmd.doctor.osArch', { platform: process.platform, type: os.type(), release: os.release(), arch: process.arch }));
 
     // 1b. Optional Feature Runtimes (Python, Yongyeon VRM/TTS, Plugins)
-    lines.push(`\n• Optional Feature Runtimes (config/runtime-deps.json):`);
+    lines.push(`\n${t('cmd.doctor.sectionOptional')}`);
     lines.push(...formatRuntimeDependenciesLines(depReport));
 
     // 2. Storage & SQLite WAL
-    lines.push(`\n• Storage & Database:`);
-    let sqliteStatus = '✅ SQLite (better-sqlite3) functional';
+    lines.push(`\n${t('cmd.doctor.sectionStorage')}`);
+    let sqliteStatus = t('cmd.doctor.sqliteOk');
     try {
       const testDb = new Database(':memory:');
       testDb.exec('CREATE TABLE _test (id INT); INSERT INTO _test VALUES (1);');
       testDb.close();
     } catch (err: any) {
-      sqliteStatus = `❌ SQLite load error: ${err.message}`;
+      sqliteStatus = t('cmd.doctor.sqliteErr', { error: err.message });
     }
     lines.push(`  ${sqliteStatus}`);
-    lines.push(`  📁 Data Root: ${PATHS.data}`);
-    lines.push(`  📁 User Home: ${PATHS.userHome}`);
-    lines.push(`  📁 Package Root: ${PATHS.packageRoot}`);
-    lines.push(`  📂 Workspace Root: ${pathGuard.getWorkspaceRoot()}`);
-    lines.push(`  🌐 Global Default Workspace: ${resolveDefaultGlobalWorkspace()}`);
+    lines.push(t('cmd.doctor.dataRoot', { path: PATHS.data }));
+    lines.push(t('cmd.doctor.userHome', { path: PATHS.userHome }));
+    lines.push(t('cmd.doctor.packageRoot', { path: PATHS.packageRoot }));
+    lines.push(t('cmd.doctor.wsRoot', { path: pathGuard.getWorkspaceRoot() }));
+    lines.push(t('cmd.doctor.globalWs', { path: resolveDefaultGlobalWorkspace() }));
 
     // Check userHome writable
     let isHomeWritable = false;
@@ -131,7 +127,7 @@ export const doctorHandler: SlashCommandHandler = {
       fs.unlinkSync(testFile);
       isHomeWritable = true;
     } catch (_) {}
-    lines.push(`  ${isHomeWritable ? '✅' : '⚠️'} Home directory writable: ${isHomeWritable ? 'OK' : 'Check permissions'}`);
+    lines.push(t('cmd.doctor.homeWritable', { icon: isHomeWritable ? '✅' : '⚠️', status: isHomeWritable ? 'OK' : t('cmd.doctor.checkPerms') }));
     try {
       const resources = await hostResourceCollector
         .collect({ force: true, includeSlow: true, sampleWindowMs: 80 })
@@ -147,18 +143,25 @@ export const doctorHandler: SlashCommandHandler = {
       const walMb = Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10;
       const pressureIcon = host.pressureLevel === 'nominal' ? '✅' : host.pressureLevel === 'moderate' ? 'ℹ️' : '⚠️';
       lines.push(
-        `  ${pressureIcon} Host Telemetry: ${host.pressureLevel} (${formatResourceSummaryLine(resources)}, SQLite WAL ${walMb} MB across ${host.storage.walFiles} file(s), maxParallel=${host.recommendedParallelism})`
+        t('cmd.doctor.hostTelemetry', {
+          icon: pressureIcon,
+          level: host.pressureLevel,
+          summary: formatResourceSummaryLine(resources),
+          walMb,
+          walFiles: host.storage.walFiles,
+          parallel: host.recommendedParallelism,
+        })
       );
       if (maxDiskUsedPct !== null && maxDiskUsedPct >= 90) {
-        lines.push(`     👉 Tip: Disk usage is high (${maxDiskUsedPct}%). Free space to avoid SQLite/build failures.`);
+        lines.push(t('cmd.doctor.diskTip', { pct: maxDiskUsedPct }));
       }
       if (walMb >= 32) {
-        lines.push(`     👉 Tip: Restart active server/gateway ('brain gateway restart') to run WAL TRUNCATE checkpoint.`);
+        lines.push(t('cmd.doctor.walTip'));
       }
     } catch (_) {}
 
     // 3. AI Providers & API Keys (dynamically derived from ENV_DEFINITIONS)
-    lines.push(`\n• AI Providers & API Keys:`);
+    lines.push(`\n${t('cmd.doctor.sectionProviders')}`);
     const aiProviders = config.getKeyRegistryEntries('ai');
     const configuredProviders: string[] = [];
     const unsetProviders: string[] = [];
@@ -167,46 +170,46 @@ export const doctorHandler: SlashCommandHandler = {
       const keyStr = typeof rawKey === 'string' ? rawKey.trim() : '';
       if (keyStr) {
         configuredProviders.push(p.id);
-        lines.push(`  ✅ ${p.name}: Configured (${keyStr.slice(0, 6)}...) [${p.env}]`);
+        lines.push(t('cmd.doctor.providerConfigured', { name: p.name, prefix: keyStr.slice(0, 6), env: p.env }));
       } else {
         unsetProviders.push(`${p.id} (${p.env})`);
       }
     }
     if (configuredProviders.length === 0) {
-      lines.push(`  ⚪ No cloud API keys configured yet.`);
+      lines.push(t('cmd.doctor.noKeys'));
     }
     if (unsetProviders.length > 0) {
-      lines.push(`  ⚪ Unset (${unsetProviders.length}): ${unsetProviders.join(', ')}`);
+      lines.push(t('cmd.doctor.unsetKeys', { count: unsetProviders.length, list: unsetProviders.join(', ') }));
     }
 
     const hasAnyKey = configuredProviders.length > 0;
 
     // 4. Model & Pipeline
-    lines.push(`\n• Models & Pipeline:`);
+    lines.push(`\n${t('cmd.doctor.sectionModels')}`);
     const activeModel = modelManager.activeModelId;
     const stages: any = modelManager.getStageModels ? modelManager.getStageModels() : {};
     const detectedProvider = typeof modelManager.resolveConfiguredProvider === 'function'
       ? modelManager.resolveConfiguredProvider()
       : 'unknown';
-    lines.push(`  🤖 Active Model: ${activeModel} (detected provider: ${detectedProvider})`);
+    lines.push(t('cmd.doctor.activeModel', { model: activeModel, provider: detectedProvider }));
     if (stages.planner) {
-      lines.push(`  🏗️ 3-Stage Pipeline: [Plan] ${stages.planner} ➔ [Work] ${stages.worker} ➔ [Verify] ${stages.verifier}`);
+      lines.push(t('cmd.doctor.pipeline', { planner: stages.planner, worker: stages.worker, verifier: stages.verifier }));
     }
     if (typeof modelManager.getFallbackChainPreview === 'function') {
       const chain = modelManager.getFallbackChainPreview(activeModel).slice(0, 6);
       if (chain.length > 1) {
-        lines.push(`  🛡️ Fallback Chain: ${chain.join(' ➔ ')}`);
+        lines.push(t('cmd.doctor.fallbackChain', { chain: chain.join(' ➔ ') }));
       }
     }
 
     // 5. Skills & Ecosystem
-    lines.push(`\n• Skills & Profiles:`);
+    lines.push(`\n${t('cmd.doctor.sectionSkills')}`);
     const profiles = orchestrator.listProfiles();
     const skills: string[] = typeof skillbookManager.listSkills === 'function'
       ? skillbookManager.listSkills().map((s: any) => s.name)
       : Object.keys(skillbookManager).filter((k) => !['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills'].includes(k));
-    lines.push(`  👤 Available Profiles: ${profiles.length} ([${profiles.map(p => p.profileId).slice(0, 5).join(', ')}...])`);
-    lines.push(`  🛠️ Loaded Tools: ${skills.length} ([${skills.join(', ')}])`);
+    lines.push(t('cmd.doctor.profiles', { count: profiles.length, sample: profiles.map((p) => p.profileId).slice(0, 5).join(', ') }));
+    lines.push(t('cmd.doctor.tools', { count: skills.length, list: skills.join(', ') }));
     try {
       const {
         loadMethodologyRules,
@@ -219,7 +222,12 @@ export const doctorHandler: SlashCommandHandler = {
       const archCount = intentDictionary.getCategoryStats(METHODOLOGY_ARCHETYPE_CATEGORY).totalEntries;
       const verCount = intentDictionary.getCategoryStats(METHODOLOGY_VERIFICATION_CATEGORY).totalEntries;
       lines.push(
-        `  🧭 Cognitive Methodology: ${methEnabled ? 'enabled' : 'disabled'} (rules v${methRules.version}, KV signals: archetype=${archCount}, verify=${verCount})`
+        t('cmd.doctor.methodology', {
+          state: methEnabled ? t('common.enabled') : t('common.disabled'),
+          version: methRules.version,
+          arch: archCount,
+          ver: verCount,
+        })
       );
     } catch (_) {}
     const companionApps = ['api', 'gateway', 'cockpit', 'live-control', 'yongyeon'];
@@ -229,7 +237,7 @@ export const doctorHandler: SlashCommandHandler = {
       return fs.existsSync(wsApp) || fs.existsSync(bundledApp);
     });
     if (availableApps.length > 0) {
-      lines.push(`  🧩 Companion Apps: ${availableApps.length}/${companionApps.length} ([${availableApps.join(', ')}])`);
+      lines.push(t('cmd.doctor.apps', { count: availableApps.length, total: companionApps.length, list: availableApps.join(', ') }));
     }
 
     // 6. Messaging Gateways (Telegram, Slack, Discord) & Live Stale-Build Check
@@ -242,23 +250,23 @@ export const doctorHandler: SlashCommandHandler = {
     const discordChannelId = process.env.DISCORD_CHANNEL_ID || config.get('gateway.discord.channelId');
 
     if ((botToken && chatId) || slackBotToken || discordBotToken || gwStamp.running) {
-      lines.push(`\n• 24/7 Messaging Gateways:`);
+      lines.push(`\n${t('cmd.doctor.sectionGateways')}`);
       if (gwStamp.running) {
         if (gwStamp.stale) {
-          lines.push(`  ⚠️ Running Gateway (PID ${gwStamp.pid}) is STALE: ${gwStamp.reasons.join('; ')}`);
-          lines.push(`     👉 Run 'brain gateway restart' to load the latest build.`);
+          lines.push(t('cmd.doctor.gwStale', { pid: gwStamp.pid, reasons: gwStamp.reasons.join('; ') }));
+          lines.push(t('cmd.doctor.gwRestartTip'));
         } else {
-          lines.push(`  ✅ Running Gateway (PID ${gwStamp.pid}) matches current build.`);
+          lines.push(t('cmd.doctor.gwCurrent', { pid: gwStamp.pid }));
         }
       }
       if (botToken && chatId) {
-        lines.push(`  ✅ Telegram active (Chat ID: ${chatId}, Session: telegram-${chatId})`);
+        lines.push(t('cmd.doctor.tgActive', { chatId }));
       }
       if (slackBotToken) {
-        lines.push(`  ✅ Slack active (Channel: ${slackChannelId || 'any'}, Session: slack-${slackChannelId || '<channelId>'})`);
+        lines.push(t('cmd.doctor.slackActive', { channel: slackChannelId || 'any', session: slackChannelId || '<channelId>' }));
       }
       if (discordBotToken) {
-        lines.push(`  ✅ Discord active (Channel: ${discordChannelId || 'any'}, Session: discord-${discordChannelId || '<channelId>'})`);
+        lines.push(t('cmd.doctor.discordActive', { channel: discordChannelId || 'any', session: discordChannelId || '<channelId>' }));
       }
     }
 
@@ -267,51 +275,47 @@ export const doctorHandler: SlashCommandHandler = {
     const fixedItems: string[] = [];
     if (fixMode) {
       if (cleanStaleGatewayPid()) {
-        fixedItems.push('Removed stale dead gateway.pid');
+        fixedItems.push(t('cmd.doctor.fixPid'));
       }
       if (scratchRes.removed.length > 0) {
-        fixedItems.push(
-          `Pruned ${scratchRes.removed.length} idle scratch item(s) (${(scratchRes.freedBytes / 1024).toFixed(1)} KB)`
-        );
+        fixedItems.push(t('cmd.doctor.fixScratch', { count: scratchRes.removed.length, kb: (scratchRes.freedBytes / 1024).toFixed(1) }));
       }
       for (const reqDir of [path.join(PATHS.userHome, 'backups'), PATHS.scratch]) {
         try {
           if (!fs.existsSync(reqDir)) {
             fs.mkdirSync(reqDir, { recursive: true });
-            fixedItems.push(`Created missing directory: ${reqDir}`);
+            fixedItems.push(t('cmd.doctor.fixDir', { dir: reqDir }));
           }
         } catch {}
       }
     }
 
-    lines.push(`\n• Maintenance & Hygiene:`);
+    lines.push(`\n${t('cmd.doctor.sectionHygiene')}`);
     if (fixMode) {
       if (fixedItems.length === 0) {
-        lines.push(`  ✅ Nothing needed fixing (scratch & gateway PID clean).`);
+        lines.push(t('cmd.doctor.fixNothing'));
       } else {
         for (const item of fixedItems) {
           lines.push(`  🛠️ ${item}`);
         }
       }
     } else if (scratchRes.removed.length > 0) {
-      lines.push(
-        `  ⚠️ ${scratchRes.removed.length} idle scratch item(s) older than 24h (${(scratchRes.freedBytes / 1024).toFixed(1)} KB) — run 'brain doctor --fix' to prune.`
-      );
+      lines.push(t('cmd.doctor.scratchWarn', { count: scratchRes.removed.length, kb: (scratchRes.freedBytes / 1024).toFixed(1) }));
     } else {
-      lines.push(`  ✅ Scratch directory clean (${scratchRes.scanned} item(s) checked).`);
+      lines.push(t('cmd.doctor.scratchClean', { count: scratchRes.scanned }));
     }
 
     // Recommendations
-    lines.push(`\n• Diagnostic Summary:`);
+    lines.push(`\n${t('cmd.doctor.sectionSummary')}`);
     if (depReport.hasCoreFailures) {
-      lines.push(`  ❌ Core runtime requirements not met. Upgrade Node.js/Git per config/runtime-deps.json.`);
+      lines.push(t('cmd.doctor.sumCoreFail'));
     } else if (!hasAnyKey) {
-      lines.push(`  ⚠️ Warning: No AI provider API keys configured.`);
-      lines.push(`  👉 Resolution: Run 'brain init' or enter API keys in ~/.brain/.env`);
+      lines.push(t('cmd.doctor.sumNoKeys'));
+      lines.push(t('cmd.doctor.sumNoKeysTip'));
     } else if (gwStamp.running && gwStamp.stale) {
-      lines.push(`  ⚠️ Core ready, but live gateway should be restarted ('brain gateway restart').`);
+      lines.push(t('cmd.doctor.sumGwStale'));
     } else {
-      lines.push(`  🎉 Essential dependencies and AI providers are in good standing! Ready for execution.`);
+      lines.push(t('cmd.doctor.sumOk'));
     }
 
     return {

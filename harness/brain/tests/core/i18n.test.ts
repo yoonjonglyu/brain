@@ -2,7 +2,21 @@
 // Verification Suite for Brain i18n Localization Engine
 
 import assert from 'assert';
-import { i18n, t, getLocale, setLocale, getLanguageDirective, normalizeLocale, resolveLocale, translate, withLocale, explicitResponseLanguageDirective } from '../../src/infra/i18n/index.js';
+import {
+  i18n,
+  t,
+  getLocale,
+  setLocale,
+  getLanguageDirective,
+  normalizeLocale,
+  resolveLocale,
+  translate,
+  withLocale,
+  explicitResponseLanguageDirective,
+  listCatalogKeys,
+  formatNumber,
+  formatDateTime,
+} from '../../src/infra/i18n/index.js';
 
 console.log('🧪 Starting i18n Localization Engine Tests...\n');
 
@@ -63,6 +77,18 @@ async function runTests() {
   const unknown = t('non.existent.key');
   assert.strictEqual(unknown, 'non.existent.key');
   console.log('   ✅ Unknown key fallback verified.');
+
+  // 5. Modular catalog parity & Intl formatters
+  console.log('▶ 5. Testing Modular Catalog Parity & Intl Formatters...');
+  const enKeys = listCatalogKeys('en');
+  const koKeys = listCatalogKeys('ko');
+  assert.ok(enKeys.length > 100, `Expected >100 catalog keys, got ${enKeys.length}`);
+  assert.deepStrictEqual(enKeys, koKeys, 'EN and KO catalog keys must have 100% parity');
+  assert.strictEqual(formatNumber(1234567, 'en'), '1,234,567');
+  assert.strictEqual(formatNumber(1234567, 'ko'), '1,234,567');
+  assert.ok(formatDateTime('2026-12-30T00:00:00Z', 'en').length > 0);
+  assert.ok(formatDateTime('2026-12-30T00:00:00Z', 'ko').length > 0);
+  console.log(`   ✅ Catalog parity (${enKeys.length} keys) and Intl formatters verified.`);
 
   console.log('\n🎉 ALL i18n LOCALIZATION TESTS PASSED CLEANLY!\n');
 }

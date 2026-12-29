@@ -1,5 +1,6 @@
 // src/commands/compact.ts
 
+import { t } from '../infra/i18n/index.js';
 import budgetManager from '../core/context/budget.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -23,12 +24,12 @@ export const compactCommand: SlashCommandHandler = {
       : 0;
 
     return {
-      output: `🧹 Context Compaction Completed\n` +
-        `• Compressed turns : ${compactRes.compressedTurns} turns\n` +
-        `• Retained turns   : ${compactRes.remainingTurns} turns\n` +
-        `• Token budget delta : ${compactRes.beforeTokens} ➡️ ${compactRes.afterTokens} tokens (Saved: ${compactRes.savedTokens} tokens, -${percentSaved}%)\n` +
-        (compactRes.summary ? `\n[Compaction Summary]\n${compactRes.summary}\n` : '') +
-        `\n💡 Dialogue continues grounded in the summarized context and the latest ${compactRes.remainingTurns} turns.`,
+      output: `${t('cmd.compact.done')}\n` +
+        `${t('cmd.compact.compressed', { count: compactRes.compressedTurns })}\n` +
+        `${t('cmd.compact.retained', { count: compactRes.remainingTurns })}\n` +
+        `${t('cmd.compact.delta', { before: compactRes.beforeTokens, after: compactRes.afterTokens, saved: compactRes.savedTokens, pct: percentSaved })}\n` +
+        (compactRes.summary ? `\n${t('cmd.compact.summaryHeader')}\n${compactRes.summary}\n` : '') +
+        `\n${t('cmd.compact.footer', { count: compactRes.remainingTurns })}`,
       stats: { apiCalls: 0, tokens: compactRes.afterTokens },
     };
   },
