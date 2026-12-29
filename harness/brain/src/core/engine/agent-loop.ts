@@ -16,6 +16,14 @@ import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
 import { getEngineDesktopHooks } from './runtime-hooks.js';
 import { SessionFatigueMonitor } from './fatigue-monitor.js';
 import proprioceptionMonitor from '../../infra/telemetry/index.js';
+import {
+  appendUnverifiedNoticeIfNeeded,
+  checkMethodologyGateBeforeFinal,
+  evaluateStepMethodology,
+  initTurnMethodology,
+  noteToolsInMethodology,
+  toMethodologyRuntimeSummary,
+} from './methodology-loop-bridge.js';
 import { estimateCostUsd } from '../budget/cost-ledger.js';
 import budgetManager from '../context/budget.js';
 import {
@@ -126,6 +134,12 @@ export class AgentLoop {
     const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
     const fatigueMonitor = SessionFatigueMonitor.fromState((session.context?.runtime as any)?.fatigueState);
+    const methodologyCtx = initTurnMethodology(
+      session,
+      input,
+      originalGoal,
+      cfgGet('harness.methodology.enabled', true) !== false
+    );
     let lastAlertedFatigueLevel = fatigueMonitor.getSnapshot().level;
     const recordFatigue = (event: Parameters<SessionFatigueMonitor['record']>[0]) => {
       const snap = fatigueMonitor.record(event);
@@ -283,6 +297,18 @@ export class AgentLoop {
         if (pendingImages.length > 0) visionOmitted = false;
         const adaptiveInstruction = [quality?.instruction, adaptive?.hasUnresolvedDesktopOutcome() ? 'Desktop outcome is unverified. Inspect latest state before more input, or report uncertainty.' : '', visionOmitted ? 'The selected model cannot accept the latest image. Do not infer unseen visual content; report that the image was not analyzed.' : ''].filter(Boolean).join(' ');
         requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
+        const stepMethodology = evaluateStepMethodology(
+          methodologyCtx,
+          session,
+          iteration,
+          fatigueMonitor.getSnapshot(),
+          proprioceptionMonitor.sample(),
+          stats,
+          currentHistory
+        );
+        if (stepMethodology.escalationResult) {
+          return stepMethodology.escalationResult;
+        }
         stepStartMs = Date.now();
         rawOutput = await harness.executeWithStats(stats,
           session.profile?.profileId || session.context?.role || 'developer',
@@ -294,6 +320,8 @@ export class AgentLoop {
             session,
             modelOverride: activeStepModel,
             ...(adaptiveInstruction ? {adaptiveInstruction} : {}),
+            ...(stepMethodology.directive ? { methodologyDirective: stepMethodology.directive } : {}),
+            ...(stepMethodology.pullDomainLessons ? { pullDomainLessons: true } : {}),
             ...(excludedSchemaModels.size > 0 ? { excludeModelIds: Array.from(excludedSchemaModels) } : {}),
             iteration,
             _callMeta: callMeta,
@@ -500,6 +528,7 @@ export class AgentLoop {
         if (fsig?.duplicateWarning) {
           recordFatigue({ kind: 'duplicate_warning' });
         }
+        noteToolsInMethodology(methodologyCtx, fsig);
         if (isSessionAborted()) {
           return buildSessionAbortResult();
         }
@@ -524,9 +553,26 @@ export class AgentLoop {
       }
 
       if (actionType === 'final_response' && parsed.final_response) {
+        if (!hasSoftLanding) {
+          const gateCheck = checkMethodologyGateBeforeFinal(
+            methodologyCtx,
+            session,
+            String(parsed.final_response || ''),
+            helpers.isReadOnlyShellCommand
+          );
+          if (gateCheck.rejectedInput) {
+            currentInput = gateCheck.rejectedInput;
+            iteration++;
+            continue;
+          }
+        }
         recordFatigue({ kind: 'turn_completed', clean: consecutiveXmlFailures === 0 && consecutiveSecurityBreaches === 0 });
         const dispatchRes = responseDispatcher.handleFinalResponse(parsed, ctx, helpers.formatOutput);
         if (dispatchRes.result) {
+          dispatchRes.result.output = appendUnverifiedNoticeIfNeeded(
+            methodologyCtx,
+            String(dispatchRes.result.output || '')
+          );
           if (adaptive?.hasUnresolvedDesktopOutcome()) {
             dispatchRes.result.output = String(dispatchRes.result.output || '') + '\n\n[Unverified desktop outcome] Input result was not independently confirmed. Inspect the external state before repeating it.';
           }
@@ -583,6 +629,7 @@ export class AgentLoop {
         const rt = (session.context.runtime = session.context.runtime || {});
         (rt as any).fatigue = fatigueMonitor.getSnapshot();
         (rt as any).fatigueState = fatigueMonitor.toState();
+        (rt as any).methodology = toMethodologyRuntimeSummary(methodologyCtx);
         const modelSettings = modelManager.modelSettings?.[lastTurnModelId];
         const softBudget = typeof budgetManager.resolveSoftBudget === 'function'
           ? budgetManager.resolveSoftBudget(modelSettings)

@@ -56,7 +56,8 @@ export const receiptHandler: SlashCommandHandler = {
 
     const limit = sub === 'session' ? Math.min(200, Math.max(1, parseInt(cleanArgs[1] || '100', 10) || 100)) : 25;
     const tokenMeter = ((session?.context?.runtime as any)?.lastTurnMeter || null) as TurnTokenMeter | null;
-    const receipt = buildExecutionReceipt({ sessionId, limit, tokenMeter });
+    const methodology = ((session?.context?.runtime as any)?.methodology || null) as any;
+    const receipt = buildExecutionReceipt({ sessionId, limit, tokenMeter, methodology });
 
     if (wantJson) {
       return { output: JSON.stringify(receipt, null, 2), stats: { apiCalls: 0, tokens: 0 } };

@@ -72,6 +72,14 @@ export function classifyTaskArchetype(
     }
   }
 
+  // L0 zero-tool fast path via dynamic KV conversational lookup when no skill/tool intent is present
+  if (
+    dictionary.lookup('conversational', text).matched &&
+    !dictionary.lookupMultiple('skill', text).matched
+  ) {
+    return 'direct';
+  }
+
   return tier > 0 ? 'investigate' : 'direct';
 }
 

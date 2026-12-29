@@ -176,6 +176,13 @@ export type TurnFeedbackPayload =
   | { kind: 'system_feedback'; subtype: 'no_action' | 'partial_received' }
   | { kind: 'system_feedback'; subtype: 'error_retry'; errorResponse: unknown }
   | { kind: 'system_feedback'; subtype: 'harness_interception'; breachReason: string; brokenOutput: string }
+  | {
+      kind: 'system_feedback';
+      subtype: 'methodology_gate';
+      touchedFiles: string[];
+      reason: string;
+      suggestedCheck?: string;
+    }
   | { kind: 'step_execution'; step: { id: string | number; description: string; goal?: string } }
   | { kind: 'verification_request'; originalTask: string; workerSummary: string; totalStepsExecuted: number };
 

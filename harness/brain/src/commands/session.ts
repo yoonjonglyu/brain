@@ -293,6 +293,10 @@ export const statusHandler: SlashCommandHandler = {
     const fatigueSummary = fatigue
       ? `${fatigue.level} (${fatigue.score}/100${fatigue.dominantPainSource ? `, top=${fatigue.dominantPainSource}` : ''}, action=${fatigue.recommendation})`
       : 'fresh (0/100)';
+    const meth: any = (session.context?.runtime as any)?.methodology;
+    const methodologySummary = meth
+      ? `${meth.archetype} / ${meth.phase} (gate=${meth.gateOutcome}${meth.pivots > 0 ? `, pivots=${meth.pivots}` : ''})`
+      : 'idle';
     const resources = await hostResourceCollector
       .collect({ includeSlow: false, workspaceRoot: pathGuard.getWorkspaceRoot(), sampleWindowMs: 60 })
       .catch(() => hostResourceCollector.getCachedSnapshot({ workspaceRoot: pathGuard.getWorkspaceRoot() }));
@@ -321,6 +325,7 @@ export const statusHandler: SlashCommandHandler = {
         `• 3-Stage Pipeline: ${pipelineSummary}\n` +
         `• Plan Mode: ${planMode}\n` +
         `• Session Fatigue: ${fatigueSummary}\n` +
+        `• Methodology: ${methodologySummary}\n` +
         `• Token Meter: ${tokenMeterSummary}\n` +
         `• Host Telemetry: ${hostSummary}\n` +
         `• History Length: ${historyLen} turns\n` +

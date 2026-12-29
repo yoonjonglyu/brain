@@ -220,6 +220,33 @@ export function buildNoActionPromptXml(): string {
 }
 
 /**
+ * Build a verification gate feedback XML requesting post-mutation verification or honest unverified notice.
+ */
+export function buildMethodologyGateXml(params: {
+  touchedFiles?: string[];
+  reason: string;
+  suggestedCheck?: string;
+}): string {
+  const files = Array.isArray(params.touchedFiles) && params.touchedFiles.length > 0
+    ? params.touchedFiles.slice(0, 8).join(', ')
+    : 'workspace state';
+  const parts = [
+    '<system_feedback type="methodology_gate">',
+    '  <error_response>',
+    '    <code>VERIFICATION_REQUIRED</code>',
+    `    <message>${escapeXml(params.reason)}</message>`,
+    `    <touched_files>${escapeXml(files)}</touched_files>`,
+    '  </error_response>',
+    `  <instruction>${escapeXml(
+      params.suggestedCheck ||
+        'Run a verification check (tests, typecheck, build, or doc readback) before finalizing. If blocked by environment or policy constraints, explicitly report the unverified scope and a local verification command.'
+    )}</instruction>`,
+    '</system_feedback>',
+  ];
+  return parts.join('\n');
+}
+
+/**
  * Build an acknowledgment XML requesting continuation after receiving partial_response.
  */
 export function buildPartialAckXml(): string {
@@ -356,6 +383,15 @@ export function serializeTurnInputToXml(input: import('../types/session.js').Tur
           return { xml: buildErrorRetryXml(input.errorResponse), isHarnessPayload: true };
         case 'harness_interception':
           return { xml: buildHarnessInterceptionXml(input.breachReason || 'Guardrail breached', input.brokenOutput || ''), isHarnessPayload: true };
+        case 'methodology_gate':
+          return {
+            xml: buildMethodologyGateXml({
+              touchedFiles: input.touchedFiles,
+              reason: input.reason,
+              suggestedCheck: input.suggestedCheck,
+            }),
+            isHarnessPayload: true,
+          };
       }
     }
     if (input.kind === 'step_execution') {
@@ -384,6 +420,7 @@ const defaultBuilder = {
   buildToolFeedbackXml,
   buildCorrectionPromptXml,
   buildNoActionPromptXml,
+  buildMethodologyGateXml,
   buildPartialAckXml,
   buildErrorRetryXml,
   buildHarnessInterceptionXml,

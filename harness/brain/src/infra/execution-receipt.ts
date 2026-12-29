@@ -47,6 +47,12 @@ export interface ExecutionReceipt {
   boundariesTriggered: ReceiptBoundaryEntry[];
   filesTouched: string[];
   tokenMeter: TurnTokenMeter | null;
+  methodology?: {
+    archetype: string;
+    phase: string;
+    gateOutcome: string;
+    pivots: number;
+  } | null;
 }
 
 const TEST_COMMAND_RE = /\b(?:test|pytest|vitest|jest|mocha|node\s+--test|cargo\s+test|go\s+test|run_all_tests|eval|typecheck|tsc\s+--noemit)\b/i;
@@ -67,6 +73,7 @@ export function buildExecutionReceipt(options: {
   sinceIso?: string;
   limit?: number;
   tokenMeter?: TurnTokenMeter | null;
+  methodology?: ExecutionReceipt['methodology'];
   journal?: ToolExecutionJournal;
 }): ExecutionReceipt {
   const journal = options.journal || toolExecutionJournal;
@@ -143,6 +150,7 @@ export function buildExecutionReceipt(options: {
     boundariesTriggered,
     filesTouched: Array.from(filesSet),
     tokenMeter: options.tokenMeter ?? null,
+    methodology: options.methodology ?? null,
   };
 }
 
@@ -189,6 +197,10 @@ export function formatReceiptMarkdown(receipt: ExecutionReceipt): string {
   ];
   if (receipt.tokenMeter) {
     lines.push(`• Token Meter: ${formatTokenMeterLine(receipt.tokenMeter)}`);
+  }
+  if (receipt.methodology) {
+    const m = receipt.methodology;
+    lines.push(`• Methodology: ${m.archetype} / ${m.phase} (gate=${m.gateOutcome}, pivots=${m.pivots})`);
   }
   if (receipt.filesTouched.length > 0) {
     lines.push(`• Files Touched (${receipt.filesTouched.length}): ${receipt.filesTouched.join(', ')}`);

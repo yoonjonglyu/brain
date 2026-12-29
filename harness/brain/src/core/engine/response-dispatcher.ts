@@ -66,7 +66,12 @@ export class ResponseDispatcher {
       ? parsed.tool_calls
       : [parsed.tool_call];
 
-    const maxParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
+    const configuredParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
+    const hostPressure = proprioceptionMonitor.sample();
+    const maxParallel =
+      hostPressure.pressureLevel === 'high' || hostPressure.pressureLevel === 'critical'
+        ? Math.min(configuredParallel, 2)
+        : configuredParallel;
     const toolCalls = rawToolCalls.slice(0, maxParallel); // Max N concurrent parallel calls
 
     // 0. Assign canonical unique toolCallId (request_id) per call before any guard, journal, progress, or HITL step.
