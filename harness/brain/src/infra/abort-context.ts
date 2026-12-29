@@ -1,6 +1,6 @@
 // src/infra/abort-context.ts
 // Pure Zone-B AsyncLocalStorage active abort signal & live kill-switch callback registry.
-// Breaks core -> agent-tools/voice and modules/live-control -> agent-tools/voice upward edges.
+// Breaks core -> agent-tools/voice and external live hook -> agent-tools/voice upward edges.
 
 import { AsyncLocalStorage } from 'async_hooks';
 

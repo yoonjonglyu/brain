@@ -33,7 +33,6 @@ const BUILT_AGENT_TOOLS = [
 
 const BUILT_WEB_ASSETS = [
   'index.html',
-  'live-stream.js',
   'style.css',
   'aria-logo.svg',
   'aria-logo.png',

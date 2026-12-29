@@ -20,7 +20,6 @@ export const TOKENS = {
   ChronicleModule: 'ChronicleModule',
   CommandRegistry: 'CommandRegistry',
   EventBus: 'EventBus',
-  AgentBackend: 'AgentBackend',
 } as const;
 
 let _defaultBootstrapper: ContainerBootstrapper | null = null;

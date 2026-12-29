@@ -65,7 +65,6 @@ export async function handleSystemRoutes(
       activeModel: modelManager.getActiveModelId(),
       models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
       profiles: runner.listProfiles().map((p: any) => p.profileId),
-      agentBackend: 'ready',
       needsOnboarding: envStatus.needsOnboarding,
       hasAnyApiKey: envStatus.hasAnyApiKey,
       telemetry,

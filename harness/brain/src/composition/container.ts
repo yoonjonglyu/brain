@@ -19,7 +19,6 @@ import defaultAssistant, { AssistantEngine } from '../modules/tasks/index.js';
 import * as CharacterModule from '../modules/character/index.js';
 import * as ChronicleModule from '../modules/chronicle/index.js';
 import commandRegistry from '../commands/registry.js';
-import { AgentBackend } from '../server/agent-backend/index.js';
 
 export function wireDefaultServices(container: ServiceContainer): ServiceContainer {
   container.registerSingleton(TOKENS.PathGuard, () => PathGuard.getInstance());
@@ -36,7 +35,6 @@ export function wireDefaultServices(container: ServiceContainer): ServiceContain
   container.registerSingleton(TOKENS.ChronicleModule, () => ChronicleModule);
   container.registerSingleton(TOKENS.CommandRegistry, () => commandRegistry);
   container.registerSingleton(TOKENS.EventBus, () => globalEventBus);
-  container.registerSingleton(TOKENS.AgentBackend, () => AgentBackend.getInstance());
   return container;
 }
 

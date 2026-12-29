@@ -320,7 +320,7 @@ export async function main(): Promise<void> {
       }
     );
 
-    // Remote kill-switch callback handler (aborts active session + live-control hooks)
+    // Remote kill-switch callback handler (aborts active session + registered live/external hooks)
     gateway.setKillSwitchHandler(
       async (
         targetSessionId: string,

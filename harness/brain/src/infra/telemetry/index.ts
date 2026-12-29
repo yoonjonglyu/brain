@@ -151,7 +151,6 @@ export const KNOWN_DATA_WAL_RELATIVE_PATHS: readonly string[] = Object.freeze([
   'budget.db',
   'semantic_dictionary.db',
   path.join('agent', 'chronicle.db'),
-  path.join('backend', 'agent_jobs.db'),
   path.join('dolls', 'dolls.db'),
   path.join('domain_library', 'domain_library.db'),
   path.join('profiles', 'profiles.db'),

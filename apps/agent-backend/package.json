@@ -1,0 +1,28 @@
+{
+  "name": "@ryuis-brain/agent-backend",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Multi-Tenant AI Agent Backend (Async Job Queue, SQLite Stores, Tracing, RFC 6455 WebSocket Gateway) decoupled from harness/brain.",
+  "license": "GPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "serve": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx tests/agent-backend.test.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

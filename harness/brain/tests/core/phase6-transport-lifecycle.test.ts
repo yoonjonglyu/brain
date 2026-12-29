@@ -3,7 +3,7 @@
 // 1. Layer-0 RunnerFacade registration & lookup
 // 2. SelfIntrospectionHooks partial patch merge & retrieval
 // 3. bootstrapBrainComposition() registers unified disposal services on defaultBrainRuntime
-// 4. TaskWorker & JobWorker polling timers call .unref()
+// 4. TaskWorker polling timer calls .unref()
 
 import assert from 'assert';
 import fs from 'fs';
@@ -55,11 +55,9 @@ async function run() {
   }
   console.log(`  ✅ 3. BrainRuntime disposal services verified (${serviceNames.join(', ')})`);
 
-  // 4. TaskWorker & JobWorker setInterval .unref() checks
+  // 4. TaskWorker setInterval .unref() check (JobWorker moved to apps/agent-backend)
   const workerSrc = fs.readFileSync(path.resolve('src/modules/tasks/worker.ts'), 'utf8');
-  const jobWorkerSrc = fs.readFileSync(path.resolve('src/server/agent-backend/queue/job-worker.ts'), 'utf8');
   assert.ok(workerSrc.includes('this.timer.unref?.();'), 'TaskWorker timer must call .unref?.()');
-  assert.ok(jobWorkerSrc.includes('this.pollInterval.unref?.();'), 'JobWorker pollInterval must call .unref?.()');
   console.log('  ✅ 4. Background worker timer .unref() hygiene verified');
 
   console.log('\n🎉 All Phase 6 transport & lifecycle tests passed!');

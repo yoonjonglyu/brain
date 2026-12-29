@@ -14,7 +14,8 @@ import { generateImage } from '../../models/image-gen.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import config from '../../infra/config/index.js';
 import { apiResponseCache, buildApiCacheKey } from '../../infra/cache/index.js';
-import agentBackend from '../agent-backend/index.js';
+import agentIdentityStore from '../../infra/agent-identity.js';
+import { resolveAuthRequired, resolveServerToken, verifyAuth } from '../middleware/auth.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { normalizeInboundImages, extractOpenAiChatMessages } from '../middleware/vision-input.js';
 
@@ -25,14 +26,14 @@ export function buildOpenAiServiceSpec() {
       title: 'Brain Agent & AI Service Gateway API',
       version: PACKAGE_VERSION,
       description:
-        'OpenAI-compatible LLM & multimodal API backed by Brain Multi-Vendor Mesh, Profiles, Memory, Computer Use, and Tenant Quotas.',
+        'OpenAI-compatible LLM & multimodal API backed by Brain Multi-Vendor Mesh, Profiles, Memory, Computer Use, and Scoped Agent Identities.',
     },
     components: {
       securitySchemes: {
         BearerAuth: {
           type: 'http',
           scheme: 'bearer',
-          description: 'Use BRAIN_SERVER_TOKEN (admin) or a multi-tenant API key (bk_live_...).',
+          description: 'Use BRAIN_SERVER_TOKEN (admin) or a scoped Agent Identity token (bid_...).',
         },
       },
     },
@@ -54,7 +55,6 @@ export function buildOpenAiServiceSpec() {
       '/v1/models/endpoints': { get: { summary: 'List vendor endpoints' }, post: { summary: 'Add/update vendor endpoint' } },
       '/v1/sessions/{id}/chat': { post: { summary: 'Stateful interactive session chat (supports images[])' } },
       '/v1/sessions/{id}/chat/stream': { post: { summary: 'Stateful interactive session SSE stream (supports images[])' } },
-      '/v1/agent/jobs': { post: { summary: 'Submit async tenant-isolated background job (supports images[])' }, get: { summary: 'List jobs' } },
       '/v1/desktop/input': { post: { summary: 'Execute desktop action with optional verifyChange before/after frame diff' } },
     },
   };
@@ -83,6 +83,85 @@ function sanitizeSessionSegment(raw: string): string {
     .slice(0, 64);
 }
 
+interface OpenAiAuthResult {
+  ok: boolean;
+  status: number;
+  actorId?: string;
+  identityId?: string;
+  isAdmin?: boolean;
+  error?: string;
+}
+
+function authenticateOpenAiRequest(
+  req: http.IncomingMessage,
+  parsedUrl: url.UrlWithParsedQuery
+): OpenAiAuthResult {
+  let rawKey = '';
+  const authHeader = req.headers['authorization'];
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    rawKey = authHeader.slice(7).trim();
+  } else if (req.headers['x-api-key']) {
+    rawKey = String(req.headers['x-api-key']).trim();
+  } else if (req.headers['x-brain-token']) {
+    rawKey = String(req.headers['x-brain-token']).trim();
+  } else if (parsedUrl.query && parsedUrl.query.token) {
+    rawKey = String(parsedUrl.query.token).trim();
+  }
+
+  if (rawKey) {
+    const serverToken = resolveServerToken();
+    if (verifyAuth(req, parsedUrl, serverToken, true)) {
+      const requested = req.headers['x-tenant-id'] ? String(req.headers['x-tenant-id']).trim() : 'local_admin';
+      return {
+        ok: true,
+        status: 200,
+        actorId: sanitizeSessionSegment(requested) || 'local_admin',
+        isAdmin: true,
+      };
+    }
+
+    if (rawKey.startsWith('bid_')) {
+      const verified = agentIdentityStore.verifyToken(rawKey);
+      if (verified.valid && verified.identity) {
+        return {
+          ok: true,
+          status: 200,
+          actorId: verified.identity.identityId,
+          identityId: verified.identity.identityId,
+          isAdmin: false,
+        };
+      }
+      return {
+        ok: false,
+        status: 401,
+        error: `Unauthorized: ${verified.reason || 'Invalid agent identity token'}`,
+      };
+    }
+
+    return {
+      ok: false,
+      status: 401,
+      error: 'Unauthorized: Invalid server token or agent identity token.',
+    };
+  }
+
+  const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
+  if (authRequired) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Authentication required. Provide BRAIN_SERVER_TOKEN or a scoped bid_ agent identity token.',
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    actorId: 'local_default',
+    isAdmin: true,
+  };
+}
+
 export async function handleOpenAiCompatRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -98,15 +177,9 @@ export async function handleOpenAiCompatRoutes(
 
   // POST /v1/images/generations
   if (pathname === '/v1/images/generations' && method === 'POST') {
-    const authResult = await agentBackend.authMiddleware.authenticate(req);
-    if (authResult.status !== 200 || !authResult.context) {
-      if (authResult.retryAfter) res.setHeader('Retry-After', String(authResult.retryAfter));
+    const authResult = authenticateOpenAiRequest(req, _parsedUrl);
+    if (!authResult.ok || !authResult.actorId) {
       sendOpenAiError(res, authResult.status, authResult.error || 'Unauthorized', 'unauthorized', 'authentication_error');
-      return true;
-    }
-    const { tenant } = authResult.context;
-    if (tenant.quotas.monthlyTokens > 0 && tenant.quotas.usedTokens >= tenant.quotas.monthlyTokens) {
-      sendOpenAiError(res, 429, 'Monthly token quota exceeded.', 'quota_exceeded', 'insufficient_quota');
       return true;
     }
 
@@ -131,7 +204,6 @@ export async function handleOpenAiCompatRoutes(
       return true;
     }
 
-    agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, 1000);
     sendJson(res, 200, {
       created: Math.floor(Date.now() / 1000),
       provider: genRes.provider,
@@ -150,17 +222,12 @@ export async function handleOpenAiCompatRoutes(
 
   // POST /v1/chat/completions
   if (pathname === '/v1/chat/completions' && method === 'POST') {
-    const authResult = await agentBackend.authMiddleware.authenticate(req);
-    if (authResult.status !== 200 || !authResult.context) {
-      if (authResult.retryAfter) res.setHeader('Retry-After', String(authResult.retryAfter));
+    const authResult = authenticateOpenAiRequest(req, _parsedUrl);
+    if (!authResult.ok || !authResult.actorId) {
       sendOpenAiError(res, authResult.status, authResult.error || 'Unauthorized', 'unauthorized', 'authentication_error');
       return true;
     }
-    const { tenant } = authResult.context;
-    if (tenant.quotas.monthlyTokens > 0 && tenant.quotas.usedTokens >= tenant.quotas.monthlyTokens) {
-      sendOpenAiError(res, 429, 'Monthly token quota exceeded.', 'quota_exceeded', 'insufficient_quota');
-      return true;
-    }
+    const actorId = authResult.actorId;
 
     const body = await parseJsonBody(req, { maxBytes: 12 * 1024 * 1024, requireContentType: false });
     const messages = Array.isArray(body?.messages) ? body.messages : null;
@@ -247,10 +314,6 @@ export async function handleOpenAiCompatRoutes(
             if (chunk) sendChunk({ content: chunk }, null);
           });
           const usedModel = callMeta.modelId || streamRes?.modelId || modelOverride || modelManager.getActiveModelId();
-          const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
-          if (usage.total > 0) {
-            agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, usage.total);
-          }
           sendChunk({}, 'stop', usedModel);
           res.write('data: [DONE]\n\n');
         } catch (err: any) {
@@ -275,7 +338,7 @@ export async function handleOpenAiCompatRoutes(
       );
       const cacheKeyModel = modelOverride || modelManager.getActiveModelId();
       const responseCacheKey = buildApiCacheKey({
-        tenantId: tenant.tenantId,
+        tenantId: actorId,
         model: cacheKeyModel,
         system: effectiveSystem,
         prompt: effectivePrompt,
@@ -307,7 +370,8 @@ export async function handleOpenAiCompatRoutes(
             },
             brain: {
               mode: 'direct',
-              tenantId: tenant.tenantId,
+              actorId,
+              tenantId: actorId,
               cacheHit: true,
               cachedAt: cached.cachedAt,
             },
@@ -319,9 +383,6 @@ export async function handleOpenAiCompatRoutes(
       const text = await modelManager.generate(effectivePrompt, callOpts);
       const usedModel = callMeta.modelId || modelOverride || modelManager.getActiveModelId();
       const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
-      if (usage.total > 0) {
-        agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, usage.total);
-      }
 
       if (canWriteCache) {
         apiResponseCache.set(
@@ -360,7 +421,8 @@ export async function handleOpenAiCompatRoutes(
         },
         brain: {
           mode: 'direct',
-          tenantId: tenant.tenantId,
+          actorId,
+          tenantId: actorId,
           cacheHit: false,
         },
       });
@@ -376,13 +438,16 @@ export async function handleOpenAiCompatRoutes(
         : '';
     const isStateless = !rawStickyId;
     const scopedSessionId = rawStickyId
-      ? `api-${sanitizeSessionSegment(tenant.tenantId)}-${sanitizeSessionSegment(rawStickyId)}`
-      : `api-${sanitizeSessionSegment(tenant.tenantId)}-ephem-${crypto.randomUUID().slice(0, 8)}`;
+      ? `api-${sanitizeSessionSegment(actorId)}-${sanitizeSessionSegment(rawStickyId)}`
+      : `api-${sanitizeSessionSegment(actorId)}-ephem-${crypto.randomUUID().slice(0, 8)}`;
 
     const session = stateManager.loadSession(scopedSessionId);
     if (!session.context) session.context = {};
     session.context.channel = 'api';
-    session.context.tenantId = tenant.tenantId;
+    session.context.tenantId = actorId;
+    if (authResult.identityId) {
+      session.context.agentIdentityId = authResult.identityId;
+    }
 
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
@@ -432,10 +497,6 @@ export async function handleOpenAiCompatRoutes(
         sendChunk({ role: 'assistant' }, null);
         const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
         const outputText = String(result.output || '');
-        const totalTokens = Number(result.stats?.tokens || 0);
-        if (totalTokens > 0) {
-          agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, totalTokens);
-        }
         sendChunk({ content: outputText }, null);
         sendChunk({}, result.interrupted ? 'tool_calls' : 'stop', {
           brain: {
@@ -472,9 +533,6 @@ export async function handleOpenAiCompatRoutes(
     try {
       const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
       const totalTokens = Number(result.stats?.tokens || 0);
-      if (totalTokens > 0) {
-        agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, totalTokens);
-      }
       const lastUsage = modelManager.getLastUsage() || { prompt: 0, completion: 0, total: totalTokens };
       sendJson(res, 200, {
         id: completionId,
@@ -498,7 +556,8 @@ export async function handleOpenAiCompatRoutes(
         },
         brain: {
           mode: 'agent',
-          tenantId: tenant.tenantId,
+          actorId,
+          tenantId: actorId,
           sessionId: scopedSessionId,
           profileId: session.profile?.profileId || 'developer',
           interrupted: Boolean(result.interrupted),

@@ -294,7 +294,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'BRAIN_REQUIRE_AUTH',
     label: 'Require Backend API Auth',
     category: 'server',
-    description: 'Whether to enforce Bearer token authentication on production backend (/v1/agent/*) (true | false)',
+    description: 'Whether to enforce Bearer token authentication on local REST API (/v1/chat/completions, /v1/images/generations) (true | false)',
     secret: false,
     defaultValue: 'false',
   },

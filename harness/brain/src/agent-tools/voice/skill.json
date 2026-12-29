@@ -48,7 +48,7 @@
     },
     {
       "name": "triggerKillSwitchAsync",
-      "description": "Immediately abort any active desktop/agent execution loop and live-control session (equivalent to double-Esc emergency stop).",
+      "description": "Immediately abort any active desktop/agent execution loop and notify registered live/external kill-switch hooks (equivalent to double-Esc emergency stop).",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -135,7 +135,7 @@
     },
     {
       "name": "getVoiceStatusAsync",
-      "description": "Inspect available local TTS/STT providers, active kill-switch status, and Phase 2 live-control prototype state.",
+      "description": "Inspect available local TTS/STT providers, active kill-switch status, and registered live/external hook count.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {

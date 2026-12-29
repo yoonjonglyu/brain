@@ -38,7 +38,7 @@ const { handleSessionRoutes } = await import('../../src/server/routes/session-ro
 const { default: modelManager } = await import('../../src/models/index.js');
 const { default: runner } = await import('../../src/core/engine/runner.js');
 const { default: stateManager } = await import('../../src/infra/state/index.js');
-const { default: agentBackend } = await import('../../src/server/agent-backend/index.js');
+const { default: agentIdentityStore } = await import('../../src/infra/agent-identity.js');
 const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
 
 const TINY_PNG_B64 =
@@ -354,13 +354,10 @@ test('Business AI Service API: OpenAI chat/completions (direct sync + stream + v
   assert.ok(specRes.getJson().paths['/v1/chat/completions']);
   assert.strictEqual(buildOpenAiServiceSpec().openapi, '3.1.0');
 
-  // 2. Register a tenant API key to test multi-tenant auth + quota metering
-  const tenant = agentBackend.tenantStore.createTenant({ name: 'TestBiz Corp', tier: 'pro' });
-  const keyObj = agentBackend.tenantStore.createApiKey({
-    tenantId: tenant.tenantId,
-    label: 'biz-key',
-    scopes: ['chat', 'jobs:write'],
-  });
+  // 2. Issue a scoped Agent Identity token (bid_...) to test auth + revocation
+  const issued = agentIdentityStore.issueIdentity({ label: 'TestBiz Corp', maxRiskTier: 2 });
+  const revokedIssued = agentIdentityStore.issueIdentity({ label: 'Revoked Corp', maxRiskTier: 2 });
+  agentIdentityStore.revokeIdentity(revokedIssued.identity.identityId, 'test-revoke');
 
   // 3. Register deterministic mock model in modelManager
   let receivedImages: any[] = [];
@@ -390,7 +387,7 @@ test('Business AI Service API: OpenAI chat/completions (direct sync + stream + v
     { contextWindow: 128000, tier: 1, capabilities: { supportsVision: true } }
   );
 
-  const authHeaders = { authorization: `Bearer ${keyObj.rawKey}` };
+  const authHeaders = { authorization: `Bearer ${issued.token}` };
 
   try {
     // 3a. POST /v1/chat/completions (direct sync + multimodal image_url)
@@ -426,9 +423,21 @@ test('Business AI Service API: OpenAI chat/completions (direct sync + stream + v
     assert.strictEqual(syncJson.usage.total_tokens, 20);
     assert.strictEqual(syncJson.brain.mode, 'direct');
 
-    // Verify quota was metered onto the tenant
-    const updatedTenant = agentBackend.tenantStore.getTenant(tenant.tenantId);
-    assert.ok(updatedTenant && updatedTenant.quotas.usedTokens >= 20);
+    // Verify revoked bid_ token is rejected with 401
+    const revokedRes = makeMockRes();
+    await handleOpenAiCompatRoutes(
+      makeMockReq(
+        'POST',
+        '/v1/chat/completions',
+        { model: 'mock-biz-vision', brain_mode: 'direct', messages: [{ role: 'user', content: 'hi' }] },
+        { authorization: `Bearer ${revokedIssued.token}` }
+      ),
+      revokedRes,
+      '/v1/chat/completions',
+      'POST',
+      { query: {} } as any
+    );
+    assert.strictEqual(revokedRes.getStatus(), 401);
 
     // 3b. POST /v1/chat/completions (direct streaming SSE)
     const streamRes = makeMockRes();
@@ -474,7 +483,7 @@ test('Business AI Service API: OpenAI chat/completions (direct sync + stream + v
     );
     assert.strictEqual(agentRes.getStatus(), 200);
     const agentJson = agentRes.getJson();
-    assert.ok(agentJson.brain.sessionId.startsWith(`api-${tenant.tenantId}-crm-user-42`));
+    assert.ok(agentJson.brain.sessionId.startsWith(`api-${issued.identity.identityId}-crm-user-42`));
     assert.ok(agentJson.choices[0].message.content.length > 0);
     stateManager.deleteSession(agentJson.brain.sessionId);
 

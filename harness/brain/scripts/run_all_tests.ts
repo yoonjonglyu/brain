@@ -41,7 +41,7 @@ if (concurrencyArg) {
   concurrency = parsed;
 }
 
-// Named category argument (e.g. 'core', 'memory', 'harness', 'infra', 'gateway', 'data', 'live-control')
+// Named category argument (e.g. 'core', 'memory', 'harness', 'infra', 'gateway', 'data')
 const positionalCategory = args.find((a) => !a.startsWith('--') && !a.startsWith('-'))?.toLowerCase();
 
 const KNOWN_CATEGORIES = [
@@ -51,7 +51,6 @@ const KNOWN_CATEGORIES = [
   'data',
   'gateway',
   'infra',
-  'live-control',
   'memory',
   'skills',
   'harness',

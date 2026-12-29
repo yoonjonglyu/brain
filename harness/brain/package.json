@@ -74,7 +74,6 @@
     "test:data": "tsx scripts/run_all_tests.ts data",
     "test:gateway": "tsx scripts/run_all_tests.ts gateway",
     "test:infra": "tsx scripts/run_all_tests.ts infra",
-    "test:live-control": "tsx scripts/run_all_tests.ts live-control",
     "test:memory": "tsx scripts/run_all_tests.ts memory",
     "test:skills": "tsx scripts/run_all_tests.ts skills",
     "test:harness": "tsx scripts/run_all_tests.ts harness",

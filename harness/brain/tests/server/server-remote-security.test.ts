@@ -167,55 +167,38 @@ async function run() {
     assert.strictEqual(traversalRes.statusCode, 403, 'Traversal attempt must return 403 Access Denied');
     console.log('  ✅ Sibling/parent path traversal blocked with 403.');
 
-    // 10. WebSocket Upgrade Remote Authentication
-    console.log('\n▶ 10. Testing WebSocket Upgrade Remote Authentication...');
-    const wsNoAuthRes = await new Promise<{ statusCode: number; raw: string }>((resolve) => {
-      const client = http.request({
-        hostname: '127.0.0.1',
-        port: testPort,
-        path: '/v1/agent/ws',
-        headers: {
-          Connection: 'Upgrade',
-          Upgrade: 'websocket',
-          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
-          'Sec-WebSocket-Version': '13',
-        },
-      });
-      client.on('response', (res) => {
-        let raw = '';
-        res.on('data', (c) => (raw += c));
-        res.on('end', () => resolve({ statusCode: res.statusCode || 0, raw }));
-      });
-      client.on('error', () => resolve({ statusCode: 0, raw: '' }));
-      client.end();
-    });
-    assert.strictEqual(wsNoAuthRes.statusCode, 401, 'Unauthenticated WebSocket upgrade must return 401');
-    console.log('  ✅ Unauthenticated WebSocket upgrade correctly rejected with 401.');
+    // 10. OpenAI-Compatible Local REST API Auth Enforcement (/v1/chat/completions)
+    console.log('\n▶ 10. Testing /v1/chat/completions Auth Enforcement (missing, invalid, revoked bid_)...');
+    const chatNoAuth = await request({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/chat/completions',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    }, { messages: [{ role: 'user', content: 'hi' }] });
+    assert.strictEqual(chatNoAuth.statusCode, 401, 'Unauthenticated /v1/chat/completions must return 401');
 
-    const wsAuthedRes = await new Promise<{ statusCode: number; headers: any }>((resolve) => {
-      const client = http.request({
-        hostname: '127.0.0.1',
-        port: testPort,
-        path: `/v1/agent/ws?token=${testToken}`,
-        headers: {
-          Connection: 'Upgrade',
-          Upgrade: 'websocket',
-          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
-          'Sec-WebSocket-Version': '13',
-        },
-      });
-      client.on('upgrade', (res, socket) => {
-        socket.destroy();
-        resolve({ statusCode: res.statusCode || 101, headers: res.headers });
-      });
-      client.on('response', (res) => {
-        resolve({ statusCode: res.statusCode || 0, headers: res.headers });
-      });
-      client.on('error', () => resolve({ statusCode: 0, headers: {} }));
-      client.end();
-    });
-    assert.strictEqual(wsAuthedRes.statusCode, 101, 'Authenticated WebSocket upgrade must succeed with 101 Switching Protocols');
-    console.log('  ✅ Authenticated WebSocket upgrade verified with 101 Switching Protocols.');
+    const chatBadAuth = await request({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/chat/completions',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer wrong-token-12345' },
+    }, { messages: [{ role: 'user', content: 'hi' }] });
+    assert.strictEqual(chatBadAuth.statusCode, 401, 'Invalid token on /v1/chat/completions must return 401');
+
+    const { default: agentIdentityStore } = await import('../../src/infra/agent-identity.js');
+    const revokedId = agentIdentityStore.issueIdentity({ label: 'revoked-sec-test', maxRiskTier: 1 });
+    agentIdentityStore.revokeIdentity(revokedId.identity.identityId, 'security-test');
+    const chatRevoked = await request({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/chat/completions',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${revokedId.token}` },
+    }, { messages: [{ role: 'user', content: 'hi' }] });
+    assert.strictEqual(chatRevoked.statusCode, 401, 'Revoked bid_ token on /v1/chat/completions must return 401');
+    console.log('  ✅ /v1/chat/completions enforces BRAIN_SERVER_TOKEN and revocable bid_ identity tokens.');
 
     // 11. CORS Origin Restriction (Blocks external origins, allows localhost)
     console.log('\n▶ 11. Testing CORS Origin Restriction...');
@@ -237,49 +220,8 @@ async function run() {
     assert.strictEqual(localCorsRes.headers['access-control-allow-origin'], 'http://localhost:3000', 'Localhost origin should be allowed');
     console.log('  ✅ CORS restricted to localhost origins cleanly.');
 
-    // 12. WebSocket Oversized Frame Protection (1009 Close)
-    console.log('\n▶ 12. Testing WebSocket Oversized Frame Protection...');
-    const wsOversizedClosed = await new Promise<boolean>((resolve) => {
-      const client = http.request({
-        hostname: '127.0.0.1',
-        port: testPort,
-        path: `/v1/agent/ws?token=${testToken}`,
-        headers: {
-          Connection: 'Upgrade',
-          Upgrade: 'websocket',
-          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
-          'Sec-WebSocket-Version': '13',
-        },
-      });
-      client.on('upgrade', (_res, socket) => {
-        let receivedClose1009 = false;
-        socket.on('data', (chunk: Buffer) => {
-          // RFC 6455 close frame: opcode 0x8 (0x88) + len + 2-byte BE code 1009 (0x03 0xF1)
-          if (chunk.length >= 4 && (chunk[0] & 0x0f) === 0x08 && chunk.readUInt16BE(2) === 1009) {
-            receivedClose1009 = true;
-          }
-        });
-        socket.on('end', () => { socket.destroy(); resolve(receivedClose1009); });
-        socket.on('close', () => resolve(receivedClose1009));
-        socket.on('error', () => resolve(true));
-        socket.resume();
-
-        // Send a masked 64-bit WebSocket header declaring 10MB payload
-        const header = Buffer.alloc(14);
-        header[0] = 0x81; // FIN + text
-        header[1] = 0x80 | 127; // Masked + 64-bit len
-        header.writeBigUInt64BE(BigInt(10 * 1024 * 1024), 2);
-        socket.write(header);
-        setTimeout(() => { socket.destroy(); resolve(false); }, 1500);
-      });
-      client.on('error', () => resolve(false));
-      client.end();
-    });
-    assert.strictEqual(wsOversizedClosed, true, 'Server must terminate connection when WebSocket frame exceeds 2MB cap');
-    console.log('  ✅ WebSocket oversized frame rejected cleanly (DoS blocked).');
-
     console.log('\n========================================================');
-    console.log('🎉 ALL SERVER REMOTE SECURITY TESTS PASSED (12/12)!');
+    console.log('🎉 ALL SERVER REMOTE SECURITY TESTS PASSED (11/11)!');
     console.log('========================================================\n');
   } finally {
     server.stop();

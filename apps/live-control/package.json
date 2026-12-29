@@ -1,0 +1,24 @@
+{
+  "name": "@ryuis-brain/live-control",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Real-Time Multimodal Audio + Camera/Screen Live Control App (Gemini Live WebSocket Bridge, Screen Streamer, Safety Gate & Live Studio UI).",
+  "license": "GPL-3.0-or-later",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "serve": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/live-bridge-and-routes.test.ts tests/live-control-orchestrator.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -13,7 +13,6 @@ import pathGuard from '../guards/path-guard.js';
 import logger from '../infra/log/index.js';
 import runner from '../core/engine/runner.js';
 import assistant from '../modules/tasks/index.js';
-import agentBackend from './agent-backend/index.js';
 import { resolveAuthRequired, resolveServerToken, verifyAuth } from './middleware/auth.js';
 import { sendJson, parseJsonBody, serveStaticFile, applyCorsHeaders } from './middleware/http-utils.js';
 import { handleSystemRoutes } from './routes/system-routes.js';
@@ -26,8 +25,6 @@ import { handleDashboardRoutes, closeDashboardStreams } from './routes/dashboard
 import { handleRsiRoutes } from './routes/rsi-routes.js';
 import { handleDollRoutes } from './routes/doll-routes.js';
 import { handleOpenAiCompatRoutes } from './routes/openai-compat-routes.js';
-import { handleLiveRoutes } from './routes/live-routes.js';
-import liveStreamBridge from '../modules/live-control/live-bridge.js';
 import { desktopDriver } from '../modules/desktop/index.js';
 import stateManager from '../infra/state/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
@@ -46,7 +43,6 @@ function isExternalApiPath(pathname: string): boolean {
     pathname === '/v1/chat/completions' ||
     pathname === '/v1/images/generations' ||
     pathname === '/v1/openapi.json' ||
-    pathname.startsWith('/v1/agent/') ||
     pathname.startsWith('/v1/hooks')
   );
 }
@@ -106,15 +102,7 @@ export class BrainServer {
       }
     }
 
-    // Start AI agent backend subsystem only when external API is enabled
-    if (this.enableApi) {
-      await agentBackend.start();
-    }
-
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
-    if (this.enableApi) {
-      agentBackend.attachWebSocket(this.server);
-    }
 
     if (this._walCheckpointTimer) {
       clearInterval(this._walCheckpointTimer);
@@ -152,7 +140,6 @@ export class BrainServer {
           console.log(`🔗 Web Dashboard URL:        http://${displayHost}:${this.port}/ (authenticate with x-brain-token / Authorization Bearer header)`);
         }
         console.log(`📡 REST API & HITL Broker:    http://${displayHost}:${this.port}/v1/`);
-        console.log(`⚡ Agent Async Queue & WS:     http://${displayHost}:${this.port}/v1/agent/`);
         console.log(`🤖 24/7 Secretary Worker:     Running in background`);
         console.log(`========================================================\n`);
         resolve();
@@ -172,10 +159,6 @@ export class BrainServer {
       this._walCheckpointTimer = null;
     }
     closeDashboardStreams();
-    liveStreamBridge.stopAll();
-    if (this.enableApi) {
-      agentBackend.stop();
-    }
     if (!this.skipRuntimeInit) {
       try {
         stateManager.flushPending();
@@ -198,10 +181,6 @@ export class BrainServer {
       this._walCheckpointTimer = null;
     }
     closeDashboardStreams();
-    liveStreamBridge.stopAll();
-    if (this.enableApi) {
-      agentBackend.stop();
-    }
     if (!this.skipRuntimeInit) {
       try {
         stateManager.flushPending();
@@ -263,9 +242,8 @@ export class BrainServer {
           }
         }
 
-        // Agent backend & OpenAI-compatible AI service endpoints enforce unified tenant/server-token auth inside their routers
+        // OpenAI-compatible local AI service endpoints enforce native server-token / bid_ identity auth inside their router
         if (
-          pathname.startsWith('/v1/agent/') ||
           pathname === '/v1/chat/completions' ||
           pathname === '/v1/images/generations'
         ) {
@@ -319,14 +297,9 @@ export class BrainServer {
     method: string,
     parsedUrl: url.UrlWithParsedQuery
   ): Promise<void> {
-    // 1. AI Agent Backend & OpenAI-Compatible AI Service Gateway (/v1/agent/*, /v1/chat/completions, /v1/images/generations, /v1/openapi.json)
+    // 1. OpenAI-Compatible Local AI Service API (/v1/chat/completions, /v1/images/generations, /v1/openapi.json)
     if (await handleOpenAiCompatRoutes(req, res, pathname, method, parsedUrl)) {
       return;
-    }
-
-    if (pathname.startsWith('/v1/agent/')) {
-      const handled = await agentBackend.handleHttp(req, res, pathname, method, parsedUrl);
-      if (handled) return;
     }
 
     // 2. Assistant 24/7 Secretary API Routes (/v1/assistant/*)
@@ -371,11 +344,6 @@ export class BrainServer {
 
     // 10. Dolls Autonomous Identity Routes (/v1/dolls/*)
     if (await handleDollRoutes(req, res, pathname, method, parsedUrl)) {
-      return;
-    }
-
-    // 11. Real-Time Multimodal Live Streaming Routes (/v1/live/*)
-    if (await handleLiveRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 

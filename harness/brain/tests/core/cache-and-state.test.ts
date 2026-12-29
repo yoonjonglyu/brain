@@ -20,7 +20,7 @@ const { StateManager } = await import('../../src/infra/state/index.js');
 const { handleOpenAiCompatRoutes } = await import('../../src/server/routes/openai-compat-routes.js');
 const { handleSystemRoutes } = await import('../../src/server/routes/system-routes.js');
 const { default: modelManager } = await import('../../src/models/index.js');
-const { default: agentBackend } = await import('../../src/server/agent-backend/index.js');
+const { default: agentIdentityStore } = await import('../../src/infra/agent-identity.js');
 const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
 
 function makeMockReq(method: string, reqUrl: string, body?: any, headers: Record<string, string> = {}): any {
@@ -179,10 +179,10 @@ test('StateManager provides snapshot isolation, single-source schema cleanup, fl
 
 test('Business API direct mode caches tenant-isolated responses and exposes GET/DELETE /v1/system/cache', async () => {
   apiResponseCache.clear();
-  const tenantA = agentBackend.tenantStore.createTenant({ name: 'TenantA', tier: 'pro' });
-  const tenantB = agentBackend.tenantStore.createTenant({ name: 'TenantB', tier: 'pro' });
-  const keyA = agentBackend.tenantStore.createApiKey({ tenantId: tenantA.tenantId, label: 'a' }).rawKey;
-  const keyB = agentBackend.tenantStore.createApiKey({ tenantId: tenantB.tenantId, label: 'b' }).rawKey;
+  const idA = agentIdentityStore.issueIdentity({ label: 'IdentityA', maxRiskTier: 2 });
+  const idB = agentIdentityStore.issueIdentity({ label: 'IdentityB', maxRiskTier: 2 });
+  const keyA = idA.token;
+  const keyB = idB.token;
 
   let providerCalls = 0;
   modelManager.registerModel(
@@ -221,8 +221,7 @@ test('Business API direct mode caches tenant-isolated responses and exposes GET/
     assert.strictEqual(res1.getJson().brain.cacheHit, false);
     assert.strictEqual(providerCalls, 1);
 
-    // 2. Tenant A identical repeat -> HIT (0 new provider calls, quota unchanged)
-    const usedAfterFirst = agentBackend.tenantStore.getTenant(tenantA.tenantId)!.quotas.usedTokens;
+    // 2. Identity A identical repeat -> HIT (0 new provider calls)
     const res2 = makeMockRes();
     await handleOpenAiCompatRoutes(
       makeMockReq('POST', '/v1/chat/completions', reqBody, { authorization: `Bearer ${keyA}` }),
@@ -236,7 +235,6 @@ test('Business API direct mode caches tenant-isolated responses and exposes GET/
     assert.strictEqual(res2.getJson().brain.cacheHit, true);
     assert.strictEqual(res2.getJson().choices[0].message.content, 'CALL#1: What is our SLA?');
     assert.strictEqual(providerCalls, 1);
-    assert.strictEqual(agentBackend.tenantStore.getTenant(tenantA.tenantId)!.quotas.usedTokens, usedAfterFirst);
 
     // 3. Tenant B identical prompt -> MISS (strict tenant isolation!)
     const res3 = makeMockRes();

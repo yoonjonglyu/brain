@@ -603,7 +603,7 @@ export async function listenOnceAsync(
 }
 
 /**
- * Emergency stop / Barge-in kill-switch: aborts active agent loops and stops any live-control session.
+ * Emergency stop / Barge-in kill-switch: aborts active agent loops and notifies registered live/external hooks.
  */
 export async function triggerKillSwitchAsync(
   sessionId?: string,

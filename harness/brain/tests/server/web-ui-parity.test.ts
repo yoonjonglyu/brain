@@ -14,7 +14,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
-const WEB_JS_FILES = ['locales/en.js', 'locales/ko.js', 'i18n.js', 'store.js', 'companion-ui.js', 'chat-renderer.js', 'static-i18n.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'resource-monitor.js', 'remote-desktop.js', 'cockpit-rsi.js', 'cockpit-inspector.js', 'cockpit-views.js', 'doll-view.js', 'live-stream.js'];
+const WEB_JS_FILES = ['locales/en.js', 'locales/ko.js', 'i18n.js', 'store.js', 'companion-ui.js', 'chat-renderer.js', 'static-i18n.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'resource-monitor.js', 'remote-desktop.js', 'cockpit-rsi.js', 'cockpit-inspector.js', 'cockpit-views.js', 'doll-view.js'];
 
 function fetchUrl(
   port: number,
