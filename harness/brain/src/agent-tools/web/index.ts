@@ -10,6 +10,7 @@ import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
 import { assertSafePublicUrl, createSsrfSafeLookup } from '../../guards/ssrf-guard.js';
 import { cleanHtml, fetchUrlContentAsync } from '../../guards/web-fetch.js';
+import { registerWebEnrichHooks } from '../../models/runtime-hooks.js';
 
 export { cleanHtml, fetchUrlContentAsync };
 
@@ -221,5 +222,7 @@ const webSkill = {
   fetchUrlContentAsync,
   downloadFileAsync,
 };
+
+registerWebEnrichHooks({ searchWeb: searchWebAsync, fetchUrl: fetchUrlContentAsync });
 
 export default webSkill;

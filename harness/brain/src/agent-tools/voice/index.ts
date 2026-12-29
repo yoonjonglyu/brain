@@ -5,6 +5,7 @@ import { runLocalVoice } from '../../infra/local-voice.js';
 import {
   getActiveAbortSignal,
   getLiveKillSwitchHooks,
+  registerKillSwitchTrigger,
   registerLiveKillSwitchHook,
   runWithActiveAbortSignal,
 } from '../../infra/abort-context.js';
@@ -764,6 +765,7 @@ defaultSessionRuntime.setAbortHooks({
   unregister: unregisterSessionAbortController,
   abort: abortActiveSession,
 });
+registerKillSwitchTrigger(triggerKillSwitchAsync);
 
 export default {
   speakAsync,

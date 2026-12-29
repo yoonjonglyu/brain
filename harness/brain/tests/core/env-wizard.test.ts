@@ -69,6 +69,12 @@ test('runWizard("init") supports bilingual prompts, dynamic provider selection (
   output.on('data', (chunk) => {
     const text = chunk.toString('utf8');
     capturedOutput += text;
+    if (text.includes('Enable this local STT command now?') || text.includes('BRAIN_STT_CMD에 자동 연결할까요?')) {
+      setImmediate(() => {
+        input.write('n\n');
+      });
+      return;
+    }
     if (cursor < answers.length && text.endsWith(': ')) {
       const next = answers[cursor++];
       setImmediate(() => {

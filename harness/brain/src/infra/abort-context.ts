@@ -29,3 +29,23 @@ export function registerLiveKillSwitchHook(cb: LiveKillSwitchHook): () => void {
 export function getLiveKillSwitchHooks(): LiveKillSwitchHook[] {
   return Array.from(liveStopCallbacks);
 }
+
+export type KillSwitchTriggerFn = (
+  sessionId?: string,
+  reason?: string
+) => Promise<{
+  success: boolean;
+  abortedSessions: string[];
+  liveHooksNotified: number;
+  triggeredAt: string;
+}>;
+
+let _killSwitchTrigger: KillSwitchTriggerFn | null = null;
+
+export function registerKillSwitchTrigger(fn: KillSwitchTriggerFn | null): void {
+  _killSwitchTrigger = fn;
+}
+
+export function getKillSwitchTrigger(): KillSwitchTriggerFn | null {
+  return _killSwitchTrigger;
+}

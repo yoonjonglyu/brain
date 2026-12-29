@@ -66,3 +66,18 @@ export function clearTaskClassifierHooks(): void {
 export function getTaskClassifierHooks(): TaskClassifierHooks {
   return _classifierHooks;
 }
+
+export interface WebEnrichHooks {
+  searchWeb?: (q: string, limit?: number) => Promise<any>;
+  fetchUrl?: (u: string, maxLen?: number) => Promise<any>;
+}
+
+let _webEnrichHooks: WebEnrichHooks | null = null;
+
+export function registerWebEnrichHooks(hooks: WebEnrichHooks | null): void {
+  _webEnrichHooks = hooks;
+}
+
+export function getWebEnrichHooks(): WebEnrichHooks | null {
+  return _webEnrichHooks;
+}

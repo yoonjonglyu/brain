@@ -5,6 +5,7 @@ import path from 'path';
 import PATHS, { isTestEnvironment } from '../infra/paths.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
 import { assertSafePublicUrl } from '../guards/ssrf-guard.js';
+import { getWebEnrichHooks } from './runtime-hooks.js';
 import {
   DEFAULT_REMOTE_CATALOG_URL,
   inferKindFromModalities,
@@ -467,9 +468,10 @@ export async function enrichModelMetadataFromWeb(
   let fetchUrl = deps.fetchUrl;
 
   if (!searchWeb || !fetchUrl) {
-    const webMod = await import('../agent-tools/web/index.js');
-    searchWeb = searchWeb || (async (q, limit) => (await webMod.searchWebAsync(q, limit)) as any);
-    fetchUrl = fetchUrl || (async (u, maxLen) => (await webMod.fetchUrlContentAsync(u, maxLen)) as any);
+    const hooks = getWebEnrichHooks();
+    searchWeb = searchWeb || hooks?.searchWeb;
+    fetchUrl = fetchUrl || hooks?.fetchUrl;
+    if (!searchWeb || !fetchUrl) return null;
   }
 
   const query = `${endpointId && endpointId !== 'openrouter' ? `${endpointId} ` : ''}"${modelName}" context window pricing tokens`;

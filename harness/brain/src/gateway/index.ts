@@ -7,6 +7,7 @@ import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
 
 import path from 'path';
 import { stopLocalVoice } from '../infra/local-voice.js';
+import { getKillSwitchTrigger } from '../infra/abort-context.js';
 import net from 'net';
 import fs from 'fs';
 import GateStore, { GateRecord } from './gateStore.js';
@@ -764,8 +765,20 @@ Awaiting approval...`;
           locale: event.locale,
         });
       }
-      const { triggerKillSwitchAsync } = await import('../agent-tools/voice/index.js');
-      const res = await triggerKillSwitchAsync(gateId || undefined, `${platform}-remote-kill-switch:@${userName}`);
+      const trigger = getKillSwitchTrigger();
+      if (!trigger) {
+        return {
+          action: 'kill_switch',
+          sessionId: gateId,
+          success: false,
+          abortedSessions: [],
+          liveHooksNotified: 0,
+          triggeredAt: new Date().toISOString(),
+          error: 'Kill-switch trigger not registered',
+          platform,
+        };
+      }
+      const res = await trigger(gateId || undefined, `${platform}-remote-kill-switch:@${userName}`);
       return { action: 'kill_switch', sessionId: gateId, ...res, platform };
     }
 

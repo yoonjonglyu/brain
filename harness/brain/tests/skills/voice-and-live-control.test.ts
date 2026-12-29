@@ -5,6 +5,7 @@
 import assert from 'assert';
 import test from 'node:test';
 import os from 'node:os';
+import config from '../../src/infra/config/index.js';
 import { createBuiltInToolModules } from '../../src/agent-tools/index.js';
 import {
   speakAsync,
@@ -87,6 +88,8 @@ test('Phase 1: speakAsync, listenOnceAsync, getVoiceStatusAsync, and kill-switch
     assert.strictEqual(listenRes.provider, 'custom-stt');
     assert.deepStrictEqual(invoked[1], { cmd: 'mock-stt', args: ['--fixture', '--timeout', '5', '--language', 'ko-KR'] });
     delete process.env.BRAIN_STT_CMD;
+    config.set('voice.stt.cmd', '');
+    config.set('voice.stt.customCmd', '');
     const unconfigured = await listenOnceAsync(5, 'ko-KR');
     if (os.platform() === 'win32') {
       assert.strictEqual(unconfigured.success, true);
@@ -110,6 +113,8 @@ test('Phase 1: speakAsync, listenOnceAsync, getVoiceStatusAsync, and kill-switch
     const status = await getVoiceStatusAsync();
     assert.strictEqual(status.lastKillSwitch?.reason, 'esc-double-tap');
   } finally {
+    config.unsetRuntime('voice.stt.cmd');
+    config.unsetRuntime('voice.stt.customCmd');
     if (previousSttCommand === undefined) delete process.env.BRAIN_STT_CMD;
     else process.env.BRAIN_STT_CMD = previousSttCommand;
     setVoiceCommandRunnerForTest(null);
