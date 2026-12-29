@@ -1,9 +1,14 @@
 // apps/yongyeon/src/domains/play/index.js
-// Play Domain facade: sanctuary world/atmosphere, mini-games, co-op games, mods, and avatars.
+// Play Domain facade: sanctuary world/atmosphere, mini-games, co-op games, progression economy, mods, and avatars.
 // Architectural invariant: MUST NOT import domains/work, peers, or company.
+
+import { createPlayProgressionService } from './progression/progression-service.js';
+import { createGamePluginRegistry, registerBuiltinSanctuaryGames } from './games/game-registry.js';
 
 export function createPlayDomain({
   core,
+  progression = null,
+  gameRegistry = null,
   modStore,
   modRegistry,
   modRuntime,
@@ -16,7 +21,15 @@ export function createPlayDomain({
 }) {
   const { kernel, eventBus, broadcastScoped } = core;
 
-  return {
+  const progressionService = progression || createPlayProgressionService({
+    db: core.store.db,
+    eventBus,
+    broadcastScoped,
+  });
+
+  const registry = gameRegistry || createGamePluginRegistry();
+
+  const playDomain = {
     getViewModel({ projectionEnabled = true } = {}) {
       const st = kernel.getState();
       return {
@@ -31,6 +44,8 @@ export function createPlayDomain({
         dollProfile: st.dollProfile || null,
         modOverlay: modRuntime.getGameplayProjection(),
         coopGames: coopGames.getState(),
+        progression: progressionService.getSnapshot(),
+        gamesRegistry: registry.list(),
         avatars: {
           aria: avatarStore.getInfo(),
           agents: agentAvatarStore.list(),
@@ -71,6 +86,27 @@ export function createPlayDomain({
       const actRes = kernel.act({ type: 'collect_orb', actorId, orbId });
       if (actRes.ok) {
         const completed = !actRes.nextState.miniGame?.active;
+        if (completed) {
+          const startedAt = actRes.nextState.miniGame?.startedAt || Date.now();
+          progressionService.creditReward({
+            sourceRef: `game:orb_hunt:${startedAt}`,
+            sourceKind: 'minigame',
+            jadeDelta: 20,
+            item: {
+              itemId: 'relic:orb_crystal',
+              kind: 'relic',
+              title: { ko: '여의주 빛의 결정', en: 'Jade Orb Crystal' },
+              stackable: true,
+            },
+            codexEntry: {
+              entryId: 'game:orb_hunt',
+              category: 'game_record',
+              title: { ko: '여의주 빛 모으기', en: 'Jade Orb Hunt' },
+              rarity: 'rare',
+              score: actRes.nextState.miniGame?.total || 5,
+            },
+          });
+        }
         eventBus.publish(completed ? 'play.game.completed' : 'play.game.progress', {
           game: 'orb_hunt',
           orbId,
@@ -115,6 +151,16 @@ export function createPlayDomain({
 
       if (type === 'celebrate_completion') {
         const sourceRef = `work:${command.source || 'task'}:${command.taskId || 'unknown'}`;
+        progressionService.creditReward({
+          sourceRef,
+          sourceKind: 'work_projection',
+          jadeDelta: 5,
+          detail: {
+            botId: command.botId || null,
+            title: command.title || '',
+            source: command.source || 'task',
+          },
+        });
         eventBus.publish('play.reward.granted', {
           sourceRef,
           botId: command.botId || null,
@@ -174,6 +220,7 @@ export function createPlayDomain({
       return { ok: false, error: `Unsupported projection command '${type}'` };
     },
 
+    progression: progressionService,
     mods: {
       store: modStore,
       registry: modRegistry,
@@ -182,6 +229,7 @@ export function createPlayDomain({
     },
     games: {
       coop: coopGames,
+      registry,
     },
     avatars: {
       aria: avatarStore,
@@ -190,4 +238,8 @@ export function createPlayDomain({
     },
     liveStudio,
   };
+
+  registerBuiltinSanctuaryGames({ registry, playDomain, coopGames });
+
+  return playDomain;
 }

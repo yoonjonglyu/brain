@@ -6,7 +6,8 @@ import { readJsonBody, sendJson } from '../../http-utils.js';
 
 export function createPlayGamesRouter(ctx) {
   const { kernel, play, adapters, broadcast } = ctx;
-  const { coop: coopGames } = play.games;
+  const { coop: coopGames, registry: gameRegistry } = play.games;
+  const { progression } = play;
   const { workToPlayProjector } = adapters;
 
   return async function handlePlayGamesRoute(req, res, { pathname, method }) {
@@ -32,6 +33,92 @@ export function createPlayGamesRouter(ctx) {
       }
       const status = workToPlayProjector.setEnabled(body.enabled);
       sendJson(res, 200, { ok: true, ...status });
+      return true;
+    }
+
+    // ── Unified Play Progression Economy (SQLite SSOT) ──
+    if (pathname === '/api/play/progression' && method === 'GET') {
+      sendJson(res, 200, { ok: true, progression: progression.getSnapshot() });
+      return true;
+    }
+
+    if (pathname === '/api/play/progression/unlock' && method === 'POST') {
+      ctx.touchUserActivity();
+      const body = await readJsonBody(req);
+      const result = progression.unlockShopItem(body?.itemId);
+      sendJson(res, result.ok ? 200 : 400, {
+        ...result,
+        progression: result.snapshot || progression.getSnapshot(),
+      });
+      return true;
+    }
+
+    if (pathname === '/api/play/progression/focus-session' && method === 'POST') {
+      ctx.touchUserActivity();
+      const body = await readJsonBody(req);
+      const result = progression.recordFocusSession(body || {});
+      sendJson(res, result.ok ? 200 : 400, {
+        ...result,
+        progression: result.snapshot || progression.getSnapshot(),
+      });
+      return true;
+    }
+
+    if (pathname === '/api/play/progression/migrate' && method === 'POST') {
+      ctx.touchUserActivity();
+      const body = await readJsonBody(req);
+      const result = progression.migrateLegacyProgress(body || {});
+      sendJson(res, result.ok ? 200 : 400, {
+        ...result,
+        progression: result.snapshot || progression.getSnapshot(),
+      });
+      return true;
+    }
+
+    // ── GamePlugin Registry ──
+    if (pathname === '/api/play/games/registry' && method === 'GET') {
+      sendJson(res, 200, { ok: true, games: gameRegistry.list() });
+      return true;
+    }
+
+    const regGameMatch = pathname.match(/^\/api\/play\/games\/registry\/([^/]+)$/);
+    if (regGameMatch && method === 'GET') {
+      const gameId = decodeURIComponent(regGameMatch[1]);
+      const plugin = gameRegistry.get(gameId);
+      if (!plugin) {
+        sendJson(res, 404, { ok: false, code: 'GAME_NOT_FOUND', error: `Unknown game plugin '${gameId}'` });
+        return true;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        game: {
+          id: plugin.id,
+          kind: plugin.kind,
+          title: plugin.title,
+          description: plugin.description,
+          actions: [...plugin.actions],
+          active: Boolean(plugin.isActive()),
+        },
+        state: gameRegistry.getState(gameId),
+      });
+      return true;
+    }
+
+    const regDispatchMatch = pathname.match(/^\/api\/play\/games\/registry\/([^/]+)\/([^/]+)$/);
+    if (regDispatchMatch && method === 'POST') {
+      ctx.touchUserActivity();
+      const gameId = decodeURIComponent(regDispatchMatch[1]);
+      const action = decodeURIComponent(regDispatchMatch[2]);
+      const body = await readJsonBody(req);
+      const result = await gameRegistry.dispatch(gameId, action, body || {});
+      if (!result?.ok) {
+        sendJson(res, result?.statusCode || 400, result || { ok: false, error: 'Game action failed' });
+        return true;
+      }
+      if (result.state && gameRegistry.get(gameId)?.kind === 'coop') {
+        broadcast('coop_game', { event: `${gameId}_${action}`, state: result.state });
+      }
+      sendJson(res, 200, result);
       return true;
     }
 

@@ -203,9 +203,11 @@ export const FISHING_CATCHES = Object.freeze([
 ]);
 
 export class CoopGamesEngine {
-  constructor({ db = null, rng = Math.random } = {}) {
+  constructor({ db = null, rng = Math.random, onGameReward = null } = {}) {
     this.db = db;
     this.rng = typeof rng === 'function' ? rng : Math.random;
+    this.onGameReward = typeof onGameReward === 'function' ? onGameReward : null;
+    this._sessionSeq = 0;
     this.activeGame = null; // 'lantern_relay' | 'jade_gomoku' | 'jade_fishing' | null
     this.relay = null;
     this.gomoku = null;
@@ -266,8 +268,10 @@ export class CoopGamesEngine {
   // ── 1. Lantern Resonance Relay ──────────────────────────────────
   startRelay({ partnerId = 'aria' } = {}) {
     const partner = this._agent(partnerId);
+    const sessionId = `${Date.now()}_${++this._sessionSeq}`;
     this.activeGame = 'lantern_relay';
     this.relay = {
+      sessionId,
       status: 'active',
       partnerId: partner.id,
       partnerName: { ko: partner.nameKo, en: partner.nameEn },
@@ -345,6 +349,20 @@ export class CoopGamesEngine {
     this.stats.relayClears += 1;
     this.stats.totalJadeEarned += reward;
     this._saveStats();
+    try {
+      this.onGameReward?.({
+        gameId: 'lantern_relay',
+        sourceRef: `game:lantern_relay:${this.relay.sessionId || Date.now()}`,
+        jadeDelta: reward,
+        codexEntry: {
+          entryId: 'game:lantern_relay',
+          category: 'game_record',
+          title: { ko: '등불 공명 릴레이', en: 'Lantern Resonance Relay' },
+          rarity: 'rare',
+          score: this.relay.combo,
+        },
+      });
+    } catch {}
     return { ok: true, matched: true, roundCleared: true, completed: true, jadeReward: reward, state: this.getState() };
   }
 
@@ -372,8 +390,10 @@ export class CoopGamesEngine {
   // ── 2. Jade Gomoku (9x9 vs. Agent + Ally Hint) ──────────────────
   startGomoku({ opponentId = 'aria' } = {}) {
     const opp = this._agent(opponentId);
+    const sessionId = `${Date.now()}_${++this._sessionSeq}`;
     this.activeGame = 'jade_gomoku';
     this.gomoku = {
+      sessionId,
       status: 'active', // 'active' | 'user_win' | 'agent_win' | 'draw'
       size: GOMOKU_SIZE,
       opponentId: opp.id,
@@ -421,6 +441,20 @@ export class CoopGamesEngine {
         this.stats.gomokuWins += 1;
         this.stats.totalJadeEarned += reward;
         this._saveStats();
+        try {
+          this.onGameReward?.({
+            gameId: 'jade_gomoku',
+            sourceRef: `game:jade_gomoku:${this.gomoku.sessionId || Date.now()}`,
+            jadeDelta: reward,
+            codexEntry: {
+              entryId: 'game:jade_gomoku:user_win',
+              category: 'game_record',
+              title: { ko: '청옥 오목 승리', en: 'Jade Gomoku Victory' },
+              rarity: 'rare',
+              score: this.gomoku.moveCount,
+            },
+          });
+        } catch {}
         return { ok: true, userMove: { row: r, col: c }, agentMove: null, jadeReward: reward, state: this.getState() };
       }
       const reward = 12;
@@ -430,6 +464,20 @@ export class CoopGamesEngine {
       this.stats.gomokuDraws += 1;
       this.stats.totalJadeEarned += reward;
       this._saveStats();
+      try {
+        this.onGameReward?.({
+          gameId: 'jade_gomoku',
+          sourceRef: `game:jade_gomoku:${this.gomoku.sessionId || Date.now()}`,
+          jadeDelta: reward,
+          codexEntry: {
+            entryId: 'game:jade_gomoku:draw',
+            category: 'game_record',
+            title: { ko: '청옥 오목 무승부', en: 'Jade Gomoku Draw' },
+            rarity: 'common',
+            score: this.gomoku.moveCount,
+          },
+        });
+      } catch {}
       return { ok: true, userMove: { row: r, col: c }, agentMove: null, jadeReward: reward, state: this.getState() };
     }
 
@@ -455,6 +503,20 @@ export class CoopGamesEngine {
         this.stats.gomokuLosses += 1;
         this.stats.totalJadeEarned += reward;
         this._saveStats();
+        try {
+          this.onGameReward?.({
+            gameId: 'jade_gomoku',
+            sourceRef: `game:jade_gomoku:${this.gomoku.sessionId || Date.now()}`,
+            jadeDelta: reward,
+            codexEntry: {
+              entryId: 'game:jade_gomoku:agent_win',
+              category: 'game_record',
+              title: { ko: '청옥 오목 대국', en: 'Jade Gomoku Match' },
+              rarity: 'common',
+              score: this.gomoku.moveCount,
+            },
+          });
+        } catch {}
         return { ok: true, userMove: { row: r, col: c }, agentMove: aiPick, jadeReward: reward, state: this.getState() };
       }
       const reward = 12;
@@ -464,6 +526,20 @@ export class CoopGamesEngine {
       this.stats.gomokuDraws += 1;
       this.stats.totalJadeEarned += reward;
       this._saveStats();
+      try {
+        this.onGameReward?.({
+          gameId: 'jade_gomoku',
+          sourceRef: `game:jade_gomoku:${this.gomoku.sessionId || Date.now()}`,
+          jadeDelta: reward,
+          codexEntry: {
+            entryId: 'game:jade_gomoku:draw',
+            category: 'game_record',
+            title: { ko: '청옥 오목 무승부', en: 'Jade Gomoku Draw' },
+            rarity: 'common',
+            score: this.gomoku.moveCount,
+          },
+        });
+      } catch {}
       return { ok: true, userMove: { row: r, col: c }, agentMove: aiPick, jadeReward: reward, state: this.getState() };
     }
 
@@ -505,7 +581,9 @@ export class CoopGamesEngine {
           : FISHING_CATCHES.filter((c) => c.rarity === 'common');
     const target = pool[Math.floor(this.rng() * pool.length) % pool.length] || FISHING_CATCHES[0];
 
+    const sessionId = `${Date.now()}_${++this._sessionSeq}`;
     this.fishing = {
+      sessionId,
       status: 'biting',
       partnerId: partner.id,
       partnerName: { ko: partner.nameKo, en: partner.nameEn },
@@ -584,6 +662,20 @@ export class CoopGamesEngine {
       this.stats.caughtSpecies = Array.from(species);
       this.stats.totalJadeEarned += target.jade;
       this._saveStats();
+      try {
+        this.onGameReward?.({
+          gameId: 'jade_fishing',
+          sourceRef: `game:jade_fishing:${this.fishing.sessionId || Date.now()}`,
+          jadeDelta: target.jade,
+          codexEntry: {
+            entryId: `fish:${target.id}`,
+            category: 'fish',
+            title: { ko: target.ko, en: target.en },
+            rarity: target.rarity,
+            meta: { emoji: target.emoji, jade: target.jade },
+          },
+        });
+      } catch {}
       return { ok: true, caught: target, snapped: false, jadeReward: target.jade, state: this.getState() };
     }
 

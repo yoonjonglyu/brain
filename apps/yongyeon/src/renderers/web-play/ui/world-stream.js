@@ -12,6 +12,7 @@ export function connectWorldStream({
   modsPanel,
   modPlayHud,
   coopGameHud,
+  progressionHud,
   projectionToggle,
   getCollabHub,
 }) {
@@ -152,6 +153,13 @@ export function connectWorldStream({
     try {
       const data = JSON.parse(ev.data);
       projectionToggle?.applyStatus?.(data);
+    } catch {}
+  });
+
+  es.addEventListener('progression', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data?.progression) progressionHud?.applySnapshot?.(data.progression);
     } catch {}
   });
 

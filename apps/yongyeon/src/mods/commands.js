@@ -59,10 +59,11 @@ function extractModIdFromNamespaced(id) {
 }
 
 export class ModGameplayRuntime {
-  constructor({ modRegistry, modStore, getWorldContext }) {
+  constructor({ modRegistry, modStore, getWorldContext, onRewardGranted = null }) {
     this.modRegistry = modRegistry;
     this.modStore = modStore;
     this.getWorldContext = getWorldContext || (() => ({ worldId: 'default', worldSeq: 0 }));
+    this.onRewardGranted = typeof onRewardGranted === 'function' ? onRewardGranted : null;
   }
 
   _ctx() {
@@ -338,6 +339,11 @@ export class ModGameplayRuntime {
     const modQuests = overlay.quests.filter((q) => extractModIdFromNamespaced(q.id) === modId);
     const { updates, rewardsGranted } = this._advanceQuestsForTrigger(modQuests, modState, 'visit_zone', zone.id);
     this._writeModState(worldId, modId, modState, worldSeq);
+    if (this.onRewardGranted && rewardsGranted.length > 0) {
+      for (const reward of rewardsGranted) {
+        try { this.onRewardGranted({ worldId, modId, reward }); } catch {}
+      }
+    }
 
     return {
       ok: true,
@@ -412,6 +418,11 @@ export class ModGameplayRuntime {
     const trigger = verb === 'collect' ? 'collect_item' : 'interact';
     const { updates, rewardsGranted } = this._advanceQuestsForTrigger(modQuests, modState, trigger, targetId);
     this._writeModState(worldId, modId, modState, worldSeq);
+    if (this.onRewardGranted && rewardsGranted.length > 0) {
+      for (const reward of rewardsGranted) {
+        try { this.onRewardGranted({ worldId, modId, reward }); } catch {}
+      }
+    }
 
     return {
       ok: true,
@@ -483,6 +494,11 @@ export class ModGameplayRuntime {
     }
 
     this._writeModState(worldId, resolvedModId, modState, worldSeq);
+    if (this.onRewardGranted && rewardsGranted.length > 0) {
+      for (const reward of rewardsGranted) {
+        try { this.onRewardGranted({ worldId, modId: resolvedModId, reward }); } catch {}
+      }
+    }
 
     return {
       ok: true,

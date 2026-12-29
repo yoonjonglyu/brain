@@ -387,5 +387,52 @@ export function migrateYongyeonSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_collab_tasks_status
       ON collab_tasks (status, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS play_progression (
+      profile_id TEXT PRIMARY KEY DEFAULT 'default',
+      jade INTEGER NOT NULL DEFAULT 35,
+      total_jade INTEGER NOT NULL DEFAULT 35,
+      sessions INTEGER NOT NULL DEFAULT 0,
+      streak INTEGER NOT NULL DEFAULT 0,
+      equipped_title TEXT,
+      migrated_legacy_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS play_reward_ledger (
+      source_ref TEXT PRIMARY KEY,
+      source_kind TEXT NOT NULL,
+      jade_delta INTEGER NOT NULL DEFAULT 0,
+      detail_json TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_play_reward_ledger_created
+      ON play_reward_ledger (created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS play_inventory (
+      item_id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      title_json TEXT NOT NULL,
+      source_ref TEXT,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      meta_json TEXT,
+      acquired_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_play_inventory_kind
+      ON play_inventory (kind, acquired_at DESC);
+
+    CREATE TABLE IF NOT EXISTS play_codex (
+      entry_id TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
+      title_json TEXT NOT NULL,
+      rarity TEXT NOT NULL DEFAULT 'common',
+      count INTEGER NOT NULL DEFAULT 1,
+      best_score INTEGER,
+      meta_json TEXT,
+      first_discovered_at TEXT NOT NULL,
+      last_updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_play_codex_category
+      ON play_codex (category, last_updated_at DESC);
   `);
 }

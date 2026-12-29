@@ -39,13 +39,35 @@ export function createProgressionHudController({
     return { ...DEFAULT_PROG };
   };
   let progress = loadProgress();
+  let codexCount = 0;
+  let inventoryCount = 0;
 
   const pushMetaversePatch = (patch) => {
     api('/api/world/metaverse', { method: 'POST', body: JSON.stringify(patch) }).catch(() => {});
   };
-  const saveProgress = () => {
+  const cacheProgress = () => {
     try { localStorage.setItem(PROG_KEY, JSON.stringify(progress)); } catch {}
+  };
+  const saveProgress = () => {
+    cacheProgress();
     pushMetaversePatch({ progress });
+  };
+
+  const applySnapshot = (snapshot) => {
+    if (!snapshot?.profile) return;
+    progress = {
+      ...DEFAULT_PROG,
+      jade: Number(snapshot.profile.jade ?? progress.jade),
+      totalJade: Number(snapshot.profile.totalJade ?? progress.totalJade),
+      sessions: Number(snapshot.profile.sessions ?? progress.sessions),
+      streak: Number(snapshot.profile.streak ?? progress.streak),
+      unlocked: Array.isArray(snapshot.unlocked) ? [...snapshot.unlocked] : progress.unlocked,
+    };
+    codexCount = Array.isArray(snapshot.codex) ? snapshot.codex.length : codexCount;
+    inventoryCount = Array.isArray(snapshot.inventory) ? snapshot.inventory.length : inventoryCount;
+    cacheProgress();
+    syncProgressUi();
+    if (rewardsPopover && !rewardsPopover.hidden) renderRewardsPopover();
   };
 
   const spawnCheerParticles = (icons = ['✨', '💖'], count = 14) => {
@@ -83,19 +105,25 @@ export function createProgressionHudController({
     if (reason) spawnCheerParticles(['💎', '✨'], 8);
   };
 
-  const recordFocusSession = ({ reward = 0 } = {}) => {
+  const recordFocusSession = ({ minutes = 25, reward = 0 } = {}) => {
     progress.sessions += 1;
     progress.streak += 1;
     if (reward > 0) {
       progress.jade += reward;
       progress.totalJade += reward;
     }
-    saveProgress();
+    cacheProgress();
     syncProgressUi();
     if (rewardsPopover && !rewardsPopover.hidden) renderRewardsPopover();
     spawnCheerParticles(['🎉', '💎', '✨', '🌸'], 22);
     const stg = getStage();
     if (stg?.mode === '3d') stg.playMotionClip?.('emote_celebrate_twirl', { once: true });
+    api('/api/play/progression/focus-session', {
+      method: 'POST',
+      body: JSON.stringify({ minutes, reward }),
+    }).then((res) => {
+      if (res?.ok && res.progression) applySnapshot(res.progression);
+    }).catch(() => {});
   };
 
   const getPlayerTitle = () => {
@@ -124,6 +152,7 @@ export function createProgressionHudController({
         <span class="mini-chip">${escapeHtml(getPlayerTitle())}</span>
         <span class="mini-chip">${escapeHtml(t('rewards.sessions'))} ${progress.sessions}</span>
         <span class="mini-chip">${escapeHtml(t('rewards.streak'))} ${progress.streak}</span>
+        <span class="mini-chip">🎒 ${inventoryCount} · 📖 ${codexCount}</span>
       </div>
       <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('rewards.cheers'))}</div>
       <div class="rewards-cheers" id="rewards-cheers-row"></div>
@@ -155,14 +184,26 @@ export function createProgressionHudController({
       btn.className = `btn btn-sm ${owned ? 'btn-primary' : ''}`;
       btn.textContent = owned ? t('rewards.unlocked') : `💎 ${item.cost} ${t('rewards.unlock')}`;
       btn.disabled = !owned && progress.jade < item.cost;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         if (!owned) {
           if (progress.jade < item.cost) return;
-          progress.jade -= item.cost;
-          progress.unlocked.push(item.id);
-          saveProgress();
-          syncProgressUi();
-          renderRewardsPopover();
+          try {
+            const res = await api('/api/play/progression/unlock', {
+              method: 'POST',
+              body: JSON.stringify({ itemId: item.id }),
+            });
+            if (res?.ok && res.progression) {
+              applySnapshot(res.progression);
+            } else {
+              return;
+            }
+          } catch {
+            progress.jade -= item.cost;
+            progress.unlocked.push(item.id);
+            saveProgress();
+            syncProgressUi();
+            renderRewardsPopover();
+          }
         }
         spawnCheerParticles(item.particles, item.id === 'starburst' ? 24 : 16);
         soundscape.playChime('celebrate');
@@ -188,7 +229,23 @@ export function createProgressionHudController({
     });
     syncProgressUi();
 
-    // Hydrate persisted Play progression & agent avatar metadata
+    // Hydrate from unified SQLite Play progression SSOT (1-time legacy migration)
+    api('/api/play/progression').then(async (res) => {
+      if (!res?.ok || !res.progression) return;
+      if (!res.progression.profile?.migratedLegacyAt) {
+        const mig = await api('/api/play/progression/migrate', {
+          method: 'POST',
+          body: JSON.stringify(progress),
+        }).catch(() => null);
+        if (mig?.ok && mig.progression) {
+          applySnapshot(mig.progression);
+          return;
+        }
+      }
+      applySnapshot(res.progression);
+    }).catch(() => {});
+
+    // Hydrate agent avatar metadata from legacy metaverse store
     api('/api/world/metaverse').then((mv) => {
       const serverMv = mv?.ok ? mv.metaverse : null;
       if (!serverMv) return;
@@ -212,6 +269,7 @@ export function createProgressionHudController({
 
   return {
     mount,
+    applySnapshot,
     awardJade,
     recordFocusSession,
     spawnCheerParticles,

@@ -190,7 +190,7 @@ focusWhiteboard = createFocusWhiteboardController({
   getWorld: () => state.world,
   getStage: () => state.stage,
   triggerEmote: (em, txt) => stageCtrl.triggerEmote(em, txt),
-  onFocusSessionComplete: ({ reward }) => progressionHud.recordFocusSession({ reward }),
+  onFocusSessionComplete: ({ minutes, reward }) => progressionHud.recordFocusSession({ minutes, reward }),
 });
 const hudCompat = {
   ...progressionHud,
@@ -265,6 +265,7 @@ async function boot() {
   connectWorldStream({
     state, soundscape, applyWorld, avatarCtrl, stageCtrl,
     hideoutPanel, chatVoice, modsPanel, modPlayHud, coopGameHud,
+    progressionHud,
     projectionToggle,
     getCollabHub: () => collabHub,
   });

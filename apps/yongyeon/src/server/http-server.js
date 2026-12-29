@@ -144,6 +144,8 @@ export function createYongyeonServer({
     eventBus: ctx.core.eventBus,
     avatarPresetProvider: ctx.core.avatarPresetProvider,
     playDomain: ctx.play,
+    playProgression: ctx.play.progression,
+    gameRegistry: ctx.play.games.registry,
     workDomain: ctx.work,
     workToPlayProjector: ctx.adapters.workToPlayProjector,
     ownerToken: ctx.ownerAuth.getToken(),

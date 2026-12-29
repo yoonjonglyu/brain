@@ -5,6 +5,7 @@ import { YongyeonKernel } from '../kernel/world-kernel.js';
 import { createDomainEventBus } from '../core/event-bus.js';
 import { createAvatarPresetProvider } from '../core/avatar-preset-provider.js';
 import { createPlayDomain } from '../domains/play/index.js';
+import { createPlayProgressionService } from '../domains/play/progression/progression-service.js';
 import { createWorkDomain } from '../domains/work/index.js';
 import { createWorkToPlayProjector } from '../adapters/work-to-play-projector.js';
 import { BrainBridgeClient } from '../bridge/brain-bridge.js';
@@ -35,6 +36,7 @@ const PLAY_ONLY_EVENTS = new Set([
   'avatar',
   'agent_avatar',
   'metaverse',
+  'progression',
   'projection_settings',
   'play.event',
 ]);
@@ -160,8 +162,38 @@ export function createServerContext({
     const st = kernel.getState();
     return { worldId: st.worldId || 'default', worldSeq: st.clock?.tickSeq || 0 };
   };
+  const playProgression = createPlayProgressionService({
+    db: kernel.store.db,
+    eventBus,
+    broadcastScoped,
+  });
   const modRegistry = new ModRegistry({ modStore, getWorldContext: getModWorldCtx });
-  const modRuntime = new ModGameplayRuntime({ modRegistry, modStore, getWorldContext: getModWorldCtx });
+  const modRuntime = new ModGameplayRuntime({
+    modRegistry,
+    modStore,
+    getWorldContext: getModWorldCtx,
+    onRewardGranted: ({ modId, reward }) => {
+      if (!reward?.itemId) return;
+      playProgression.creditReward({
+        sourceRef: `mod:${modId}:item:${reward.itemId}`,
+        sourceKind: 'mod_quest',
+        jadeDelta: Number(reward.jadePoints) > 0 ? Number(reward.jadePoints) : 15,
+        item: {
+          itemId: `mod:${reward.itemId}`,
+          kind: 'mod_relic',
+          title: reward.title || reward.itemId,
+          meta: { modId, originalItemId: reward.itemId },
+        },
+        codexEntry: {
+          entryId: `mod_reward:${reward.itemId}`,
+          category: 'mod_relic',
+          title: reward.title || reward.itemId,
+          rarity: 'rare',
+          meta: { modId },
+        },
+      });
+    },
+  });
   // The local mock catalog ticket key must survive server restarts.
   // Derive a domain-separated key from the existing persisted owner credential.
   const modCatalogSigningSecret = deriveModCatalogSigningSecret(ownerAuth);
@@ -171,7 +203,18 @@ export function createServerContext({
     modStore,
     signingSecret: modCatalogSigningSecret,
   });
-  const coopGames = new CoopGamesEngine({ db: kernel.store.db });
+  const coopGames = new CoopGamesEngine({
+    db: kernel.store.db,
+    onGameReward: (info) => {
+      playProgression.creditReward({
+        sourceRef: info.sourceRef,
+        sourceKind: 'coop_game',
+        jadeDelta: info.jadeDelta,
+        codexEntry: info.codexEntry,
+        detail: { gameId: info.gameId },
+      });
+    },
+  });
   const avatarStore = createAvatarStore(dbPath);
   const agentAvatarStore = createAgentAvatarStore(dbPath);
   const liveStudio = createLiveStudioStore({ dbPath });
@@ -229,6 +272,7 @@ export function createServerContext({
 
   const play = createPlayDomain({
     core,
+    progression: playProgression,
     modStore,
     modRegistry,
     modRuntime,
