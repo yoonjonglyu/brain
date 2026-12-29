@@ -224,13 +224,14 @@ export function createXxxController(uiCtx) {
 | `src/renderers/web-play/style.css` | 2,100줄 (단일 시트) | 6줄 엔트리 + `styles/{tokens,layout,popovers,hud}.css` (236 / 573 / 429 / 862줄) |
 | `src/cli.js` | ~660줄 (33 KB) | **69줄** (`cli/` 5개 서브커맨드) |
 | `src/store/sqlite-store.js` | 1,553줄 (27테이블 단일 파일) | **56줄** 퍼사드 (`paths.js` 20줄 · `schema.js` 392줄 · `repos/{core-world,peers-collab,company}-repo.js` 224/472/401줄, `store/` 외부 의존 **0건**) |
-| 정적 무결성 (102개 JS) | - | 구문 오류 **0건** · 파일 순환 참조 **0건** · `harness/brain/src/` 변경 **0건** |
-| 디렉터리 상호 의존 | 3쌍 (`kernel↔store`, `kernel↔world-model`, `bridge↔embodiment`) | **1쌍** (`kernel↔world-model` — `rules.js` 순수 규칙과 `world-kernel.js` 오케스트레이터 동거 구조만 잔존) |
+| `src/kernel/rules.js` & `rollout.js` | 1,257줄 단일 switch + `world-model/` 분리 | **100줄** 디스패처 (`rules/{helpers,world,entities-cards,hideout-collab,quests-games}-actions.js` 117/374/216/275/254줄) + `kernel/rollout.js`(238줄, `world-model/rollout.js` 10줄 호환 배럴) |
+| `src/company/company-service.js` | 1,027줄 단일 서비스 | **122줄** 퍼사드 (`{constants,permissions-audit,task-queue,skills-handovers}.js` 135/265/243/346줄) |
+| 정적 무결성 (112개 JS) | - | 구문 오류 **0건** · 파일 순환 참조 **0건** · `harness/brain/src/` 변경 **0건** |
+| 디렉터리 상호 의존 | 3쌍 (`kernel↔store`, `kernel↔world-model`, `bridge↔embodiment`) | **0쌍 (`NONE`)** — 전 계층 완전 단방향 DAG 달성 |
 | 회귀 테스트 (`test:yongyeon`) | 누락 E2E 4종 + 회귀 1건 | 18개 용연 스위트 + `plugins/yongyeon-bridge/test.mjs` (**102 / 102 통과**) |
 
-### 6.2 잔여 2차 모듈화 후보 (중기 · Phase 4 선행 조건)
+### 6.2 잔여 2차 모듈화 후보 (프론트엔드 · 중기)
 
-- **대형 코어 파일:** `renderers/web-play/vrm-avatar.js`(1,818줄), `aria-avatar.js`(1,418줄), `canvas-stage.js`(1,334줄), `kernel/rules.js`(1,258줄), `agent-avatars.js`(1,039줄), `company/company-service.js`(1,028줄).
+- **대형 렌더러 파일:** `renderers/web-play/vrm-avatar.js`(1,818줄), `aria-avatar.js`(1,418줄), `canvas-stage.js`(1,334줄), `agent-avatars.js`(1,039줄).
 - **신규 600줄 초과 모듈:** `stage3d/environment-builders.js`(837줄), `stage3d/agents-layer.js`(801줄).
-- **잔여 디렉터리 상호 의존 1쌍:** `kernel/` ↔ `world-model/` (`rules.js`·`seed.js`를 순수 도메인으로 분리 시 해소 가능).
 - **기타 소규모 정리:** `app.js`(450줄 → `<= 350줄`), `collab` ↔ `peers` 라우터 순서 의존성을 명시적 경로 프리픽스로 완화.
