@@ -16,7 +16,7 @@ import { dollManager, beginTurnOnTracker,
 import type { GatewayPlatform } from './providers/types.js';
 import { logger } from 'ryuis-brain/runtime';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
-import { gatewayLabel, gatewayLocale } from './locale.js';
+import { gt, gatewayLocale } from './locale.js';
 
 const sessionStickerTrackers = new Map<string, TurnStickerTracker>();
 
@@ -229,7 +229,7 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
           title: `${resolution.badgeEmoji} ${mounted.anchor.name} — ${resolution.moodLabel}`,
           description: resolution.statusText,
           color: DISCORD_STATE_COLORS[resolution.state] ?? 0x3b82f6,
-          footer: { text: `${gatewayLabel(locale, 'Doll State', 'Doll 상태')}: ${resolution.state}` },
+          footer: { text: `${gt(locale, 'gw.doll.state')}: ${resolution.state}` },
         };
         void opts.provider
           .sendEmbed(embed, {

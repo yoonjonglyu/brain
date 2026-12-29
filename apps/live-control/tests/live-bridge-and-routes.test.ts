@@ -267,3 +267,42 @@ test('Live Studio closing while camera permission is pending releases the late s
   assert.equal(requests.filter((r) => r.method === 'DELETE').length, 1);
   assert.equal(requests.filter((r) => r.url.endsWith('/media')).length, 0);
 });
+
+test('Live Control pure-JSON i18n catalogs have EN/KO parity, zero HTML tags, and sync with bundle.generated.js', () => {
+  const dataDir = path.resolve(import.meta.dirname, '../web/i18n/data');
+  const en = JSON.parse(fs.readFileSync(path.join(dataDir, 'studio.en.json'), 'utf8'));
+  const ko = JSON.parse(fs.readFileSync(path.join(dataDir, 'studio.ko.json'), 'utf8'));
+  const enKeys = Object.keys(en);
+  const koKeys = Object.keys(ko);
+  assert.deepEqual(enKeys.filter((k) => !koKeys.includes(k)), []);
+  assert.deepEqual(koKeys.filter((k) => !enKeys.includes(k)), []);
+  const htmlTagRe = /<\/?(?:a|b|br|code|div|em|h[1-6]|hr|i|img|li|ol|p|pre|span|strong|table|td|th|tr|ul)\b[^>]*>/i;
+  for (const k of enKeys) {
+    assert.ok(!htmlTagRe.test(en[k]), `HTML tag forbidden in en:${k}`);
+    assert.ok(!htmlTagRe.test(ko[k]), `HTML tag forbidden in ko:${k}`);
+    const ep = [...new Set(String(en[k]).match(/\{(\w+)\}/g) || [])].sort().join(',');
+    const kp = [...new Set(String(ko[k]).match(/\{(\w+)\}/g) || [])].sort().join(',');
+    assert.equal(ep, kp, `Placeholder mismatch in ${k}`);
+  }
+  const mem = new Map<string, string>();
+  const docEl = { lang: '' };
+  const sb: any = {
+    globalThis: {},
+    document: { documentElement: docEl, title: '' },
+    localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, String(v)) },
+  };
+  sb.window = sb.globalThis;
+  sb.globalThis.localStorage = sb.localStorage;
+  vm.runInNewContext(fs.readFileSync(path.resolve(import.meta.dirname, '../web/i18n/bundle.generated.js'), 'utf8'), sb);
+  assert.deepEqual({ ...sb.globalThis.__BRAIN_LIVE_LOCALES.en }, en);
+  assert.deepEqual({ ...sb.globalThis.__BRAIN_LIVE_LOCALES.ko }, ko);
+  vm.runInNewContext(fs.readFileSync(path.resolve(import.meta.dirname, '../web/i18n/index.js'), 'utf8'), sb);
+  const rt = sb.globalThis.BrainLiveI18n;
+  assert.equal(rt.STORAGE_KEY, 'brain_locale');
+  const seen: string[] = [];
+  rt.onLocaleChange((l: string) => seen.push(l));
+  assert.equal(rt.setLocale('ko-KR'), true);
+  assert.equal(mem.get('brain_locale'), 'ko');
+  assert.deepEqual(seen, ['ko']);
+  assert.equal(rt.t('statusReady', { sessionId: 's1' }), '준비 완료 (s1)');
+});

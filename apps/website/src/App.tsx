@@ -10,10 +10,18 @@ function getInitialRoute(): string {
   return raw || '/';
 }
 
+const LOCALE_STORAGE_KEY = 'brain_locale';
+const LEGACY_LOCALE_STORAGE_KEY = 'brain-site-locale';
+
 function getInitialLocale(): Locale {
   try {
-    const saved = localStorage.getItem('brain-site-locale');
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
     if (saved === 'ko' || saved === 'en') return saved;
+    const legacy = localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY);
+    if (legacy === 'ko' || legacy === 'en') {
+      localStorage.setItem(LOCALE_STORAGE_KEY, legacy);
+      return legacy;
+    }
   } catch {}
   return 'ko';
 }
@@ -41,7 +49,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute('lang', locale);
     try {
-      localStorage.setItem('brain-site-locale', locale);
+      localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     } catch {}
   }, [locale]);
 

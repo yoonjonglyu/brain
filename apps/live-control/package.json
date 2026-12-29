@@ -11,6 +11,7 @@
   "scripts": {
     "serve": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
+    "sync:locales": "node scripts/sync-locales.mjs",
     "test": "tsx --test tests/live-bridge-and-routes.test.ts tests/live-control-orchestrator.test.ts"
   },
   "devDependencies": {

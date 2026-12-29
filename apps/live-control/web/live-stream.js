@@ -22,7 +22,17 @@
     nextPlayTime: 0,
     frameTimer: null,
     open: false,
+    statusKey: 'statusIdle',
+    statusParams: null,
+    connected: false,
   };
+
+  function tr(key, params) {
+    if (typeof window !== 'undefined' && window.BrainLiveI18n && typeof window.BrainLiveI18n.t === 'function') {
+      return window.BrainLiveI18n.t(key, params);
+    }
+    return key;
+  }
 
   function getAuthToken() {
     try {
@@ -105,17 +115,42 @@
     if (!logEl || !text) return;
     const item = document.createElement('div');
     item.style.cssText = 'margin:6px 0;padding:6px 10px;border-radius:8px;font-size:13px;line-height:1.45;background:rgba(255,255,255,0.05);';
-    const badge = role === 'model' ? '🤖 Brain' : role === 'user' ? '🧑 You' : 'ℹ️ System';
+    const badge = role === 'model' ? tr('roleBrain') : role === 'user' ? tr('roleUser') : tr('roleSystem');
     item.textContent = `${badge}: ${text}`;
     logEl.appendChild(item);
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  function setStatus(label, connected) {
+  function setStatus(statusKey, connected, params) {
+    state.statusKey = statusKey;
+    state.statusParams = params || null;
+    state.connected = Boolean(connected);
     const stEl = document.getElementById('brain-live-status');
     const btnConn = document.getElementById('brain-live-btn-connect');
-    if (stEl) stEl.textContent = label;
-    if (btnConn) btnConn.textContent = connected ? '⏹ Disconnect' : '🔴 Start Live';
+    if (stEl) stEl.textContent = tr(statusKey, params);
+    if (btnConn) btnConn.textContent = state.connected ? tr('btnDisconnect') : tr('btnConnect');
+  }
+
+  function refreshLabels() {
+    const navLbl = document.getElementById('nav-live-studio-label');
+    if (navLbl) navLbl.textContent = tr('navLiveStudio');
+    const modalTitle = document.getElementById('brain-live-modal-title');
+    if (modalTitle) modalTitle.textContent = tr('modalTitle');
+    setStatus(state.statusKey, state.connected, state.statusParams);
+    const btnMic = document.getElementById('brain-live-btn-mic');
+    if (btnMic) btnMic.textContent = state.micStream ? tr('btnMicOn') : tr('btnMicOff');
+    const btnCam = document.getElementById('brain-live-btn-cam');
+    if (btnCam) btnCam.textContent = state.videoMode === 'camera' ? tr('btnCamOn') : tr('btnCam');
+    const btnScr = document.getElementById('brain-live-btn-screen');
+    if (btnScr) btnScr.textContent = state.videoMode === 'screen' ? tr('btnScreenOn') : tr('btnScreen');
+    const optAudio = document.getElementById('brain-live-opt-audio');
+    if (optAudio) optAudio.textContent = tr('optAudioOut');
+    const optText = document.getElementById('brain-live-opt-text');
+    if (optText) optText.textContent = tr('optTextOut');
+    const inp = document.getElementById('brain-live-input');
+    if (inp) inp.placeholder = tr('inputPlaceholder');
+    const sendBtn = document.getElementById('brain-live-btn-send');
+    if (sendBtn) sendBtn.textContent = tr('btnSend');
   }
 
   async function pushMedia(kind, data, mimeType) {
@@ -142,7 +177,7 @@
       state.micStream = null;
     }
     const btn = document.getElementById('brain-live-btn-mic');
-    if (btn) btn.textContent = '🎤 Mic Off';
+    if (btn) btn.textContent = tr('btnMicOff');
   }
 
   function stopVideo() {
@@ -163,8 +198,8 @@
     }
     const btnCam = document.getElementById('brain-live-btn-cam');
     const btnScr = document.getElementById('brain-live-btn-screen');
-    if (btnCam) btnCam.textContent = '📷 Camera';
-    if (btnScr) btnScr.textContent = '🖥️ Screen';
+    if (btnCam) btnCam.textContent = tr('btnCam');
+    if (btnScr) btnScr.textContent = tr('btnScreen');
   }
 
   async function toggleMic() {
@@ -173,7 +208,7 @@
       return;
     }
     if (!state.sessionId || !state.ready) {
-      appendLog('system', 'Wait until Live session is ready.');
+      appendLog('system', tr('waitReady'));
       return;
     }
     const request = ++state.micRequest;
@@ -196,10 +231,10 @@
       source.connect(processor);
       processor.connect(ctx.destination);
       const btn = document.getElementById('brain-live-btn-mic');
-      if (btn) btn.textContent = '🎤 Mic On';
-      appendLog('system', 'Microphone streaming (16kHz PCM) active.');
+      if (btn) btn.textContent = tr('btnMicOn');
+      appendLog('system', tr('micStreaming'));
     } catch (err) {
-      if (request === state.micRequest) { stopMic(); appendLog('system', `Mic error: ${err.message || err}`); }
+      if (request === state.micRequest) { stopMic(); appendLog('system', tr('micError', { error: err.message || err })); }
     }
   }
 
@@ -210,7 +245,7 @@
     }
     stopVideo();
     if (!state.sessionId || !state.ready) {
-      appendLog('system', 'Wait until Live session is ready.');
+      appendLog('system', tr('waitReady'));
       return;
     }
     const request = ++state.videoRequest;
@@ -249,10 +284,10 @@
 
       stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (request === state.videoRequest) stopVideo(); });
       const btn = document.getElementById(mode === 'screen' ? 'brain-live-btn-screen' : 'brain-live-btn-cam');
-      if (btn) btn.textContent = mode === 'screen' ? '🖥️ Screen On' : '📷 Camera On';
-      appendLog('system', `${mode === 'screen' ? 'Screen share' : 'Camera'} streaming (1fps JPEG) active.`);
+      if (btn) btn.textContent = mode === 'screen' ? tr('btnScreenOn') : tr('btnCamOn');
+      appendLog('system', tr('videoStreaming', { label: mode === 'screen' ? tr('screenShareLabel') : tr('cameraLabel') }));
     } catch (err) {
-      if (request === state.videoRequest) { stopVideo(); appendLog('system', `Video error: ${err.message || err}`); }
+      if (request === state.videoRequest) { stopVideo(); appendLog('system', tr('videoError', { error: err.message || err })); }
     }
   }
 
@@ -271,7 +306,7 @@
       try { state.eventSource.close(); } catch {}
       state.eventSource = null;
     }
-    setStatus('Idle', false);
+    setStatus('statusIdle', false);
     if (state.sessionId) {
       const sid = state.sessionId;
       state.sessionId = null;
@@ -286,12 +321,12 @@
   async function connectLive() {
     if (state.sessionId || state.connecting) {
       await disconnectLive();
-      appendLog('system', 'Live session closed.');
+      appendLog('system', tr('sessionClosed'));
       return;
     }
     const epoch = ++state.connectionEpoch;
     state.connecting = true;
-    setStatus('Connecting...', true);
+    setStatus('statusConnecting', true);
     try {
       const modSelect = document.getElementById('brain-live-modality');
       const modalities = modSelect && modSelect.value === 'text' ? ['TEXT'] : ['AUDIO'];
@@ -307,20 +342,20 @@
       }
       state.connecting = false;
       if (!res.ok) {
-        setStatus('Error', false);
-        appendLog('system', data.error || `HTTP ${res.status}`);
+        setStatus('statusError', false);
+        appendLog('system', data.error || tr('httpError', { status: res.status }));
         return;
       }
       state.sessionId = data.sessionId;
-      setStatus(`Live (${data.sessionId})`, true);
-      appendLog('system', `Connected to ${data.model} [${modalities.join('+')}]`);
+      setStatus('statusLive', true, { sessionId: data.sessionId });
+      appendLog('system', tr('connectedModel', { model: data.model, modalities: modalities.join('+') }));
 
       const es = new EventSource(withTokenQuery(data.streamUrl));
       state.eventSource = es;
       const markReady = () => {
         if (state.eventSource !== es) return;
         state.ready = true;
-        setStatus(`Ready (${data.sessionId})`, true);
+        setStatus('statusReady', true, { sessionId: data.sessionId });
       };
       es.addEventListener('ready', markReady);
       es.addEventListener('connected', (ev) => {
@@ -352,12 +387,12 @@
           state.playbackCtx = null;
           state.nextPlayTime = 0;
         }
-        appendLog('system', 'Model output interrupted (barge-in).');
+        appendLog('system', tr('interrupted'));
       });
       es.addEventListener('error', (ev) => {
         try {
           const parsed = JSON.parse(ev.data);
-          if (parsed?.message) appendLog('system', `Error: ${parsed.message}`);
+          if (parsed?.message) appendLog('system', tr('errorMsg', { message: parsed.message }));
         } catch {}
       });
       es.addEventListener('closed', () => {
@@ -366,8 +401,8 @@
     } catch (err) {
       if (epoch !== state.connectionEpoch) return;
       await disconnectLive();
-      setStatus('Error', false);
-      appendLog('system', `Connection failed: ${err.message || err}`);
+      setStatus('statusError', false);
+      appendLog('system', tr('connFailed', { error: err.message || err }));
     }
   }
 
@@ -382,26 +417,26 @@
     modal.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <div>
-          <strong style="font-size:14px;">🎙️ Brain Live Studio</strong>
-          <span id="brain-live-status" style="margin-left:8px;font-size:12px;opacity:0.75;">Idle</span>
+          <strong id="brain-live-modal-title" style="font-size:14px;">${tr('modalTitle')}</strong>
+          <span id="brain-live-status" style="margin-left:8px;font-size:12px;opacity:0.75;">${tr('statusIdle')}</span>
         </div>
         <button id="brain-live-close" type="button" style="background:none;border:none;color:#cbd5e1;font-size:18px;cursor:pointer;">&times;</button>
       </div>
       <video id="brain-live-video" muted playsinline style="display:none;width:100%;max-height:180px;border-radius:10px;background:#000;margin-bottom:10px;object-fit:contain;"></video>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-        <button id="brain-live-btn-connect" type="button" style="flex:1;padding:7px 10px;border-radius:8px;border:none;background:#3b82f6;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">🔴 Start Live</button>
+        <button id="brain-live-btn-connect" type="button" style="flex:1;padding:7px 10px;border-radius:8px;border:none;background:#3b82f6;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">${tr('btnConnect')}</button>
         <select id="brain-live-modality" style="padding:6px 8px;border-radius:8px;background:#1e2436;color:#e8edf5;border:1px solid rgba(255,255,255,0.15);font-size:12px;">
-          <option value="audio">Audio Out</option>
-          <option value="text">Text Out</option>
+          <option id="brain-live-opt-audio" value="audio">${tr('optAudioOut')}</option>
+          <option id="brain-live-opt-text" value="text">${tr('optTextOut')}</option>
         </select>
-        <button id="brain-live-btn-mic" type="button" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#e8edf5;cursor:pointer;font-size:12px;">🎤 Mic Off</button>
-        <button id="brain-live-btn-cam" type="button" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#e8edf5;cursor:pointer;font-size:12px;">📷 Camera</button>
-        <button id="brain-live-btn-screen" type="button" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#e8edf5;cursor:pointer;font-size:12px;">🖥️ Screen</button>
+        <button id="brain-live-btn-mic" type="button" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#e8edf5;cursor:pointer;font-size:12px;">${tr('btnMicOff')}</button>
+        <button id="brain-live-btn-cam" type="button" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#e8edf5;cursor:pointer;font-size:12px;">${tr('btnCam')}</button>
+        <button id="brain-live-btn-screen" type="button" style="padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#e8edf5;cursor:pointer;font-size:12px;">${tr('btnScreen')}</button>
       </div>
       <div id="brain-live-log" style="height:170px;overflow-y:auto;padding:8px;border-radius:10px;background:rgba(0,0,0,0.28);margin-bottom:8px;"></div>
       <form id="brain-live-form" style="display:flex;gap:6px;">
-        <input id="brain-live-input" type="text" placeholder="Type message or barge-in..." style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#fff;font-size:12px;">
-        <button type="submit" style="padding:7px 12px;border-radius:8px;border:none;background:#10b981;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">Send</button>
+        <input id="brain-live-input" type="text" placeholder="${tr('inputPlaceholder')}" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:#1e2436;color:#fff;font-size:12px;">
+        <button id="brain-live-btn-send" type="submit" style="padding:7px 12px;border-radius:8px;border:none;background:#10b981;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">${tr('btnSend')}</button>
       </form>
     `;
     document.body.appendChild(modal);
@@ -435,7 +470,7 @@
     btn.id = 'nav-live-studio';
     btn.className = 'nav-item';
     btn.type = 'button';
-    btn.innerHTML = '<span class="nav-icon">🎙️</span><span class="nav-label">Live Studio</span>';
+    btn.innerHTML = `<span class="nav-icon">🎙️</span><span id="nav-live-studio-label" class="nav-label">${tr('navLiveStudio')}</span>`;
     btn.addEventListener('click', () => {
       buildStudioModal();
       const modal = document.getElementById('brain-live-modal');
@@ -447,6 +482,7 @@
     navContainer.appendChild(btn);
   }
 
+  window.BrainLiveI18n?.onLocaleChange?.(refreshLabels);
   window.addEventListener?.('pagehide', () => void disconnectLive());
 
   if (document.readyState === 'loading') {

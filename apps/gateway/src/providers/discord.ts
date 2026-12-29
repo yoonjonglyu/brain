@@ -1,4 +1,4 @@
-import { gatewayChannelLocale, gatewayLabel, gatewayReplyLocale } from '../locale.js';
+import { gatewayChannelLocale, gt, gatewayReplyLocale } from '../locale.js';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
 // src/gateway/providers/discord.ts
 // DiscordBotProvider - Discord REST API v10 + Gateway WebSocket v10 provider (Zero external SDK dependency)
@@ -384,7 +384,7 @@ export class DiscordBotProvider implements GatewayProvider {
         return;
       }
 
-      const outputText = res?.output || res?.error || gatewayLabel(gatewayReplyLocale('discord', msgCtx), 'No response generated.', '응답을 생성하지 못했습니다.');
+      const outputText = res?.output || res?.error || gt(gatewayReplyLocale('discord', msgCtx), 'gw.exec.noResponse');
       await this.sendMessage(outputText, { channel_id: channelId });
       if (Array.isArray(res?.attachments)) {
         for (const att of res.attachments) {
@@ -399,7 +399,7 @@ export class DiscordBotProvider implements GatewayProvider {
       }
     } catch (err: any) {
       console.error('[Discord] Message handling failed:', err);
-      await this.sendMessage(gatewayLabel(gatewayReplyLocale('discord', msgCtx), `❌ Execution error: ${err.message}`, `❌ 실행 오류: ${err.message}`), { channel_id: channelId }).catch(() => {});
+      await this.sendMessage(gt(gatewayReplyLocale('discord', msgCtx), 'gw.exec.error', { error: err.message }), { channel_id: channelId }).catch(() => {});
     }
   }
 
@@ -579,7 +579,7 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 4,
-            label: gatewayLabel(locale, '🛑 Stop', '🛑 중단'),
+            label: gt(locale, 'gw.btn.stop'),
             custom_id: `kill_switch:${sessionId}`,
           },
         ],
@@ -761,13 +761,13 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 3, // Success (Green)
-            label: gatewayLabel(locale, '✅ Approve', '✅ 승인'),
+            label: gt(locale, 'gw.btn.approve'),
             custom_id: `approve:${gateId}`,
           },
           {
             type: 2,
             style: 4, // Danger (Red)
-            label: gatewayLabel(locale, '❌ Reject', '❌ 거절'),
+            label: gt(locale, 'gw.btn.reject'),
             custom_id: `reject:${gateId}`,
           },
         ],
@@ -787,19 +787,19 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 3,
-            label: gatewayLabel(locale, '✅ Approve once', '✅ 1회 승인'),
+            label: gt(locale, 'gw.btn.approveOnce'),
             custom_id: `hitl_approve_once:${interruptId}`,
           },
           {
             type: 2,
             style: 1,
-            label: gatewayLabel(locale, '🔓 Approve session', '🔓 세션 승인'),
+            label: gt(locale, 'gw.btn.approveSession'),
             custom_id: `hitl_approve_session:${interruptId}`,
           },
           {
             type: 2,
             style: 4,
-            label: gatewayLabel(locale, '❌ Reject', '❌ 거절'),
+            label: gt(locale, 'gw.btn.reject'),
             custom_id: `hitl_reject:${interruptId}`,
           },
         ],

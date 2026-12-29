@@ -46,17 +46,24 @@
 </head>
 <body>
   <div class="card">
-    <h1 style="margin:0 0 8px;font-size:20px;">Brain Live Control Studio</h1>
-    <p style="margin:0;opacity:0.78;font-size:13px;">
+    <h1 style="margin:0 0 8px;font-size:20px;" data-i18n="heading">Brain Live Control Studio</h1>
+    <p style="margin:0;opacity:0.78;font-size:13px;" data-i18n="subtitle">
       Real-time bidirectional Gemini Live audio, camera &amp; screen streaming service.
     </p>
     <div id="nav-container">
       <button id="nav-view-dolls" type="button" aria-hidden="true"></button>
+      <button id="btn-live-ctrl-lang" type="button" class="nav-item" style="background:#1e2436;" data-i18n-title="langTitle">EN</button>
     </div>
   </div>
+  <script src="./i18n/bundle.generated.js"></script>
+  <script src="./i18n/index.js"></script>
   <script src="./live-stream.js"></script>
   <script>
     window.addEventListener('DOMContentLoaded', () => {
+      window.BrainLiveI18n?.applyI18n?.(document);
+      document.getElementById('btn-live-ctrl-lang')?.addEventListener('click', () => {
+        window.BrainLiveI18n?.toggleLocale?.();
+      });
       document.getElementById('nav-live-studio')?.click();
     });
   </script>

@@ -1,4 +1,4 @@
-import { gatewayLabel, gatewayReplyLocale } from '../locale.js';
+import { gt, gatewayReplyLocale } from '../locale.js';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
 // src/gateway/providers/slack.ts
 // SlackBotProvider - Slack Web API + Socket Mode WebSocket provider (Zero external SDK dependency)
@@ -297,7 +297,7 @@ export class SlackBotProvider implements GatewayProvider {
         return;
       }
 
-      const outputText = res?.output || res?.error || gatewayLabel(gatewayReplyLocale('slack', msgCtx), 'No response generated.', '응답을 생성하지 못했습니다.');
+      const outputText = res?.output || res?.error || gt(gatewayReplyLocale('slack', msgCtx), 'gw.exec.noResponse');
       await this.sendMessage(outputText, { channel: channelId, thread_ts: event.thread_ts });
       if (Array.isArray(res?.attachments)) {
         for (const att of res.attachments) {
@@ -312,7 +312,7 @@ export class SlackBotProvider implements GatewayProvider {
       }
     } catch (err: any) {
       console.error('[Slack] Message handling failed:', err);
-      await this.sendMessage(gatewayLabel(gatewayReplyLocale('slack', msgCtx), `❌ Execution error: ${err.message}`, `❌ 실행 오류: ${err.message}`), {
+      await this.sendMessage(gt(gatewayReplyLocale('slack', msgCtx), 'gw.exec.error', { error: err.message }), {
         channel: channelId,
         thread_ts: event.thread_ts,
       }).catch(() => {});
@@ -396,7 +396,7 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: gatewayLabel(locale, '🛑 Stop', '🛑 중단') },
+            text: { type: 'plain_text', text: gt(locale, 'gw.btn.stop') },
             action_id: `kill_switch:${sessionId}`,
             value: `kill_switch:${sessionId}`,
           },
@@ -450,7 +450,7 @@ export class SlackBotProvider implements GatewayProvider {
         elements: [
           {
             type: 'mrkdwn',
-            text: `${gatewayLabel(card.locale, 'Doll State', 'Doll 상태')}: \`${card.state}\``,
+            text: `${gt(card.locale, 'gw.doll.state')}: \`${card.state}\``,
           },
         ],
       },
@@ -528,14 +528,14 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: gatewayLabel(locale, '✅ Approve', '✅ 승인') },
+            text: { type: 'plain_text', text: gt(locale, 'gw.btn.approve') },
             action_id: `approve:${gateId}`,
             value: `approve:${gateId}`,
           },
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: gatewayLabel(locale, '❌ Reject', '❌ 거절') },
+            text: { type: 'plain_text', text: gt(locale, 'gw.btn.reject') },
             action_id: `reject:${gateId}`,
             value: `reject:${gateId}`,
           },
@@ -570,21 +570,21 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: gatewayLabel(locale, '✅ Approve once', '✅ 1회 승인') },
+            text: { type: 'plain_text', text: gt(locale, 'gw.btn.approveOnce') },
             action_id: `hitl_approve_once:${interruptId}`,
             value: `hitl_approve_once:${interruptId}`,
           },
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: gatewayLabel(locale, '🔓 Approve session', '🔓 세션 승인') },
+            text: { type: 'plain_text', text: gt(locale, 'gw.btn.approveSession') },
             action_id: `hitl_approve_session:${interruptId}`,
             value: `hitl_approve_session:${interruptId}`,
           },
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: gatewayLabel(locale, '❌ Reject', '❌ 거절') },
+            text: { type: 'plain_text', text: gt(locale, 'gw.btn.reject') },
             action_id: `hitl_reject:${interruptId}`,
             value: `hitl_reject:${interruptId}`,
           },

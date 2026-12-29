@@ -1,6 +1,6 @@
 # Brain 모노레포 모듈형 i18n & Locale 아키텍처 설계서
 
-> **상태:** Phase 0 설계 확정 (React 19 · `asharyu-design-react` 이관 대비) · **작성일:** 2026-12-30  
+> **상태:** Phase 0~4 전체 완료 (CI 래칫 활성화 · React 19 · `asharyu-design-react` 이관 대비) · **작성일:** 2026-12-30  
 > **대상:** `harness/brain` · `apps/cockpit` · `apps/yongyeon` · `apps/gateway` · `apps/live-control` · `apps/website` (향후 React 통합 웹)  
 > **빠른 이동:** [전체 문서 허브](README.md) · [코어 i18n 런타임 명세](../harness/brain/docs/I18N.md) · [용연 v2 도메인 분리 설계](YONGYEON_V2_DOMAIN_ARCHITECTURE.md) · [앱 개요](../apps/README.md) · [공식 웹사이트](../apps/website/README.md)
 
@@ -16,8 +16,9 @@
 | **Harness 코어 사전** ([`infra/i18n/index.ts`](../harness/brain/src/infra/i18n/index.ts)) | **670키 (6개 모듈)** | `catalogs/{common,cli-core,commands-ops,commands-ai,commands-trust,commands-ext}.ts` |
 | **Web Cockpit** ([`apps/cockpit/public/`](../apps/cockpit/README.md)) | **657키 · Pure JSON 3개 네임스페이스 · `viewsWithZeroT=0`** | Phase 2 완료. `locales/data/{core,chat-doll,ops}.{en,ko}.json` → `sync:locales`, HTML 경고 `14 → 0`, `SUPPORTED_LOCALES`/`onLocaleChange`/`formatNumber`/`formatDateTime` 탑재, `static-i18n.js` 신규 셀렉터 `0건` |
 | **Yongyeon Web UI** ([`web-play/i18n/`](../apps/yongyeon/src/renderers/web-play/i18n/index.js)) | **759키 · Pure JSON 4개 네임스페이스 · `withI18n=28`, `rawKoOnly=0`** | Phase 3 완료 (`shared=122`, `play=145`, `work=358`, `live-mobile=134` JSON 분리 + `brain_locale` 통일/`yongyeon_lang` 자동 이관 + 전 28개 파일 i18n 전환, `totalRawKoLines 910→421` — 잔여 줄은 서버 HTML 기본 fallback 및 봇 이름 매칭 정규식) |
-| **Live Control Web** ([`apps/live-control/web/`](../apps/live-control/README.md)) | **0% (i18n 없음)** | `index.html`, `live-stream.js` 영어 고정 |
-| **브라우저 저장 키** | **4중 파편화** | `brain_locale`(Cockpit) · `yongyeon_lang`(Yongyeon) · `brain-site-locale`(Website) · `system.locale` / `BRAIN_LOCALE`(Harness) |
+| **Live Control Web** ([`apps/live-control/web/`](../apps/live-control/README.md)) | **39키 · Pure JSON (`studio.{en,ko}.json`)** | Phase 4 완료. `i18n/{index.js,bundle.generated.js,data/studio.{en,ko}.json}`, `brain_locale` 연동, `live-stream.js` 언어 토글·실시간 라벨 갱신 |
+| **Gateway** ([`apps/gateway/src/i18n/`](../apps/gateway/README.md)) | **27키 · `GATEWAY_CATALOG` 중앙화** | Phase 4 완료. `gt(locale, key, params)` 도입(`gatewayLabel` 호환 유지), `daemon`, `gateway-core`, `progress-updater`, `session-queue`, `doll-companion-hook`, Discord/Slack/Telegram 프로바이더 전환 |
+| **브라우저 저장 키** | **`brain_locale` 전 앱 통일** | Cockpit · Yongyeon(`yongyeon_lang` 자동 이관) · Live Control · Website(`brain-site-locale` 자동 이관) 전원 `brain_locale` 사용 |
 
 ---
 
@@ -156,4 +157,4 @@ scripts/audit-i18n.mjs        # Phase 0 (전 워크스페이스 패리티·커�
 | **Phase 2 (완료)** | Cockpit `locales/data/` Pure JSON 분할 + `t()=0`인 6개 핵심 뷰(`cockpit-views`, `cockpit-inspector`, `cockpit-rsi`, `resource-monitor`, `companion-ui`, `store`) + `modals-memory/profiles` 전환 + HTML 태그 경고 `14 → 0` + `onLocaleChange()` 리렌더 | **657키 100% EN/KO 패리티**, `htmlWarnings=0`, `viewsWithZeroT=0`, `cockpit-assets.test.mjs` Pure-JSON/sync/runtime 검증 통과, `static-i18n.js` 신규 셀렉터 **0건** |
 | **Phase 3A (완료)** | Yongyeon `i18n/{index.js,bundle.generated.js,data/*.json}` 4개 네임스페이스(`shared`, `play`, `work`, `live-mobile`) 분할 + `brain_locale` 통일(`yongyeon_lang` 자동 이관) + Live/Mobile(`live.html`, `live-app.js`, `mobile.html`) + Work/Office/Collab(`company-ops-popover`, `office-popovers`, `collab-hub`, `collab-rooms-view`, `collab-dag-view`, `office2d/*`) 전환 | **492키 100% EN/KO 패리티**, `htmlWarnings=0`, `rawKoOnly 24→14`, `totalRawKoLines 910→661`, `tests/i18n.test.mjs` 및 `test:yongyeon` 전체 통과 |
 | **Phase 3B (완료)** | Yongyeon 잔여 `rawKoOnly=14` 파일 전체(`zone-drawer.js`, `mods-panel.js`, `coop-game-hud.js`, `ui/chat-voice-controller.js`, `ui/avatar-controller.js`, `avatars/agent-archetypes.js`, `app.js`, `ui/state.js`, `stage3d/*`, `mod-play-hud.js`, `canvas-stage.js`) 전환 | **759키 100% EN/KO 패리티**, `htmlWarnings=0`, **`rawKoOnly=0`** (`withI18n=28`), `totalRawKoLines 910→421`, `test:yongyeon` 전체 통과 |
-| **Phase 4** | Live Control `web/i18n/` 도입 + Gateway 카탈로그 정리 + Website `brain-site-locale` → `brain_locale` 연동 + `audit:i18n` CI 래칫(ratchet) 잠금 | `pnpm run audit:i18n`을 `test:all`/CI에 편입해 신규 하드코딩 회귀 차단 |
+| **Phase 4 (완료)** | Live Control `web/i18n/` Pure-JSON 도입 + Gateway `src/i18n/catalog.ts` 중앙화(`gt()`) + Website `brain-site-locale` → `brain_locale` 자동 이관 + `audit:i18n` CI 래칫(`.github/workflows/ci.yml`) 잠금 | 전 5개 표면(`harness`, `cockpit`, `yongyeon`, `live-control`, `gateway`) **`parityErrors=0`, `htmlWarnings=0`, `ratchetFailures=0`**, CI `typecheck` 잡 편입 완료 |

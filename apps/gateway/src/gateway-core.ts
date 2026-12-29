@@ -1,5 +1,5 @@
 import type { SupportedLocale } from 'ryuis-brain/runtime';
-import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
+import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 /**
  * Multi-Channel Messaging Gateway (Telegram, Slack, Discord)
  * Hybrid IPC / Daemon architecture supporting both Windows and POSIX environments
@@ -638,7 +638,7 @@ export class HarnessGateway {
     if (callback.id) {
       await this.Providers.telegram.answerCallbackQuery(
         callback.id,
-        action === 'kill_switch' ? gatewayLabel(locale, '🛑 Stopping active session...', '🛑 실행을 중단하고 있습니다...') : gatewayLabel(locale, 'Processing action...', '요청을 처리하고 있습니다...'),
+        action === 'kill_switch' ? gt(locale, 'gw.stop.stopping') : gt(locale, 'gw.action.processing'),
       );
     }
 

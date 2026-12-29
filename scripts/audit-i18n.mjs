@@ -281,16 +281,25 @@ function auditYongyeon() {
 function auditLiveControl() {
   const webDir = path.join(ROOT, 'apps/live-control/web');
   const i18nDir = path.join(webDir, 'i18n');
-  const i18nFile = path.join(webDir, 'i18n.js');
-  const hasI18n = fs.existsSync(i18nDir) || fs.existsSync(i18nFile);
+  const dataDir = path.join(i18nDir, 'data');
+  const hasI18n = fs.existsSync(dataDir) || fs.existsSync(path.join(i18nDir, 'index.js'));
   if (!hasI18n) {
     return { hasI18n: false, enKeys: 0, koKeys: 0, missingInKo: [], missingInEn: [], placeholderMismatches: [], htmlTagWarnings: [] };
   }
   const en = {};
   const ko = {};
-  mergeJsonCatalogDir(path.join(i18nDir, 'data'), en, ko);
-  mergeJsonCatalogDir(i18nDir, en, ko);
+  mergeJsonCatalogDir(dataDir, en, ko);
   return { hasI18n: true, ...compareDicts(en, ko) };
+}
+
+function auditGateway() {
+  const catalogFile = path.join(ROOT, 'apps/gateway/src/i18n/catalog.ts');
+  if (!fs.existsSync(catalogFile)) {
+    return { enKeys: 0, koKeys: 0, missingInKo: [], missingInEn: [], placeholderMismatches: [], htmlTagWarnings: [] };
+  }
+  const src = fs.readFileSync(catalogFile, 'utf8');
+  const pair = extractLocalePairFromSource(src, /export\s+const\s+GATEWAY_CATALOG\s*(?::[^=]+)?=\s*\{/);
+  return compareDicts(pair.en, pair.ko);
 }
 
 const report = {
@@ -298,16 +307,33 @@ const report = {
   cockpit: auditCockpit(),
   yongyeon: auditYongyeon(),
   liveControl: auditLiveControl(),
+  gateway: auditGateway(),
 };
 
 const parityErrors =
   report.harness.missingInKo.length + report.harness.missingInEn.length + report.harness.placeholderMismatches.length +
   report.cockpit.missingInKo.length + report.cockpit.missingInEn.length + report.cockpit.placeholderMismatches.length +
   report.yongyeon.missingInKo.length + report.yongyeon.missingInEn.length + report.yongyeon.placeholderMismatches.length +
-  report.liveControl.missingInKo.length + report.liveControl.missingInEn.length + report.liveControl.placeholderMismatches.length;
+  report.liveControl.missingInKo.length + report.liveControl.missingInEn.length + report.liveControl.placeholderMismatches.length +
+  report.gateway.missingInKo.length + report.gateway.missingInEn.length + report.gateway.placeholderMismatches.length;
+
+const totalHtmlWarnings =
+  report.harness.htmlTagWarnings.length +
+  report.cockpit.htmlTagWarnings.length +
+  report.yongyeon.htmlTagWarnings.length +
+  report.liveControl.htmlTagWarnings.length +
+  report.gateway.htmlTagWarnings.length;
+
+const ratchetFailures = [];
+if (totalHtmlWarnings > 0) ratchetFailures.push(`htmlWarnings=${totalHtmlWarnings}`);
+if (report.harness.commandsRawOnly > 0) ratchetFailures.push(`harness.commandsRawOnly=${report.harness.commandsRawOnly}`);
+if (report.cockpit.viewsWithZeroT.length > 0) ratchetFailures.push(`cockpit.viewsWithZeroT=${report.cockpit.viewsWithZeroT.length}`);
+if (report.yongyeon.filesWithRawKoOnly > 0) ratchetFailures.push(`yongyeon.filesWithRawKoOnly=${report.yongyeon.filesWithRawKoOnly}`);
+if (!report.liveControl.hasI18n || report.liveControl.enKeys === 0) ratchetFailures.push('liveControl.hasI18n=false');
+if (report.gateway.enKeys === 0) ratchetFailures.push('gateway.enKeys=0');
 
 if (JSON_OUT) {
-  console.log(JSON.stringify({ ok: parityErrors === 0, parityErrors, ...report }, null, 2));
+  console.log(JSON.stringify({ ok: parityErrors === 0 && ratchetFailures.length === 0, parityErrors, totalHtmlWarnings, ratchetFailures, ...report }, null, 2));
 } else {
   const line = (label, r) => {
     const htmlWarn = r.htmlTagWarnings.length ? `  htmlWarnings=${r.htmlTagWarnings.length}` : '';
@@ -322,10 +348,12 @@ if (JSON_OUT) {
   console.log(`  files: withI18n=${report.yongyeon.filesWithI18n}, rawKoOnly=${report.yongyeon.filesWithRawKoOnly}, totalRawKoLines=${report.yongyeon.totalRawKoLines}`);
   console.log(line('live-control', report.liveControl));
   console.log(`  hasI18n=${report.liveControl.hasI18n}`);
-  console.log(`TOTAL parityErrors=${parityErrors}`);
+  console.log(line('gateway', report.gateway));
+  console.log(`TOTAL parityErrors=${parityErrors} htmlWarnings=${totalHtmlWarnings} ratchetFailures=${ratchetFailures.length}`);
+  if (ratchetFailures.length > 0) console.log(`  ratchet: ${ratchetFailures.join(', ')}`);
 }
 
-if (STRICT && parityErrors > 0) {
+if (STRICT && (parityErrors > 0 || ratchetFailures.length > 0)) {
   process.exitCode = 1;
 } else if (!STRICT && parityErrors > 0) {
   process.exitCode = 1;

@@ -1,4 +1,4 @@
-import { gatewayLabel, gatewayReplyLocale } from '../locale.js';
+import { gt, gatewayReplyLocale } from '../locale.js';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
 /**
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
@@ -392,8 +392,8 @@ export class TelegramBotProvider implements GatewayProvider {
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: gatewayLabel(locale, '✅ Approve', '✅ 승인'), callback_data: `approve:${gateId}` },
-          { text: gatewayLabel(locale, '❌ Reject', '❌ 거절'), callback_data: `reject:${gateId}` },
+          { text: gt(locale, 'gw.btn.approve'), callback_data: `approve:${gateId}` },
+          { text: gt(locale, 'gw.btn.reject'), callback_data: `reject:${gateId}` },
         ],
       ],
     };
@@ -606,7 +606,7 @@ export class TelegramBotProvider implements GatewayProvider {
   public buildKillSwitchReplyMarkup(sessionId: string, locale?: SupportedLocale): { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> } {
     return {
       inline_keyboard: [
-        [{ text: gatewayLabel(locale, '🛑 Stop', '🛑 중단'), callback_data: `kill_switch:${sessionId}` }],
+        [{ text: gt(locale, 'gw.btn.stop'), callback_data: `kill_switch:${sessionId}` }],
       ],
     };
   }
@@ -615,11 +615,11 @@ export class TelegramBotProvider implements GatewayProvider {
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: gatewayLabel(locale, '✅ Approve once', '✅ 1회 승인'), callback_data: `hitl_approve_once:${interruptId}` },
-          { text: gatewayLabel(locale, '🔓 Approve session', '🔓 세션 승인'), callback_data: `hitl_approve_session:${interruptId}` },
+          { text: gt(locale, 'gw.btn.approveOnce'), callback_data: `hitl_approve_once:${interruptId}` },
+          { text: gt(locale, 'gw.btn.approveSession'), callback_data: `hitl_approve_session:${interruptId}` },
         ],
         [
-          { text: gatewayLabel(locale, '❌ Reject', '❌ 거절'), callback_data: `hitl_reject:${interruptId}` },
+          { text: gt(locale, 'gw.btn.reject'), callback_data: `hitl_reject:${interruptId}` },
         ],
       ],
     };
@@ -709,7 +709,7 @@ export class TelegramBotProvider implements GatewayProvider {
           return;
         }
 
-        const outputText = res.output || res.error || gatewayLabel(gatewayReplyLocale('telegram', msgCtx), 'No response generated.', '응답을 생성하지 못했습니다.');
+        const outputText = res.output || res.error || gt(gatewayReplyLocale('telegram', msgCtx), 'gw.exec.noResponse');
         await this.sendMessage(outputText, { chat_id: chatId });
         if (Array.isArray(res?.attachments)) {
           for (const att of res.attachments) {
@@ -726,7 +726,7 @@ export class TelegramBotProvider implements GatewayProvider {
         }
       } catch (err: any) {
         console.error('[Telegram] Message handling failed:', err);
-        await this.sendMessage(gatewayLabel(gatewayReplyLocale('telegram', msgCtx), `❌ Execution error: ${err.message}`, `❌ 실행 오류: ${err.message}`), { chat_id: chatId }).catch(() => {});
+        await this.sendMessage(gt(gatewayReplyLocale('telegram', msgCtx), 'gw.exec.error', { error: err.message }), { chat_id: chatId }).catch(() => {});
       }
     });
   }

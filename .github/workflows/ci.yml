@@ -64,6 +64,9 @@ jobs:
       - name: Run TypeScript typecheck
         run: pnpm run typecheck
 
+      - name: Run Workspace i18n Audit Ratchet
+        run: pnpm run audit:i18n
+
   test:
     name: Test (${{ matrix.os }} - Shard ${{ matrix.shard }})
     needs: typecheck

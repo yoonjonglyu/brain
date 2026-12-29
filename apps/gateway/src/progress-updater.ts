@@ -1,7 +1,7 @@
 // src/gateway/progress-updater.ts
 // Debounced Live Progress Message Updater with Remote Kill-Switch Support for Gateway Channels
 
-import { gatewayLabel, gatewayLocale } from './locale.js';
+import { gt, gatewayLocale } from './locale.js';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
 
 export interface ProgressMessageMeta {
@@ -76,7 +76,7 @@ export class GatewayProgressStreamer {
     if (this.startPromise) return this.startPromise;
     this.startPromise = (async () => {
       try {
-        this.messageId = await this.sendMessage(initialText ?? gatewayLabel(this.locale, '⏳ Analyzing your request...', '⏳ 요청을 분석하고 있습니다...'), this._activeMeta());
+        this.messageId = await this.sendMessage(initialText ?? gt(this.locale, 'gw.progress.analyzing'), this._activeMeta());
         this.lastFlushAt = Date.now();
       } catch {
         this.messageId = null;
@@ -114,7 +114,7 @@ export class GatewayProgressStreamer {
 
   public async flush(): Promise<void> {
     if (this.closed || this.messageId === null || this.steps.length === 0) return;
-    const body = `${gatewayLabel(this.locale, '⏳ In Progress...', '⏳ 진행 중...')}\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
+    const body = `${gt(this.locale, 'gw.progress.inProgress')}\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
     if (body === this.lastSentBody) return;
     try {
       const res = await this.updateMessage(this.messageId, body, this._activeMeta());

@@ -22,7 +22,7 @@ import { analyzeVideoAttachmentsAsync, downloadGatewayAttachment,
   transcribeAudioAttachmentsAsync,
 } from './media-handler.js';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
-import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
+import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 import { GatewayProgressStreamer } from './progress-updater.js';
 import { createGatewayDollCompanionHook } from './doll-companion-hook.js';
 import { synthesizeAudioFileAsync, triggerKillSwitchAsync } from 'ryuis-brain/runtime';
@@ -158,7 +158,7 @@ export async function main(): Promise<void> {
           await gateway.sendToPlatform(
             platform,
             targetId,
-            gatewayLabel(gatewayLocale(undefined, actor?.locale), `⛔ Unauthorized: HITL approval requires admin role (current role: ${senderRole}).`, `⛔ 권한 부족: 사용자 승인은 관리자 역할이 필요합니다 (현재 역할: ${senderRole}).`)
+            gt(gatewayLocale(undefined, actor?.locale), 'gw.hitl.unauthorized', { role: senderRole })
           );
           return { success: false, error: 'Unauthorized: admin role required for HITL approval' };
         }
@@ -233,10 +233,10 @@ export async function main(): Promise<void> {
             }
 
             let reply = approved
-              ? gatewayLabel(locale, `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`, `✅ [작업 승인] 실행을 재개했습니다.\n\n${resumeResult.output || ''}`)
-              : gatewayLabel(locale, '🛑 [Action Rejected] Execution was safely cancelled.', '🛑 [작업 거절] 실행을 안전하게 취소했습니다.');
+              ? gt(locale, 'gw.hitl.approved', { output: resumeResult.output || '' })
+              : gt(locale, 'gw.hitl.rejected');
             if (resumeResult.stats && resumeResult.stats.tokens) {
-              reply += `\n\n---\n⚡ ${gatewayLabel(locale, 'API Calls', 'API 호출')}: ${resumeResult.stats.apiCalls || 1} | 🪙 ${gatewayLabel(locale, 'Tokens', '토큰')}: ${resumeResult.stats.tokens.toLocaleString(locale)}`;
+              reply += `\n\n---\n⚡ ${gt(locale, 'gw.stats.apiCalls')}: ${resumeResult.stats.apiCalls || 1} | 🪙 ${gt(locale, 'gw.stats.tokens')}: ${resumeResult.stats.tokens.toLocaleString(locale)}`;
             }
 
             await gateway.sendToPlatform(platform, targetId, reply);
@@ -257,7 +257,7 @@ export async function main(): Promise<void> {
             return { success: true };
           } catch (err: any) {
             console.error(`[Gateway Runner] HITL resume failed:`, err);
-            await gateway.sendToPlatform(platform, targetId, gatewayLabel(locale, `❌ Resume error: ${err.message}`, `❌ 재개 오류: ${err.message}`)).catch(() => {});
+            await gateway.sendToPlatform(platform, targetId, gt(locale, 'gw.resume.error', { error: err.message })).catch(() => {});
             return { success: false, error: err.message };
           }
         };
@@ -334,7 +334,7 @@ export async function main(): Promise<void> {
           await gateway.sendToPlatform(
             platform,
             targetId,
-            gatewayLabel(gatewayLocale(undefined, actor?.locale), `⛔ Unauthorized: Remote stop requires admin role (current role: ${senderRole}).`, `⛔ 권한 부족: 원격 중단은 관리자 역할이 필요합니다 (현재 역할: ${senderRole}).`)
+            gt(gatewayLocale(undefined, actor?.locale), 'gw.stop.unauthorized', { role: senderRole })
           ).catch(() => {});
           return { success: false, error: 'Unauthorized: admin role required for remote kill-switch' };
         }
@@ -358,8 +358,8 @@ export async function main(): Promise<void> {
           platform,
           targetId,
           res.abortedSessions.length > 0 || res.liveHooksNotified > 0
-            ? gatewayLabel(locale, `🛑 [Remote Kill-Switch] Execution stopped (sessions: ${res.abortedSessions.length}, live hooks: ${res.liveHooksNotified}).`, `🛑 [원격 중단] 실행을 중단했습니다 (중단된 세션: ${res.abortedSessions.length}, Live 훅: ${res.liveHooksNotified}).`)
-            : gatewayLabel(locale, 'ℹ️ No execution is active, or it has already completed.', 'ℹ️ 현재 진행 중인 실행이 없거나 이미 종료되었습니다.')
+            ? gt(locale, 'gw.stop.stopped', { sessions: res.abortedSessions.length, hooks: res.liveHooksNotified })
+            : gt(locale, 'gw.stop.noneActive')
         ).catch(() => {});
         return res;
       }
@@ -570,9 +570,9 @@ export async function main(): Promise<void> {
               companionHook.onFinal(runRes);
               if (progressStreamer) {
                 const finishLabel = runRes?.interrupted
-                  ? gatewayLabel(locale, '⏸️ Awaiting HITL approval...', '⏸️ 사용자 승인 대기 중...')
+                  ? gt(locale, 'gw.hitl.awaiting')
                   : runRes?.isAborted
-                    ? gatewayLabel(locale, '🛑 Execution stopped.', '🛑 실행이 중단되었습니다.')
+                    ? gt(locale, 'gw.stop.done')
                     : undefined;
                 await progressStreamer.finish(finishLabel);
               }
@@ -618,7 +618,7 @@ export async function main(): Promise<void> {
             } catch (runErr) {
               companionHook.onError(runErr);
               if (progressStreamer) {
-                await progressStreamer.finish(gatewayLabel(locale, '❌ Execution failed.', '❌ 실행 중 오류가 발생했습니다.'));
+                await progressStreamer.finish(gt(locale, 'gw.exec.failed'));
               }
               throw runErr;
             }
@@ -648,7 +648,7 @@ export async function main(): Promise<void> {
               decision: 'deny',
               detail: 'Insufficient RBAC role for slash command',
             });
-            return gatewayLabel(locale, `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`, `⛔ [RBAC] 권한 부족: '${role}' 역할은 '${cmdInput.split(/\s+/)[0]}' 명령을 실행할 수 없습니다.`);
+            return gt(locale, 'gw.rbac.denied', { role, cmd: cmdInput.split(/\s+/)[0] });
           }
 
           auditLogger.log({ platform, userId: String(senderId),
@@ -675,7 +675,7 @@ export async function main(): Promise<void> {
             .list()
             .map((c) => `/${c.name}`)
             .join(', ');
-          return gatewayLabel(locale, `❓ Unknown command: ${cmdInput}\nAvailable commands: ${availableCmds}`, `❓ 알 수 없는 명령: ${cmdInput}\n사용 가능한 명령: ${availableCmds}`);
+          return gt(locale, 'gw.cmd.unknown', { input: cmdInput, commands: availableCmds });
         }, () => cancelledGatewayLocale(incomingSessionId, msg));
       },
     );

@@ -19,6 +19,8 @@ data
 !apps/cockpit/public/locales/data/**
 !apps/yongyeon/src/renderers/web-play/i18n/data/
 !apps/yongyeon/src/renderers/web-play/i18n/data/**
+!apps/live-control/web/i18n/data/
+!apps/live-control/web/i18n/data/**
 .brain/scratch/
 .brain/plans/
 .brain/server.token

@@ -7,7 +7,7 @@ import { extractPlatformAndTarget, resolveGatewaySessionId,
   type GatewaySessionScope,
 } from './providers/types.js';
 import type { SupportedLocale } from 'ryuis-brain/runtime';
-import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
+import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 import { config } from 'ryuis-brain/runtime';
 import { stateManager } from 'ryuis-brain/runtime';
 import { logger } from 'ryuis-brain/runtime';
@@ -72,11 +72,7 @@ export function enqueueSessionTask<T>(
   const next = prev.catch(() => {}).then(() => {
     if ((sessionCancelEpochs.get(sessionId) || 0) !== enqueuedEpoch) {
       return {
-        output: gatewayLabel(
-          cancelledLocale(),
-          '🛑 [Execution Aborted] The queued request was cancelled by the stop button.',
-          '🛑 [Execution Aborted] 대기 중이던 요청이 중단 버튼으로 취소되었습니다.'
-        ),
+        output: gt(cancelledLocale(), 'gw.queue.cancelled'),
         isAborted: true,
         stats: { apiCalls: 0, tokens: 0 },
       } as unknown as T;
