@@ -13,7 +13,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
-const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'resource-monitor.js', 'remote-desktop.js', 'cockpit-views.js', 'doll-view.js', 'live-stream.js'];
+const WEB_JS_FILES = ['locales/en.js', 'locales/ko.js', 'i18n.js', 'store.js', 'companion-ui.js', 'chat-renderer.js', 'static-i18n.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'resource-monitor.js', 'remote-desktop.js', 'cockpit-rsi.js', 'cockpit-inspector.js', 'cockpit-views.js', 'doll-view.js', 'live-stream.js'];
 
 function fetchUrl(
   port: number,
@@ -124,7 +124,10 @@ async function runWebUiParityTests() {
 
   // ── 4. EN/KO i18n Dictionary & Usage Parity ────────────────────────────────
   console.log('  ▶ 4. Checking EN/KO i18n dictionary & usage parity...');
-  const i18nSrc = fs.readFileSync(path.join(WEB_DIR, 'i18n.js'), 'utf8') + '\n;globalThis.__I18N = I18N;';
+  const localeBundle = ['locales/en.js', 'locales/ko.js', 'i18n.js']
+    .map((f) => fs.readFileSync(path.join(WEB_DIR, f), 'utf8'))
+    .join('\n;\n');
+  const i18nSrc = localeBundle + '\n;globalThis.__I18N = I18N;';
   const sandbox: any = {
     localStorage: { getItem: () => 'en', setItem: () => {} },
   };
@@ -148,7 +151,7 @@ async function runWebUiParityTests() {
   }
 
   // Execute actual locale runtime in fresh VM contexts, including denied storage.
-  const localeRuntime = fs.readFileSync(path.join(WEB_DIR, 'i18n.js'), 'utf8');
+  const localeRuntime = localeBundle;
   const persisted = new Map<string, string>();
   function bootLocale(blocked = false) {
     const document = { documentElement: { lang: 'en' } };
