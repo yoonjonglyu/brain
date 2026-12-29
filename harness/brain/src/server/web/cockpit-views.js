@@ -119,7 +119,7 @@
       const hostChipClass = hostLevel === 'nominal' ? 'chip-ok' : 'chip-warn';
       const hostChipHtml = hostT
         ? `<div class="pulse-chip ${hostChipClass} tabular-nums" title="${esc(`Host pressure: ${hostLevel}${hostT.preferCompactContext ? ' (compact-prefer)' : ''}`)}">
-            <span>⚡ ${esc(hostLevel)} · RAM ${esc(hostT.ramUsedPct)}% · WAL ${esc(hostT.walMb)}MB · P${esc(hostT.recommendedParallelism)}</span>
+            <span>⚡ ${esc(hostLevel)}${typeof hostT.cpuUsagePct === 'number' ? ` · CPU ${esc(hostT.cpuUsagePct)}%` : ''} · RAM ${esc(hostT.ramUsedPct)}% · WAL ${esc(hostT.walMb)}MB · P${esc(hostT.recommendedParallelism)}</span>
           </div>`
         : '';
       const fatigueLevel = fatigueT?.level || 'fresh';
@@ -190,6 +190,9 @@
         <div class="model-mesh-pipeline">${nodesHtml || '<div class="empty-hint">-</div>'}</div>
       `;
     }
+
+    // Card 1B: Host System Resources (CPU / RAM / Disk / GPU / Top Processes)
+    window.BrainResourceMonitor?.renderOverviewCard?.(ov.telemetry?.resources, ov.telemetry?.host);
 
     // Card 2: Token & Budget Gauge (Inline SVG Arc)
     const budgetCard = document.getElementById('ov-budget-card');

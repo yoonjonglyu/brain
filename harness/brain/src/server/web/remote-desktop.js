@@ -118,6 +118,7 @@
       const data = await res.json();
       if (!res.ok || !data.success) return;
       updateKillSwitchUi(data.killSwitchEngaged);
+      window.BrainResourceMonitor?.renderDesktopStrip?.(data.resources);
       if (scopeInput && Array.isArray(data.policy?.allowApps)) {
         scopeInput.value = data.policy.allowApps.join(', ');
       }

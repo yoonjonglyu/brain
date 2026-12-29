@@ -13,7 +13,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
-const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'remote-desktop.js', 'cockpit-views.js', 'doll-view.js', 'live-stream.js'];
+const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'resource-monitor.js', 'remote-desktop.js', 'cockpit-views.js', 'doll-view.js', 'live-stream.js'];
 
 function fetchUrl(
   port: number,
@@ -278,6 +278,8 @@ async function runWebUiParityTests() {
       '/v1/system/update',
       '/v1/worktrees',
       '/v1/dashboard/overview',
+      '/v1/dashboard/resources',
+      '/v1/desktop/status',
       '/v1/rsi/status',
       '/v1/sessions',
       '/v1/dolls/status',
@@ -286,12 +288,24 @@ async function runWebUiParityTests() {
     ];
 
     let skillsPayload: any = null;
+    let overviewPayload: any = null;
+    let resourcesPayload: any = null;
+    let desktopStatusPayload: any = null;
     for (const endpoint of bootstrapEndpoints) {
       const res = await fetchUrl(port, endpoint);
       assert.strictEqual(res.statusCode, 200, `GET ${endpoint} returned HTTP ${res.statusCode}`);
       assert.ok(res.json !== null && typeof res.json === 'object', `GET ${endpoint} must return valid JSON`);
       if (endpoint === '/v1/skills') skillsPayload = res.json;
+      if (endpoint === '/v1/dashboard/overview') overviewPayload = res.json;
+      if (endpoint === '/v1/dashboard/resources') resourcesPayload = res.json;
+      if (endpoint === '/v1/desktop/status') desktopStatusPayload = res.json;
     }
+
+    assert.ok(overviewPayload?.telemetry?.resources?.cpu, '/v1/dashboard/overview must include telemetry.resources.cpu');
+    assert.ok(overviewPayload?.telemetry?.resources?.memory, '/v1/dashboard/overview must include telemetry.resources.memory');
+    assert.ok(Array.isArray(overviewPayload?.telemetry?.resources?.disks), '/v1/dashboard/overview must include disks array');
+    assert.ok(resourcesPayload?.success && resourcesPayload?.resources?.topProcesses, '/v1/dashboard/resources must return resources');
+    assert.ok(desktopStatusPayload?.resources?.memory, '/v1/desktop/status must include resources snapshot');
 
     const skillNames = (skillsPayload?.skills || []).map((s: any) => s.name);
     assert.ok(skillNames.length >= 11, `Expected >= 11 built-in tools from /v1/skills, got ${skillNames.length}`);
