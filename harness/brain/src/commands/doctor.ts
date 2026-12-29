@@ -15,7 +15,10 @@ import { PACKAGE_VERSION } from '../infra/version.js';
 import brainUpdater from '../infra/updater.js';
 import { getBuildStamp, inspectRunningGatewayStamp } from '../infra/build-stamp.js';
 import { cleanStaleGatewayPid, reapScratchDirectory } from '../infra/scratch-reaper.js';
-import proprioceptionMonitor from '../infra/telemetry/index.js';
+import proprioceptionMonitor, {
+  hostResourceCollector,
+  formatResourceSummaryLine,
+} from '../infra/telemetry/index.js';
 import { inspectRuntimeDependencies, formatRuntimeDependenciesLines } from '../infra/runtime-deps.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -100,13 +103,25 @@ export const doctorHandler: SlashCommandHandler = {
     } catch (_) {}
     lines.push(`  ${isHomeWritable ? '✅' : '⚠️'} Home directory writable: ${isHomeWritable ? 'OK' : 'Check permissions'}`);
     try {
-      const host = proprioceptionMonitor.sample();
+      const resources = await hostResourceCollector
+        .collect({ force: true, includeSlow: true, sampleWindowMs: 80 })
+        .catch(() => hostResourceCollector.getCachedSnapshot());
+      const maxDiskUsedPct =
+        Array.isArray(resources.disks) && resources.disks.length > 0
+          ? Math.max(...resources.disks.map((d) => d.usedPct))
+          : null;
+      const host = proprioceptionMonitor.sample({
+        cpuUsagePct: resources.cpu.usagePct,
+        maxDiskUsedPct,
+      });
       const walMb = Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10;
-      const ramPct = Math.round(host.memory.usedRatio * 100);
       const pressureIcon = host.pressureLevel === 'nominal' ? '✅' : host.pressureLevel === 'moderate' ? 'ℹ️' : '⚠️';
       lines.push(
-        `  ${pressureIcon} Host Telemetry: ${host.pressureLevel} (RAM ${ramPct}%, SQLite WAL ${walMb} MB across ${host.storage.walFiles} file(s), maxParallel=${host.recommendedParallelism})`
+        `  ${pressureIcon} Host Telemetry: ${host.pressureLevel} (${formatResourceSummaryLine(resources)}, SQLite WAL ${walMb} MB across ${host.storage.walFiles} file(s), maxParallel=${host.recommendedParallelism})`
       );
+      if (maxDiskUsedPct !== null && maxDiskUsedPct >= 90) {
+        lines.push(`     👉 Tip: Disk usage is high (${maxDiskUsedPct}%). Free space to avoid SQLite/build failures.`);
+      }
       if (walMb >= 32) {
         lines.push(`     👉 Tip: Restart active server/gateway ('brain gateway restart') to run WAL TRUNCATE checkpoint.`);
       }

@@ -17,8 +17,10 @@ import {
   formatResourceReportMarkdown,
 } from '../../src/infra/telemetry/index.js';
 import { desktopHandler } from '../../src/commands/desktop.js';
+import { statusHandler } from '../../src/commands/session.js';
 import { helpHandler } from '../../src/commands/system.js';
 import { commandRegistry } from '../../src/commands/registry.js';
+import { proprioceptionMonitor } from '../../src/infra/telemetry/index.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Host Resource Monitor Tests...\n');
@@ -186,7 +188,21 @@ async function runTests() {
     assert.ok(report.includes('Mock GPU'));
     assert.ok(report.includes('Top Processes (RAM)'));
     assert.ok(report.includes('Top Processes (CPU)'));
-    console.log('  ✅ HostResourceCollector TTL cache & formatters verified.');
+
+    // High disk usage (96%) elevates pressureLevel to high & preferCompactContext=true
+    const pressured = new HostResourceCollector({
+      sampleProprioception: (opts) => proprioceptionMonitor.sample(opts),
+      diskProbeImpl: async () => [
+        { mount: 'C:\\', totalBytes: 100, usedBytes: 96, freeBytes: 4, totalGb: 100, usedGb: 96, freeGb: 4, usedPct: 96 },
+      ],
+      gpuProbeImpl: async () => ({ available: false, vendor: 'none', gpus: [], sampledAt: new Date().toISOString() }),
+      processProbeImpl: async () => ({ available: false, byCpu: [], byMemory: [], sampledAt: new Date().toISOString() }),
+    });
+    const pSnap = await pressured.collect({ force: true, includeSlow: true });
+    assert.ok(['high', 'critical'].includes(pSnap.pressureLevel));
+    assert.ok(pSnap.recommendedParallelism <= 2);
+    assert.strictEqual(pSnap.preferCompactContext, true);
+    console.log('  ✅ HostResourceCollector TTL cache, pressure elevation & formatters verified.');
   }
 
   // 6. /desktop resources, /desktop status & /help desktop CLI output
@@ -219,7 +235,16 @@ async function runTests() {
     const delegatedHelp = await helpHandler.execute(['desktop'], { session: { sessionId: 'test-cli' } } as any);
     assert.strictEqual(delegatedHelp.handled, true);
     assert.ok(delegatedHelp.output.includes('/desktop resources'));
-    console.log('  ✅ /desktop resources, /desktop status, /desktop help & /help desktop verified.\n');
+
+    const statusOut = await statusHandler.execute([], {
+      session: { sessionId: 'test-cli', profile: { profileId: 'developer' }, history: [], context: {} },
+    } as any);
+    assert.ok(statusOut.output.includes('Host Telemetry:'));
+    assert.ok(statusOut.output.includes('CPU'));
+    assert.ok(statusOut.output.includes('RAM'));
+    assert.ok(statusOut.output.includes('WAL'));
+    assert.ok(statusOut.output.includes('maxParallel='));
+    console.log('  ✅ /desktop resources, /desktop status, /desktop help, /help desktop & /status verified.\n');
   }
 }
 

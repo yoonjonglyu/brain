@@ -6,7 +6,11 @@ import modelManager from '../models/index.js';
 import approvalGrantManager from '../guards/approval-grants.js';
 import profileMemory from '../core/memory/profile-memory.js';
 import stateManager from '../infra/state/index.js';
-import proprioceptionMonitor from '../infra/telemetry/index.js';
+import pathGuard from '../guards/path-guard.js';
+import proprioceptionMonitor, {
+  hostResourceCollector,
+  formatResourceSummaryLine,
+} from '../infra/telemetry/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const profileHandler: SlashCommandHandler = {
@@ -288,9 +292,19 @@ export const statusHandler: SlashCommandHandler = {
     const fatigueSummary = fatigue
       ? `${fatigue.level} (${fatigue.score}/100${fatigue.dominantPainSource ? `, top=${fatigue.dominantPainSource}` : ''}, action=${fatigue.recommendation})`
       : 'fresh (0/100)';
-    const host = proprioceptionMonitor.sample();
+    const resources = await hostResourceCollector
+      .collect({ includeSlow: false, workspaceRoot: pathGuard.getWorkspaceRoot(), sampleWindowMs: 60 })
+      .catch(() => hostResourceCollector.getCachedSnapshot({ workspaceRoot: pathGuard.getWorkspaceRoot() }));
+    const maxDiskUsedPct =
+      Array.isArray(resources.disks) && resources.disks.length > 0
+        ? Math.max(...resources.disks.map((d) => d.usedPct))
+        : null;
+    const host = proprioceptionMonitor.sample({
+      cpuUsagePct: resources.cpu.usagePct,
+      maxDiskUsedPct,
+    });
     const walMb = Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10;
-    const hostSummary = `${host.pressureLevel} (RAM ${Math.round(host.memory.usedRatio * 100)}%, WAL ${walMb}MB, maxParallel=${host.recommendedParallelism}${host.preferCompactContext ? ', compact-prefer' : ''})`;
+    const hostSummary = `${host.pressureLevel} (${formatResourceSummaryLine(resources)}, WAL ${walMb}MB, maxParallel=${host.recommendedParallelism}${host.preferCompactContext ? ', compact-prefer' : ''})`;
 
     return {
       output: `=== 📊 Session & Agent Runtime Status ===\n` +

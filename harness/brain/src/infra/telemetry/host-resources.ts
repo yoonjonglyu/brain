@@ -150,11 +150,26 @@ function readMemoryResource(): MemoryResourceInfo {
 export interface HostResourceCollectorOptions {
   fastTtlMs?: number;
   slowTtlMs?: number;
-  sampleProprioception?: (opts: { dataDir?: string }) => ProprioceptionSnapshot;
+  sampleProprioception?: (opts: {
+    dataDir?: string;
+    cpuUsagePct?: number | null;
+    maxDiskUsedPct?: number | null;
+  }) => ProprioceptionSnapshot;
   diskProbeImpl?: (opts: { workspaceRoot?: string }) => Promise<DiskVolumeInfo[]>;
   gpuProbeImpl?: () => Promise<GpuProbeResult>;
   processProbeImpl?: () => Promise<TopProcessesResult>;
   cpuSampler?: CpuUsageSampler;
+}
+
+function getMaxDiskUsedPct(disks: readonly DiskVolumeInfo[]): number | null {
+  if (!Array.isArray(disks) || disks.length === 0) return null;
+  let max = -1;
+  for (const d of disks) {
+    if (typeof d.usedPct === 'number' && Number.isFinite(d.usedPct) && d.usedPct > max) {
+      max = d.usedPct;
+    }
+  }
+  return max >= 0 ? max : null;
 }
 
 export class HostResourceCollector {
@@ -162,7 +177,11 @@ export class HostResourceCollector {
   private readonly slowTtlMs: number;
   private readonly cpuSampler: CpuUsageSampler;
   private readonly processProbe = new ProcessProbe();
-  private readonly sampleProprioception: (opts: { dataDir?: string }) => ProprioceptionSnapshot;
+  private readonly sampleProprioception: (opts: {
+    dataDir?: string;
+    cpuUsagePct?: number | null;
+    maxDiskUsedPct?: number | null;
+  }) => ProprioceptionSnapshot;
   private readonly diskProbeImpl: (opts: { workspaceRoot?: string }) => Promise<DiskVolumeInfo[]>;
   private readonly gpuProbeImpl: () => Promise<GpuProbeResult>;
   private readonly processProbeImpl: () => Promise<TopProcessesResult>;
@@ -197,6 +216,13 @@ export class HostResourceCollector {
     this.processProbeImpl = options.processProbeImpl || (() => this.processProbe.probe({ limit: 5 }));
   }
 
+  public getQuickPressureHints(): { cpuUsagePct: number | null; maxDiskUsedPct: number | null } {
+    return {
+      cpuUsagePct: this.cachedSnapshot?.cpu.usagePct ?? null,
+      maxDiskUsedPct: getMaxDiskUsedPct(this.cachedDisks),
+    };
+  }
+
   public getCachedSnapshot(options: { workspaceRoot?: string; dataDir?: string } = {}): HostResourceSnapshot {
     const nowMs = Date.now();
     const isStale = !this.cachedSnapshot || nowMs - this.lastFastSampleMs >= this.fastTtlMs;
@@ -213,9 +239,13 @@ export class HostResourceCollector {
     }
 
     // Immediate non-blocking baseline snapshot before first async probe completes.
-    const proprio = this.sampleProprioception({ dataDir: options.dataDir });
     const cpu = this.cpuSampler.sample();
     const memory = readMemoryResource();
+    const proprio = this.sampleProprioception({
+      dataDir: options.dataDir,
+      cpuUsagePct: cpu.usagePct,
+      maxDiskUsedPct: getMaxDiskUsedPct(this.cachedDisks),
+    });
     return {
       sampledAt: new Date(nowMs).toISOString(),
       hostname: os.hostname(),
@@ -269,9 +299,12 @@ export class HostResourceCollector {
 
       const [cpu, disks, [gpu, topProcesses]] = await Promise.all([cpuPromise, diskPromise, slowPromises]);
       const memory = readMemoryResource();
-      const proprio = this.sampleProprioception({ dataDir: options.dataDir });
-
       this.cachedDisks = disks;
+      const proprio = this.sampleProprioception({
+        dataDir: options.dataDir,
+        cpuUsagePct: cpu.usagePct,
+        maxDiskUsedPct: getMaxDiskUsedPct(this.cachedDisks),
+      });
       if (shouldSampleSlow) {
         this.cachedGpu = gpu;
         this.cachedProcesses = topProcesses;

@@ -9,6 +9,7 @@ import path from 'path';
 import PATHS from '../paths.js';
 import { getTrackedSqliteDatabasePaths } from '../sqlite.js';
 import { HostResourceCollector } from './host-resources.js';
+import { CpuUsageSampler } from './cpu-sampler.js';
 import type {
   HostPressureLevel,
   MemoryTelemetry,
@@ -81,7 +82,7 @@ export function classifyHostPressure(input: PressureClassificationInput): Pressu
     reasons.push(`memory usage elevated (${Math.round(input.memoryUsedRatio * 100)}%)`);
   }
 
-  // Note: os.loadavg() returns [0, 0, 0] on Windows, so loadPerCore=0 stays nominal.
+  // Note: os.loadavg() returns [0, 0, 0] on Windows, so cpuUsagePct closes that blind spot.
   if (input.cpuLoadPerCore >= 1.5) {
     severity = Math.max(severity, 3);
     reasons.push(`CPU load saturated (${round1(input.cpuLoadPerCore)}/core)`);
@@ -91,6 +92,29 @@ export function classifyHostPressure(input: PressureClassificationInput): Pressu
   } else if (input.cpuLoadPerCore >= 0.75) {
     severity = Math.max(severity, 1);
     reasons.push(`CPU load elevated (${round1(input.cpuLoadPerCore)}/core)`);
+  }
+
+  if (typeof input.cpuUsagePct === 'number' && Number.isFinite(input.cpuUsagePct)) {
+    if (input.cpuUsagePct >= 92) {
+      severity = Math.max(severity, 3);
+      reasons.push(`CPU usage critical (${round1(input.cpuUsagePct)}%)`);
+    } else if (input.cpuUsagePct >= 82) {
+      severity = Math.max(severity, 2);
+      reasons.push(`CPU usage high (${round1(input.cpuUsagePct)}%)`);
+    } else if (input.cpuUsagePct >= 70) {
+      severity = Math.max(severity, 1);
+      reasons.push(`CPU usage elevated (${round1(input.cpuUsagePct)}%)`);
+    }
+  }
+
+  if (typeof input.maxDiskUsedPct === 'number' && Number.isFinite(input.maxDiskUsedPct)) {
+    if (input.maxDiskUsedPct >= 95) {
+      severity = Math.max(severity, 2);
+      reasons.push(`disk space critical (${round1(input.maxDiskUsedPct)}% used)`);
+    } else if (input.maxDiskUsedPct >= 90) {
+      severity = Math.max(severity, 1);
+      reasons.push(`disk space low (${round1(input.maxDiskUsedPct)}% used)`);
+    }
   }
 
   if (input.walTotalBytes >= WAL_CRITICAL_BYTES) {
@@ -199,12 +223,20 @@ export function measureWalFootprint(
 export class ProprioceptionMonitor {
   private static instance: ProprioceptionMonitor | null = null;
   private readonly latencyMap = new Map<string, ModelLatencyMetrics>();
+  private readonly cpuSampler = new CpuUsageSampler();
+  private resourceHintProvider: (() => { cpuUsagePct?: number | null; maxDiskUsedPct?: number | null }) | null = null;
 
   public static getInstance(): ProprioceptionMonitor {
     if (!ProprioceptionMonitor.instance) {
       ProprioceptionMonitor.instance = new ProprioceptionMonitor();
     }
     return ProprioceptionMonitor.instance;
+  }
+
+  public setResourceHintProvider(
+    fn: (() => { cpuUsagePct?: number | null; maxDiskUsedPct?: number | null }) | null
+  ): void {
+    this.resourceHintProvider = fn;
   }
 
   public recordModelLatency(modelId: string, durationMs: number, ok: boolean = true): ModelLatencyMetrics {
@@ -243,7 +275,14 @@ export class ProprioceptionMonitor {
     return found ? { ...found } : null;
   }
 
-  public sample(options: { dataDir?: string; dbPaths?: readonly string[] } = {}): ProprioceptionSnapshot {
+  public sample(
+    options: {
+      dataDir?: string;
+      dbPaths?: readonly string[];
+      cpuUsagePct?: number | null;
+      maxDiskUsedPct?: number | null;
+    } = {}
+  ): ProprioceptionSnapshot {
     const totalBytes = os.totalmem();
     const freeBytes = os.freemem();
     const usedBytes = Math.max(0, totalBytes - freeBytes);
@@ -259,19 +298,33 @@ export class ProprioceptionMonitor {
       heapUsedMb: round1(procMem.heapUsed / BYTES_PER_MB),
     };
 
+    const hint = this.resourceHintProvider ? this.resourceHintProvider() : null;
     const cpus = os.cpus();
     const cores = Math.max(1, Array.isArray(cpus) ? cpus.length : 1);
     const loadAvg1m = round3((os.loadavg?.()[0] || 0));
     const loadPerCore = round3(loadAvg1m / cores);
+    const sampledCpuPct = this.cpuSampler.sample(cpus).usagePct;
+    const resolvedCpuUsagePct =
+      options.cpuUsagePct !== undefined
+        ? options.cpuUsagePct
+        : (sampledCpuPct ?? hint?.cpuUsagePct ?? null);
     const cpu: CpuTelemetry = {
       cores,
       loadAvg1m,
       loadPerCore,
+      usagePct: resolvedCpuUsagePct,
       platform: process.platform,
     };
 
+    const resolvedMaxDiskUsedPct =
+      options.maxDiskUsedPct !== undefined
+        ? options.maxDiskUsedPct
+        : (hint?.maxDiskUsedPct ?? null);
     const dataDir = options.dataDir ?? PATHS.data;
-    const storage = measureWalFootprint(dataDir, options.dbPaths);
+    const storage: StorageTelemetry = {
+      ...measureWalFootprint(dataDir, options.dbPaths),
+      maxDiskUsedPct: resolvedMaxDiskUsedPct,
+    };
 
     const modelLatency: Record<string, ModelLatencyMetrics> = {};
     let maxModelEwmaMs = 0;
@@ -285,7 +338,9 @@ export class ProprioceptionMonitor {
     const classification = classifyHostPressure({
       memoryUsedRatio: usedRatio,
       cpuLoadPerCore: loadPerCore,
+      cpuUsagePct: resolvedCpuUsagePct,
       walTotalBytes: storage.walTotalBytes,
+      maxDiskUsedPct: resolvedMaxDiskUsedPct,
       maxModelEwmaMs,
     });
 
@@ -308,4 +363,5 @@ export const proprioceptionMonitor = ProprioceptionMonitor.getInstance();
 export const hostResourceCollector = new HostResourceCollector({
   sampleProprioception: (opts) => proprioceptionMonitor.sample(opts),
 });
+proprioceptionMonitor.setResourceHintProvider(() => hostResourceCollector.getQuickPressureHints());
 export default proprioceptionMonitor;

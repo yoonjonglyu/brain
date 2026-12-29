@@ -17,6 +17,7 @@ export interface CpuTelemetry {
   cores: number;
   loadAvg1m: number;
   loadPerCore: number;
+  usagePct?: number | null;
   platform: NodeJS.Platform;
 }
 
@@ -24,6 +25,7 @@ export interface StorageTelemetry {
   dataDir: string;
   walTotalBytes: number;
   walFiles: number;
+  maxDiskUsedPct?: number | null;
 }
 
 export interface ModelLatencyMetrics {
@@ -49,7 +51,9 @@ export interface ProprioceptionSnapshot {
 export interface PressureClassificationInput {
   memoryUsedRatio: number;
   cpuLoadPerCore: number;
+  cpuUsagePct?: number | null;
   walTotalBytes: number;
+  maxDiskUsedPct?: number | null;
   maxModelEwmaMs: number;
 }
 

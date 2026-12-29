@@ -59,7 +59,66 @@ function runTests() {
     assert.strictEqual(critical.pressureLevel, 'critical');
     assert.strictEqual(critical.recommendedParallelism, 1);
     assert.strictEqual(critical.preferCompactContext, true);
-    console.log('  ✅ All 4 host pressure tiers verified deterministically.');
+
+    // Cross-platform cpuUsagePct closes the Windows loadavg=0 blind spot
+    const cpuMod = classifyHostPressure({
+      memoryUsedRatio: 0.4,
+      cpuLoadPerCore: 0,
+      cpuUsagePct: 72,
+      walTotalBytes: 0,
+      maxModelEwmaMs: 500,
+    });
+    assert.strictEqual(cpuMod.pressureLevel, 'moderate');
+    assert.strictEqual(cpuMod.recommendedParallelism, 3);
+
+    const cpuHigh = classifyHostPressure({
+      memoryUsedRatio: 0.4,
+      cpuLoadPerCore: 0,
+      cpuUsagePct: 85,
+      walTotalBytes: 0,
+      maxModelEwmaMs: 500,
+    });
+    assert.strictEqual(cpuHigh.pressureLevel, 'high');
+    assert.strictEqual(cpuHigh.preferCompactContext, true);
+
+    const cpuCrit = classifyHostPressure({
+      memoryUsedRatio: 0.4,
+      cpuLoadPerCore: 0,
+      cpuUsagePct: 95,
+      walTotalBytes: 0,
+      maxModelEwmaMs: 500,
+    });
+    assert.strictEqual(cpuCrit.pressureLevel, 'critical');
+    assert.strictEqual(cpuCrit.recommendedParallelism, 1);
+
+    // Disk space pressure thresholds
+    const diskWarn = classifyHostPressure({
+      memoryUsedRatio: 0.4,
+      cpuLoadPerCore: 0,
+      walTotalBytes: 0,
+      maxDiskUsedPct: 91,
+      maxModelEwmaMs: 500,
+    });
+    assert.strictEqual(diskWarn.pressureLevel, 'moderate');
+
+    const diskHigh = classifyHostPressure({
+      memoryUsedRatio: 0.4,
+      cpuLoadPerCore: 0,
+      walTotalBytes: 0,
+      maxDiskUsedPct: 96,
+      maxModelEwmaMs: 500,
+    });
+    assert.strictEqual(diskHigh.pressureLevel, 'high');
+    assert.strictEqual(diskHigh.preferCompactContext, true);
+
+    // Synchronous resourceHintProvider propagates cached CPU/Disk into sample()
+    const hintedMon = new ProprioceptionMonitor();
+    hintedMon.setResourceHintProvider(() => ({ cpuUsagePct: 88, maxDiskUsedPct: 92 }));
+    const hintedSnap = hintedMon.sample({ dataDir: os.tmpdir() });
+    assert.strictEqual(hintedSnap.storage.maxDiskUsedPct, 92);
+    assert.ok(['high', 'critical'].includes(hintedSnap.pressureLevel));
+    assert.strictEqual(hintedSnap.preferCompactContext, true);
+    console.log('  ✅ All 4 host pressure tiers, CPU %, disk %, and hint provider verified deterministically.');
   }
 
   // 2. EWMA latency & error-rate tracking
