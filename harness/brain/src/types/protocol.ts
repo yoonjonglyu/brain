@@ -6,11 +6,6 @@ export interface ExecutionStats {
   tokens: number;
   promptTokens?: number;
   completionTokens?: number;
-  harness2?: {
-    domain?: string;
-    refined?: boolean;
-    durationMs?: number;
-  };
   durationMs?: number;
   [key: string]: any;
 }

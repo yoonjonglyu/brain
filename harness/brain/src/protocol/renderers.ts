@@ -267,51 +267,6 @@ export function renderProfileContextXml(
   return xml;
 }
 
-export interface Harness2SpecDto {
-  c1_prompt?: string;
-  c2_guards?: string[];
-  c3_memory?: Record<string, any>;
-  c4_skills?: string[];
-  c5_tool_guidance?: string;
-  c6_scripts?: string[];
-  c7_subagents?: string[];
-  c8_plugins?: string[];
-  metadata?: Record<string, any>;
-}
-
-export function renderHarness2SpecXml(spec: Harness2SpecDto): string {
-  let section = `\n<harness2_specification version="${escapeXml(String(spec.metadata?.version || '2.0.0'))}">\n`;
-  if (spec.c1_prompt) {
-    section += `  <system_role>${escapeXml(spec.c1_prompt)}</system_role>\n`;
-  }
-  if (Array.isArray(spec.c2_guards) && spec.c2_guards.length > 0) {
-    section += `  <guardrails>${escapeXml(spec.c2_guards.join(', '))}</guardrails>\n`;
-  }
-  if (spec.c5_tool_guidance) {
-    section += `  <tool_guidance>\n${escapeXml(spec.c5_tool_guidance)}\n  </tool_guidance>\n`;
-  }
-  if (Array.isArray(spec.c4_skills) && spec.c4_skills.length > 0) {
-    section += `  <available_skills>${escapeXml(spec.c4_skills.join(', '))}</available_skills>\n`;
-  }
-  const workingMem = Array.isArray(spec.c3_memory?.working_memory)
-    ? spec.c3_memory.working_memory.filter((m: unknown) => m !== null && m !== undefined && String(m).trim()).slice(0, 4)
-    : [];
-  if (workingMem.length > 0) {
-    section += `  <memory_hints>\n${workingMem.map((m: unknown) => `    - ${escapeXml(String(m).slice(0, 140))}`).join('\n')}\n  </memory_hints>\n`;
-  }
-  if (Array.isArray(spec.c6_scripts) && spec.c6_scripts.length > 0) {
-    section += `  <scripts>${escapeXml(spec.c6_scripts.join(', '))}</scripts>\n`;
-  }
-  if (Array.isArray(spec.c7_subagents) && spec.c7_subagents.length > 0) {
-    section += `  <subagents>${escapeXml(spec.c7_subagents.join(', '))}</subagents>\n`;
-  }
-  if (Array.isArray(spec.c8_plugins) && spec.c8_plugins.length > 0) {
-    section += `  <plugins>${escapeXml(spec.c8_plugins.join(', '))}</plugins>\n`;
-  }
-  section += `</harness2_specification>\n`;
-  return section;
-}
-
 export interface PortableRepoContextDto {
   source: 'AGENTS.md' | 'BRAIN.md';
   content: string;

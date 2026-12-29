@@ -61,7 +61,7 @@ async function run() {
   console.log('🧪 [Test Suite] Starting Web & CLI Gateway Verification...');
 
   // 1. CLI Gateway Tests
-  console.log('\n🖥️ 1. Testing Command Line Gateway (/skills, /tasks, /harness2, /status)...');
+  console.log('\n🖥️ 1. Testing Command Line Gateway (/skills, /tasks, /memory domains, /status)...');
   const session = await runner.initialize();
   const mockContext: any = {
     session,
@@ -93,9 +93,9 @@ async function run() {
     console.log('    ✅ CLI /task delete verified');
   }
 
-  const harness2Res = await handlers.handleCommand('/harness2', mockContext);
-  assert(harness2Res.message.includes('Harness²'), 'CLI /harness2 must output Harness² status');
-  console.log('    ✅ CLI /harness2 command verified');
+  const domainsRes = await handlers.handleCommand('/memory domains', mockContext);
+  assert(domainsRes.message.includes('Domain Knowledge Library'), 'CLI /memory domains must output Domain Knowledge Library');
+  console.log('    ✅ CLI /memory domains command verified');
 
   const statusRes = await handlers.handleCommand('/status', mockContext);
   assert(statusRes.message.includes('Session & Agent Runtime Status'), 'CLI /status must output session status');
@@ -126,16 +126,16 @@ async function run() {
     assert(skillNames.includes('system'), 'Must include system skill');
     console.log(`    ✅ GET /v1/skills verified (${skillNames.length} skills: [${skillNames.join(', ')}])`);
 
-    // Harness2 APIs
-    const h2Status = await fetchJson(`http://localhost:${TEST_PORT}/v1/harness2/status`);
-    assert.strictEqual(h2Status.status, 200);
-    assert(Array.isArray(h2Status.data.components), 'Components must be array');
-    console.log('    ✅ GET /v1/harness2/status verified');
+    // Domain Library APIs
+    const domRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/memory/domains`);
+    assert.strictEqual(domRes.status, 200);
+    assert(Array.isArray(domRes.data.domains), 'Domains must be array');
+    console.log(`    ✅ GET /v1/memory/domains verified (${domRes.data.domains.length} domains)`);
 
-    const h2Domains = await fetchJson(`http://localhost:${TEST_PORT}/v1/harness2/domains`);
-    assert.strictEqual(h2Domains.status, 200);
-    assert(Array.isArray(h2Domains.data.domains), 'Domains must be array');
-    console.log(`    ✅ GET /v1/harness2/domains verified (${h2Domains.data.domains.length} domains)`);
+    const guideRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/memory/domains/guidance?domain=general`);
+    assert.strictEqual(guideRes.status, 200);
+    assert(Array.isArray(guideRes.data.guidance), 'Guidance must be array');
+    console.log('    ✅ GET /v1/memory/domains/guidance verified');
 
     // Gateway Status API
     const gwStatus = await fetchJson(`http://localhost:${TEST_PORT}/v1/gateway/status`);

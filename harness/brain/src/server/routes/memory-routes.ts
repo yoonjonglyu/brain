@@ -402,6 +402,39 @@ export async function handleMemoryRoutes(
     return true;
   }
 
+  // GET /v1/memory/domains — List accumulated DomainLibrary records
+  if (pathname === '/v1/memory/domains' && method === 'GET') {
+    domainLib.refreshFromDb();
+    const domains = (Array.from(domainLib.cache?.entries() || []) as [string, any][]).map(([name, data]) => ({
+      name,
+      lessonsCount: (data.lessons || []).length,
+      description: data.description || '',
+    }));
+    sendJson(res, 200, { success: true, domains });
+    return true;
+  }
+
+  // GET /v1/memory/domains/guidance?domain=... — Retrieve domain lessons
+  if (pathname === '/v1/memory/domains/guidance' && method === 'GET') {
+    const domain = (parsedUrl.query?.domain as string) || 'general';
+    const guidance = domainLib.getDomainGuidance(domain, 20);
+    sendJson(res, 200, { success: true, domain, guidance });
+    return true;
+  }
+
+  // POST /v1/memory/domains/reflect — Record a domain lesson
+  if (pathname === '/v1/memory/domains/reflect' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const lesson = domainLib.reflect({
+      taskPrompt: body.taskPrompt || body.lesson || '',
+      resultOutput: body.resultOutput || 'Reflection recorded via API',
+      success: body.success !== false,
+      domain: body.domain || 'general',
+    });
+    sendJson(res, 201, { success: true, lesson });
+    return true;
+  }
+
   // POST /v1/memory/inbox/scan — Trigger immediate scan of ~/.brain/inbox/
   if (pathname === '/v1/memory/inbox/scan' && method === 'POST') {
     const body = await parseJsonBody(req, { requireContentType: false }).catch(() => ({}));

@@ -3,6 +3,7 @@
 
 import longTermMemory from '../core/memory/long-term-memory.js';
 import profileMemory, { type MemoryAtomKind } from '../core/memory/profile-memory.js';
+import domainLibrary from '../core/memory/domain-library.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import { agentChronicle } from '../modules/chronicle/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -19,7 +20,7 @@ function parseBoolFlag(raw?: string): boolean | null {
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
   aliases: ['memories'],
-  description: 'Inspect/control LTM, MemoryAtoms (/memory atoms [add|resolve|done|supersede|delete|q]), memoryPolicy, timeline, proactive probe, or snapshot',
+  description: 'Inspect/control LTM, MemoryAtoms (/memory atoms ...), memoryPolicy, timeline, proactive probe, snapshot, or DomainLibrary (/memory domains|guidance|reflect)',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
@@ -234,6 +235,54 @@ export const memoryHandler: SlashCommandHandler = {
         : '  (No due commitments, emotional care follow-ups, or absence impulses triggered right now.)';
       return {
         output: `=== 🔔 Companion Impulse Probe [${targetId}] ===\n\n${summary}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'domains' || sub === 'domain') {
+      domainLibrary.refreshFromDb();
+      const domains = Array.from(domainLibrary.cache.keys());
+      return {
+        output: `=== 📚 Domain Knowledge Library ===\n` +
+          (domains.length > 0
+            ? domains.map((d) => `• [${d}]: ${domainLibrary.getDomainGuidance(d).length} lesson(s) accumulated`).join('\n')
+            : 'No domains accumulated yet.') +
+          `\n\nInspect: /memory guidance <domain>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'guidance') {
+      const domain = (args[1] || 'general').trim();
+      const guidance = domainLibrary.getDomainGuidance(domain, 10);
+      return {
+        output: `=== 📚 Domain Guidance for [${domain}] ===\n` +
+          (guidance.length > 0
+            ? guidance.map((g: any, idx: number) => `${idx + 1}. ${g}`).join('\n')
+            : 'No lessons registered for this domain.'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'reflect') {
+      const text = args.slice(1).join(' ');
+      const parts = text.split('|');
+      const domain = parts.length > 1 ? parts[0].trim() : 'general';
+      const lesson = parts.length > 1 ? parts.slice(1).join('|').trim() : text.trim();
+      if (!lesson) {
+        return {
+          output: `Usage: /memory reflect <domain> | <success pattern or lesson to record>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      domainLibrary.reflect({
+        taskPrompt: lesson,
+        resultOutput: 'Manual user reflection registered.',
+        success: true,
+        domain,
+      });
+      return {
+        output: `✅ [DomainLibrary Reflection] Lesson persisted to domain [${domain}].\n• Content: ${lesson}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

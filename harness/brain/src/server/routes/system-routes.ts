@@ -1,5 +1,5 @@
 // src/server/routes/system-routes.ts
-// System, Model, Config, Env, Profile, Skills, Harness2 & Gateway API Routes
+// System, Model, Config, Env, Profile, Skills & Gateway API Routes
 
 import http from 'http';
 import url from 'url';
@@ -10,8 +10,6 @@ import runner from '../../core/engine/runner.js';
 import modelManager from '../../models/index.js';
 import assistant from '../../modules/tasks/index.js';
 import { projectOrchestrator } from '../../modules/tasks/index.js';
-import domainLib from '../../core/memory/domain-library.js';
-import spec from '../../core/engine/harness2-spec.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
 import orchestrator from '../../core/skills/orchestrator.js';
 import logger from '../../infra/log/index.js';
@@ -375,49 +373,6 @@ export async function handleSystemRoutes(
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });
     }
-    return true;
-  }
-
-  // GET /v1/harness2/status
-  if (pathname === '/v1/harness2/status' && method === 'GET') {
-    sendJson(res, 200, {
-      success: true,
-      components: spec.SUPPORTED_COMPONENTS,
-      domainCount: domainLib.cache?.size || 0,
-      domains: Array.from(domainLib.cache?.keys() || []),
-    });
-    return true;
-  }
-
-  // GET /v1/harness2/domains
-  if (pathname === '/v1/harness2/domains' && method === 'GET') {
-    const domains = (Array.from(domainLib.cache?.entries() || []) as [string, any][]).map(([name, data]) => ({
-      name,
-      lessonsCount: (data.lessons || []).length,
-      description: data.description || '',
-    }));
-    sendJson(res, 200, { success: true, domains });
-    return true;
-  }
-
-  // GET /v1/harness2/guidance
-  if (pathname === '/v1/harness2/guidance' && method === 'GET') {
-    const domain = (parsedUrl.query?.domain as string) || 'general';
-    const guidance = domainLib.getDomainGuidance(domain, 20);
-    sendJson(res, 200, { success: true, domain, guidance });
-    return true;
-  }
-
-  // POST /v1/harness2/reflect
-  if (pathname === '/v1/harness2/reflect' && method === 'POST') {
-    const body = await parseJsonBody(req);
-    const lesson = domainLib.reflect({
-      taskPrompt: body.taskPrompt || body.lesson || '',
-      resultOutput: body.resultOutput || 'Reflection recorded via API',
-      success: body.success !== false,
-      domain: body.domain || 'general',
-    });
-    sendJson(res, 201, { success: true, lesson });
     return true;
   }
 

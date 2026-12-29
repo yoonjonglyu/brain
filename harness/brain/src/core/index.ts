@@ -4,9 +4,6 @@
 // 1. Engine & Execution Subdomain
 export { default as engine, BrainEngine } from './engine/engine.js';
 export { default as runner, BrainRunner } from './engine/runner.js';
-export { default as harness2Loop } from './engine/harness2-loop.js';
-export { default as HarnessSpec } from './engine/harness2-spec.js';
-export type { HarnessSpecData } from './engine/harness2-spec.js';
 
 // 2. Context Subdomain
 export { default as contextManager, ContextManager } from './context/context.js';

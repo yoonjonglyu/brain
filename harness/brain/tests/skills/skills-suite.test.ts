@@ -9,17 +9,17 @@ import skills from '../../src/agent-tools/index.js';
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function runSkillsTestSuite() {
-  console.log('🧪 [Test Suite] Starting Comprehensive Skills Verification (Harness2 & Hermes)\n');
+  console.log('🧪 [Test Suite] Starting Comprehensive Skills Verification\n');
 
   // Test 1: Editor Skill (grepSearch, replaceInFile, executeSnippet)
   console.log('  📝 1. Testing skillbook/editor...');
   const editor = skills.editor.execute;
 
   // 1.1 Grep Search
-  const grepRes = await editor.grepSearchAsync('HarnessSpec', 'src', false, true, 5);
+  const grepRes = await editor.grepSearchAsync('DomainLibrary', 'src', false, true, 5);
   assert.strictEqual(typeof grepRes.count, 'number', 'Grep count should be a number');
-  assert.ok(grepRes.count > 0, 'Should find HarnessSpec in src directory');
-  console.log(`    ✅ grepSearchAsync found ${grepRes.count} occurrences of "HarnessSpec"`);
+  assert.ok(grepRes.count > 0, 'Should find DomainLibrary in src directory');
+  console.log(`    ✅ grepSearchAsync found ${grepRes.count} occurrences of "DomainLibrary"`);
 
   // 1.2 Replace In File (Patch)
   const testDir = path.resolve(PROJECT_ROOT, 'data/test_editor');

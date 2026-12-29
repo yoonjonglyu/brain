@@ -7,7 +7,6 @@ import skillLoader from '../../src/core/skills/skill-loader.js';
 import skillInstaller from '../../src/core/skills/skill-installer.js';
 import contextRouter from '../../src/core/context/context-router.js';
 import domainLibrary from '../../src/core/memory/domain-library.js';
-import HarnessSpec from '../../src/core/engine/harness2-spec.js';
 import budgetManager from '../../src/core/context/budget.js';
 import orchestrator from '../../src/core/skills/orchestrator.js';
 import longTermMemory from '../../src/core/memory/long-term-memory.js';
@@ -33,20 +32,7 @@ const mockProfile: AgentProfile = {
 assert.strictEqual(mockProfile.profileId, 'architect-ts');
 console.log('   ✅ Static Type Interface (AgentProfile) verified cleanly.');
 
-// 2. Verify core/harness2-spec.ts
-console.log('\n▶ 2. Testing core/harness2-spec.ts...');
-const baseHarness = HarnessSpec.fromProfile(mockProfile);
-assert.strictEqual(baseHarness.metadata.profileId, 'architect-ts');
-assert.ok(baseHarness.c2_guards.includes('safety'));
-
-const refined = HarnessSpec.inherit(baseHarness, {
-  c5_tool_guidance: 'TS strict enforcement guidance',
-});
-assert.ok(refined.c5_tool_guidance.includes('TS strict enforcement'));
-assert.ok(refined.toSystemPromptSection().includes('<harness2_specification'));
-console.log('   ✅ core/harness2-spec.ts differential inheritance verified.');
-
-// 3. Verify core/budget.ts
+// 2. Verify core/budget.ts
 console.log('\n▶ 3. Testing core/budget.ts...');
 const tokenCount = budgetManager.estimateTokens('Hello TypeScript World! Welcome');
 assert.ok(tokenCount > 0, 'Token count should be positive');
@@ -180,14 +166,6 @@ assert.ok(composed.system.includes('<system>'));
 assert.ok(composed.user.includes('<user_request>'));
 assert.ok(composed.contextPlan);
 console.log('   ✅ prompts/index.ts verified.');
-
-// 15. Verify core/harness2-loop.ts
-console.log('\n▶ 15. Testing core/harness2-loop.ts...');
-const harness2LoopMod = await import('../../src/core/engine/harness2-loop.js');
-const harness2Loop = harness2LoopMod.default || harness2LoopMod;
-assert.ok(harness2Loop);
-assert.strictEqual(typeof harness2Loop.runWithRefinedHarness, 'function');
-console.log('   ✅ core/harness2-loop.ts verified.');
 
 // 16. Verify core/engine.ts
 console.log('\n▶ 16. Testing core/engine.ts...');

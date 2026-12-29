@@ -318,13 +318,13 @@ async function loadHarness2Domains() {
   if (!harness2DomainsList) return;
   try {
     harness2DomainsList.innerHTML = '<div class="loading-spinner">Loading domain library...</div>';
-    const res = await fetch('/v1/harness2/domains');
+    const res = await fetch('/v1/memory/domains');
     const data = await res.json();
 
     if (data.domains && data.domains.length > 0) {
       let html = '';
       for (const dom of data.domains) {
-        const guideRes = await fetch(`/v1/harness2/guidance?domain=${encodeURIComponent(dom.name)}`);
+        const guideRes = await fetch(`/v1/memory/domains/guidance?domain=${encodeURIComponent(dom.name)}`);
         const guideData = await guideRes.json();
         const lessons = guideData.guidance || [];
 

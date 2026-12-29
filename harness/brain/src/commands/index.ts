@@ -15,7 +15,7 @@ import { councilHandler } from './council.js';
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory.js';
 import { ingestHandler } from './ingest.js';
 import { skillsHandler } from './skill.js';
-import { logsHandler, harness2Handler } from './gateway.js';
+import { logsHandler } from './gateway.js';
 import { sandboxHandler } from './sandbox.js';
 import { budgetHandler } from './budget.js';
 import { mcpHandler } from './mcp.js';
@@ -68,7 +68,6 @@ const builtInCommands = [
   ingestHandler,
   skillsHandler,
   logsHandler,
-  harness2Handler,
   budgetHandler,
   mcpHandler,
   pluginHandler,

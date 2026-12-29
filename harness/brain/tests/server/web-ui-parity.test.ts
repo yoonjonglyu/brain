@@ -278,7 +278,7 @@ async function runWebUiParityTests() {
       '/v1/assistant/briefings',
       '/v1/memory',
       '/v1/approvals/grants',
-      '/v1/harness2/domains',
+      '/v1/memory/domains',
       '/v1/system/update',
       '/v1/worktrees',
       '/v1/dashboard/overview',

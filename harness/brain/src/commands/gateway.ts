@@ -1,11 +1,10 @@
 // src/commands/gateway.ts
-// Gateway, Logs, Data & Harness² Slash Commands: /logs, /data, /harness2, /gate
+// Gateway, Logs & Data Slash Commands: /logs, /data
 
 import PATHS from '../infra/paths.js';
 import dataManager from '../infra/data-manager.js';
 import auditLogger from '../infra/audit-logger.js';
 import { proactiveSensor } from '../modules/tasks/index.js';
-import domainLib from '../core/memory/domain-library.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const logsHandler: SlashCommandHandler = {
@@ -113,74 +112,6 @@ export const logsHandler: SlashCommandHandler = {
         `👉 View audit trail: /logs audit [count]\n` +
         `👉 Clean old data: /logs clean [days=7] (removes logs > days & sessions > days*2)\n` +
         `👉 Proactive diagnostics: /logs sensor`,
-      stats: { apiCalls: 0, tokens: 0 },
-    };
-  },
-};
-
-export const harness2Handler: SlashCommandHandler = {
-  name: 'harness2',
-  description: 'Google Research Harness² 2-stage recursive harnessing status and domain knowledge library (/harness2 [status|domains|guidance|reflect])',
-  category: 'system',
-  async execute(args: string[]): Promise<CommandExecutionResult> {
-    const sub = (args[0] || 'status').toLowerCase();
-
-    if (sub === 'domains' || sub === 'list') {
-      const domains = Array.from(domainLib.cache.keys());
-      return {
-        output: `=== Harness² Domain Library ===\n` +
-          (domains.length > 0 ? domains.map(d => `• [${d}]: ${domainLib.getDomainGuidance(d).length} lessons accumulated`).join('\n') : 'No domains accumulated yet.\n') +
-          `\nInspect: /harness2 guidance <domain>`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    if (sub === 'guidance') {
-      const domain = args[1] || 'general';
-      const guidance = domainLib.getDomainGuidance(domain, 10);
-      return {
-        output: `=== Harness² Guidance for [${domain}] ===\n` +
-          (guidance.length > 0 ? guidance.map((g: any, idx: number) => `${idx + 1}. ${g}`).join('\n') : 'No lessons registered for this domain.'),
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    if (sub === 'reflect') {
-      const text = args.slice(1).join(' ');
-      const parts = text.split('|');
-      const domain = parts.length > 1 ? parts[0].trim() : 'general';
-      const lesson = parts.length > 1 ? parts.slice(1).join('|').trim() : text.trim();
-
-      if (!lesson) {
-        return {
-          output: `Usage: /harness2 reflect <domain> | <success pattern or lesson to record>`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-
-      domainLib.reflect({
-        taskPrompt: lesson,
-        resultOutput: 'Manual user reflection registered.',
-        success: true,
-        domain,
-      });
-
-      return {
-        output: `✅ [Harness² Reflection] Lesson persisted to domain [${domain}] library.\n• Content: ${lesson}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    const domainCount = domainLib.cache.size;
-    return {
-      output: `=== Google Research Harness² Architecture Status ===\n` +
-        `• 8 Components (c1..c8): Active (Omitted-is-Inherited differential inheritance)\n` +
-        `• Task-Level Recursion: Propose-Probe-Compose (PPC) contrast refinement engine active\n` +
-        `• Harnessing-Level: Experience Reflector & Domain Library (${domainCount} domains loaded)\n\n` +
-        `Available subcommands:\n` +
-        `• /harness2 domains            - List accumulated domains\n` +
-        `• /harness2 guidance <domain>  - View empirical lessons for a domain\n` +
-        `• /harness2 reflect <domain>|<lesson> - Manually register a domain lesson`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
