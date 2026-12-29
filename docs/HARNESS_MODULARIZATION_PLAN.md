@@ -118,3 +118,36 @@
 
 ### 잔여 `OVER_1000` (7개 — Phase 3/4 대상)
 `models/index.ts` (1,794), `models/vendor-sync.ts` (1,320), `infra/updater.ts` (1,229), `infra/config/index.ts` (1,107), `core/memory/profile-memory.ts` (1,095), `agent-tools/system/index.ts` (1,093), `infra/config/self-registry.ts` (1,019).
+
+---
+
+## 7. Phase 3 완료 실측 결과 (`2026-12-29`)
+
+| 지표 | Phase 3 전 | Phase 3 후 |
+| :--- | ---: | ---: |
+| 총 소스 파일 (`harness/brain/src/`) | 407개 | **421개** (`models/` +6, `infra/` +8 신규 모듈) |
+| **1,000줄 이상 대형 파일 (`OVER_1000`)** | **7개** | **2개** (`models/`·`infra/` 5개 전부 해소) |
+| **700줄 이상 중·대형 파일 (`OVER_700`)** | **27개** | **23개** |
+| 파일 단위 순환 참조 (`FILE_CYCLES`) | 0건 | **0건** |
+| 디렉터리 상호 의존 쌍 (`DIR_MUTUAL_PAIRS`) | 4쌍 | **4쌍** (신규 역방향/상호 의존 없음) |
+| Zone B 순수성 위반 (`src/infra/` → 상위 계층) | 0건 | **0건** (`ZONE_B_VIOLATIONS=0`) |
+
+### Phase 3A — `models/` 분해 전·후 줄 수 (커밋 `87a0574`)
+- **`models/vendor-sync.ts`**: `1,320줄` → **`245줄`** + `vendor-sync-types.ts` (`122줄`), `vendor-sync-adapters.ts` (`548줄`), `vendor-sync-merge.ts` (`452줄`)
+- **`models/index.ts`**: `1,794줄` → **`963줄`** + `catalog-sync-ops.ts` (`690줄`), `routing-controls.ts` (`475줄`), `execution-engine.ts` (`381줄`)
+  - 모든 `export *`, `ModelManager` 공개/비공개 시그니처 및 테스트 몽키패치 위임(`ctx` 콜백) 유지.
+
+### Phase 3B — `infra/` 분해 전·후 줄 수
+- **`infra/updater.ts`**: `1,229줄` → **`304줄`** + `updater-types.ts` (`158줄`), `updater-home-sync.ts` (`168줄`), `updater-check.ts` (`250줄`), `updater-apply.ts` (`505줄`)
+- **`infra/config/index.ts`**: `1,107줄` → **`489줄`** + `env-definitions.ts` (`510줄`), `env-store.ts` (`172줄`)
+- **`infra/config/self-registry.ts`**: `1,019줄` → **`316줄`** + `self-registry-types.ts` (`158줄`), `self-registry-descriptors.ts` (`586줄`)
+
+### 검증 결과 및 참고 사항
+- **빌드 & 불변식**: `build` PASS (`dist/src/server/web` 39개 에셋 동기화) · `invariants` **#1–#6 PASS**
+- **Phase 3A 테스트**: `vendor-sync` PASS (7.27s) · `routing-profiles` PASS (7.92s) · `model-*` **4/4 PASS** (17.99s)
+- **Phase 3B 테스트**: `test:infra` **3/3 PASS** (`Host Resources`, `Runtime Deps`, `Telemetry`) · `self-config-control` PASS (7.51s) · `updater` PASS (12.90s) · `cli-config` PASS (9.55s)
+- **후속 보완**: Phase 1 슬래시 커맨드 사이드 이펙트 import 제거로 누락되어 있던 `tests/core/{updater,cli-config}.test.ts`에 `import '../../src/composition/bootstrap.js';`를 추가해 복구.
+- **기존 환경 특이 사항**: `tests/core/env-wizard.test.ts`의 테스트 2는 테스트가 `BRAIN_STT_CMD`를 삭제한 뒤 이 호스트의 `E:\.brain\tools\stt\.venv`가 감지되어 `init-wizard.ts:386`이 추가 확인 프롬프트를 출력하면서 스크립트된 21개 응답이 1개 부족해지는 기존 환경 이슈입니다. Phase 3 회귀가 아님(`BRAIN_STT_CMD` 설정 시 `runWizard('init')` 완주 및 `setupHandler`/`envHandler` 3개 단언 모두 `true`)을 확인했으며 범위 외이므로 미수정 상태로 유지.
+
+### 잔여 `OVER_1000` (2개 — Phase 4 대상)
+`core/memory/profile-memory.ts` (1,095), `agent-tools/system/index.ts` (1,093).
