@@ -318,6 +318,25 @@ async function main() {
       (harness as any).executeWithStats = origExecute;
     }
 
+    // 6. Modernized built-in tool wrappers (memory KV signal tools + system host resources)
+    console.log('▶ 6. Modernized Tool Wrappers (memory.learnSignalAsync/listSignalsAsync + system.getHostResourcesAsync)');
+    const { learnSignalAsync, listSignalsAsync } = await import('../../src/agent-tools/memory/index.js');
+    const learnedToolRes = await learnSignalAsync(METHODOLOGY_ARCHETYPE_CATEGORY, 'debug', '커널패닉증상');
+    assert.strictEqual(learnedToolRes.success, true);
+    const listedCat = await listSignalsAsync(METHODOLOGY_ARCHETYPE_CATEGORY);
+    assert.strictEqual(listedCat.success, true);
+    assert.ok(listedCat.entriesByKey.debug.some((e: any) => e.keyword === '커널패닉증상'));
+    const listedAll = await listSignalsAsync();
+    assert.strictEqual(listedAll.success, true);
+    assert.ok(listedAll.categories.some((c: any) => c.category === METHODOLOGY_ARCHETYPE_CATEGORY));
+
+    const { getHostResourcesAsync } = await import('../../src/agent-tools/system/index.js');
+    const resSnap = await getHostResourcesAsync(false);
+    assert.strictEqual(resSnap.success, true);
+    assert.ok(['nominal', 'moderate', 'high', 'critical'].includes(resSnap.pressureLevel));
+    assert.ok(typeof resSnap.recommendedParallelism === 'number' && resSnap.recommendedParallelism >= 1);
+    console.log('  ✅ Modernized memory & system tool wrappers verified.');
+
     console.log('\n🎉 ALL METHODOLOGY TESTS PASSED!\n');
   } finally {
     dict.close();

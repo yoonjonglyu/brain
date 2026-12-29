@@ -8,6 +8,8 @@ import profileMemory, { type MemoryAtomKind } from '../../core/memory/profile-me
 import orchestrator from '../../core/skills/orchestrator.js';
 import { agentChronicle } from '../../modules/chronicle/index.js';
 import stateManager from '../../infra/state/index.js';
+import intentDictionary from '../../core/intent/intent-dictionary.js';
+import { isForbiddenDynamicKey } from '../../kernel/safe-identifiers.js';
 
 /**
  * Stores user preferences, project rules (.brain/memories.md), or profile work/episodic memories.
@@ -485,6 +487,63 @@ export async function ingestKnowledgeAsync(
   };
 }
 
+/**
+ * Dynamically teaches or updates a Key-Value signal in IntentDictionary (semantic_dictionary.db).
+ */
+export async function learnSignalAsync(
+  category: string,
+  targetKey: string,
+  keyword: string
+): Promise<any> {
+  const cleanCat = String(category || '').trim();
+  const cleanTarget = String(targetKey || '').trim();
+  const cleanKw = String(keyword || '').trim();
+  if (!cleanCat || !cleanTarget || !cleanKw) {
+    throw new Error('category, targetKey, and keyword are required for learnSignalAsync.');
+  }
+  if (isForbiddenDynamicKey(cleanCat) || isForbiddenDynamicKey(cleanTarget)) {
+    throw new Error('Forbidden dynamic key in category or targetKey.');
+  }
+  const res = intentDictionary.learnOrUpdate(cleanCat, cleanTarget, cleanKw, 1.0, 'user');
+  return {
+    success: true,
+    ...res,
+    source: 'user',
+    message: `Registered KV signal [${cleanCat}:${cleanTarget}] <- "${cleanKw}".`,
+  };
+}
+
+/**
+ * Inspects registered dynamic Key-Value categories or entries inside IntentDictionary (semantic_dictionary.db).
+ */
+export async function listSignalsAsync(category?: string): Promise<any> {
+  const cleanCat = String(category || '').trim();
+  if (cleanCat) {
+    if (isForbiddenDynamicKey(cleanCat)) {
+      throw new Error('Forbidden dynamic key in category.');
+    }
+    const stats = intentDictionary.getCategoryStats(cleanCat);
+    return {
+      success: true,
+      ...stats,
+    };
+  }
+  const categories = intentDictionary.listCategories().map((cat) => {
+    const s = intentDictionary.getCategoryStats(cat);
+    return {
+      category: s.category,
+      totalEntries: s.totalEntries,
+      keys: s.keys,
+      bySource: s.bySource,
+    };
+  });
+  return {
+    success: true,
+    categoryCount: categories.length,
+    categories,
+  };
+}
+
 const memoryTool = {
   rememberAsync,
   recallAsync,
@@ -500,6 +559,8 @@ const memoryTool = {
   resolveAtomAsync,
   configurePolicyAsync,
   ingestKnowledgeAsync,
+  learnSignalAsync,
+  listSignalsAsync,
 };
 
 (memoryTool as any).memoryTool = memoryTool;

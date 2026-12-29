@@ -1,16 +1,16 @@
 {
   "name": "self",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "category": "diagnostics",
-  "description": "Live Brain self-awareness (state, models, config, security, capabilities, doll, storage, docs), safe reversible settings control, RSI diagnostics, and Tier 0-3 boundary checks.",
+  "description": "Live Brain self-awareness (state, models, config, security, capabilities, doll, storage, methodology, docs), safe reversible settings control, RSI diagnostics, and Tier 0-3 boundary checks.",
   "keywords": [
-    "자기", "자신", "설정", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단",
-    "self", "config", "setting", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage"
+    "자기", "자신", "설정", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단", "방법론",
+    "self", "config", "setting", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage", "methodology"
   ],
   "functions": [
     {
       "name": "inspectSelfAsync",
-      "description": "Inspect live Brain state across cron, gateway/app logs, evals, incidents, boundary, architecture, models, config, security, capabilities, doll, and storage (read-only, secrets masked).",
+      "description": "Inspect live Brain state across cron, gateway/app logs, evals, incidents, boundary, architecture, models, config, security, capabilities, doll, storage, and methodology (read-only, secrets masked).",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -18,7 +18,7 @@
         "properties": {
           "scope": {
             "type": "string",
-            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture", "models", "config", "security", "capabilities", "doll", "storage"],
+            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture", "models", "config", "security", "capabilities", "doll", "storage", "methodology"],
             "default": "all",
             "description": "Diagnostic scope to inspect."
           },

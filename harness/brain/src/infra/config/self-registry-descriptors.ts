@@ -113,6 +113,20 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     },
   },
   {
+    key: 'harness.methodology.enabled',
+    category: 'harness',
+    description: 'Enable Core Cognitive Methodology Kernel (dynamic KV archetype playbooks, CompletionGate, and closed-loop bio-reflexes).',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('harness.methodology.enabled', true) !== false, source: config.getValueSource('harness.methodology.enabled') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('harness.methodology.enabled', Boolean(v));
+      else config.set('harness.methodology.enabled', Boolean(v));
+    },
+  },
+  {
     key: 'harness.maxIterations',
     category: 'harness',
     description: 'Maximum agent loop iterations per turn (1..50).',

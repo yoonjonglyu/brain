@@ -1,13 +1,13 @@
 {
   "name": "system",
-  "version": "2.0.0",
-  "description": "System diagnostics, runtime environment health checks, and Antigravity-grade OS Computer Use automation.",
+  "version": "2.1.0",
+  "description": "System diagnostics, live host resources (CPU/RAM/Disk/GPU/telemetry), runtime environment health checks, and Antigravity-grade OS Computer Use automation.",
   "keywords": [
     "컴퓨터 유즈", "computer use", "화면", "스크린", "스크린샷", "캡처", "클릭", "마우스", "드래그", "스크롤",
     "타이핑", "단축키", "윈도우", "포커스", "데스크톱", "원격", "포토샵", "크롬", "브라우저",
-    "프로그램", "안티그래비티", "열어", "띄워",
+    "프로그램", "안티그래비티", "열어", "띄워", "자원", "리소스", "디스크", "ram", "gpu",
     "desktop", "screen", "screenshot", "capture", "click", "mouse", "drag", "scroll", "hotkey",
-    "window", "focus", "gui", "chrome", "browser", "photoshop", "vscode", "launch"
+    "window", "focus", "gui", "chrome", "browser", "photoshop", "vscode", "launch", "telemetry", "resources", "disk"
   ],
   "intentPatterns": [
     "(?:컴퓨터\\s*유즈|computer\\s*use)",
@@ -349,6 +349,22 @@
           "savePath": { "type": "string", "description": "Optional workspace path to save the image (defaults to auto inside data dir)" }
         },
         "required": ["prompt"]
+      }
+    },
+    {
+      "name": "getHostResourcesAsync",
+      "description": "Collect live host CPU, RAM, Disk, GPU, top processes, and Proprioception pressure/parallelism recommendations.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "includeSlow": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include slower GPU/top-process probes when true."
+          }
+        }
       }
     }
   ]

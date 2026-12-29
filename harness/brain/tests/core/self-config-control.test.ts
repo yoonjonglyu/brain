@@ -53,12 +53,15 @@ async function run() {
 
   // 3. inspectSelfAsync('all') returns all live sections & NEVER leaks raw secrets
   const snap = await inspectSelfAsync('all', 24);
-  for (const sec of ['cron', 'gateway', 'eval', 'incidents', 'boundary', 'architecture', 'models', 'config', 'security', 'capabilities', 'doll', 'storage']) {
+  for (const sec of ['cron', 'gateway', 'eval', 'incidents', 'boundary', 'architecture', 'models', 'config', 'security', 'capabilities', 'doll', 'storage', 'methodology']) {
     assert.ok(snap.sections[sec] !== undefined, `Missing inspectSelfAsync section '${sec}'`);
   }
+  assert.ok(Array.isArray(snap.sections.architecture.coreSubmodules), 'architecture scope must include coreSubmodules');
+  assert.ok(snap.sections.architecture.coreSubmodules.includes('methodology'), 'coreSubmodules must include methodology');
+  assert.ok(snap.sections.methodology.dynamicSignals?.methodology_archetype?.totalEntries >= 10, 'methodology scope must expose dynamic KV archetype stats');
   const snapStr = JSON.stringify(snap);
   assert.ok(!snapStr.includes('AIzaSyTESTSECRETKEYVALUE1234567890'), 'Raw API key MUST NOT leak in inspectSelfAsync output!');
-  console.log('  ✅ 3. inspectSelfAsync("all") returned all 12 live sections with zero secret leakage');
+  console.log('  ✅ 3. inspectSelfAsync("all") returned all 13 live sections with zero secret leakage');
 
   // 4. describeCapabilitiesAsync returns live version/protocol/tools/skills/commands/docs
   const caps = await describeCapabilitiesAsync('all');
@@ -107,7 +110,14 @@ async function run() {
   const reverted = await revertSettingAsync(applied.changeId);
   assert.strictEqual(reverted.success, true);
   assert.strictEqual(config.get('system.locale'), dry.oldValue, 'Revert must restore original value');
-  console.log('  ✅ 6. applySettingAsync (Zod/dryRun/persist/reload) + revertSettingAsync passed');
+
+  const methOff = await applySettingAsync('harness.methodology.enabled', false, false, true, 'test methodology toggle');
+  assert.strictEqual(methOff.success, true);
+  assert.strictEqual(config.get('harness.methodology.enabled'), false);
+  const methRev = await revertSettingAsync(methOff.changeId);
+  assert.strictEqual(methRev.success, true);
+  assert.strictEqual(config.get('harness.methodology.enabled'), true);
+  console.log('  ✅ 6. applySettingAsync (Zod/dryRun/persist/reload/methodology toggle) + revertSettingAsync passed');
 
   // 7. Blocked keys & dynamic riskTier enforcement
   for (const blockedKey of ['.env', 'GEMINI_API_KEY', 'keys.gemini', 'gateway.telegram.botToken', 'rsi.tier0', 'paths.data']) {

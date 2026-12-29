@@ -245,6 +245,39 @@ export async function collectStorageDiagnostics() {
   };
 }
 
+export async function collectMethodologyDiagnostics() {
+  const {
+    loadMethodologyRules,
+    resolveMethodologyRulesPath,
+    METHODOLOGY_ARCHETYPE_CATEGORY,
+    METHODOLOGY_VERIFICATION_CATEGORY,
+  } = await import('../../core/methodology/index.js');
+  const { default: intentDictionary } = await import('../../core/intent/intent-dictionary.js');
+  const rules = loadMethodologyRules();
+  const archStats = intentDictionary.getCategoryStats(METHODOLOGY_ARCHETYPE_CATEGORY);
+  const verStats = intentDictionary.getCategoryStats(METHODOLOGY_VERIFICATION_CATEGORY);
+  return {
+    enabled: config.get('harness.methodology.enabled', true) !== false,
+    rulesVersion: rules.version,
+    rulesPath: resolveMethodologyRulesPath(),
+    precedenceLadder: rules.precedenceLadder.map((s) => s.level),
+    archetypes: Object.keys(rules.archetypes),
+    closedLoop: rules.closedLoop,
+    dynamicSignals: {
+      [METHODOLOGY_ARCHETYPE_CATEGORY]: {
+        keys: archStats.keys,
+        totalEntries: archStats.totalEntries,
+        bySource: archStats.bySource,
+      },
+      [METHODOLOGY_VERIFICATION_CATEGORY]: {
+        keys: verStats.keys,
+        totalEntries: verStats.totalEntries,
+        bySource: verStats.bySource,
+      },
+    },
+  };
+}
+
 export function readHarnessDoc(
   topic: string,
   sectionQuery?: string,

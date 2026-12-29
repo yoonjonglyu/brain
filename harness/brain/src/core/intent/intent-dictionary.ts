@@ -298,6 +298,40 @@ export class IntentDictionary {
   }
 
   /**
+   * Returns all registered dictionary categories.
+   */
+  public listCategories(): string[] {
+    return Array.from(this._cache.keys()).sort();
+  }
+
+  /**
+   * Returns key-value entry counts and source breakdown for a category.
+   */
+  public getCategoryStats(category: DictionaryCategory | string): {
+    category: string;
+    totalEntries: number;
+    keys: string[];
+    bySource: Record<string, number>;
+    entriesByKey: Record<string, Array<{ keyword: string; source: string; confidence: number }>>;
+  } {
+    const entries = this._cache.get(category) || [];
+    const bySource: Record<string, number> = {};
+    const entriesByKey: Record<string, Array<{ keyword: string; source: string; confidence: number }>> = {};
+    for (const e of entries) {
+      bySource[e.source] = (bySource[e.source] || 0) + 1;
+      if (!entriesByKey[e.targetKey]) entriesByKey[e.targetKey] = [];
+      entriesByKey[e.targetKey].push({ keyword: e.keyword, source: e.source, confidence: e.confidence });
+    }
+    return {
+      category: String(category),
+      totalEntries: entries.length,
+      keys: Object.keys(entriesByKey).sort(),
+      bySource,
+      entriesByKey,
+    };
+  }
+
+  /**
    * Returns all keywords mapped to a specific targetKey
    */
   public getKeywordsForKey(category: DictionaryCategory | string, targetKey: string): string[] {

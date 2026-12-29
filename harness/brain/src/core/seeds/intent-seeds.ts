@@ -19,9 +19,9 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     'git', 'commit', 'branch', 'log', 'diff', 'status', 'checkout', 'merge', 'stash',
   ],
   system: [
-    '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경', '프로그램',
+    '시스템', '포트', '메모리', 'cpu', 'gpu', 'ram', '자원', '리소스', '디스크', '프로세스', '의존성', '진단', 'os', '환경', '프로그램',
     '컴퓨터 유즈', '컴퓨터', '화면', '스크린', '스크린샷', '캡처', '클릭', '마우스', '드래그', '스크롤', '타이핑', '단축키', '윈도우', '포커스', '데스크톱', '원격', '포토샵', '크롬', '브라우저', '안티그래비티', '열어', '띄워',
-    'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env',
+    'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env', 'disk', 'telemetry', 'resources',
     'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'scroll', 'hotkey', 'window', 'focus', 'gui', 'photoshop', 'chrome', 'browser', 'vscode', 'computer use', 'launch',
   ],
   web: [

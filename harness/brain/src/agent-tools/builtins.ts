@@ -111,6 +111,8 @@ export function createBuiltInToolModules(): ToolModule[] {
       outerEvent: ['event', 'outer', 'description'],
       innerVoice: ['outcome', 'inner', 'reflection', 'thought'],
       query: ['q', 'searchQuery', 'keyword'],
+      category: ['cat', 'group'],
+      targetKey: ['target', 'key', 'archetype'],
     },
   },
   {

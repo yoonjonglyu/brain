@@ -10,6 +10,7 @@ import {
   queryLogsAsync,
   cleanupLogsAsync,
   generateImageAsync,
+  getHostResourcesAsync,
 } from './diagnostics-ops.js';
 import {
   listProcessesAsync,
@@ -65,6 +66,7 @@ const systemSkill = {
   mouseDragAsync,
   mouseScrollAsync,
   generateImageAsync,
+  getHostResourcesAsync,
 };
 
 export default systemSkill;

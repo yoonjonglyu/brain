@@ -12,6 +12,11 @@ import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
 import { generateImage } from '../../models/image-gen.js';
 import { scrubSecretsDeep } from '../../infra/secret-scrubber.js';
+import {
+  hostResourceCollector,
+  proprioceptionMonitor,
+  formatResourceSummaryLine,
+} from '../../infra/telemetry/index.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -240,5 +245,37 @@ export async function generateImageAsync(
       base64: res.base64,
       label: prompt.slice(0, 60),
     },
+  };
+}
+
+/**
+ * 25. Collect live host CPU/RAM/Disk/GPU/top-process resources and Proprioception pressure recommendation.
+ */
+export async function getHostResourcesAsync(includeSlow: boolean = false): Promise<any> {
+  const workspaceRoot = pathGuard.getWorkspaceRoot();
+  const snapshot = await hostResourceCollector
+    .collect({ includeSlow: Boolean(includeSlow), workspaceRoot })
+    .catch(() => hostResourceCollector.getCachedSnapshot({ workspaceRoot }));
+  const maxDiskUsedPct =
+    Array.isArray(snapshot.disks) && snapshot.disks.length > 0
+      ? Math.max(...snapshot.disks.map((d) => d.usedPct))
+      : null;
+  const host = proprioceptionMonitor.sample({
+    cpuUsagePct: snapshot.cpu.usagePct,
+    maxDiskUsedPct,
+  });
+  return {
+    success: true,
+    summary: formatResourceSummaryLine(snapshot),
+    pressureLevel: host.pressureLevel,
+    recommendedParallelism: host.recommendedParallelism,
+    preferCompactContext: host.preferCompactContext,
+    reasons: host.reasons,
+    cpu: snapshot.cpu,
+    memory: snapshot.memory,
+    disks: snapshot.disks,
+    gpu: snapshot.gpu,
+    topProcesses: snapshot.topProcesses,
+    storage: host.storage,
   };
 }

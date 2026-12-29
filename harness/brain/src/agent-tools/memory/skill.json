@@ -1,7 +1,7 @@
 {
   "name": "memory",
-  "version": "2.0.0",
-  "description": "Cross-session persistent project memory and profile-scoped episodic memory management.",
+  "version": "2.1.0",
+  "description": "Unified persistent memory: LTM, profile-scoped episodic memory, MemoryAtoms, DomainLibrary, Chronicle, Knowledge Ingest, and dynamic Key-Value intent/methodology signals.",
   "functions": [
     {
       "name": "rememberAsync",
@@ -203,6 +203,33 @@
           "domain": { "type": "string", "description": "Optional domain library tag (auto-detected when omitted)" }
         },
         "required": ["source"]
+      }
+    },
+    {
+      "name": "learnSignalAsync",
+      "description": "Dynamically register or update a user Key-Value signal in IntentDictionary (semantic_dictionary.db) for flexible routing, archetype classification, or verification matching.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string", "description": "Dictionary category (e.g. 'methodology_archetype', 'methodology_verification', 'skill', 'domain')" },
+          "targetKey": { "type": "string", "description": "Target key slug (e.g. 'debug', 'verify_command', 'honest_unverified')" },
+          "keyword": { "type": "string", "description": "Phrase or keyword to bind to targetKey" }
+        },
+        "required": ["category", "targetKey", "keyword"]
+      }
+    },
+    {
+      "name": "listSignalsAsync",
+      "description": "Inspect registered dynamic Key-Value signal categories or detailed entries/sources inside IntentDictionary (semantic_dictionary.db).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string", "description": "Optional dictionary category to inspect in detail" }
+        }
       }
     }
   ]

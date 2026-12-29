@@ -25,6 +25,7 @@ import {
   collectCapabilitiesDiagnostics,
   collectConfigDiagnostics,
   collectDollDiagnostics,
+  collectMethodologyDiagnostics,
   collectModelsDiagnostics,
   collectSecurityDiagnostics,
   collectStorageDiagnostics,
@@ -45,12 +46,13 @@ export type InspectScope =
   | 'security'
   | 'capabilities'
   | 'doll'
-  | 'storage';
+  | 'storage'
+  | 'methodology';
 
 export interface SelfFinding {
   code: string;
   severity: 'info' | 'warn' | 'critical';
-  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture' | 'models' | 'config' | 'security' | 'capabilities' | 'doll' | 'storage';
+  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture' | 'models' | 'config' | 'security' | 'capabilities' | 'doll' | 'storage' | 'methodology';
   suggestedTier: RsiTier;
   summary: string;
   details?: Record<string, any>;
@@ -70,6 +72,7 @@ export const VALID_INSPECT_SCOPES: ReadonlyArray<InspectScope> = [
   'capabilities',
   'doll',
   'storage',
+  'methodology',
 ];
 
 const VALID_SCOPES = new Set<InspectScope>(VALID_INSPECT_SCOPES);
@@ -330,8 +333,10 @@ function collectArchitectureDiagnostics() {
     workspaceRoot: pathGuard.getWorkspaceRoot(),
     brainHome: PATHS.brain,
     srcModules: readSubdirs(srcRoot),
+    coreSubmodules: readSubdirs(path.join(srcRoot, 'core')),
     dollsModules: readSubdirs(path.join(srcRoot, 'modules')),
     agentTools: readSubdirs(path.join(srcRoot, 'agent-tools')),
+    workspaceApps: readSubdirs(path.join(PATHS.repoRoot, 'apps')),
     updateStatus: updateStatus
       ? {
           installMode: updateStatus.installMode,
@@ -562,6 +567,9 @@ export async function inspectSelfAsync(scope: InspectScope = 'all', lookbackHour
   }
   if (include('storage')) {
     sections.storage = await collectStorageDiagnostics();
+  }
+  if (include('methodology')) {
+    sections.methodology = await collectMethodologyDiagnostics();
   }
 
   const hasCritical = findings.some((f) => f.severity === 'critical');
