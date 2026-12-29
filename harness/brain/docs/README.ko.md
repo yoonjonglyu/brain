@@ -36,11 +36,11 @@
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **코어 엔지니어링 룰** | 6대 개발 철학 및 코어룰 (정확성 우선 · Two-Zone 복잡성 경계 · 경계막 무결성 · 검증된 인과 · 예정 슬롯 · 로컬 주권) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **코어 설계 규격** | 생체 모사 대응표, 타입 기반 내부 계약, 경계면·Zone A/B 복잡성 규율, 미구현 예정 슬롯 구분 |
 | **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **인지 방법론 규격 (예정 슬롯)** | L0~L5 정보원·행동 우선순위 사다리(로컬·메모리·스킬·웹·질문), 6대 작업 유형 플레이북, 완료 검증 게이트 및 피로 폐루프 전이 |
-| **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **기억·상태·방법론 정밀 분류표** | 16개 SQLite DB·35개 테이블 기준 6대 직교 평면 전수 해부(세션·캐시·히스토리·메모리·도메인·일대기·Doll·스킬·플러그인·MCP·증빙), Mermaid 그래프 4종 및 다이어트 의사결정 매트릭스 |
+| **[`MEMORY_AND_METHODOLOGY_TAXONOMY.md`](./MEMORY_AND_METHODOLOGY_TAXONOMY.md)** | **기억·상태·방법론 정밀 분류표** | `harness/brain` 코어 13개 SQLite DB·31개 테이블 기준 6대 직교 평면 전수 해부(`agent-backend`·`live-control`은 `apps/` 분리 완료), Mermaid 그래프 4종 및 다이어트 의사결정 매트릭스 |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **시각 아키텍처 아틀라스** | 전신·뇌 해부도 1:1 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone 지도·Kernel IoC DAG |
 | **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **실전 검증 아키텍처** | 일회용 실전 스테이징 샌드박스 격리, 비용·HITL 하드 캡, 6대 실전 시나리오(S1~S6), 리포트 규격 |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **설계 제안** | 실행 한계, 정보 보존 하한, 비용 예산 분리 및 검증·모노레포 전환 단계 |
-| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드** | 멀티테넌트 SaaS 인증(`bk_live_...`), 내구성 비동기 큐(`agent_jobs.db`), 분산 텔레메트리, 네이티브 RFC 6455 웹소켓 |
+| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드 (분리 앱)** | 독립 앱 [`apps/agent-backend`](../../../apps/agent-backend/README.md) 참고 명세 (`bk_live_...`, `agent_jobs.db`, 분산 텔레메트리, RFC 6455 웹소켓) |
 | **[`HARNESS.md`](./HARNESS.md)** | **하네스 코어** | 단일 턴 실행 통제, 3단계 파이프라인, 토큰 버짓, 에러 규약 (**핵심 기준 문서**) |
 | **[`GUARDS.md`](./GUARDS.md)** | **가드레일** | 보안 정책, Zero-Trust 필터링, Path Traversal 격리, 프롬프트 인젝션 방어 |
 | **[`APP.md`](./APP.md)** | **애플리케이션 프레임워크** | 에이전트 프로파일(전문가/캐릭터/도구), 다중 인터페이스(CLI/Web/API) 서빙 |
@@ -145,7 +145,7 @@
 
 ### Current release v2.1.1 / 현재 릴리스
 
-- **P0/P1 보안 · 실행 영수증 · Agent Identity · RedMonk 2027 대응**: 동적 식별자 하드닝(`safe-identifiers.ts`), 문맥 인식 셸 정책(`command-prefixes.ts` + `command-classifier.ts`, `ws=` 승인 그랜트, 옵트인 `BRAIN_SANDBOX_SHELL=true`), 아웃바운드 이그레스 가드(`egress-guard.ts`), SHA-256 무결성 락파일(`/doctor --lock-integrity|--verify-integrity`), `tool_executions.db` 통합 실행 영수증(`/receipt`, `GET /v1/dashboard/receipts`) + 실시간 토큰 미터, 스코프 제한 단기 Agent Identity(`/identity`), 판단 중심 이식 스킬 12종 + `AGENTS.md` 와이어 경계 브릿지, 레거시 `/gate`·`/recipe`·`/harness2` 제거(`DomainLibrary`를 `/memory domains|guidance|reflect` · `/v1/memory/domains*`로 이관), **122개** 헤르메틱 테스트 슈트, **30시나리오** `--baseline` Golden Eval.
+- **P0/P1 보안 · 실행 영수증 · Agent Identity · RedMonk 2027 대응**: 동적 식별자 하드닝(`safe-identifiers.ts`), 문맥 인식 셸 정책(`command-prefixes.ts` + `command-classifier.ts`, `ws=` 승인 그랜트, 옵트인 `BRAIN_SANDBOX_SHELL=true`), 아웃바운드 이그레스 가드(`egress-guard.ts`), SHA-256 무결성 락파일(`/doctor --lock-integrity|--verify-integrity`), `tool_executions.db` 통합 실행 영수증(`/receipt`, `GET /v1/dashboard/receipts`) + 실시간 토큰 미터, 스코프 제한 단기 Agent Identity(`/identity`), 판단 중심 이식 스킬 12종 + `AGENTS.md` 와이어 경계 브릿지, 레거시 `/gate`·`/recipe`·`/harness2` 제거(`DomainLibrary`를 `/memory domains|guidance|reflect` · `/v1/memory/domains*`로 이관), **120개** 헤르메틱 테스트 슈트, **30시나리오** `--baseline` Golden Eval.
 - **14개 내장 프로바이더 & 호스트 자원 모니터**: Model Taxonomy v2, 벤더 카탈로그 동기화·보강, 전 채널 통합 음성(`voice.tts.*`/`voice.channels.*`), 모듈형 호스트 자원 계측(`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`, `/desktop resources`).
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
 - [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [공식 번들 플러그인 10종](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).

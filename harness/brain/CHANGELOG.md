@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Extracted `agent-backend` & `live-control` into Standalone Monorepo Apps (`apps/agent-backend`, `apps/live-control`)**: Moved multi-tenant SaaS Agent Backend (`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WebSocket gateway, `JobWorkerPool` with pluggable HTTP `JobExecutor`) to `@ryuis-brain/agent-backend` (`:3100`) and real-time Gemini Live streaming (`LiveSessionClient`, `LiveStreamBridge`, `ScreenStreamer`, `LiveSafetyGate`, `OverlayBridge`, `LiveControlOrchestrator`, Live Studio UI) to `@ryuis-brain/live-control` (`:3200`). Kept the lean local REST API inside `harness/brain` (`/v1/chat/completions`, `/v1/images/generations`, `/v1/openapi.json`, `/v1/sessions/*`, `/v1/memory/*`, `/v1/desktop/*`, `/v1/dashboard/*`, `/v1/assistant/*`) authenticated natively via `BRAIN_SERVER_TOKEN` and revocable scoped `bid_` Agent Identity tokens (`agent_identities.db`). Core `harness/brain/src/` slimmed from `434 → 414` files (`OVER_1000=0`, `OVER_700=21`, `FILE_CYCLES=0`, `13` SQLite DBs / `31` tables, `120` hermetic suites).
+
 ### Removed
 - **Tier 1 Legacy Cleanup (`a74f446`, `4f15087`)**: Removed obsolete `Harness.io` deployment gates (`GateStore`, `HarnessClient`, `/gate`, `GET /v1/gateway/gates`, `gateway.db`/`gates.db` wiring), one-click recipes (`src/modules/recipes/`, `src/commands/recipe.ts`, `src/core/seeds/recipe-seeds.ts`), and `Harness²` PPC wrapper (`harness2-loop.ts`, `harness2-spec.ts`, `/harness2`, `/v1/harness2/*`, `renderHarness2SpecXml`) — **-1,908 net lines**, `441 → 434` source files (`OVER_700: 22 → 21`, `FILE_CYCLES=0`). Preserved `DomainLibrary` and relocated its interface cleanly to `/memory domains|guidance|reflect` and `GET/POST /v1/memory/domains*` (updated Web Cockpit `modals-memory.js` and removed decorative `c1..c8` tags).
 

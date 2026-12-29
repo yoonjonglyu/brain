@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-122_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-120_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -117,7 +117,7 @@ brain yongyeon
 | **스마트 HITL · Hardline Blocklist · 보안 가드** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, 웹/CLI `[1회 / 세션 / 항상 / 거절]` 및 메신저 `[Once / Session / Reject]` 3버튼 승인 범위, 절대 우회 불가 **Hardline Blocklist**, **SSRF Guard**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
 | **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
 | **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 지원. [MCP 운영 가이드](docs/MCP.md) |
-| **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 통합 인증(`BRAIN_SERVER_TOKEN` / `bk_live_...`) 및 테넌트 소유권(IDOR) 격리, 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
+| **경량 로컬 REST API & 분리 앱** | `BRAIN_SERVER_TOKEN`과 개별 폐기형 스코프 제한 `bid_` Agent Identity로 인증되는 로컬 OpenAI 호환 API(`/v1/chat/completions`, `/v1/images/generations`, `/v1/openapi.json`). 멀티테넌트 SaaS 백엔드(`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WS)와 Gemini Live Studio는 독립 앱 [`apps/agent-backend`](../../apps/agent-backend/README.md) · [`apps/live-control`](../../apps/live-control/README.md)로 분리되었습니다. |
 | **안전 폐루프 자가개선 (RSI-1~4)** | 4계층 TCB 불변/가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 패치 제안(`/rsi`), HITL `GatewayWatchdog` 자동 롤백, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` 오버레이 분리 및 `RsiUpdateReconciler`. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐(`tasks.db`), 기본 `run_once` 미실행 보완 및 절전 복귀 복구, 반복 크론 기본 Stateless 실행, `<runtime_environment now="..." tz="..." />` 시각 주입 및 브리핑 자동 생성. |
 | **Mission Control 웹 콕핏** | Zero-build SPA(`http://localhost:3199`), 중앙 `BrainStore` + 실시간 SSE(`/v1/events/stream`), Bento 미션 컨트롤(모델 서킷 브레이커, SVG 예산 게이지, 크론 제어), 청룡 엠블럼(`aria-logo.png`) 탑재 **Dolls(`#/dolls`) 콘솔**, RSI 콘솔, 우측 Live Inspector(`Ctrl+I`), 멀티 세션 전환 및 `Ctrl+K` 커맨드 팔레트. |
@@ -156,11 +156,9 @@ flowchart TD
         GW_Service --> CmdRegistry
     end
 
-    subgraph Backend_Layer ["상용 에이전트 백엔드 서브시스템 (src/server/agent-backend/)"]
-        WebServer --> Auth["테넌트 & 인증 스토어 (bk_live_...)"]
-        WebServer --> JobQueue["비동기 잡 큐 & 워커 풀 (agent_jobs.db)"]
-        WebServer --> WsGateway["네이티브 RFC 6455 웹소켓 게이트웨이 (/v1/agent/ws)"]
-        WebServer --> Telemetry["OpenTelemetry / Langfuse 트레이서"]
+    subgraph Companion_Apps ["분리된 독립 앱 (apps/)"]
+        WebServer -.->|"HTTP 위임"| AgentBackendApp["apps/agent-backend (:3100)"]
+        LiveControlApp["apps/live-control (:3200)"]
     end
 
     subgraph Kernel_Layer ["커널 및 플러그인 확장 코어 (src/kernel/, src/plugins/)"]
@@ -353,7 +351,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 122개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 120개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -372,7 +370,7 @@ brain/
 │   ├── prompts/            # JIT PromptBook 및 XML 컨텍스트 조립기
 │   ├── protocol/           # XML 파서, 빌더 및 응답 검증기
 │   └── server/             # HTTP REST API, 웹훅, SSE 스트리밍 & 웹 대시보드 SPA
-│       ├── agent-backend/  # 멀티테넌트 인증, 비동기 잡 큐, 웹소켓 게이트웨이
+│       └── routes/         # 로컬 REST 라우트 (OpenAI 호환, 세션, 메모리, 데스크톱, 대시보드, RSI, Dolls)
 │       └── web/            # 다크-글래스모피즘 콕핏 SPA (Mission Control, Dolls Aria 뷰, HITL, 태스크)
 ├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (아키텍처 불변 원칙 포함)
 ├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
@@ -473,12 +471,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.
   - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: 섀도우 깃 Diff 및 롤백.
   - `GET /v1/budget`: 실시간 일/월 USD 비용 원장 및 예산 상한 조회.
-  - **상용 AI 에이전트 백엔드 엔드포인트 (`/v1/agent/*`)**:
-    - `POST /v1/agent/jobs`: 비동기 에이전트 작업 등록. `{ jobId, status: "queued", eventStreamUrl }` 반환.
-    - `GET /v1/agent/jobs/:id/events`: 비동기 작업 전용 실시간 SSE 이벤트 스트림.
-    - `GET /v1/agent/tenants` & `POST /v1/agent/tenants/:id/keys`: 멀티테넌트 발급 및 API 키 관리 (`bk_live_...`).
-    - `WS /v1/agent/ws`: 네이티브 RFC 6455 양방향 웹소켓 게이트웨이.
-    - _상세 명세서_: [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md) 참고.
+  - **독립 앱 분리 (`/v1/agent/*`, `/v1/live/*`)**: 멀티테넌트 `/v1/agent/*` 및 `WS /v1/agent/ws`는 [`apps/agent-backend`](../../apps/agent-backend/README.md)(`:3100`, 참고 명세: [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md))로, `/v1/live/*` 및 Live Studio UI는 [`apps/live-control`](../../apps/live-control/README.md)(`:3200`)로 분리되었습니다.
 
 ---
 
@@ -501,7 +494,7 @@ export BRAIN_LOCALE=ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 별도 데이터 디렉터리를 사용하는 **122개 헤르메틱 격리 테스트 슈트**(P0 동적 식별자·문맥 인식 셸 정책, P1 실행 정체성 및 RedMonk 2027 Stage 2~4 영수증·토큰 미터·이그레스/무결성/샌드박스·Agent Identity 스위트, Dolls 코어·Heartbeat·진화 스위트, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **120개 헤르메틱 격리 테스트 슈트**(P0 동적 식별자·문맥 인식 셸 정책, P1 실행 정체성 및 RedMonk 2027 Stage 2~4 영수증·토큰 미터·이그레스/무결성/샌드박스·Agent Identity 스위트, Dolls 코어·Heartbeat·진화 스위트, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -513,7 +506,7 @@ pnpm run build && pnpm run test:smoke
 # 3. 환경 진단 및 30시나리오 Golden Eval (기준선 회귀 검사 포함)
 pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. 전체 122개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
+# 4. 전체 120개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
 pnpm run test:all
 ```
 

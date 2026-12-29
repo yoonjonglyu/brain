@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-122_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-120_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -117,7 +117,7 @@ brain yongyeon
 | **Smart HITL, Hardline Blocklist & Security** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice Web/CLI & 3-button Messenger HITL scopes (`Once` / `Session` / `Reject`), unbypassable **Hardline Blocklist**, **SSRF Guard**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
 | **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
 | **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry` and HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`). [MCP operations](docs/MCP.md) |
-| **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`BRAIN_SERVER_TOKEN` / `bk_live_...`) with strict tenant IDOR isolation, token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
+| **Lean Local REST API & Companion Apps** | Local OpenAI-compatible endpoints (`/v1/chat/completions`, `/v1/images/generations`, `/v1/openapi.json`) authenticated natively via `BRAIN_SERVER_TOKEN` and revocable scoped `bid_` Agent Identities. Multi-tenant SaaS backend (`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WS) and Gemini Live Studio live in standalone companion apps [`apps/agent-backend`](../../apps/agent-backend/README.md) and [`apps/live-control`](../../apps/live-control/README.md). |
 | **Safe Closed-Loop RSI (RSI-1~4)** | 4-Tier TCB mutability boundary (`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12th built-in tool `self`, isolated Git worktree patch engine (`/rsi`), HITL `GatewayWatchdog` rollback, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` overlays, and upstream `RsiUpdateReconciler`. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), default `run_once` catch-up + sleep/wake recovery, stateless recurring runs, runtime datetime injection (`<runtime_environment now="..." tz="..." />`), and Markdown briefings. |
 | **Mission Control Web Cockpit** | Zero-build SPA (`http://localhost:3199`) powered by `BrainStore` + SSE `/v1/events/stream`, Bento Mission Control (Model Circuit Breaker mesh, SVG budget gauge, Cron controls), **Dolls (`#/dolls`) Console** with Azure Dragon emblem (`aria-logo.png`), RSI Console, right-side Live Inspector (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` palette. |
@@ -156,11 +156,9 @@ flowchart TD
         GW_Service --> CmdRegistry
     end
 
-    subgraph Backend_Layer ["Production Agent Backend Subsystem (src/server/agent-backend/)"]
-        WebServer --> Auth["Auth & Tenant Store (bk_live_...)"]
-        WebServer --> JobQueue["Job Queue & Worker Pool (agent_jobs.db)"]
-        WebServer --> WsGateway["Native RFC 6455 WebSocket Gateway (/v1/agent/ws)"]
-        WebServer --> Telemetry["OpenTelemetry / Langfuse Tracer"]
+    subgraph Companion_Apps ["Extracted Companion Apps (apps/)"]
+        WebServer -.->|"HTTP delegate"| AgentBackendApp["apps/agent-backend (:3100)"]
+        LiveControlApp["apps/live-control (:3200)"]
     end
 
     subgraph Kernel_Layer ["Kernel & Extension Core (src/kernel/, src/plugins/)"]
@@ -353,7 +351,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 122 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 120 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -372,7 +370,7 @@ brain/
 │   ├── prompts/            # Pull-First PromptBook & immutable <system> XML assembly
 │   ├── protocol/           # XML builder, parser & response validators
 │   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Cockpit SPA
-│       ├── agent-backend/  # Multi-tenant Auth, Async Job Queue, Telemetry & WebSocket Gateway
+│       └── routes/         # Local REST routes (OpenAI-compat, sessions, memory, desktop, dashboard, rsi, dolls)
 │       └── web/            # Dark-glassmorphic Cockpit SPA (Mission Control, Dolls Aria View, HITL, Tasks)
 ├── tests/                  # Dedicated Hermetic Verification Suites (incl. architectural invariants)
 ├── Dockerfile              # Multi-stage lightweight container build
@@ -481,18 +479,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 authenticated inbound webhook triggers & management.
   - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: Shadow-Git diff preview & rollback.
   - `GET /v1/budget`: Real-time daily/monthly USD cost ledger summary & limits.
-  - **Modular AI Agent Backend Subsystem Endpoints (`/v1/agent/*`)**:
-    - `POST /v1/agent/jobs`: Enqueue an asynchronous agent turn. Returns `{ jobId, status: "queued", eventStreamUrl }`.
-    - `GET /v1/agent/jobs`: Query background jobs with status & tenant filter.
-    - `GET /v1/agent/jobs/:id`: Inspect real-time job progress, thoughts, and outputs.
-    - `GET /v1/agent/jobs/:id/events`: Real-time Server-Sent Events (SSE) live stream for background jobs.
-    - `POST /v1/agent/jobs/:id/cancel`: Cancel an active or queued job.
-    - `POST /v1/agent/jobs/:id/approve` / `POST /v1/agent/jobs/:id/reject`: HITL approval broker for asynchronous jobs.
-    - `GET /v1/agent/tenants` & `POST /v1/agent/tenants`: Multi-tenant organization and quota management.
-    - `POST /v1/agent/tenants/:id/keys`: Generate cryptographically secure API keys (`bk_live_...`).
-    - `GET /v1/agent/traces` & `GET /v1/agent/traces/:id`: Query distributed telemetry traces (supports `?format=langfuse`).
-    - `WS /v1/agent/ws`: Native RFC 6455 bi-directional WebSocket gateway for interactive streaming and instant HITL.
-    - _Detailed Architecture & SDK Integration Guide_: See [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md).
+  - **Standalone Multi-Tenant Agent Backend & Live Control Apps**: Multi-tenant `/v1/agent/*` + `WS /v1/agent/ws` now live in [`apps/agent-backend`](../../apps/agent-backend/README.md) (`:3100`, reference spec: [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md)), and `/v1/live/*` + Live Studio UI live in [`apps/live-control`](../../apps/live-control/README.md) (`:3200`).
 
 ---
 
@@ -531,7 +518,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains **122 hermetic test suites** (including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains **120 hermetic test suites** (including P0 dynamic identifier & context-aware shell policy tests, P1 tool execution identity & Stage 2–4 RedMonk 2027 suites for receipts/token meter, egress/integrity/sandbox, and scoped agent identity, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -543,7 +530,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 30-scenario Golden Eval (plus baseline regression check)
 pnpm run doctor && pnpm run eval && pnpm exec tsx scripts/run_golden_eval.ts --baseline
 
-# 4. All 122 hermetic integration suites (owned test-sandbox teardown)
+# 4. All 120 hermetic integration suites (owned test-sandbox teardown)
 pnpm run test:all
 ```
 

@@ -141,8 +141,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: '434개 소스 파일(순환 0건·1,000줄 초과 0개·21개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 122개 헤르메틱 슈트와 30시나리오 --baseline Golden Eval로 잠급니다.',
-      en: 'A 6-layer pure DAG across 434 files (0 cycles, 0 files >= 1,000 lines, 21 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 122 hermetic suites and a 30-scenario --baseline Golden Eval.',
+      ko: '414개 소스 파일(순환 0건·1,000줄 초과 0개·21개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 120개 헤르메틱 슈트와 30시나리오 --baseline Golden Eval로 잠급니다.',
+      en: 'A 6-layer pure DAG across 414 files (0 cycles, 0 files >= 1,000 lines, 21 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 120 hermetic suites and a 30-scenario --baseline Golden Eval.',
     },
   },
 ];
