@@ -19,7 +19,7 @@ RUN npm install -g pnpm
 
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter ryuis-brain run build
+RUN pnpm run build
 
 # --- Stage 2: Runtime Container ---
 FROM node:22-bookworm-slim AS runner

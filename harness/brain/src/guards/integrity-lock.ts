@@ -44,6 +44,7 @@ const CORE_CONFIG_FILES = [
   'config/harness-policy.json',
   'config/rsi-boundary.json',
   'config/models.json',
+  'config/methodology-rules.json',
 ];
 
 const REPO_AUTOEXEC_CHECKS: Array<{

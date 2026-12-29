@@ -24,6 +24,7 @@ export function syncUserHomeAssetsImpl(
   ensureDir(path.join(userHome, 'data', 'dolls'));
 
   const settingsPreserved = fs.existsSync(path.join(userConfigDir, 'settings.json'));
+  const methodologyRulesPreserved = fs.existsSync(path.join(userConfigDir, 'methodology-rules.json'));
 
   const modelsAdded: string[] = [];
   const endpointsAdded: string[] = [];
@@ -146,6 +147,7 @@ export function syncUserHomeAssetsImpl(
   if (profilesUpdated.length > 0) parts.push(`profiles updated ${profilesUpdated.length}`);
   if (profilesSkippedCustom.length > 0) parts.push(`custom preserved ${profilesSkippedCustom.length}`);
   if (settingsPreserved) parts.push('settings.json preserved');
+  if (methodologyRulesPreserved) parts.push('methodology-rules.json preserved');
   const summary =
     parts.length > 0
       ? `Synced ${userHome}: ${parts.join(', ')} (${backups.length} backup(s))`

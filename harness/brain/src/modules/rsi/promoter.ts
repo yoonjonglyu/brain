@@ -14,7 +14,7 @@ import defaultWorktreeManager from '../../core/sandbox/worktree.js';
 import domainLibrary from '../../core/memory/domain-library.js';
 import { dispatchDelivery } from '../tasks/delivery.js';
 import { RsiProposalStore, type RsiProposalRecord } from './proposal-store.js';
-import { unlinkNodeModulesJunction } from './propose-engine.js';
+import { resolvePackageBin, unlinkNodeModulesJunction } from './propose-engine.js';
 import rsiOverlayManager from './overlay-manager.js';
 
 const execAsync = promisify(exec);
@@ -325,7 +325,7 @@ export class RsiPromotionEngine {
     const buildCmd =
       options.buildCommand ??
       (isPackageRepo && proposal.effectiveTier === 1
-        ? 'node node_modules/typescript/bin/tsc -p tsconfig.build.json && node scripts/post_build.js'
+        ? `node ${resolvePackageBin(repoRoot, 'typescript/bin/tsc')} -p tsconfig.build.json && node scripts/post_build.js`
         : undefined);
     const restartCmd =
       options.restartCommand ??

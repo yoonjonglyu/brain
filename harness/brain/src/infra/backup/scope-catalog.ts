@@ -67,11 +67,12 @@ export const BACKUP_SCOPE_CATALOG: readonly ScopeDefinition[] = [
   },
   {
     id: 'history',
-    label: 'Sessions, RSI & Audit History',
-    description: 'sessions.db, rsi/proposals.db, audit.db',
+    label: 'Sessions, Tool Journal, RSI & Audit History',
+    description: 'sessions.db, tool_executions.db, rsi/proposals.db, audit.db',
     defaultBackup: true,
     targets: [
       { root: 'data', relPath: 'sessions/sessions.db', kind: 'sqlite' },
+      { root: 'data', relPath: 'tool_executions.db', kind: 'sqlite' },
       { root: 'data', relPath: 'rsi/proposals.db', kind: 'sqlite' },
       { root: 'data', relPath: 'audit.db', kind: 'sqlite' },
     ],

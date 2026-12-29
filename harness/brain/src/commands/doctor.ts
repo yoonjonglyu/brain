@@ -207,6 +207,30 @@ export const doctorHandler: SlashCommandHandler = {
       : Object.keys(skillbookManager).filter((k) => !['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills'].includes(k));
     lines.push(`  👤 Available Profiles: ${profiles.length} ([${profiles.map(p => p.profileId).slice(0, 5).join(', ')}...])`);
     lines.push(`  🛠️ Loaded Tools: ${skills.length} ([${skills.join(', ')}])`);
+    try {
+      const {
+        loadMethodologyRules,
+        METHODOLOGY_ARCHETYPE_CATEGORY,
+        METHODOLOGY_VERIFICATION_CATEGORY,
+      } = await import('../core/methodology/index.js');
+      const { default: intentDictionary } = await import('../core/intent/intent-dictionary.js');
+      const methEnabled = config.get('harness.methodology.enabled', true) !== false;
+      const methRules = loadMethodologyRules();
+      const archCount = intentDictionary.getCategoryStats(METHODOLOGY_ARCHETYPE_CATEGORY).totalEntries;
+      const verCount = intentDictionary.getCategoryStats(METHODOLOGY_VERIFICATION_CATEGORY).totalEntries;
+      lines.push(
+        `  🧭 Cognitive Methodology: ${methEnabled ? 'enabled' : 'disabled'} (rules v${methRules.version}, KV signals: archetype=${archCount}, verify=${verCount})`
+      );
+    } catch (_) {}
+    const companionApps = ['api', 'gateway', 'cockpit', 'live-control', 'yongyeon'];
+    const availableApps = companionApps.filter((appName) => {
+      const wsApp = path.join(PATHS.repoRoot, 'apps', appName);
+      const bundledApp = path.join(PATHS.packageRoot, 'dist', 'bundled-apps', appName);
+      return fs.existsSync(wsApp) || fs.existsSync(bundledApp);
+    });
+    if (availableApps.length > 0) {
+      lines.push(`  🧩 Companion Apps: ${availableApps.length}/${companionApps.length} ([${availableApps.join(', ')}])`);
+    }
 
     // 6. Messaging Gateways (Telegram, Slack, Discord) & Live Stale-Build Check
     const gwStamp = inspectRunningGatewayStamp({ currentStamp: buildStamp });

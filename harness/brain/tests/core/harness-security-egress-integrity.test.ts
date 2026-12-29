@@ -68,6 +68,7 @@ async function runTests() {
 
       fs.mkdirSync(path.join(pkgRoot, 'config'), { recursive: true });
       fs.writeFileSync(path.join(pkgRoot, 'config', 'harness-policy.json'), '{"v":1}', 'utf8');
+      fs.writeFileSync(path.join(pkgRoot, 'config', 'methodology-rules.json'), '{"version":"1.0.0"}', 'utf8');
       fs.mkdirSync(path.join(skillsDir, 'demo-skill'), { recursive: true });
       fs.writeFileSync(path.join(skillsDir, 'demo-skill', 'SKILL.md'), '# Demo', 'utf8');
       fs.mkdirSync(path.join(pluginsDir, 'plug-a'), { recursive: true });
@@ -83,10 +84,11 @@ async function runTests() {
       const opts = { lockfilePath, packageRoot: pkgRoot, skillsDirs: [skillsDir], pluginsDir, workspaceRoot: wsDir };
       const written = writeIntegrityLockfile(opts);
       assert.ok(fs.existsSync(written.lockfilePath));
+      assert.ok('config:config/methodology-rules.json' in written.lockfile.entries, 'methodology-rules.json must be integrity-locked');
 
       const cleanVerify = verifyHarnessIntegrity(opts);
       assert.strictEqual(cleanVerify.ok, true);
-      assert.strictEqual(cleanVerify.matchedCount, 4);
+      assert.strictEqual(cleanVerify.matchedCount, 5);
       assert.strictEqual(cleanVerify.workspaceWarnings.length, 3);
       assert.ok(formatIntegrityReport(cleanVerify).includes('Harness Integrity OK'));
       assert.ok(formatIntegrityReport(cleanVerify).includes('.vscode/tasks.json'));

@@ -107,7 +107,7 @@ function main() {
   for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/app-launcher.js', 'scripts/gateway', 'scripts/gateway-service-config.js', 'scripts/run_api.js', 'scripts/run_yongyeon.js', 'tools/nssm.exe']) {
     assert.ok(pkgFiles.includes(reqFile), `package.json "files" must include '${reqFile}'`);
   }
-  for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'docs/STATE.md', 'docs/GATEWAY_OPERATIONS.md', 'scripts/gateway-service-config.js', 'tools/nssm.exe', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {
+  for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'config/methodology-rules.json', 'docs/STATE.md', 'docs/GATEWAY_OPERATIONS.md', 'scripts/gateway-service-config.js', 'tools/nssm.exe', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, reqRel)), `Missing required release/self-knowledge asset: ${reqRel}`);
   }
   console.log(`  ✅ 1. Built entrypoints, ${BUILT_AGENT_TOOLS.length} tool manifests, ${BUILT_WEB_ASSETS.length} web UI assets & self-knowledge package files verified`);

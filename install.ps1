@@ -216,7 +216,10 @@ Write-Host "  • $brainBin init                - Interactive onboarding wizard 
 Write-Host "  • $brainBin                     - Start interactive terminal REPL" -ForegroundColor Yellow
 Write-Host "  • $brainBin `"<prompt>`"           - One-shot autonomous execution" -ForegroundColor Yellow
 Write-Host "  • $brainBin doctor              - System environment & API diagnostics" -ForegroundColor Yellow
-Write-Host "  • $brainBin serve 3199          - Start Web Cockpit on port 3199" -ForegroundColor Yellow
+Write-Host "  • $brainBin serve 3199          - Start Unified API + Web Cockpit on port 3199" -ForegroundColor Yellow
+Write-Host "  • $brainBin api                 - Start standalone composable API server" -ForegroundColor Yellow
+Write-Host "  • $brainBin cockpit             - Start standalone Web Cockpit UI" -ForegroundColor Yellow
+Write-Host "  • $brainBin live                - Launch Live Control Studio (Gemini Live)" -ForegroundColor Yellow
 Write-Host "  • $brainBin yongyeon            - Launch Yongyeon 3D Sanctuary (http://127.0.0.1:3299)" -ForegroundColor Yellow
 Write-Host "  • $brainBin gateway setup       - Configure Telegram / Slack / Discord gateway" -ForegroundColor Yellow
 Write-Host "  • $brainBin gateway start       - Run 24/7 autonomous gateway daemon" -ForegroundColor Yellow

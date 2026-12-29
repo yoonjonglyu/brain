@@ -1,9 +1,15 @@
-# Brain Agent Protocol v2.0.0 Reference
+# Brain Agent Protocol v2.3.0 Reference
 
-Source: `src/protocol/schema.ts`
+Source: `src/protocol/schema.ts`, `src/protocol/renderers.ts`, `src/protocol/builder.ts`
 
 This is the canonical protocol specification for the XML-Native agent communication loop.
 All implementation files in the Brain project MUST conform to this specification.
+
+- **Invariant #1**: `<system>` stays uncompressed and byte-identical across turns and iterations.
+- **Invariant #6 (Wire-Boundary XML Only)**: Internal modules exchange pure TypeScript DTOs; XML is serialized/parsed strictly at the LLM I/O boundary.
+- **Dynamic Directives (`<user_request><directives>`)**: Includes `<methodology archetype="..." phase="..." ladder="L1&gt;L2&gt;L3">` (from `src/core/methodology/`).
+- **Session State (`<user_request><session_state>`)**: Contains `<verified_state>` (`FactLedger`) and `<context_layer>` (legacy `<knowledge_cache>` retired).
+- **Verification Feedback (`<system_feedback type="methodology_gate">`)**: Engine-to-model bounce requesting post-mutation verification or honest unverified notice.
 
 ## Root Element
 ```xml

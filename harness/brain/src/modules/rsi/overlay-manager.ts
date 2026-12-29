@@ -25,7 +25,11 @@ export interface OverlayApplyResult {
 
 export function isOverlayEligibleFile(relPath: string): boolean {
   const norm = String(relPath || '').replace(/\\/g, '/').replace(/^\.\//, '');
-  return /^skills\/.+/i.test(norm) || /^config\/profiles\/.+/i.test(norm);
+  return (
+    /^skills\/.+/i.test(norm) ||
+    /^config\/profiles\/.+/i.test(norm) ||
+    /^config\/methodology-rules\.json$/i.test(norm)
+  );
 }
 
 function copyMissingSkillSiblings(
@@ -66,6 +70,9 @@ export function mapRepoPathToOverlayTarget(relPath: string, userHome: string): s
     const sub = norm.replace(/^config\/profiles\//i, '');
     return path.resolve(userHome, 'profiles', sub);
   }
+  if (/^config\/methodology-rules\.json$/i.test(norm)) {
+    return path.resolve(userHome, 'config', 'methodology-rules.json');
+  }
   return null;
 }
 
@@ -83,7 +90,7 @@ export class RsiOverlayManager {
       return {
         success: false,
         code: 'ERR_RSI_NOT_OVERLAY_ELIGIBLE',
-        message: 'All changed files must reside under skills/** or config/profiles/** for Tier 2 overlay placement.',
+        message: 'All changed files must reside under skills/**, config/profiles/**, or config/methodology-rules.json for Tier 2 overlay placement.',
         overlayPaths: [],
         backups: [],
       };
@@ -171,6 +178,15 @@ export class RsiOverlayManager {
           }
         } catch (reloadErr: any) {
           logger.debug(`[RsiOverlayManager] SkillLoader reload skipped: ${reloadErr?.message || reloadErr}`);
+        }
+      }
+
+      if (changedFiles.some((f) => /^config\/methodology-rules\.json$/i.test(String(f || '').replace(/\\/g, '/').replace(/^\.\//, '')))) {
+        try {
+          const { clearMethodologyRulesCache } = await import('../../core/methodology/rules-loader.js');
+          clearMethodologyRulesCache();
+        } catch (methErr: any) {
+          logger.debug(`[RsiOverlayManager] Methodology rules cache clear skipped: ${methErr?.message || methErr}`);
         }
       }
 

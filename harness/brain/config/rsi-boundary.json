@@ -11,12 +11,22 @@
       "src/modules/desktop/computer-use-guard.ts",
       "src/infra/updater.ts",
       "src/infra/updater-helpers.ts",
+      "src/infra/updater-apply.ts",
+      "src/infra/updater-home-sync.ts",
+      "src/infra/updater-check.ts",
+      "src/infra/updater-types.ts",
       "src/infra/paths.ts",
       "src/infra/config/self-registry.ts",
+      "src/infra/config/self-registry-descriptors.ts",
+      "src/infra/config/self-registry-types.ts",
       "src/infra/config/settings-store.ts",
       "src/infra/backup/**",
       "bin/brain.js",
+      "scripts/app-launcher.js",
+      "scripts/gateway/**",
       "scripts/run_gateway.js",
+      "scripts/run_api.js",
+      "scripts/run_yongyeon.js",
       "scripts/gateway-service-config.js",
       "scripts/brain-gateway.service",
       "bin/brain-gateway.js",
@@ -26,6 +36,7 @@
       "scripts/verify_dist_smoke.js",
       "evals/golden-tasks.json",
       "tests/core/invariants.test.ts",
+      "tests/core/methodology.test.ts",
       "tests/core/p0-security-audit.test.ts",
       "tests/core/path-security.test.ts",
       "tests/core/rsi-boundary.test.ts",
@@ -53,8 +64,6 @@
       "src/agent-tools/**",
       "src/commands/**",
       "src/models/**",
-      "src/gateway/**",
-      "src/server/**",
       "src/protocol/**",
       "tests/**"
     ]
@@ -64,6 +73,7 @@
     "paths": [
       "skills/**",
       "config/profiles/**",
+      "config/methodology-rules.json",
       "docs/**"
     ]
   },

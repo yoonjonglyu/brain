@@ -35,6 +35,8 @@ async function run() {
 
     assert.strictEqual(guard.classifyPath('src/guards/path-guard.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('scripts/gateway-service-config.js', repoRoot).tier, 0);
+    assert.strictEqual(guard.classifyPath('scripts/app-launcher.js', repoRoot).tier, 0);
+    assert.strictEqual(guard.classifyPath('src/infra/updater-apply.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/modules/tasks/lifecycle-guard.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/agent-tools/self/index.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/modules/rsi/propose-engine.ts', repoRoot).tier, 0);
@@ -54,6 +56,11 @@ async function run() {
     assert.strictEqual(clsSkill.tier, 2);
     assert.strictEqual(clsSkill.mutableInRsi, true);
     assert.strictEqual(clsSkill.requiresHitl, false);
+
+    const clsMeth = guard.classifyPath('config/methodology-rules.json', repoRoot);
+    assert.strictEqual(clsMeth.tier, 2);
+    assert.strictEqual(clsMeth.mutableInRsi, true);
+    assert.strictEqual(clsMeth.requiresHitl, false);
 
     const clsMem = guard.classifyPath('.brain/state/session.json', repoRoot);
     assert.strictEqual(clsMem.tier, 3);

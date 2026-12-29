@@ -82,21 +82,31 @@ Usage:
 
 Management & Services:
   brain init                   Interactive .env onboarding wizard
+  brain wizard [list|init|gateway] Unified interactive wizard registry
   brain env [list|set|unset]   View, set, or unset .env environment variables
   brain setup                  Interactive setup wizard (model/pipeline/keys)
-  brain doctor                 System health and API key diagnostics
+  brain doctor [--fix|--verify-integrity] System health, integrity & API diagnostics
   brain update [check|apply|sync] Check for updates, self-update & sync ~/.brain
+  brain backup [create|list|verify] Single .tar.gz backups (.env excluded)
   brain desktop [status|resources|windows|focus|stop|resume|help] Remote desktop cockpit, host resources & Computer Use
-  brain serve [port]           Start web dashboard server (default: 3199)
+  brain serve [port]           Start Unified API + Web Cockpit server (default: 3199)
+  brain api [flags]            Start standalone composable API server
+  brain cockpit                Start standalone Web Cockpit UI
+  brain live                   Launch Live Control Studio (Gemini Live)
+  brain yongyeon [cmd]         Launch Yongyeon 3D Sanctuary (default: 3299)
   brain gateway <cmd>          Control 24/7 gateway daemon (setup|plan|start|stop|restart|status|startup|shutdown)
 
 Subcommands:
   brain model [list|add|use|sync|endpoint] Model management, switching, and vendor sync
   brain profile [list|<name>]  Switch agent profile (developer, architect, chat, etc.)
-  brain status                 Display session, token, and pipeline status
+  brain status                 Display session, methodology, token, and pipeline status
+  brain receipt [last|session|call] Inspect verifiable execution receipts & retry chains
+  brain identity [list|issue|revoke] Manage scoped agent delegation identities
+  brain mcp [catalog|install|list] Manage MCP servers & presets
+  brain plugin [catalog|install|list] Manage runtime plugins
   brain tasks                  24/7 background task queue
   brain cron [list|add|pause]  Scheduled cronjob management
-  brain memory                 Long-term memory management
+  brain memory [atoms|policy|timeline|ingest|chronicle|...] Unified memory & KV signals
 `);
       process.exit(0);
     }
@@ -199,8 +209,8 @@ Subcommands:
       promptText = args.slice(1).join(' ').trim();
     } else {
       const knownSubcommands = new Set([
-        'init', 'env', 'dotenv',
-        'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics', 'update', 'upgrade',
+        'init', 'env', 'dotenv', 'wizard', 'wizards',
+        'serve', 'web', 'api', 'cockpit', 'live-control', 'live', 'yongyeon', 'gateway', 'setup', 'doctor', 'diagnostics', 'update', 'upgrade',
         'backup', 'backups', 'data', 'uninstall',
         'help', '--help', '-h', 'version', '--version', '-v',
       ]);
