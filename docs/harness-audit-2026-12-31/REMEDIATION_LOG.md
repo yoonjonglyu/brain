@@ -16,12 +16,19 @@
 |1. 효과 직전 보호|**R09**|P1|`cb81942`|`core/middleware/checkpoint-middleware.ts`에서 스냅샷 성공 후에만 턴 기록, `requireCheckpoint` 활성화 시 실패 차단|
 |1. 효과 직전 보호|**S02**|P1|`9bd5625`|`modules/rsi/promoter.ts`·`proposal-store.ts`에서 `git reset`/HEAD/빌드/재시작 결과 검증, 실패 시 worktree 증거 보존 및 `recovery_required` 기록|
 |1. 효과 직전 보호|**S03**|P1|`e95393a`|`modules/rsi/overlay-manager.ts`에서 사전 경로 검증, 적용 연산 추적 및 실패 시 역순 파일 원복|
+|1. 효과 직전 보호|**A09**|P1|`fd60bbb`|`commands/session.ts`(`/rewind`) 및 `apps/api/src/routes/session-routes.ts` 체크포인트 경로를 세션 `workspaceRoot`/`pathGuard` 루트로 통일|
+|1. 효과 직전 보호|**B06**|P1|`ea1d016`|`core/sandbox/sandbox-manager.ts`에서 `fallback_to_host=false`일 때 미등록·비활성 드라이버의 무단 `host-jail` 폴백 차단|
+|1. 효과 직전 보호|**B07**|P1|`1c2fb1f`|`apps/live-control/src/live-orchestrator.ts` 도구 호출 큐 직렬화, 창 조회 후 세대(`_generation`) 재검사, 미확인 창 쓰기 입력 차단|
+|1. 효과 직전 보호|**E02**|P1|`77dac70`|`core/engine/response-dispatcher.ts`에서 승인 필요(Tier 4) 도구가 섞인 다건 배치를 사전 거절하고 단건 재계획 요구|
+|1. 효과 직전 보호|**S01**|P1|`4c3de6f`|`modules/rsi/promoter.ts`에서 승격 전 worktree clean 여부 및 `changedFiles` 범위 일치성 검증|
+|1. 효과 직전 보호|**B02**|P1|`31e7238`|`core/engine/engine.ts`에서 승인된 호출이 미들웨어로 변경·리디렉션될 경우 `ApprovalMismatchError`로 실행 차단|
+|1. 효과 직전 보호|**R02**|P1|`0486007`|`core/engine/engine.ts`에서 Tier 3+ 변경 도구의 저널 기록 실패 시 `JournalPersistenceError`로 실행 차단|
 
 ## 잔여 단계 현황
 
 - **단계 0 (격리)**: **완료 (3/3)** — `A01`, `A07`, `M10`
-- **단계 1 (효과 직전 보호)**: **진행 중 (6/13 완료)** — 잔여: `E02`, `B02`, `B06`, `B07`, `R02`, `A09`, `S01`
-- **단계 2 (결과와 API 계약)**: 대기 — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
+- **단계 1 (효과 직전 보호)**: **완료 (13/13)** — `B01`, `B02`, `B03`, `B06`, `B07`, `E02`, `E06`, `R02`, `R09`, `A09`, `S01`, `S02`, `S03`
+- **단계 2 (결과와 API 계약)**: 대기 (8건) — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
 - **단계 3 (영속성과 복구)**: 대기 — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
 - **단계 4 (모델·비용·문맥)**: 대기 — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
 - **단계 5 (운영·구조)**: 대기 — `B04`, `B05`, `B08`, `A06`, `D01`
