@@ -296,15 +296,41 @@ export class PlanCoordinator {
 
     // Only verifier failures are recoverable here. Propagate errors from the worker.
     if (verifyOutput !== undefined) {
-      const summaryMatch = verifyOutput.match(/<summary>([\s\S]*?)<\/summary>/i);
-      const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);
-      const statusMatch = verifyOutput.match(/status=["']?(PASS|REWORK)["']?/i);
+      const parseVerificationOutput = (raw: string): { status: 'PASS' | 'REWORK' | 'UNVERIFIED'; score: string; summary: string } => {
+        const blockMatch = raw.match(/<(?:verification|review)\b([^>]*)>([\s\S]*?)<\/(?:verification|review)>/i);
+        const attrScope = blockMatch ? blockMatch[1] : raw;
+        const bodyScope = blockMatch ? blockMatch[2] : raw;
 
-      const status = statusMatch ? statusMatch[1].toUpperCase() : 'UNVERIFIED';
-      const score = scoreMatch ? scoreMatch[1] : 'N/A';
-      const summary = summaryMatch ? unwrapCDATA(summaryMatch[1]) : 'Verification report did not include explicit status/summary tags';
+        const statusMatches = Array.from(attrScope.matchAll(/\bstatus=["']?(PASS|REWORK)["']?/gi)).map((m) =>
+          m[1].toUpperCase() as 'PASS' | 'REWORK'
+        );
+        const uniqueStatuses = Array.from(new Set(statusMatches));
+        const status: 'PASS' | 'REWORK' | 'UNVERIFIED' =
+          uniqueStatuses.length === 1 ? uniqueStatuses[0] : 'UNVERIFIED';
 
-      if (status === 'REWORK' && steps.length > 0 && !isAborted()) {
+        const scoreMatches = Array.from(attrScope.matchAll(/\bscore=["']?(\d{1,3})["']?/gi))
+          .map((m) => Number(m[1]))
+          .filter((n) => Number.isInteger(n) && n >= 0 && n <= 100);
+        const uniqueScores = Array.from(new Set(scoreMatches));
+        const score = uniqueScores.length === 1 ? String(uniqueScores[0]) : 'N/A';
+
+        const summaryMatch = bodyScope.match(/<summary>([\s\S]*?)<\/summary>/i);
+        const summary = summaryMatch
+          ? unwrapCDATA(summaryMatch[1])
+          : uniqueStatuses.length > 1
+            ? 'Verification report contained conflicting status tags (treated as UNVERIFIED)'
+            : 'Verification report did not include explicit status/summary tags';
+
+        return { status, score, summary };
+      };
+
+      const parsedVerify = parseVerificationOutput(verifyOutput);
+      const initialStatus = parsedVerify.status;
+      const score = parsedVerify.score;
+      const summary = parsedVerify.summary;
+      let finalStatus: 'PASS' | 'REWORK' | 'UNVERIFIED' | 'REWORKED_UNVERIFIED' = initialStatus;
+
+      if (initialStatus === 'REWORK' && steps.length > 0 && !isAborted()) {
         if (onProgress) {
           onProgress({
             type: 'pipeline_stage',
@@ -337,13 +363,25 @@ export class PlanCoordinator {
         if (Array.isArray(reworkRes?.history)) {
           currentHistory = reworkRes.history;
         }
+        finalStatus = 'REWORKED_UNVERIFIED';
       }
 
-      const statusBadge = status === 'PASS' ? '✅ PASS' : status === 'REWORK' ? '⚠️ REWORK Recommended' : '⚠️ UNVERIFIED';
+      const statusBadge =
+        finalStatus === 'PASS'
+          ? '✅ PASS'
+          : finalStatus === 'REWORKED_UNVERIFIED'
+            ? '⚠️ REWORKED (Post-rework unverified)'
+            : finalStatus === 'REWORK'
+              ? '⚠️ REWORK Recommended'
+              : '⚠️ UNVERIFIED';
+      const scoreLabel =
+        finalStatus === 'REWORKED_UNVERIFIED'
+          ? `Pre-rework Score: ${score}${score === 'N/A' ? '' : '/100'}`
+          : `Score: ${score}${score === 'N/A' ? '' : '/100'}`;
       verificationReport = `\n\n🛡️ [3-Stage Pipeline Verification Report]\n` +
         `• 📋 Plan   : ${plannerModel}\n` +
         `• 🔨 Work   : ${workerModel}\n` +
-        `• 🔍 Verify : ${verifierModel} (Status: ${statusBadge}, Score: ${score}${score === 'N/A' ? '' : '/100'})\n` +
+        `• 🔍 Verify : ${verifierModel} (Status: ${statusBadge}, ${scoreLabel})\n` +
         `• 📝 Findings: ${summary}`;
     }
 
