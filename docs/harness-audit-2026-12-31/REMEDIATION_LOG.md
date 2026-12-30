@@ -31,13 +31,25 @@
 |2. 결과와 API 계약|**A03**|P1|`7c6e903`|`InProcessBrainJobExecutor`·`HttpBrainJobExecutor`·`session-routes.ts` 간 `profile`/`profileId` 및 `model` 오버라이드 전파와 충돌 검증 통일|
 |2. 결과와 API 계약|**A04**|P1|`b81ca79`|`session-routes.ts`·`job-executor.ts`·`job-worker.ts`에 실패/중단/상한 플래그 전파, `failed` 전이 및 `apiCalls: 0` 보존|
 |2. 결과와 API 계약|**M06**|P1|`cd8296b`|`apps/api/src/routes/openai-compat-routes.ts`에서 HITL 인터럽트 발생 시 stateless 임시 세션 삭제 보류 및 만료 시각 기록|
+|3. 영속성과 복구|**R01**|P1|`3b249bc`|`infra/state/index.ts`에 세션 리비전(`metadata.revision`) 및 실행 중 인터럽트(`executionPhase='executing'`) 덮어쓰기 차단 트랜잭션 적용|
+|3. 영속성과 복구|**R08**|P2|`009f17c`|`infra/sqlite.ts`·`infra/state/index.ts`에서 `wal_checkpoint` 반환 행(`busy/log/checkpointed`) 검사, 구조화 요약 추가 및 완료 시에만 카운터 초기화|
+|3. 영속성과 복구|**A05**|P1|`28fbb76`|`infra/state/index.ts` `flushPendingDetailed`/`flushAndClose` 강화 및 `apps/gateway/src/daemon.ts` 종료 경로에서 지연 저장 플러시 보장|
+|3. 영속성과 복구|**A08**|P2|`e694c80`|`apps/gateway/src/gateway-core.ts` IPC `stop`을 `accepted: true`로 명확화·중복 방지, `daemon.ts` 단계별 정리 오류 집계 및 실패 시 `exit(1)`|
+|3. 영속성과 복구|**R03**|P1|`73687d6`|`modules/tasks/task-store.ts` `saveTaskIfRunning`·`patchTaskMetadata` 추가, `task-executor.ts` 완료/예외/worktree 정리 시 취소·삭제 작업 부활 차단|
+|3. 영속성과 복구|**R04**|P1|`75e2eb4`|`task-store.ts`·`worker.ts`에 단조 증가 `claimGeneration`, `ownerId`, `leaseExpiresAt`, `occurrenceKey` 도입 및 만료 리스 기반 복구 펜싱 적용|
+|3. 영속성과 복구|**R11**|P2|`55fc5aa`|`modules/tasks/task-executor.ts`에서 `dispatchDelivery` 반환값을 별도 `deliveryStatus`(`pending/delivered/failed`)와 멱등 키로 영속화|
+|3. 영속성과 복구|**E05**|P1|`189df07`|`project-orchestrator.ts`·`task-store.ts`에 불변 `projectId`, 순차 `dependsOn` 선행 완료 검사, 통일된 `autoEnqueue` 기본값 적용|
+|3. 영속성과 복구|**R05**|P1|`d32bd8e`|`apps/api/src/saas/queue/job-worker.ts`에서 `approveJob` 시 `pendingResume` 승인 의도를 DB 메타데이터에 영속화·재시작 복구|
+|3. 영속성과 복구|**R06**|P1|`70090ad`|`job-store.ts`·`job-queue.ts`·`job-worker.ts`에 SQLite `IMMEDIATE` 트랜잭션 기반 `claimNextQueuedJob` 도입으로 다중 워커 중복 실행 차단|
+|3. 영속성과 복구|**R07**|P1|`efd6bc0`|`assistant.ts`(`cancelTask`) 및 `job-queue.ts`(`cancelJob`) 취소 시 활성 세션 런타임 `abortSession` 즉시 호출|
+|3. 영속성과 복구|**R10**|P1|`f57f4fe`|`core/checkpoints/checkpoint-manager.ts` 대소문자 보존 루트 해시, 작업별 임시 `GIT_INDEX_FILE`, 루트 잠금, CAS `update-ref` 및 롤백 루트 일치 검증|
 
 ## 잔여 단계 현황
 
 - **단계 0 (격리)**: **완료 (3/3)** — `A01`, `A07`, `M10`
 - **단계 1 (효과 직전 보호)**: **완료 (13/13)** — `B01`, `B02`, `B03`, `B06`, `B07`, `E02`, `E06`, `R02`, `R09`, `A09`, `S01`, `S02`, `S03`
 - **단계 2 (결과와 API 계약)**: **완료 (8/8)** — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
-- **단계 3 (영속성과 복구)**: 대기 (12건) — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
+- **단계 3 (영속성과 복구)**: **완료 (12/12)** — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
 - **단계 4 (모델·비용·문맥)**: 대기 (8건) — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
 - **단계 5 (운영·구조)**: 대기 (5건) — `B04`, `B05`, `B08`, `A06`, `D01`
 
