@@ -111,13 +111,19 @@ function runTests() {
     assert.strictEqual(diskHigh.pressureLevel, 'high');
     assert.strictEqual(diskHigh.preferCompactContext, true);
 
-    // Synchronous resourceHintProvider propagates cached CPU/Disk into sample()
+    // Synchronous resourceHintProvider propagates cached Disk/CPU hints into sample()
     const hintedMon = new ProprioceptionMonitor();
-    hintedMon.setResourceHintProvider(() => ({ cpuUsagePct: 88, maxDiskUsedPct: 92 }));
+    hintedMon.setResourceHintProvider(() => ({ cpuUsagePct: 88, maxDiskUsedPct: 96 }));
     const hintedSnap = hintedMon.sample({ dataDir: os.tmpdir() });
-    assert.strictEqual(hintedSnap.storage.maxDiskUsedPct, 92);
+    assert.strictEqual(hintedSnap.storage.maxDiskUsedPct, 96);
     assert.ok(['high', 'critical'].includes(hintedSnap.pressureLevel));
     assert.strictEqual(hintedSnap.preferCompactContext, true);
+
+    // Explicit cpuUsagePct option deterministically overrides live tick delta
+    const explicitCpuSnap = hintedMon.sample({ dataDir: os.tmpdir(), cpuUsagePct: 88, maxDiskUsedPct: 40 });
+    assert.strictEqual(explicitCpuSnap.cpu.usagePct, 88);
+    assert.ok(['high', 'critical'].includes(explicitCpuSnap.pressureLevel));
+    assert.strictEqual(explicitCpuSnap.preferCompactContext, true);
     console.log('  ✅ All 4 host pressure tiers, CPU %, disk %, and hint provider verified deterministically.');
   }
 
