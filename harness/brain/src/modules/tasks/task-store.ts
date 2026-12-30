@@ -2,6 +2,7 @@
 // Enterprise-Grade SQLite Storage Engine for 24/7 Autonomous Tasks & Briefings
 // Multi-process concurrency via WAL mode, ACID transactions, and zero-data-loss persistence.
 
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
@@ -455,6 +456,11 @@ export class TaskStore {
       }
       meta.workerPid = workerPid;
       meta.heartbeatAt = nowIso;
+      meta.claimGeneration = (Number(meta.claimGeneration) || 0) + 1;
+      meta.ownerId = crypto.randomUUID();
+      const leaseMs = Math.max(60_000, Number(meta.leaseDurationMs) || 15 * 60 * 1000);
+      meta.leaseExpiresAt = new Date(Date.parse(nowIso) + leaseMs).toISOString();
+      meta.occurrenceKey = `${candidate.id}@${candidate.scheduled_at}`;
 
       const info = db.prepare(`
         UPDATE tasks
@@ -472,6 +478,35 @@ export class TaskStore {
     });
 
     return claimTx();
+  }
+
+  /**
+   * Renews leaseExpiresAt and heartbeatAt for an actively running task matching expected claimGeneration (R04).
+   */
+  public renewTaskLease(id: string, claimGeneration: number, leaseMs = 15 * 60 * 1000): boolean {
+    if (!this.db) return false;
+    const db = this.db;
+    const tx = db.transaction((): boolean => {
+      const existing = db.prepare('SELECT status, metadata FROM tasks WHERE id = ?').get(id) as
+        | { status: string; metadata: string }
+        | undefined;
+      if (!existing || existing.status !== 'running') return false;
+      let meta: Record<string, any> = {};
+      try {
+        meta = existing.metadata ? JSON.parse(existing.metadata) : {};
+      } catch {
+        meta = {};
+      }
+      if (Number(meta.claimGeneration ?? 0) !== claimGeneration) return false;
+      const now = Date.now();
+      meta.heartbeatAt = new Date(now).toISOString();
+      meta.leaseExpiresAt = new Date(now + Math.max(60_000, leaseMs)).toISOString();
+      const info = db
+        .prepare(`UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ? AND status = 'running'`)
+        .run(JSON.stringify(meta), meta.heartbeatAt, id);
+      return info.changes === 1;
+    });
+    return tx();
   }
 
   public listCronJobs(): AssistantTask[] {

@@ -87,16 +87,31 @@ export class TaskWorker {
   public static recoverOrphanedTasks(store: TaskStore, maxFailureStreak?: number): number {
     const cbLimit = maxFailureStreak ?? config.get('tasks.cronCircuitBreakerLimit', 3);
     let recoveredCount = 0;
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
     const allTasks = store.listTasks({ status: 'running' });
     for (const task of allTasks) {
       const ownerPid = Number(task.metadata?.workerPid);
-      if (ownerPid && ownerPid !== process.pid && TaskWorker.isProcessAlive(ownerPid)) {
+      const leaseExpiresAtMs = task.metadata?.leaseExpiresAt ? Date.parse(String(task.metadata.leaseExpiresAt)) : NaN;
+      const isLeaseExpired = Number.isFinite(leaseExpiresAtMs) && nowMs > leaseExpiresAtMs;
+      if (!isLeaseExpired && ownerPid && ownerPid !== process.pid && TaskWorker.isProcessAlive(ownerPid)) {
         continue;
       }
+
+      if (!task.metadata) task.metadata = {};
+      // Bump generation so any late completion from the previous owner is fenced out by saveTaskIfRunning
+      task.metadata.claimGeneration = (Number(task.metadata.claimGeneration) || 0) + 1;
+      if (task.metadata.occurrenceKey) {
+        task.metadata.lastRecoveredOccurrenceKey = task.metadata.occurrenceKey;
+      }
+      task.metadata.recoveryReason = isLeaseExpired ? 'lease_expired' : 'worker_unavailable';
+      task.metadata.recoveredAt = now;
+
       if (task.cron) {
         task.failureStreak = (task.failureStreak || 0) + 1;
-        task.error = 'Interrupted due to abnormal server/process termination (Crash Recovery)';
+        task.error = isLeaseExpired
+          ? 'Interrupted due to expired worker lease (Crash Recovery)'
+          : 'Interrupted due to abnormal server/process termination (Crash Recovery)';
         task.updatedAt = now;
         if (task.failureStreak >= cbLimit) {
           task.status = 'paused';
@@ -125,7 +140,9 @@ export class TaskWorker {
       }
 
       task.status = 'failed';
-      task.error = 'Interrupted due to abnormal server/process termination (Crash Recovery)';
+      task.error = isLeaseExpired
+        ? 'Interrupted due to expired worker lease (Crash Recovery)'
+        : 'Interrupted due to abnormal server/process termination (Crash Recovery)';
       task.finishedAt = now;
       task.updatedAt = now;
       store.saveTask(task);
