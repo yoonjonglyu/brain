@@ -342,6 +342,10 @@ export async function handleSessionRoutes(
     }
     const body = await parseJsonBody(req);
     const { interruptId, approved, feedback, scope } = body;
+    if (typeof approved !== 'boolean') {
+      sendJson(res, 400, { success: false, error: 'Field "approved" must be a boolean' });
+      return true;
+    }
 
     const session = stateManager.loadSession(sessionId);
     const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;

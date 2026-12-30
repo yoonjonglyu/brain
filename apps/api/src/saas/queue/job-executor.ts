@@ -153,12 +153,13 @@ export class HttpBrainJobExecutor implements JobExecutor {
     const encodedSession = encodeURIComponent(runtimeSessionId);
 
     if (options.resume) {
-      const action = options.resume.approved ? 'approve' : 'reject';
-      const resp = await this.fetchFn(`${this.apiUrl}/v1/sessions/${encodedSession}/${action}`, {
+      const approved = Boolean(options.resume.approved);
+      const resp = await this.fetchFn(`${this.apiUrl}/v1/sessions/${encodedSession}/approve`, {
         method: 'POST',
         headers: this.buildHeaders(),
         body: JSON.stringify({
           interruptId: options.resume.interruptId,
+          approved,
           feedback: options.resume.feedback || '',
           reason: options.resume.feedback || '',
           scope: options.resume.scope,
@@ -166,7 +167,7 @@ export class HttpBrainJobExecutor implements JobExecutor {
       });
       const data: any = await resp.json().catch(() => ({}));
       if (!resp.ok) {
-        throw new Error(data?.error || `Upstream Brain ${action} failed (HTTP ${resp.status})`);
+        throw new Error(data?.error || `Upstream Brain ${approved ? 'approve' : 'reject'} failed (HTTP ${resp.status})`);
       }
       return {
         output: String(data?.output || data?.response || ''),

@@ -268,8 +268,12 @@ export class JobWorkerPool {
             feedback: reason,
           },
         });
-      } catch {
-        // Upstream session may already be unavailable; still mark job cancelled locally
+      } catch (syncErr: any) {
+        // Upstream session may already be unavailable; preserve sync error for auditability while cancelling locally
+        job.metadata = {
+          ...(job.metadata || {}),
+          rejectSyncError: syncErr?.message || String(syncErr),
+        };
       }
 
       job.status = 'cancelled';
