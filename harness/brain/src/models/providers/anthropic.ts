@@ -200,44 +200,94 @@ export class AnthropicProvider implements ModelProvider {
       let outputTokens = 0;
       let cachedTokens = 0;
       let stopReason: string | undefined;
+      let currentEventType = '';
+      let receivedTerminal = false;
+
+      const processLine = (rawLine: string) => {
+        const line = rawLine.trimEnd();
+        if (!line) {
+          currentEventType = '';
+          return;
+        }
+        if (line.startsWith('event:')) {
+          currentEventType = line.slice(6).trim();
+          return;
+        }
+        if (!line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload) return;
+        if (payload === '[DONE]') {
+          receivedTerminal = true;
+          return;
+        }
+
+        let evt: any;
+        try {
+          evt = JSON.parse(payload);
+        } catch (parseErr: any) {
+          const err: any = new Error(`Malformed Anthropic SSE JSON payload: ${parseErr?.message || parseErr}`);
+          err.isMalformedSse = true;
+          throw err;
+        }
+
+        if (currentEventType === 'error' || evt?.type === 'error') {
+          const msg = evt?.error?.message || evt?.message || 'Unknown Anthropic SSE error';
+          const err: any = new Error(`Anthropic stream error: ${msg}`);
+          err.errorType = evt?.error?.type;
+          throw err;
+        }
+
+        if (evt.type === 'message_start' && evt.message?.usage) {
+          inputTokens =
+            (evt.message.usage.input_tokens || 0) +
+            (evt.message.usage.cache_read_input_tokens || 0) +
+            (evt.message.usage.cache_creation_input_tokens || 0);
+          cachedTokens = evt.message.usage.cache_read_input_tokens || 0;
+        } else if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
+          const deltaText = evt.delta.text || '';
+          if (deltaText) {
+            fullText += deltaText;
+            markOutputEmitted();
+            // Do NOT swallow callback exceptions inside SSE parsing
+            if (typeof onChunk === 'function') onChunk(deltaText);
+          }
+        } else if (evt.type === 'message_delta') {
+          if (evt.usage) {
+            outputTokens = evt.usage.output_tokens || outputTokens;
+          }
+          if (evt.delta?.stop_reason) {
+            stopReason = evt.delta.stop_reason;
+          }
+        } else if (evt.type === 'message_stop') {
+          receivedTerminal = true;
+        }
+      };
 
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          buffer += decoder.decode();
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
 
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || '';
-
         for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          try {
-            const evt = JSON.parse(payload);
-            if (evt.type === 'message_start' && evt.message?.usage) {
-              inputTokens =
-                (evt.message.usage.input_tokens || 0) +
-                (evt.message.usage.cache_read_input_tokens || 0) +
-                (evt.message.usage.cache_creation_input_tokens || 0);
-              cachedTokens = evt.message.usage.cache_read_input_tokens || 0;
-            } else if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
-              const deltaText = evt.delta.text || '';
-              if (deltaText) {
-                fullText += deltaText;
-                markOutputEmitted();
-                if (typeof onChunk === 'function') onChunk(deltaText);
-              }
-            } else if (evt.type === 'message_delta') {
-              if (evt.usage) {
-                outputTokens = evt.usage.output_tokens || outputTokens;
-              }
-              if (evt.delta?.stop_reason) {
-                stopReason = evt.delta.stop_reason;
-              }
-            }
-          } catch {}
+          processLine(line);
         }
+      }
+
+      if (buffer.trim()) {
+        for (const line of buffer.split(/\r?\n/)) {
+          processLine(line);
+        }
+      }
+
+      if (!receivedTerminal && !stopReason) {
+        const err: any = new Error('Anthropic SSE stream terminated prematurely without message_stop (abnormal EOF)');
+        err.isAbnormalEof = true;
+        throw err;
       }
 
       if (stopReason === 'max_tokens') {
