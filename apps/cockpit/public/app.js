@@ -18,25 +18,46 @@ try {
 const originalFetch = window.fetch;
 let authPromptPromise = null;
 
+function isSameOriginApiUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return false;
+  try {
+    const parsed = new URL(s, window.location.origin);
+    return parsed.origin === window.location.origin && parsed.pathname.startsWith('/v1/');
+  } catch (_) {
+    return false;
+  }
+}
+
+window.isSameOriginApiUrl = isSameOriginApiUrl;
+
 window.withServerAuthToken = function (rawUrl) {
-  const s = String(rawUrl || '');
-  if (!serverToken || !s.startsWith('/v1/') || s.includes('token=')) return s;
-  return s + (s.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(serverToken);
+  const s = String(rawUrl || '').trim();
+  if (!serverToken || !isSameOriginApiUrl(s)) return s;
+  try {
+    const parsed = new URL(s, window.location.origin);
+    if (parsed.searchParams.has('token')) return s;
+    parsed.searchParams.set('token', serverToken);
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch (_) {
+    return s;
+  }
 };
 
 window.fetch = async function (input, init = {}) {
   const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+  const isApiTarget = isSameOriginApiUrl(url);
   const headers = new Headers(init.headers || (typeof input !== 'string' && input && input.headers ? input.headers : {}));
 
-  // Attach Bearer token for /v1/ API calls if available
-  if (url.includes('/v1/') && serverToken && !headers.has('Authorization')) {
+  // Attach Bearer token ONLY for normalized same-origin /v1/ API calls
+  if (isApiTarget && serverToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${serverToken}`);
   }
 
   const response = await originalFetch(input, { ...init, headers });
 
   // Handle 401 Unauthorized with a single-flight prompt guard to prevent parallel prompt storms
-  if (response.status === 401 && url.includes('/v1/')) {
+  if (response.status === 401 && isApiTarget) {
     if (!authPromptPromise) {
       authPromptPromise = Promise.resolve().then(() => {
         const inputToken = prompt(t('authPrompt'));

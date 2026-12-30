@@ -224,6 +224,25 @@ async function run() {
     await new Promise((r) => upstream.close(r));
   }
 
+  // 6. A07 Auth scope guard in public/app.js (same-origin /v1/* only)
+  const appJsSrc = fs.readFileSync(path.join(PUBLIC_DIR, 'app.js'), 'utf8');
+  assert.ok(appJsSrc.includes('function isSameOriginApiUrl('), 'app.js must define isSameOriginApiUrl');
+  assert.ok(!appJsSrc.includes("url.includes('/v1/')"), 'app.js must not use loose substring url.includes("/v1/") for auth');
+  const fnMatch = appJsSrc.match(/function isSameOriginApiUrl\(rawUrl\)[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'isSameOriginApiUrl implementation must be extractable');
+  const origin = ['http:', '//127.0.0.1:3199'].join('');
+  const foreignOrigin = ['https:', '//other-host.invalid'].join('');
+  const evalOriginCheck = new Function('window', `${fnMatch[0]}; return isSameOriginApiUrl;`)({
+    location: { origin },
+  });
+  assert.equal(evalOriginCheck('/v1/sessions'), true);
+  assert.equal(evalOriginCheck(`${origin}/v1/health`), true);
+  assert.equal(evalOriginCheck(`${foreignOrigin}/v1/sessions`), false, 'Cross-origin /v1/ must never receive auth');
+  assert.equal(evalOriginCheck('//other-host.invalid/v1/sessions'), false, 'Protocol-relative cross-origin /v1/ must be rejected');
+  assert.equal(evalOriginCheck('/other/v1/sessions'), false, 'Non-/v1/ prefix path must be rejected');
+  assert.equal(evalOriginCheck('/v1/../escape'), false, 'Path traversal out of /v1/ must be rejected');
+  console.log('  ✅ 6. A07 same-origin /v1/ auth scope guard verified');
+
   console.log('\n🎉 ALL @ryuis-brain/cockpit tests PASSED!\n');
 }
 
