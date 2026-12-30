@@ -414,6 +414,22 @@ export class ResponseDispatcher {
       }
 
       if (riskTier === 4 && !(tc as any).isApproved) {
+        if (toolCalls.length > 1) {
+          logger.warn(`[Engine] Mixed multi-tool batch contains approval-required action ${tc.skill}.${tc.skillName}; rejecting batch to preserve step ordering (E02).`);
+          toolExecutionJournal.markOutcome(toolCallId, {
+            status: 'blocked',
+            policyDecision: 'batch_approval_split_required',
+            error: `Approval-required tool ${tc.skill}.${tc.skillName} cannot be combined in a multi-tool batch.`,
+            summary: 'Split approval-required action into a standalone call after prerequisite steps.',
+            executionMs: 0,
+          });
+          return {
+            action: 'continue',
+            nextInput:
+              `[Batch Execution Policy (E02)]: Tool "${tc.skill}.${tc.skillName}" requires explicit user approval (Tier 4) and cannot be mixed with ${toolCalls.length - 1} other tool call(s) in the same batch. ` +
+              `No tool in this batch was executed. Please run any read/prerequisite steps first, then invoke "${tc.skill}.${tc.skillName}" as a standalone single tool call.`,
+          };
+        }
         logger.warn(`[Engine] Tier 4 Critical action detected: ${tc.skill}.${tc.skillName}. Triggering HITL interrupt.`);
         const interruptId = uuidv4();
         const interruptPayload = {
