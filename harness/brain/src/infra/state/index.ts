@@ -264,7 +264,7 @@ export class StateManager {
   }
 
   /**
-   * Atomic synchronous save (SQLite WAL)
+   * Atomic synchronous save (SQLite WAL) with optimistic revision & executing-interrupt protection (R01).
    */
   saveSessionSync(session: Session, strict = false): void {
     const existingTimer = this._flushTimers.get(session.sessionId);
@@ -276,9 +276,10 @@ export class StateManager {
 
     this.ensureDirExists();
     session.lastUpdated = new Date().toISOString();
-    if (session.metadata) {
-      session.metadata.lastActiveAt = session.lastUpdated;
+    if (!session.metadata) {
+      session.metadata = { createdAt: session.lastUpdated, lastActiveAt: session.lastUpdated } as any;
     }
+    session.metadata.lastActiveAt = session.lastUpdated;
 
     // Prevent unbounded history growth: keep only the most recent 60 turns in a sliding window once turns exceed 100
     if (Array.isArray(session.history) && session.history.length > 100) {
@@ -294,49 +295,97 @@ export class StateManager {
       }
     }
 
+    const incomingRevision =
+      typeof (session.metadata as any)?.revision === 'number' ? (session.metadata as any).revision : null;
     const interruptId = session.interrupted?.interruptId || null;
     const profileId = session.profile?.profileId || null;
     const createdAt = session.metadata?.createdAt || session.lastUpdated;
 
-    // Strip ephemeral per-turn fields and legacy duplicate context aliases before SQLite persistence
-    const persistSession = preparePersistableSession(session);
-    const meta = extractSessionMeta(persistSession);
-    if (!strict) this._sessionCache.set(session.sessionId, persistSession);
+    let persistSession: Session = preparePersistableSession(session);
 
     try {
-      this.db.prepare(`
-        INSERT INTO sessions (
-          session_id, data, interrupt_id, profile_id, channel, tenant_id,
-          active_model, turn_count, total_tokens, total_api_calls, last_input, created_at, updated_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(session_id) DO UPDATE SET
-          data = excluded.data,
-          interrupt_id = excluded.interrupt_id,
-          profile_id = excluded.profile_id,
-          channel = excluded.channel,
-          tenant_id = excluded.tenant_id,
-          active_model = excluded.active_model,
-          turn_count = excluded.turn_count,
-          total_tokens = excluded.total_tokens,
-          total_api_calls = excluded.total_api_calls,
-          last_input = excluded.last_input,
-          updated_at = excluded.updated_at
-      `).run(
-        session.sessionId,
-        JSON.stringify(persistSession),
-        interruptId,
-        profileId,
-        meta.channel,
-        meta.tenantId,
-        meta.activeModel,
-        meta.turnCount,
-        meta.totalTokens,
-        meta.totalApiCalls,
-        meta.lastInput,
-        createdAt,
-        session.lastUpdated
-      );
+      const writeResult = this.db.transaction(() => {
+        const existingRow = this.db
+          .prepare('SELECT data FROM sessions WHERE session_id = ?')
+          .get(session.sessionId) as { data: string } | undefined;
+
+        let persistedRevision = 0;
+        if (existingRow?.data) {
+          try {
+            const persisted = JSON.parse(existingRow.data);
+            persistedRevision =
+              typeof persisted?.metadata?.revision === 'number' ? persisted.metadata.revision : 0;
+
+            const persistedInt = persisted?.interrupted;
+            const incomingInt = session.interrupted;
+            const persistedExecuting = persistedInt?.executionPhase === 'executing';
+            const sameExecutingClaim =
+              persistedExecuting &&
+              incomingInt?.interruptId === persistedInt.interruptId &&
+              incomingInt?.executionPhase === 'executing';
+
+            if (!strict && persistedExecuting && !sameExecutingClaim) {
+              return { conflict: 'executing_interrupt' as const, persistedRevision };
+            }
+            if (!strict && incomingRevision !== null && incomingRevision < persistedRevision) {
+              return { conflict: 'stale_revision' as const, persistedRevision };
+            }
+          } catch {
+            // Corrupt legacy JSON — allow overwrite with fresh valid snapshot
+          }
+        }
+
+        const nextRevision = Math.max(persistedRevision, incomingRevision ?? 0) + 1;
+        (session.metadata as any).revision = nextRevision;
+        persistSession = preparePersistableSession(session);
+        const meta = extractSessionMeta(persistSession);
+
+        this.db.prepare(`
+          INSERT INTO sessions (
+            session_id, data, interrupt_id, profile_id, channel, tenant_id,
+            active_model, turn_count, total_tokens, total_api_calls, last_input, created_at, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(session_id) DO UPDATE SET
+            data = excluded.data,
+            interrupt_id = excluded.interrupt_id,
+            profile_id = excluded.profile_id,
+            channel = excluded.channel,
+            tenant_id = excluded.tenant_id,
+            active_model = excluded.active_model,
+            turn_count = excluded.turn_count,
+            total_tokens = excluded.total_tokens,
+            total_api_calls = excluded.total_api_calls,
+            last_input = excluded.last_input,
+            updated_at = excluded.updated_at
+        `).run(
+          session.sessionId,
+          JSON.stringify(persistSession),
+          interruptId,
+          profileId,
+          meta.channel,
+          meta.tenantId,
+          meta.activeModel,
+          meta.turnCount,
+          meta.totalTokens,
+          meta.totalApiCalls,
+          meta.lastInput,
+          createdAt,
+          session.lastUpdated
+        );
+        return { conflict: null, persistedRevision: nextRevision };
+      }).immediate();
+
+      if (writeResult.conflict) {
+        (this as any)._saveConflictCount = ((this as any)._saveConflictCount || 0) + 1;
+        this._sessionCache.delete(session.sessionId);
+        logger.warn(
+          `[StateManager] Skipped stale save for session ${session.sessionId} (${writeResult.conflict}, incomingRev=${incomingRevision}, persistedRev=${writeResult.persistedRevision}).`
+        );
+        return;
+      }
+
+      this._sessionCache.set(session.sessionId, persistSession);
       this._writesSinceCheckpoint++;
       if (this._writesSinceCheckpoint >= StateManager.WAL_CHECKPOINT_WRITE_INTERVAL) {
         this.checkpointWal('TRUNCATE');
@@ -349,7 +398,6 @@ export class StateManager {
       }
       return;
     }
-    if (strict) this._sessionCache.set(session.sessionId, persistSession);
   }
 
   /**
