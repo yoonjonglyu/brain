@@ -791,7 +791,12 @@ export async function main(): Promise<void> {
       await getRuntimeLifecycle()?.shutdown();
       // runtime shutdown invoked above
       await gateway.close();
-      stateManager.close();
+      const flushReport = stateManager.flushAndClose();
+      if (flushReport.failed.length > 0) {
+        logger.error(
+          `[Gateway] Failed to flush ${flushReport.failed.length}/${flushReport.attempted} pending session(s) during shutdown: ${flushReport.failed.map((f) => `${f.sessionId}(${f.error})`).join(', ')}`
+        );
+      }
       closeAllSqliteDatabases();
       if (fs.existsSync(pidFile)) {
         try {

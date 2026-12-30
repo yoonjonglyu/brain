@@ -116,22 +116,34 @@ export class StateManager {
     this._db = null;
   }
 
-  public flushPending(): number {
+  public flushPendingDetailed(): {
+    attempted: number;
+    flushed: number;
+    failed: Array<{ sessionId: string; error: string }>;
+  } {
     for (const timer of this._flushTimers.values()) {
       clearTimeout(timer);
     }
     this._flushTimers.clear();
+    const entries = Array.from(this.pendingFlushes.entries());
+    this.pendingFlushes.clear();
     let flushed = 0;
-    for (const [sid, session] of this.pendingFlushes.entries()) {
+    const failed: Array<{ sessionId: string; error: string }> = [];
+    for (const [sid, session] of entries) {
       try {
-        this.saveSessionSync(session);
+        this.saveSessionSync(session, true);
         flushed++;
       } catch (err: any) {
-        logger.debug(`[StateManager] Pending flush failed for session ${sid}: ${err?.message || err}`);
+        const msg = err?.message || String(err);
+        failed.push({ sessionId: sid, error: msg });
+        logger.error(`[StateManager] Pending flush failed for session ${sid}: ${msg}`);
       }
     }
-    this.pendingFlushes.clear();
-    return flushed;
+    return { attempted: entries.length, flushed, failed };
+  }
+
+  public flushPending(): number {
+    return this.flushPendingDetailed().flushed;
   }
 
   public getHotCacheStats() {
@@ -164,10 +176,17 @@ export class StateManager {
     }
   }
 
-  public flushAndClose(): void {
-    this.flushPending();
+  public flushAndClose(): {
+    attempted: number;
+    flushed: number;
+    failed: Array<{ sessionId: string; error: string }>;
+    walCompleted: boolean;
+  } {
+    const flushReport = this.flushPendingDetailed();
+    const walCompleted = this.checkpointWal('TRUNCATE');
     this._sessionCache.clear();
     this.close();
+    return { ...flushReport, walCompleted };
   }
 
   /**
