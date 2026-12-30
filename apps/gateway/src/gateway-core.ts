@@ -346,22 +346,45 @@ export class HarnessGateway {
             error: 'Gateway restart is not implemented via IPC; use CLI gateway restart.',
           };
           break;
-        case 'stop':
-          response = { success: true, message: 'Shutting down...' };
+        case 'stop': {
+          if ((this as any)._stopping) {
+            response = {
+              success: true,
+              accepted: false,
+              stopping: true,
+              pid: process.pid,
+              message: 'Shutdown already in progress',
+            };
+            break;
+          }
+          (this as any)._stopping = true;
+          response = {
+            success: true,
+            accepted: true,
+            stopping: true,
+            pid: process.pid,
+            message: 'Shutdown accepted; stopping asynchronously...',
+          };
           socket.write(JSON.stringify(response) + '\n');
           setTimeout(async () => {
+            let exitCode = 0;
             try {
               if (this._stopHandler) {
-                await this._stopHandler();
+                const stopRes: any = await this._stopHandler();
+                if (stopRes && stopRes.ok === false) {
+                  exitCode = 1;
+                }
               } else {
                 await this.close();
               }
             } catch (stopErr: any) {
-              logger.debug(`[Gateway] IPC stop handler notice: ${stopErr?.message || stopErr}`);
+              exitCode = 1;
+              logger.error(`[Gateway] IPC stop handler failed: ${stopErr?.message || stopErr}`);
             }
-            process.exit(0);
+            process.exit(exitCode);
           }, 100);
           return;
+        }
         default:
           response = {
             success: false,

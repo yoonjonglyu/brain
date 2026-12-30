@@ -776,40 +776,64 @@ export async function main(): Promise<void> {
   let healthTimer: ReturnType<typeof setInterval> | null = null;
   let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
 
-  const cleanupResources = async () => {
-    try {
+  let cleanupPromise: Promise<{ ok: boolean; errors: string[] }> | null = null;
+  const cleanupResources = async (): Promise<{ ok: boolean; errors: string[] }> => {
+    if (cleanupPromise) return cleanupPromise;
+    cleanupPromise = (async () => {
+      const errors: string[] = [];
+      const runStep = async (stepName: string, fn: () => Promise<void> | void) => {
+        try {
+          await fn();
+        } catch (err: any) {
+          const msg = `${stepName}: ${err?.message || err}`;
+          errors.push(msg);
+          logger.error(`[Gateway] Shutdown step failed (${msg})`);
+        }
+      };
+
       if (controlTimer) { clearInterval(controlTimer); controlTimer = null; }
       if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
       if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
-      if (typeof embeddedWebServer?.stopAsync === 'function') {
-        await embeddedWebServer.stopAsync();
-      } else {
-        embeddedWebServer?.stop?.();
-      }
-      assistant.stopWorker();
-      assistant.close();
-      await getRuntimeLifecycle()?.shutdown();
-      // runtime shutdown invoked above
-      await gateway.close();
-      const flushReport = stateManager.flushAndClose();
-      if (flushReport.failed.length > 0) {
-        logger.error(
-          `[Gateway] Failed to flush ${flushReport.failed.length}/${flushReport.attempted} pending session(s) during shutdown: ${flushReport.failed.map((f) => `${f.sessionId}(${f.error})`).join(', ')}`
-        );
-      }
-      closeAllSqliteDatabases();
-      if (fs.existsSync(pidFile)) {
-        try {
+
+      await runStep('embeddedWebServer', async () => {
+        if (typeof embeddedWebServer?.stopAsync === 'function') {
+          await embeddedWebServer.stopAsync();
+        } else {
+          embeddedWebServer?.stop?.();
+        }
+      });
+      await runStep('assistant', () => {
+        assistant.stopWorker();
+        assistant.close();
+      });
+      await runStep('runtimeLifecycle', async () => {
+        await getRuntimeLifecycle()?.shutdown();
+      });
+      await runStep('gateway', async () => {
+        await gateway.close();
+      });
+      await runStep('stateManager.flushAndClose', () => {
+        const flushReport = stateManager.flushAndClose();
+        if (flushReport.failed.length > 0) {
+          throw new Error(
+            `Failed to flush ${flushReport.failed.length}/${flushReport.attempted} session(s): ${flushReport.failed.map((f) => `${f.sessionId}(${f.error})`).join(', ')}`
+          );
+        }
+      });
+      await runStep('sqliteClose', () => {
+        closeAllSqliteDatabases();
+      });
+      await runStep('pidFile', () => {
+        if (fs.existsSync(pidFile)) {
           if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) {
             fs.unlinkSync(pidFile);
           }
-        } catch (err: any) {
-          logger.debug(`[Gateway] Failed removing gateway.pid: ${err?.message || err}`);
         }
-      }
-    } catch (err: any) {
-      logger.debug(`[Gateway] cleanupResources error: ${err?.message || err}`);
-    }
+      });
+
+      return { ok: errors.length === 0, errors };
+    })();
+    return cleanupPromise;
   };
 
   gateway.setStopHandler(cleanupResources);
@@ -819,8 +843,8 @@ export async function main(): Promise<void> {
       const shutdown = async (signal: string) => {
         console.log(`\n[Gateway Runner] Received ${signal}, shutting down gateway...`);
         logger.info(`[Gateway Runner] Received ${signal}, shutting down gateway (pid=${process.pid}).`);
-        await cleanupResources();
-        process.exit(0);
+        const res = await cleanupResources();
+        process.exit(res.ok ? 0 : 1);
       };
 
       process.on('SIGTERM', () => shutdown('SIGTERM'));
