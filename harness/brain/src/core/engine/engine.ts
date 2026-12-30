@@ -454,6 +454,11 @@ export class BrainEngine {
       }
 
       // ── ToolPipeline Middleware Execution (normalization, redirects, etc.) ──
+      const wasApproved = Boolean((toolCall as any).isApproved);
+      const approvedFingerprint = wasApproved
+        ? JSON.stringify({ skill: toolCall.skill, skillName: toolCall.skillName, args })
+        : '';
+
       const pipelineRes = await defaultToolPipeline.runBefore({
         session: session as Session,
         iteration,
@@ -546,6 +551,38 @@ export class BrainEngine {
         toolCall.skill = pipelineRes.currentCall.skill;
         toolCall.skillName = pipelineRes.currentCall.skillName;
         args = pipelineRes.currentCall.args;
+      }
+
+      // B02: Ensure an approved call was not altered/redirected by middleware after approval
+      if (wasApproved) {
+        const finalFingerprint = JSON.stringify({ skill: toolCall.skill, skillName: toolCall.skillName, args });
+        if (finalFingerprint !== approvedFingerprint) {
+          const executionMs = Date.now() - startTime;
+          const errMsg = `Approved tool call was modified after user authorization (${toolCall.skill}.${toolCall.skillName}); re-approval required (B02).`;
+          logger.warn(`[Engine] ${errMsg}`);
+          toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4, actorId });
+          toolExecutionJournal.markOutcome(requestId, {
+            status: 'blocked',
+            policyDecision: 'approval_fingerprint_mismatch',
+            error: errMsg,
+            summary: errMsg,
+            executionMs,
+          });
+          return {
+            toolResult: {
+              request_id: requestId,
+              skill: toolCall.skill,
+              skillName: toolCall.skillName,
+              success: false,
+              output: errMsg,
+              summary: errMsg,
+              errorType: 'ApprovalMismatchError',
+              error: errMsg,
+              tokens_used: 0,
+              execution_ms: executionMs,
+            },
+          };
+        }
       }
 
       // ── Profile Skill Authorization Check ────────────────────────────────
