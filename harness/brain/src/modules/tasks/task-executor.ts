@@ -173,11 +173,20 @@ export async function executeAssistantTask(
         if (fallbackRunner && typeof fallbackRunner.run === 'function') {
           res = await fallbackRunner.run(session, executionPrompt, prevHistory);
           handledByRunner = true;
-        } else {
-          logger.warn('[Assistant] RunnerFacade unavailable, using simulated execution.');
+        } else if (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
+          logger.warn('[Assistant] RunnerFacade unavailable in test mode, using simulated execution.');
           res = {
             output: `[Autonomous Worker] Task processed: "${task.title}". Status: OK`,
             stats: { apiCalls: 0, tokens: 120 },
+          };
+        } else {
+          const err = new Error(`RunnerUnavailableError: No active runner or RunnerFacade is registered to execute task "${task.title}" (${task.id}).`);
+          err.name = 'RunnerUnavailableError';
+          logger.error(`[Assistant] ${err.message}`);
+          res = {
+            output: `❌ Execution Error: ${err.message}`,
+            stats: { apiCalls: 0, tokens: 0 },
+            error: err,
           };
         }
       }
