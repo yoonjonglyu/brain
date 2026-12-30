@@ -339,13 +339,46 @@ export class RsiPromotionEngine {
       shouldRebuildAndRestart: boolean
     ): Promise<PromoteProposalResult> => {
       logger.warn(`[RsiPromotionEngine] Triggering automatic rollback to ${prevHead}: ${failureReason}`);
-      await runGitInDir(['reset', '--hard', prevHead], repoRoot);
+      const rollbackErrors: string[] = [];
 
-      if (shouldRebuildAndRestart && buildCmd) {
-        await runShellStep(buildCmd, repoRoot);
+      const resetRes = await runGitInDir(['reset', '--hard', prevHead], repoRoot);
+      if (resetRes.code !== 0) {
+        rollbackErrors.push(`git reset --hard ${prevHead.slice(0, 7)} failed (exit ${resetRes.code}): ${resetRes.stderr || resetRes.stdout}`);
+      } else {
+        const headCheck = await runGitInDir(['rev-parse', 'HEAD'], repoRoot);
+        if (headCheck.code !== 0 || headCheck.stdout.trim() !== prevHead) {
+          rollbackErrors.push(`HEAD verification mismatch after reset (expected ${prevHead.slice(0, 7)}, got ${headCheck.stdout.trim().slice(0, 7) || 'unknown'})`);
+        }
       }
-      if (shouldRebuildAndRestart && restartCmd) {
-        await runShellStep(restartCmd, repoRoot);
+
+      if (rollbackErrors.length === 0 && shouldRebuildAndRestart && buildCmd) {
+        const rbBuild = await runShellStep(buildCmd, repoRoot);
+        if (!rbBuild.ok) {
+          rollbackErrors.push(`rollback build failed: ${rbBuild.output || 'non-zero exit'}`);
+        }
+      }
+      if (rollbackErrors.length === 0 && shouldRebuildAndRestart && restartCmd) {
+        const rbRestart = await runShellStep(restartCmd, repoRoot);
+        if (!rbRestart.ok) {
+          rollbackErrors.push(`rollback restart failed: ${rbRestart.output || 'non-zero exit'}`);
+        }
+      }
+
+      if (rollbackErrors.length > 0) {
+        const recoveryReason = `${failureReason} | Rollback failed: ${rollbackErrors.join('; ')}`;
+        logger.error(`[RsiPromotionEngine] Rollback verification FAILED for '${proposalId}'; preserving worktree evidence: ${recoveryReason}`);
+        const updated = this.store.updateStatus(proposalId, 'recovery_required', {
+          rejectReason: recoveryReason,
+        });
+        return {
+          success: false,
+          rolledBack: false,
+          watchdogPassed: false,
+          code: 'ERR_RSI_ROLLBACK_FAILED',
+          message: `Promotion failed and automatic rollback did not complete cleanly (${rollbackErrors.join('; ')}). Manual recovery required; worktree evidence preserved.`,
+          previousCommit: prevHead,
+          proposal: updated || proposal,
+        };
       }
 
       if (proposal.worktreePath) unlinkNodeModulesJunction(proposal.worktreePath);

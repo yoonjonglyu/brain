@@ -12,6 +12,7 @@ export type RsiProposalStatus =
   | 'failed_gate'
   | 'promoted'
   | 'rolled_back'
+  | 'recovery_required'
   | 'superseded'
   | 'needs_readapt';
 
