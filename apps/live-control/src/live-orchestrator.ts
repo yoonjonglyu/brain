@@ -127,9 +127,10 @@ export class LiveControlOrchestrator {
       });
     this._client = client;
 
+    this._generation = (this._generation || 0) + 1;
     client.removeAllListeners('toolCall');
     client.on('toolCall', (call: LiveFunctionCallEvent) => {
-      void this._handleToolCall(call);
+      this._toolQueue = (this._toolQueue || Promise.resolve()).then(() => this._handleToolCall(call)).catch(() => {});
     });
 
     this._unregisterKillSwitch = registerLiveKillSwitchHook((reason) => this.stop(`kill-switch:${reason}`));
@@ -195,6 +196,7 @@ export class LiveControlOrchestrator {
 
   public pause(reason: string = 'user-pause'): void {
     if (this._state !== 'active') return;
+    this._generation = (this._generation || 0) + 1;
     this._state = 'paused';
     this._streamer?.stop();
     this._overlay.showBanner(`Live Control paused (${reason})`, '#6B7280');
@@ -202,6 +204,7 @@ export class LiveControlOrchestrator {
 
   public stop(reason: string = 'user-stop'): void {
     if (this._state === 'stopped' || this._state === 'idle') return;
+    this._generation = (this._generation || 0) + 1;
     this._state = 'stopped';
     this._streamer?.stop();
     this._streamer = null;
@@ -235,11 +238,31 @@ export class LiveControlOrchestrator {
     this._lastActivityAtMs = Date.now();
   }
 
+  private _generation: number = 0;
+  private _toolQueue: Promise<void> = Promise.resolve();
+
   private async _handleToolCall(call: LiveFunctionCallEvent): Promise<void> {
     if (this._state !== 'active' || !this._client) return;
+    const callGen = this._generation;
     this._touchActivity();
 
     const activeWindow = this._getActiveWindow ? await this._getActiveWindow().catch(() => null) : null;
+    // Re-check state and generation after async window lookup to prevent stale execution after stop/pause (B07)
+    if (this._state !== 'active' || this._generation !== callGen || !this._client) return;
+
+    const isMutatingInput = /^desktop_(click|type|hotkey|drag|scroll|key|press)/i.test(call.name);
+    if (isMutatingInput && this._getActiveWindow && !activeWindow) {
+      this._toolCallsBlocked++;
+      this._overlay.showBanner('Blocked: UNKNOWN_ACTIVE_WINDOW', '#EF4444');
+      this._client.sendToolResponse(call.id, call.name, {
+        ok: false,
+        blocked: true,
+        code: 'UNKNOWN_ACTIVE_WINDOW',
+        reason: 'Active window could not be verified before mutating desktop input.',
+      });
+      return;
+    }
+
     const decision = this._safetyGate.evaluateToolCall(call, activeWindow);
     if (!decision.allowed) {
       this._toolCallsBlocked++;
@@ -269,15 +292,20 @@ export class LiveControlOrchestrator {
       this._overlay.highlightTarget(call.args.x, call.args.y, String(call.args?.label || 'Click'));
     }
 
+    if (this._state !== 'active' || this._generation !== callGen || !this._client) return;
     try {
       const result = this._executeTool
         ? await this._executeTool(call)
         : { ok: false, error: 'Live executor not attached.' };
       this._toolCallsExecuted++;
-      this._client.sendToolResponse(call.id, call.name, result);
-      await this.pushFrameNow(true);
+      if (this._client) {
+        this._client.sendToolResponse(call.id, call.name, result);
+      }
+      if (this._state === 'active' && this._generation === callGen) {
+        await this.pushFrameNow(true);
+      }
     } catch (err: any) {
-      this._client.sendToolResponse(call.id, call.name, {
+      this._client?.sendToolResponse(call.id, call.name, {
         ok: false,
         error: err?.message || String(err),
       });
