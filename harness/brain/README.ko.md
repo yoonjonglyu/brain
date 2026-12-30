@@ -108,7 +108,7 @@ brain yongyeon
 | **고수준 디렉터리 통합 개요** | `file.inspectDirectoryOverview`로 폴더 계층과 핵심 파일 프리뷰를 단 1회 호출로 파악해 지루한 다중 턴 탐색 루프 제거. |
 | **동적 워크스페이스 바인딩** | `-C` / `--workspace` 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 명령어로 작업공간 경계를 지키며 여러 프로젝트를 자유롭게 전환. |
 | **무압축 코딩·지식 아카이빙 가드레일** | 시스템 프롬프트 원문을 보존하며 프로젝트 루트 `BRAIN.md` 유지, Conventional Commits Git 규율 및 TDD 검증 원칙 준수. |
-| **자기 진화 재귀 기억 (Harness²)** | 태스크 레벨 **PPC**(Propose–Probe–Compose) 정교화 및 영구 **Domain Library** 경험 축적(`domain_library.db`). |
+| **도메인 교훈 축적 & Plan·방법론 게이트** | 실행 결과 기반 영구 **Domain Library** 경험 축적(`src/core/memory/domain-library.ts`, `domain_library.db`, `runner.ts` 반성 경로)과 `PlanCoordinator`·방법론 게이트 적용 (구 PPC 래퍼 `harness2-loop.ts`는 `4f15087`에서 폐기됨). |
 | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링, 라인 단위 정밀 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 스크래치 스크립트 자동화. |
 | **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
 | **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 모델 용량별 병렬 읽기 관찰 유지(`keepRecent`), 포커스·앵커 보존 `/compact` 및 사용자 입력을 끝까지 보존하는 L1~L4 컴팩션. |

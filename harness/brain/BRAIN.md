@@ -430,13 +430,12 @@ flowchart TD
 
 ---
 
-### 3.16 Google Research Harness² Dual Recursion Subsystem
-* **Task-Level Recursion (PPC 루프 - `src/core/engine/harness2-loop.ts`, `src/core/engine/harness2-spec.ts`)**:
-  - Propose(제안) ➔ Probe(탐침) ➔ Compose(합성) 파이프라인을 통해 단일 태스크의 실행 하네스 컴포넌트(c1..c8)를 대조·정제.
-  - `runWithAbortTimeout()` 기반의 타임아웃 즉시 취소 및 Omitted-is-Inherited 규칙을 통한 선조 하네스 차분 상속.
-* **Harnessing-Level Recursion (도메인 지식 축적 - `src/core/memory/domain-library.ts`)**:
+### 3.16 Domain Library 경험 축적 & Plan·방법론 실행 게이트
+* **도메인 지식 축적 (`src/core/memory/domain-library.ts`, `src/core/engine/runner.ts`)**:
   - 실증 경험 성찰자(Experience Reflector)를 통해 도구 실행 및 실패 사례에서 일반화된 도메인 규칙을 도출(단순 대화 Q&A 노이즈 필터링 및 단일 비동기 LLM 반성 경로).
-  - SQLite WAL 기반 `domain_library.db`에 영구 보존하여 Pull-First 인덱스(`<pull_catalog><memory>`) 또는 명시적 인젝션으로 활용.
+  - SQLite WAL 기반 `domain_library.db`에 소유권 스코프(`ownerScope`)와 함께 영구 보존하여 Pull-First 인덱스(`<pull_catalog><memory>`) 또는 명시적 인젝션으로 활용.
+* **Plan & 방법론 게이트 (`src/core/engine/plan-coordinator.ts`, `src/core/engine/agent-loop.ts`)**:
+  - 구 Task-Level PPC 래퍼(`harness2-loop.ts`, `harness2-spec.ts`)는 커밋 `4f15087`에서 제거되었으며, 현재 계획·검증·재작업 흐름은 `PlanCoordinator`와 `AgentLoop`의 방법론 게이트가 담당한다.
 
 ---
 

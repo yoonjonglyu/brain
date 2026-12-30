@@ -92,7 +92,7 @@ Brain v2.0.5는 RSI 루프에 필요한 하위 부품의 상당수를 이미 보
 | **이상 징후 탐지기** | [`src/modules/tasks/proactive-sensor.ts`](../src/modules/tasks/proactive-sensor.ts) | 시스템 이상, 놓친 크론, 반복 실패 패턴 감지 트리거 |
 | **인시던트 중복 제거기** | [`src/modules/tasks/incident-manager.ts`](../src/modules/tasks/incident-manager.ts) | 동일 장애 서명(`signature`) 쿨다운 및 발생 횟수 집계 |
 | **격리 Worktree 관리자** | [`src/core/sandbox/worktree.ts`](../src/core/sandbox/worktree.ts) | 실행 중인 `main` 워킹 트리를 건드리지 않는 격리 패치 브랜치 제공 |
-| **Harness² PPC & 교훈 저장소** | [`src/core/engine/harness2-loop.ts`](../src/core/engine/harness2-loop.ts), [`src/core/memory/domain-library.ts`](../src/core/memory/domain-library.ts) | 패치/교정 가설 생성 및 실패·성공 교훈의 영속적 축적 |
+| **도메인 교훈 저장소 & Plan 조정기** | [`src/core/memory/domain-library.ts`](../src/core/memory/domain-library.ts), [`src/core/engine/plan-coordinator.ts`](../src/core/engine/plan-coordinator.ts) | 실패·성공 교훈의 영속적 축적 및 계획·검증 게이트 연동 *(구 `harness2-loop.ts` PPC 래퍼는 `4f15087`에서 제거됨)* |
 | **4단 검증 게이트 & Golden Eval** | [`scripts/run_all_tests.ts`](../scripts/run_all_tests.ts), [`scripts/run_golden_eval.ts`](../scripts/run_golden_eval.ts), [`scripts/verify_dist_smoke.js`](../scripts/verify_dist_smoke.js) | `typecheck` → `eval`(24/24) → `build` → `test:smoke` → `test:all`(55+) 불변 채점관 |
 | **체크포인트 & HITL 승인 브로커** | [`src/core/checkpoints/checkpoint-manager.ts`](../src/core/checkpoints/checkpoint-manager.ts), Telegram/Slack/Discord/Web HITL | 3버튼 승인(`Once`/`Session`/`Reject`) 및 스냅샷 복원 |
 | **비용 원장 (CostLedger)** | [`src/core/budget/cost-ledger.ts`](../src/core/budget/cost-ledger.ts) | RSI 탐색/검증 루프 일일 토큰·비용 상한 강제 |
