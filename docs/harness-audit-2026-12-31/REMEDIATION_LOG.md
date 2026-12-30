@@ -1,0 +1,31 @@
+# Brain 하네스 감사 조치 이력 (Remediation Log)
+
+`docs/harness-audit-2026-12-31/` 감사 보고서의 [적용 순서](06-validation.md#2-적용-순서와-중단-기준)에 따라 단계별 코드 수정과 커밋을 추적한다. 모든 커밋은 `--no-gpg-sign`으로 분리 기록했다.
+
+## 완료 요약
+
+|단계|항목|심각도|커밋|핵심 변경|
+|---|---|---|---|---|
+|기준|감사 보고서 아카이브|—|`3a68867`|`docs/harness-audit-2026-12-31/` 기준 문서 커밋|
+|0. 격리|**A01**|P0|`bacf5aa`|`apps/api/src/saas/queue/job-executor.ts`에 `(tenantId, sessionId)` SHA-256 격리 키(`buildScopedRuntimeSessionId`) 및 소유권 검증 적용 + `apps/api/tests/saas.test.ts` 회귀 테스트 추가|
+|0. 격리|**A07**|P1|`8cd041c`|`apps/cockpit/public/app.js`에 정규화 기반 동일 출처 `/v1/` 판별(`isSameOriginApiUrl`) 적용 + `apps/cockpit/tests/cockpit-assets.test.mjs` 회귀 테스트 추가|
+|0. 격리|**M10**|P1|`65819c0`|`DomainLesson.ownerScope` 도입, `DomainLibrary`·`runner.ts`·`prompts/index.ts`에 테넌트/로컬 경계 격리 적용 + `m10-domain-lesson-isolation.test.ts` 추가|
+|1. 효과 직전 보호|**B01**|P1|`d428cad`|`core/engine/engine.ts`에서 미들웨어 `shortCircuit`·`interrupt`·미지원 액션 소비 및 저널 기록|
+|1. 효과 직전 보호|**B03**|P1|`373f11f`|`plugins/mcp/mcp-client.ts` `inferMcpToolTier`에서 설정된 `defaultTier` 하한 보존|
+|1. 효과 직전 보호|**E06**|P1|`270a518`|`modules/tasks/task-executor.ts`에서 `worktree`/`isolateWorktree` 요청 실패 시 원본 작업공간 실행 차단(fail-closed)|
+|1. 효과 직전 보호|**R09**|P1|`cb81942`|`core/middleware/checkpoint-middleware.ts`에서 스냅샷 성공 후에만 턴 기록, `requireCheckpoint` 활성화 시 실패 차단|
+|1. 효과 직전 보호|**S02**|P1|`9bd5625`|`modules/rsi/promoter.ts`·`proposal-store.ts`에서 `git reset`/HEAD/빌드/재시작 결과 검증, 실패 시 worktree 증거 보존 및 `recovery_required` 기록|
+|1. 효과 직전 보호|**S03**|P1|`e95393a`|`modules/rsi/overlay-manager.ts`에서 사전 경로 검증, 적용 연산 추적 및 실패 시 역순 파일 원복|
+
+## 잔여 단계 현황
+
+- **단계 0 (격리)**: **완료 (3/3)** — `A01`, `A07`, `M10`
+- **단계 1 (효과 직전 보호)**: **진행 중 (6/13 완료)** — 잔여: `E02`, `B02`, `B06`, `B07`, `R02`, `A09`, `S01`
+- **단계 2 (결과와 API 계약)**: 대기 — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
+- **단계 3 (영속성과 복구)**: 대기 — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
+- **단계 4 (모델·비용·문맥)**: 대기 — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
+- **단계 5 (운영·구조)**: 대기 — `B04`, `B05`, `B08`, `A06`, `D01`
+
+## 검증 메모
+
+- 현재 샌드박스 셸 정책 제약으로 `node`/`pnpm` 테스트 러너 실행이 간헐 차단되어 회귀 테스트 스위트 전체 실행(`pnpm test`, `pnpm test:apps`, `pnpm typecheck`)은 로컬 터미널에서 한 번에 확인하는 것을 권장한다.
