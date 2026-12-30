@@ -110,16 +110,31 @@ export async function executeAssistantTask(
   let worktreeInfo: { path: string; branch?: string } | null = null;
   const prevWorkspaceRoot = session.context.workspaceRoot;
   let basePrompt = task.prompt;
-  if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
+  const requireWorktreeIsolation = Boolean(task.metadata?.worktree || task.metadata?.isolateWorktree);
+  if (requireWorktreeIsolation) {
+    let isolationFailureReason = '';
     try {
       const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
       worktreeInfo = await worktreeManager.createSubagentWorktree(pathGuard.getWorkspaceRoot(), task.id);
       if (worktreeInfo) {
         session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
         basePrompt += worktreeManager.buildWorktreeContextNote(worktreeInfo as any);
+      } else {
+        isolationFailureReason = 'Isolated worktree creation returned null (workspace may not be a valid Git repository).';
       }
     } catch (wtErr: any) {
-      logger.warn(`[Assistant] Worktree creation skipped: ${wtErr.message}`);
+      isolationFailureReason = `Isolated worktree creation failed: ${wtErr?.message || String(wtErr)}`;
+    }
+
+    if (!worktreeInfo) {
+      const nowIso = new Date().toISOString();
+      task.status = 'failed';
+      task.error = `Isolation Error (E06): ${isolationFailureReason} Aborting task to protect the primary workspace.`;
+      task.finishedAt = nowIso;
+      task.updatedAt = nowIso;
+      deps.store.saveTask(task);
+      logger.error(`❌ [Assistant Worker] Task [${task.id}] aborted because requested worktree isolation failed: ${isolationFailureReason}`);
+      return { error: task.error };
     }
   }
 
