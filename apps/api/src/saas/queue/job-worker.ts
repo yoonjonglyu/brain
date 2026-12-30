@@ -143,9 +143,16 @@ export class JobWorkerPool {
         this.queue.updateJob(job);
       };
 
-      const pendingResume = this.pendingResumes.get(job.id);
-      if (pendingResume) {
+      const inMemoryResume = this.pendingResumes.get(job.id);
+      if (inMemoryResume) {
         this.pendingResumes.delete(job.id);
+      }
+      const persistedResume = job.metadata?.pendingResume as JobResumeOptions | undefined;
+      const pendingResume: JobResumeOptions | undefined = inMemoryResume || persistedResume;
+      if (persistedResume && job.metadata) {
+        delete job.metadata.pendingResume;
+        job.metadata.lastConsumedResumeInterruptId = persistedResume.interruptId;
+        this.queue.updateJob(job);
       }
 
       const result = await this.executor.execute(job, {
@@ -270,15 +277,23 @@ export class JobWorkerPool {
 
     try {
       const effectiveInterruptId = job.interrupt?.interruptId || interruptId;
-      this.pendingResumes.set(jobId, {
+      const resumePayload: JobResumeOptions = {
         interruptId: effectiveInterruptId,
         approved: true,
         feedback,
         scope,
-      });
+      };
+      this.pendingResumes.set(jobId, resumePayload);
 
       job.status = 'queued';
       job.interrupt = null;
+      job.metadata = {
+        ...(job.metadata || {}),
+        pendingResume: {
+          ...resumePayload,
+          approvedAt: new Date().toISOString(),
+        },
+      };
       this.queue.updateJob(job);
       this.queue.emitEvent(job.id, 'job:resumed', { jobId, interruptId: effectiveInterruptId, approved: true });
       this.triggerProcessing();
@@ -297,6 +312,9 @@ export class JobWorkerPool {
 
     try {
       this.pendingResumes.delete(jobId);
+      if (job.metadata?.pendingResume) {
+        delete job.metadata.pendingResume;
+      }
       const effectiveInterruptId = job.interrupt?.interruptId || interruptId;
       try {
         await this.executor.execute(job, {
