@@ -70,16 +70,21 @@ export class JobWorkerPool {
     }
   }
 
+  private workerId: string = `worker_${process.pid}_${Math.random().toString(36).slice(2, 10)}`;
+
   public triggerProcessing(): void {
     if (this.isProcessing || this.isStopped) return;
     this.isProcessing = true;
 
     try {
       while (this.runningJobs.size < this.maxConcurrent) {
-        const queuedJobs = this.queue.listJobs({ status: 'queued', limit: 1 });
-        if (!queuedJobs || queuedJobs.length === 0) break;
+        const nextJob =
+          typeof (this.queue as any).claimNextQueuedJob === 'function'
+            ? (this.queue as any).claimNextQueuedJob(this.workerId)
+            : this.queue.listJobs({ status: 'queued', limit: 1 })?.[0] || null;
+        if (!nextJob) break;
+        if (this.runningJobs.has(nextJob.id)) break;
 
-        const nextJob = queuedJobs[0];
         this.runningJobs.add(nextJob.id);
         this.executeJob(nextJob).finally(() => {
           this.runningJobs.delete(nextJob.id);
@@ -101,15 +106,17 @@ export class JobWorkerPool {
       return;
     }
 
-    const now = new Date().toISOString();
-    job.status = 'running';
-    job.startedAt = now;
-    job.progress = {
-      iteration: 0,
-      phase: 'starting',
-      lastUpdate: now,
-    };
-    this.queue.updateJob(job);
+    const now = job.startedAt || new Date().toISOString();
+    if (job.status !== 'running') {
+      job.status = 'running';
+      job.startedAt = now;
+      job.progress = {
+        iteration: 0,
+        phase: 'starting',
+        lastUpdate: now,
+      };
+      this.queue.updateJob(job);
+    }
     this.queue.emitEvent(job.id, 'job:started', { jobId: job.id, startedAt: now });
 
     try {

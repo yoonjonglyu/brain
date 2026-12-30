@@ -127,6 +127,55 @@ export class JobStore {
     return res.changes > 0;
   }
 
+  /**
+   * Atomically claims the oldest queued job in an IMMEDIATE SQLite transaction (R06).
+   * Guarantees at most one worker pool/process can claim a given queued job.
+   */
+  public claimNextQueuedJob(workerId: string): AgentJob | null {
+    const db = this.db;
+    const tx = db.transaction((): AgentJob | null => {
+      const candidate = db
+        .prepare(`SELECT * FROM agent_jobs WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1`)
+        .get() as any;
+      if (!candidate) return null;
+
+      const now = new Date().toISOString();
+      let meta: Record<string, any> = {};
+      try {
+        meta = candidate.metadata ? JSON.parse(candidate.metadata) : {};
+      } catch {
+        meta = {};
+      }
+      meta.claimGeneration = (Number(meta.claimGeneration) || 0) + 1;
+      meta.claimedBy = workerId;
+      meta.claimedAt = now;
+
+      const progress = {
+        iteration: 0,
+        phase: 'starting',
+        lastUpdate: now,
+      };
+
+      const info = db
+        .prepare(
+          `UPDATE agent_jobs
+           SET status = 'running',
+               started_at = ?,
+               progress = ?,
+               metadata = ?
+           WHERE id = ? AND status = 'queued'`
+        )
+        .run(now, JSON.stringify(progress), JSON.stringify(meta), candidate.id);
+
+      if (info.changes !== 1) return null;
+
+      const claimedRow = db.prepare('SELECT * FROM agent_jobs WHERE id = ?').get(candidate.id) as any;
+      return claimedRow ? this._mapRowToJob(claimedRow) : null;
+    });
+
+    return tx.immediate();
+  }
+
   private _mapRowToJob(row: any): AgentJob {
     return {
       id: row.id,

@@ -77,6 +77,10 @@ export class JobQueue extends EventEmitter {
     return this.store.saveJob(job);
   }
 
+  public claimNextQueuedJob(workerId: string): AgentJob | null {
+    return this.store.claimNextQueuedJob(workerId);
+  }
+
   public cancelJob(id: string, reason: string = 'User cancelled'): AgentJob | null {
     const job = this.store.getJob(id);
     if (!job) return null;
