@@ -185,7 +185,7 @@ export class GoogleProvider implements ModelProvider {
         'GoogleProvider',
         this.capabilities,
         options,
-        async ({ signal }) => {
+        async ({ signal, markOutputEmitted }) => {
           const built = this.buildRequestPayload(prompt, options, signal);
           lastUsedSystemField = built.useSystemField;
           const stream = await this.ai.models.generateContentStream(built.request);
@@ -198,6 +198,7 @@ export class GoogleProvider implements ModelProvider {
             const delta = chunk?.text || '';
             if (delta) {
               fullText += delta;
+              markOutputEmitted();
               if (typeof onChunk === 'function') onChunk(delta);
             }
             if (chunk?.candidates?.[0]?.finishReason) {

@@ -171,7 +171,7 @@ export class AnthropicProvider implements ModelProvider {
     onChunk: ProviderStreamChunkCallback | null = null
   ): Promise<ProviderResponse> {
     const startTime = Date.now();
-    return executeWithRetry('AnthropicProvider', this.capabilities, options, async ({ signal }) => {
+    return executeWithRetry('AnthropicProvider', this.capabilities, options, async ({ signal, markOutputEmitted }) => {
       const res = await fetch(`${this.baseURL}/v1/messages`, {
         method: 'POST',
         headers: this.buildHeaders(),
@@ -225,6 +225,7 @@ export class AnthropicProvider implements ModelProvider {
               const deltaText = evt.delta.text || '';
               if (deltaText) {
                 fullText += deltaText;
+                markOutputEmitted();
                 if (typeof onChunk === 'function') onChunk(deltaText);
               }
             } else if (evt.type === 'message_delta') {

@@ -162,10 +162,16 @@ export async function executeWithRetry<T>(
   label: string,
   capabilities: ModelCapabilities,
   options: ProviderOptions,
-  executor: (ctx: { attempt: number; signal: AbortSignal; isExternalAbort: () => boolean }) => Promise<T>,
+  executor: (ctx: {
+    attempt: number;
+    signal: AbortSignal;
+    isExternalAbort: () => boolean;
+    markOutputEmitted: () => void;
+  }) => Promise<T>,
   onError?: (err: any, attempt: number, maxRetries: number) => 'retry' | void
 ): Promise<T> {
   let lastError: any = null;
+  let outputEmitted = false;
   const maxRetries = options.disableRetries ? 0 : Math.max(0, Number(capabilities.maxRetries ?? 1));
   const customTimeoutMs = Number(options.timeoutMs || options.config?.timeoutMs || capabilities.timeoutMs);
 
@@ -175,7 +181,14 @@ export async function executeWithRetry<T>(
     let onAbortReject: (() => void) | null = null;
     try {
       const execPromise = Promise.resolve().then(() =>
-        executor({ attempt, signal: timeoutCtx.signal, isExternalAbort })
+        executor({
+          attempt,
+          signal: timeoutCtx.signal,
+          isExternalAbort,
+          markOutputEmitted: () => {
+            outputEmitted = true;
+          },
+        })
       );
       const abortPromise = new Promise<never>((_resolve, reject) => {
         if (timeoutCtx.signal.aborted) {
@@ -198,6 +211,14 @@ export async function executeWithRetry<T>(
 
       if (isExternalAbort()) {
         logger.debug(`[${label}] Request aborted by caller signal: ${err?.message || err}`);
+        throw err;
+      }
+
+      // M01: Never retry internally after streaming output has already been emitted to the caller
+      if (outputEmitted) {
+        if (err && typeof err === 'object') {
+          err.partialOutputEmitted = true;
+        }
         throw err;
       }
 
@@ -380,7 +401,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     const { timeoutMs, ...sdkConfig } = customConfig;
     const supportsStreamUsage = !this.baseURL || /openai\.com|openrouter\.ai/i.test(this.baseURL);
 
-    return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
+    return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal, markOutputEmitted }) => {
       const stream = (await this.ai.chat.completions.create(
         {
           model: this.modelName,
@@ -403,6 +424,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
         const delta = chunk?.choices?.[0]?.delta?.content || '';
         if (delta) {
           fullText += delta;
+          markOutputEmitted();
           if (typeof onChunk === 'function') onChunk(delta);
         }
         if (chunk?.choices?.[0]?.finish_reason) {
