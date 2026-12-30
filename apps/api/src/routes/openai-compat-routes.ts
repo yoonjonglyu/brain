@@ -291,8 +291,13 @@ export async function handleOpenAiCompatRoutes(
           clientAbort.abort(new Error('Client disconnected'));
         }
       };
-      req.on('close', onClientClose);
+      // IncomingMessage 'close' also fires after a normally consumed body;
+      // only an aborted request or prematurely closed response cancels inference.
+      req.on('aborted', onClientClose);
       res.on('close', onClientClose);
+      if (req.aborted || res.destroyed) onClientClose();
+      try {
+      if (clientAbort.signal.aborted) return true;
 
       const callMeta: { modelId?: string; usage?: { prompt: number; completion: number; total: number } } = {};
       const callOpts = {
@@ -336,12 +341,14 @@ export async function handleOpenAiCompatRoutes(
           });
           const usedModel = callMeta.modelId || streamRes?.modelId || modelOverride || modelManager.getActiveModelId();
           sendChunk({}, 'stop', usedModel);
-          res.write('data: [DONE]\n\n');
+          if (!res.destroyed && !res.writableEnded) res.write('data: [DONE]\n\n');
         } catch (err: any) {
-          res.write(`data: ${JSON.stringify({ error: { message: err?.message || 'Stream failed' } })}\n\n`);
-          res.write('data: [DONE]\n\n');
+          if (!res.destroyed && !res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ error: { message: err?.message || 'Stream failed' } })}\n\n`);
+            res.write('data: [DONE]\n\n');
+          }
         } finally {
-          if (!res.writableEnded) res.end();
+          if (!res.destroyed && !res.writableEnded) res.end();
         }
         return true;
       }
@@ -402,6 +409,7 @@ export async function handleOpenAiCompatRoutes(
       }
 
       const text = await modelManager.generate(effectivePrompt, callOpts);
+      if (clientAbort.signal.aborted || res.destroyed) return true;
       const usedModel = callMeta.modelId || modelOverride || modelManager.getActiveModelId();
       const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
 
@@ -457,6 +465,13 @@ export async function handleOpenAiCompatRoutes(
         },
       });
       return true;
+      } catch (err) {
+        if (clientAbort.signal.aborted || res.destroyed) return true;
+        throw err;
+      } finally {
+        req.off('aborted', onClientClose);
+        res.off('close', onClientClose);
+      }
     }
 
     // 2. Full Agent Harness mode (tenant-namespaced session isolation)

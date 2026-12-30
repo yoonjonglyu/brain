@@ -46,6 +46,12 @@ async function runProjectOrchestratorTests() {
   const progress = projectOrchestrator.getProjectProgress(goal);
   assert.ok(progress, 'Progress object must exist');
   assert.strictEqual(progress.total, 5, 'Total tasks should be 5');
+  assert.strictEqual(progress.projectGoal, goal);
+  const byId = projectOrchestrator.getProjectProgress(plan.projectId);
+  assert.ok(byId);
+  assert.strictEqual(byId.projectGoal, goal);
+  assert.deepStrictEqual(byId.tasks, progress.tasks);
+  assert.strictEqual(projectOrchestrator.getProjectProgress('not-a-project'), null);
   assert.strictEqual(typeof progress.progressPct, 'number', 'Progress pct should be a number');
   console.log(`    ✅ Progress tracking active: ${progress.completed}/${progress.total} (${progress.progressPct}%)`);
 

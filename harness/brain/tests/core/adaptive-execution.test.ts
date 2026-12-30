@@ -5,7 +5,7 @@ import engine from '../../src/core/engine/engine.js';
 import harness, { HarnessGuardrailError } from '../../src/harness/index.js';
 import { serializeTurnInputToXml } from '../../src/protocol/builder.js';
 import modelManager from '../../src/models/index.js';
-import { AdaptiveExecutionPolicy, isComplexTaskEntry, withExplicitModelOverride } from '../../src/core/engine/adaptive-execution.js';
+import { AdaptiveExecutionPolicy, isComplexTaskEntry, withExplicitModelOverride, getScopedModelOverride, isExplicitModelOverride } from '../../src/core/engine/adaptive-execution.js';
 import type { Session } from '../../src/types/index.js';
 
 const WORKER = 'adaptive-fixture-worker';
@@ -178,6 +178,24 @@ async function main(){
     unavailable.observe({visual:true});
     const unavailableDecision=unavailable.select({...decisionArgs,excluded:new Set([VERIFIER])});
     assert.ok(unavailableDecision && unavailableDecision.modelId!==VERIFIER);
+    await Promise.all([
+      withExplicitModelOverride(true, async () => {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        assert.equal(getScopedModelOverride(), WORKER);
+        assert.equal(isExplicitModelOverride(), true);
+        await withExplicitModelOverride(false, async () => {
+          assert.equal(getScopedModelOverride(), null);
+          assert.equal(isExplicitModelOverride(), false);
+        });
+        assert.equal(getScopedModelOverride(), WORKER);
+      }, WORKER),
+      withExplicitModelOverride(true, async () => {
+        assert.equal(getScopedModelOverride(), VERIFIER);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        assert.equal(getScopedModelOverride(), VERIFIER);
+      }, VERIFIER)
+    ]);
+    assert.equal(getScopedModelOverride(), null);
     console.log('Adaptive BASIC policy integration passed: normal, planner, visual, no-progress, uncertainty, explicit pin, no repeat, bounded routing');
   }finally{
     harness.execute=originalExecute;engine._executeTool=originalTool;

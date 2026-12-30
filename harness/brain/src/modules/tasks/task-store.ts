@@ -425,14 +425,15 @@ export class TaskStore {
   /**
    * Atomically claims 1 highest-priority executable task inside a SQLite transaction to prevent duplicate execution across multi-process workers.
    */
-  public claimNextDueTask(nowIso: string, workerPid: number): AssistantTask | null {
+  public claimNextDueTask(nowIso: string, workerPid: number, manualTaskId: string | null = null): AssistantTask | null {
     if (!this.db) return null;
     const db = this.db;
     const claimTx = db.transaction((): AssistantTask | null => {
       const candidates = db.prepare(`
         SELECT * FROM tasks
         WHERE status = 'pending'
-          AND scheduled_at <= ?
+          AND (scheduled_at <= ? OR id = ?)
+          AND (? IS NULL OR id = ?)
           AND COALESCE(json_extract(metadata, '$.interrupted'), 0) = 0
         ORDER BY
           CASE priority
@@ -444,7 +445,7 @@ export class TaskStore {
           END DESC,
           scheduled_at ASC
         LIMIT 50
-      `).all(nowIso) as any[];
+      `).all(nowIso, manualTaskId, manualTaskId, manualTaskId) as any[];
 
       if (!candidates || candidates.length === 0) return null;
 

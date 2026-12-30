@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import test, { after } from 'node:test';
 import {
   agentIdentityStore,
@@ -49,18 +50,21 @@ function makeMockRes() {
   let status = 200;
   let body = '';
   const headers: Record<string, string> = {};
-  const res: any = {
+  const res: any = Object.assign(new EventEmitter(), {
+    writableEnded: false,
+    destroyed: false,
     setHeader(k: string, v: string) { headers[k.toLowerCase()] = String(v); },
     writeHead(code: number, hdrs: Record<string, string> = {}) {
       status = code;
       for (const [k, v] of Object.entries(hdrs)) headers[k.toLowerCase()] = String(v);
     },
-    end(chunk?: string | Buffer) { if (chunk) body += chunk.toString(); },
+    end(chunk?: string | Buffer) { if (chunk) body += chunk.toString(); this.writableEnded = true; this.emit('finish'); },
+    write(chunk: string|Buffer) { body += chunk.toString(); return true; },
     getStatus: () => status,
     getHeaders: () => headers,
     getBody: () => body,
     getJson: () => JSON.parse(body || '{}'),
-  };
+  });
   return res;
 }
 
@@ -154,6 +158,7 @@ test('OpenAI compat /v1/openapi.json, /v1/chat/completions (bid_ auth, vision) &
   agentIdentityStore.revokeIdentity(revoked.identity.identityId, 'test-revoke');
 
   let receivedImages: any[] = [];
+  let receivedSignal: AbortSignal | undefined;
   const origDefault = modelManager.defaultModelId;
   const origActive = modelManager.activeModelId;
   modelManager.registerModel(
@@ -161,6 +166,7 @@ test('OpenAI compat /v1/openapi.json, /v1/chat/completions (bid_ auth, vision) &
     {
       generate: async (_prompt: string, opts: any) => {
         receivedImages = opts?.images || [];
+        receivedSignal = opts?.signal;
         return { text: 'Vision OK', metrics: { tokens: { prompt: 5, completion: 3, total: 8 } } };
       },
     },
@@ -195,6 +201,34 @@ test('OpenAI compat /v1/openapi.json, /v1/chat/completions (bid_ auth, vision) &
     );
     assert.equal(visionRes.getStatus(), 200);
     assert.equal(receivedImages.length, 1);
+    assert.ok(receivedSignal && !receivedSignal.aborted, 'Normal body completion must not cancel model inference');
+    assert.equal(visionRes.listenerCount('close'), 0, 'Response abort listener must be removed');
+
+    const originalGenerate = modelManager.generate;
+    let entered!: () => void;
+    const generationStarted = new Promise<void>(resolve => { entered = resolve; });
+    let disconnectedSignal: AbortSignal | undefined;
+    try {
+      modelManager.generate = (async (_prompt: string, opts: any) => {
+        disconnectedSignal = opts.signal;
+        entered();
+        return await new Promise((_resolve, reject) => {
+          if (opts.signal.aborted) reject(opts.signal.reason);
+          else opts.signal.addEventListener('abort', () => reject(opts.signal.reason), { once: true });
+        });
+      }) as any;
+      const disconnectedRes = makeMockRes();
+      const disconnectedReq = makeMockReq('POST', '/v1/chat/completions', { model: 'mock-biz-vision', brain_mode: 'direct', brain_cache: false, messages: [{ role: 'user', content: 'disconnect-fixture' }] }, authHeaders);
+      const pending = handleOpenAiCompatRoutes(disconnectedReq, disconnectedRes, '/v1/chat/completions', 'POST', { query: {} } as any);
+      await generationStarted;
+      disconnectedRes.destroyed = true;
+      disconnectedRes.emit('close');
+      await pending;
+      assert.ok(disconnectedSignal?.aborted, 'Premature response close must abort inference');
+      assert.equal(disconnectedRes.getBody(), '');
+      assert.equal(disconnectedRes.listenerCount('close'), 0);
+      assert.equal(disconnectedReq.listenerCount('aborted'), 0);
+    } finally { modelManager.generate = originalGenerate; }
 
     const agentRes = makeMockRes();
     await handleOpenAiCompatRoutes(

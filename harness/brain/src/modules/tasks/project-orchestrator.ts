@@ -302,6 +302,9 @@ export class ProjectOrchestrator {
     const failed = projectTasks.filter((t) => t.status === 'failed').length;
 
     const progressPct = Math.round((completed / projectTasks.length) * 100);
+    // An ID lookup must return the stored human-readable goal, not the ID.
+    const storedGoal = projectTasks.find((t) => typeof t.metadata?.projectGoal === 'string' && t.metadata.projectGoal.trim())?.metadata?.projectGoal;
+    const projectGoal = typeof storedGoal === 'string' ? storedGoal : projectIdOrGoal;
 
     return {
       projectGoal,

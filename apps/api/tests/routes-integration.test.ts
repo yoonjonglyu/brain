@@ -10,6 +10,7 @@ import http from 'node:http';
 import path from 'node:path';
 import url from 'node:url';
 import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import {
   BrainApiServer,
 } from '../src/index.js';
@@ -50,7 +51,9 @@ function makeMockRes() {
   let status = 200;
   let body = '';
   const headers: Record<string, string> = {};
-  const res: any = {
+  const res: any = Object.assign(new EventEmitter(), {
+    writableEnded: false,
+    destroyed: false,
     setHeader(k: string, v: string) {
       headers[k.toLowerCase()] = String(v);
     },
@@ -60,12 +63,14 @@ function makeMockRes() {
     },
     end(chunk?: string | Buffer) {
       if (chunk) body += chunk.toString();
+      this.writableEnded = true; this.emit('finish');
     },
+    write(chunk: string|Buffer) { body += chunk.toString(); return true; },
     getStatus: () => status,
     getHeaders: () => headers,
     getBody: () => body,
     getJson: () => JSON.parse(body || '{}'),
-  };
+  });
   return res;
 }
 

@@ -61,7 +61,7 @@ export class HarnessGateway {
     scope?: 'once' | 'session' | 'always',
     actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
   ) => Promise<any>;
-  private _stopHandler?: () => Promise<void> | void;
+  private _stopHandler?: () => Promise<void | { ok: boolean; errors: string[] }> | void | { ok: boolean; errors: string[] };
 
   constructor(options: HarnessGatewayOptions = {}) {
     this._telegramOptions = {
@@ -370,7 +370,7 @@ export class HarnessGateway {
             let exitCode = 0;
             try {
               if (this._stopHandler) {
-                const stopRes: any = await this._stopHandler();
+                const stopRes = await this._stopHandler();
                 if (stopRes && stopRes.ok === false) {
                   exitCode = 1;
                 }
@@ -556,7 +556,7 @@ export class HarnessGateway {
     this._hitlHandler = handler;
   }
 
-  setStopHandler(handler: () => Promise<void> | void): void {
+  setStopHandler(handler: () => Promise<void | { ok: boolean; errors: string[] }> | void | { ok: boolean; errors: string[] }): void {
     this._stopHandler = handler;
   }
 

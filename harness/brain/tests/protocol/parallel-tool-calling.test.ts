@@ -2,7 +2,8 @@ import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import { parseAgentXml } from '../../src/protocol/parser.js';
 import { validate } from '../../src/protocol/validator.js';
-import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
+import { buildToolFeedbackXml, serializeTurnInputToXml } from '../../src/protocol/builder.js';
+import config from '../../src/infra/config/index.js';
 import { inspectDirectoryOverview } from '../../src/agent-tools/file/index.js';
 import responseDispatcher from '../../src/core/engine/response-dispatcher.js';
 import proprioceptionMonitor from '../../src/infra/telemetry/index.js';
@@ -116,6 +117,21 @@ async function runTests() {
     proprioceptionMonitor.sample = origSample;
   }
   assert.strictEqual(peakReads, 2, 'Independent read-only calls must retain parallelism');
+
+  // A batch above the configured limit must execute zero calls and serialize
+  // as real harness feedback, not an unknown turn-object rendered as [object Object].
+  const oldGet=config.get.bind(config);
+  config.get=(key:string, fallback?:any)=>key==='harness.maxParallelTools'?1:oldGet(key,fallback);
+  try {
+    let executed=0;
+    const rejection=await responseDispatcher.handleToolCall({tool_calls:[
+      {skill:'file',skillName:'readFileAsync',args:{filePath:'a.txt'}},
+      {skill:'file',skillName:'readFileAsync',args:{filePath:'b.txt'}}
+    ]},'',fixtureContext() as any,async()=>{executed++;throw Error('must never run');},()=>false,s=>s);
+    assert.equal(executed,0); assert.equal(rejection.action,'continue');assert.equal(rejection.fatigueSignals?.failed,true);
+    const serialized=serializeTurnInputToXml(rejection.nextInput);
+    assert.ok(serialized.isHarnessPayload&&serialized.xml.includes('exceeding the maximum allowed batch size'));
+  } finally {config.get=oldGet;}
 
   // Test 3: inspectDirectoryOverview tool execution
   console.log('▶ Test 3: inspectDirectoryOverview execution');

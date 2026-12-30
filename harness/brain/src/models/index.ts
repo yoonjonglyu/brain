@@ -1,6 +1,6 @@
 import config from '../infra/config/index.js';
 import PATHS from '../infra/paths.js';
-import { getScopedModelOverride } from '../core/engine/adaptive-execution.js';
+import { getScopedModelOverride } from '../infra/model-context.js';
 import { DEFAULT_MODEL_PRESETS, MODEL_ID_ALIAS_MAP } from './presets.js';
 import {
   detectSpecializedTask as classifySpecializedTask,

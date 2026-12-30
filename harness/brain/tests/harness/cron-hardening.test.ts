@@ -169,10 +169,30 @@ async function run() {
         throw new Error('Synthetic runner outage');
       },
     };
-    await engine.executeTask(failingCron);
+    const failedRun = await engine.executeTask(failingCron);
     config.get = origCfgGet;
+    assert.strictEqual(failedRun?.error, 'Synthetic runner outage');
+    const failedRow = engine.store.getTask(failingCron.id)!;
+    assert.strictEqual(failedRow.status, 'pending', 'Recurring task must retain next schedule after failure');
+    assert.strictEqual(failedRow.failureStreak, 1);
+    assert.strictEqual(failedRow.metadata?.deliveryStatus, 'delivered', 'Delivery status is separate from scheduling state');
     assert(sentUrls.some((u) => u.includes('chat.postMessage')), 'Exception path must dispatch failure alert to deliver target');
 
+    // A running executor must not write through the public task proxy after
+    // a concurrent cancellation or deletion; neither may dispatch a result.
+    for (const operation of ['cancel', 'delete'] as const) {
+      const victim = engine.scheduleCron({ name: 'fence-' + operation, schedule: '0 8 * * *', prompt: 'Fence test', deliver: 'slack:C_FAIL' });
+      sentUrls.length = 0;
+      engine.runner = { run: async () => {
+        if (operation === 'cancel') engine.cancelTask(victim.id, 'fixture cancellation');
+        else engine.deleteTask(victim.id);
+        throw new Error('late completion');
+      }};
+      const terminal = await engine.executeTask(victim);
+      assert.ok(terminal?.cancelled, 'Late execution must not overwrite terminal state');
+      assert.equal(engine.store.getTask(victim.id)?.status, operation === 'cancel' ? 'cancelled' : undefined);
+      assert.equal(sentUrls.length, 0, 'No late delivery from cancelled/deleted execution');
+    }
     engine.close();
     console.log('  ✅ 5. Table-driven Slack/Discord delivery & exception alert dispatch verified');
 

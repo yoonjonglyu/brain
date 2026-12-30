@@ -20,7 +20,15 @@ async function runKernelTests() {
   reg.register({ name: 'add', value: 2 }, true);
   assert.strictEqual(reg.get('add')?.value, 2);
 
-  assert.strictEqual(reg.unregister('plus'), true);
+  // Overwriting a registration removes its stale aliases. Do not allow a
+  // stale alias to resolve or unregister the new owner.
+  assert.strictEqual(reg.has('plus'), false);
+  assert.strictEqual(reg.has('+'), false);
+  assert.strictEqual(reg.unregister('plus'), false);
+  assert.strictEqual(reg.has('add'), true);
+  reg.register({ name: 'add', aliases: ['sum'], value: 3 }, true);
+  assert.strictEqual(reg.get('sum')?.value, 3);
+  assert.strictEqual(reg.unregister('sum'), true);
   assert.strictEqual(reg.has('add'), false);
   console.log('   ✅ Registry passed all checks.');
 

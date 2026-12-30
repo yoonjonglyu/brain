@@ -82,11 +82,13 @@ export class ResponseDispatcher {
       const rejectMsg = `Batch contains ${rawToolCalls.length} tool calls, exceeding the maximum allowed batch size of ${configuredParallel}. Do not drop calls silently; re-plan and emit at most ${configuredParallel} tool calls per turn.`;
       logger.warn(`[ResponseDispatcher] Rejecting oversized tool batch (${rawToolCalls.length} > ${configuredParallel}).`);
       return {
-        continueLoop: true,
+        action: 'continue',
+        fatigueSignals: { failed: true, mutatingSuccess: false, duplicateWarning: false, errorCategory: 'batch_limit' },
         nextInput: {
-          kind: 'tool_observation',
-          observation: rejectMsg,
-          isError: true,
+          kind: 'system_feedback',
+          subtype: 'harness_interception',
+          breachReason: rejectMsg,
+          brokenOutput: '',
         },
       };
     }

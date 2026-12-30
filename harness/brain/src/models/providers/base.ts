@@ -268,7 +268,7 @@ export async function executeWithRetry<T>(
         logger.warn(
           `[${label}] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries + 1}. Backing off ${backoffMs}ms...`
         );
-        await sleepAbortable(backoffMs, options.signal);
+        await sleepAbortable(backoffMs, options.signal ?? undefined);
         continue;
       }
 

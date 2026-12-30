@@ -225,7 +225,7 @@ async function run() {
   }
 
   // 6. A07 Auth scope guard in public/app.js (same-origin /v1/* only)
-  const appJsSrc = fs.readFileSync(path.join(PUBLIC_DIR, 'app.js'), 'utf8');
+  const appJsSrc = fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'app.js'), 'utf8');
   assert.ok(appJsSrc.includes('function isSameOriginApiUrl('), 'app.js must define isSameOriginApiUrl');
   assert.ok(!appJsSrc.includes("url.includes('/v1/')"), 'app.js must not use loose substring url.includes("/v1/") for auth');
   const fnMatch = appJsSrc.match(/function isSameOriginApiUrl\(rawUrl\)[\s\S]*?\n\}/);

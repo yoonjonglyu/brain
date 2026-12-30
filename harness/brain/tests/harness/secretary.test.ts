@@ -115,6 +115,15 @@ async function runSecretaryTests() {
   assert.strictEqual(claimed2.id, tNorm.id, 'Normal task must be claimed second');
   assert.strictEqual(sec2.store.claimNextDueTask(nowIso, 33333), null, 'Third atomic claim must return null');
 
+  // A manual run can claim a particular future task, never another due task.
+  const future = sec2.enqueueTask({ title: 'Manual future', prompt: 'fixture', scheduledAt: new Date(Date.now() + 60000) });
+  assert.equal(sec2.store.claimNextDueTask(nowIso, process.pid), null);
+  const manual = sec2.store.claimNextDueTask(nowIso, process.pid, future.id);
+  assert.equal(manual?.id, future.id);
+  assert.equal(manual?.metadata?.claimGeneration, 1);
+  assert.equal(sec2.store.claimNextDueTask(nowIso, process.pid, future.id), null, 'Manual claim cannot run twice');
+  sec2.deleteTask(future.id);
+  assert.equal(sec2.store.claimNextDueTask(nowIso, process.pid, future.id), null, 'Deleted manual task cannot be resurrected');
   // Verify constructor of another AssistantEngine does NOT kill running tasks
   const sec3 = new AssistantEngine({ dataDir: testDir2, pollIntervalMs: 5000 });
   assert.strictEqual(sec3.store.getTask(tCrit.id)?.status, 'running', 'Constructor must not touch running tasks');

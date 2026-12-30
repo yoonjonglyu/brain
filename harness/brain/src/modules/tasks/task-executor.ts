@@ -44,16 +44,18 @@ export async function executeAssistantTask(
   task: AssistantTask,
   alreadyClaimed: boolean = false
 ): Promise<EngineResult | { cancelled?: boolean; error?: string } | undefined> {
-  if (!task || (!alreadyClaimed && task.status !== 'pending')) return;
+  if (!task) return;
+  // Public AssistantTask objects are auto-saving proxies. Never mutate them
+  // during execution: writing status=pending/failed before the fenced save
+  // would invalidate our own claim, or resurrect a concurrently deleted task.
+  const claimed = alreadyClaimed
+    ? deps.store.getTask(task.id)
+    : deps.store.claimNextDueTask(new Date().toISOString(), process.pid, task.id);
+  if (!claimed || claimed.status !== 'running') return;
+  if (alreadyClaimed && (claimed.metadata?.claimGeneration !== task.metadata?.claimGeneration ||
+      claimed.metadata?.ownerId !== task.metadata?.ownerId)) return;
+  task = claimed; // fresh detached DB row, never an auto-saving proxy
   deps.setActiveTaskExecution(task.id);
-
-  if (!alreadyClaimed) {
-    task.status = 'running';
-    task.startedAt = new Date().toISOString();
-    task.updatedAt = task.startedAt;
-    task.metadata = { ...(task.metadata || {}), workerPid: process.pid, heartbeatAt: task.startedAt };
-    deps.store.saveTask(task);
-  }
 
   logger.info(`⚡ [Assistant Worker] Executing task [${task.id}]: "${task.title}"`);
 
@@ -132,7 +134,9 @@ export async function executeAssistantTask(
       task.error = `Isolation Error (E06): ${isolationFailureReason} Aborting task to protect the primary workspace.`;
       task.finishedAt = nowIso;
       task.updatedAt = nowIso;
-      deps.store.saveTask(task);
+      const generation = task.metadata?.claimGeneration;
+      if (deps.store.saveTaskIfRunning(task, generation)) deps.wrapTask(task);
+      deps.setActiveTaskExecution(null);
       logger.error(`❌ [Assistant Worker] Task [${task.id}] aborted because requested worktree isolation failed: ${isolationFailureReason}`);
       return { error: task.error };
     }
@@ -434,6 +438,7 @@ export async function executeAssistantTask(
       logger.info(`🛑 [Assistant Worker] Task [${task.id}] state changed concurrently during error handling; skipped overwrite.`);
       return { cancelled: true, error: err.message };
     }
+    deps.wrapTask(task);
     if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
       const errNotice =
         task.status === 'paused'
