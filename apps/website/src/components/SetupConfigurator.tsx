@@ -26,6 +26,7 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
   const [includeCockpit, setIncludeCockpit] = useState(true);
   const [includeGateway, setIncludeGateway] = useState(false);
   const [includeVoice, setIncludeVoice] = useState(true);
+  const [includeLiveControl, setIncludeLiveControl] = useState(false);
   const [includeYongyeon, setIncludeYongyeon] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -40,6 +41,7 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
     ];
     if (includeGateway) cmds.push(`${bin} gateway setup`, `${bin} gateway ${osChoice === 'windows' ? 'startup' : 'start'}`);
     if (includeCockpit) cmds.push(`${bin} serve 3199`);
+    if (includeLiveControl) cmds.push(`${bin} live`);
     if (includeYongyeon) cmds.push(`${bin} yongyeon`);
 
     const envLines: string[] = [];
@@ -64,7 +66,7 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
     ].filter(Boolean).join('\n');
 
     return { cmds: cmds.join('\n'), env: envLines.join('\n'), fullText };
-  }, [osChoice, provider, includeCockpit, includeGateway, includeVoice, includeYongyeon]);
+  }, [osChoice, provider, includeCockpit, includeGateway, includeVoice, includeLiveControl, includeYongyeon]);
 
   const handleCopy = async () => {
     try {
@@ -163,7 +165,12 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
                   onChange={(next: unknown) => setIncludeVoice(typeof next === 'boolean' ? next : !includeVoice)}
                 />
                 <Checkbox
-                  label={locale === 'ko' ? '용연(龍淵) 3D 성소 · 실시간 협업 허브 · 14도구 MCP · 모드' : 'Yongyeon 3D Sanctuary · Collab Hub · 14-tool MCP · Mods'}
+                  label={locale === 'ko' ? '독립 Live Control (brain live · Gemini Live 스트리밍 :3200)' : 'Standalone Live Control (brain live · Gemini Live streaming :3200)'}
+                  checked={includeLiveControl}
+                  onChange={(next: unknown) => setIncludeLiveControl(typeof next === 'boolean' ? next : !includeLiveControl)}
+                />
+                <Checkbox
+                  label={locale === 'ko' ? '용연 v0.2.0 (4-Shell Play/Work · 14도구 MCP · 모드)' : 'Yongyeon v0.2.0 (4-Shell Play/Work · 14-tool MCP · Mods)'}
                   checked={includeYongyeon}
                   onChange={(next: unknown) => setIncludeYongyeon(typeof next === 'boolean' ? next : !includeYongyeon)}
                 />

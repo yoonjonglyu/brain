@@ -280,22 +280,22 @@ export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
 
           <div className="site-yongyeon-body">
             <div className="site-yongyeon-meta">
-              <Tag variant="earth">brain yongyeon</Tag>
-              <Tag variant="water">127.0.0.1:3299</Tag>
-              <Tag variant="wood">Collab Hub · 14-tool MCP · Multi-Zone Mods</Tag>
+              <Tag variant="earth">Yongyeon v0.2.0</Tag>
+              <Tag variant="water">4-Shell Play/Work</Tag>
+              <Tag variant="wood">5 CC BY VRMs · 14-tool MCP</Tag>
             </div>
 
             <div className="site-yongyeon-copy">
               <div>
                 <h3>
                   {locale === 'ko'
-                    ? '용연(龍淵) — 3D 수묵 신사 · 실시간 협업 허브 · 선언형 모드'
-                    : 'Yongyeon (龍淵) — 3D Ink-Wash Shrine, Collab Hub & Declarative Mods'}
+                    ? '용연(龍淵) v0.2.0 — Play/Work 분리 · 4-Shell UI · 협업 허브'
+                    : 'Yongyeon v0.2.0 — Play/Work Separation, 4-Shell UI & Collab Hub'}
                 </h3>
                 <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
                   {locale === 'ko'
-                    ? '6구역 3D 수묵 신사와 2D 오피스 위에 Aria VRM, 8종 AI 아키타입 치비, 실시간 협업 허브(회의실·작업 DAG·SHA-256 산출물 BlackBoard), 14도구 MCP, 다구역 선언형 모드(moon-garden v0.2.0 · jade-academy v1.1.0 · ai-companions)를 제공합니다. (129 JS 모듈 · 0 사이클 · 105/105 테스트)'
-                    : 'A 6-zone 3D ink-wash shrine & 2D office with Aria VRM, 8 AI-archetype chibis, real-time Collab Hub (Rooms, Task DAG, SHA-256 Artifact BlackBoard), 14-tool MCP, and declarative multi-zone mods (moon-garden v0.2.0, jade-academy v1.1.0, ai-companions). (129 JS modules, 0 cycles, 105/105 tests)'}
+                    ? 'Play(3D 수묵 신사·SQLite 성장 경제·6구역 기믹·포토 갤러리·.yymod v1.1 game.define)와 Work(2D 오피스·통합 WorkItem 보드·능력 매트릭스·감사 필터·/mobile 양방향 핸드오버·DB 화이트보드/집중 리포트)를 교차 import 0건으로 분리하고 단방향 Work → Play 투영 브리지와 9종 AI 아키타입 · 5종 CC BY 4.0 VRM 컴패니언을 제공합니다. (151 JS 모듈 · 0 사이클 · 124/124 테스트)'
+                    : 'Separates Play (3D ink-wash shrine, SQLite economy, 6-zone gimmicks, photo gallery, .yymod v1.1 game.define) and Work (2D office, unified WorkItem board, Capability Matrix, Audit filters, /mobile bidirectional handover sync, DB Whiteboard & Focus Report) with zero cross-imports, a one-way Work → Play projector, 9 AI archetypes, and 5 CC BY 4.0 VRM companions. (151 JS modules, 0 cycles, 124/124 tests)'}
                 </p>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--asharyu-spacing-moderate)' }}>

@@ -22,11 +22,11 @@ export const RUNTIME_NODES: RuntimeNode[] = [
     id: 'terminal',
     side: 'left',
     label: { ko: '터미널 REPL', en: 'Terminal REPL' },
-    meta: 'CLI · /receipt · /identity',
+    meta: 'CLI · /memory · /receipt · /identity',
     command: 'brain',
     summary: {
-      ko: '프로젝트 폴더 어디서나 파일·Git·셸 도구를 실행하고 /receipt 영수증, /identity 권한 위임, /doctor --verify-integrity 무결성 검증을 다루는 기본 작업 공간입니다.',
-      en: 'Interactive command-line workspace for files, Git diffs, shell tools, verifiable /receipt logs, scoped /identity delegation, and /doctor --verify-integrity checks.',
+      ko: '프로젝트 폴더 어디서나 파일·Git·셸 도구를 실행하고 동적 KV 인지 방법론 커널 v1(CompletionGate), 통합 /memory, /receipt 영수증, /identity 권한 위임, /doctor --verify-integrity 무결성 검증을 다루는 기본 작업 공간입니다.',
+      en: 'Interactive command-line workspace for files, Git diffs, shell tools, Cognitive Methodology Kernel v1 (CompletionGate + dynamic KV signals), unified /memory, verifiable /receipt logs, scoped /identity delegation, and /doctor --verify-integrity checks.',
     },
     boundary: {
       ko: '세션과 승인 기록은 로컬 BRAIN_HOME에 보관되며, 선택한 모델 프로바이더만 외부로 호출합니다.',
@@ -37,12 +37,12 @@ export const RUNTIME_NODES: RuntimeNode[] = [
   {
     id: 'cockpit',
     side: 'left',
-    label: { ko: '웹 콕핏', en: 'Web Cockpit' },
-    meta: '127.0.0.1:3199 · SSE',
+    label: { ko: '웹 콕핏 & 통합 API', en: 'Web Cockpit & Unified API' },
+    meta: 'apps/api :3199 · apps/cockpit :3198',
     command: 'brain serve 3199',
     summary: {
-      ko: 'Mission Control(호스트 CPU·RAM·Disk·GPU·프로세스 모니터링, 실시간 토큰 미터, /v1/dashboard/receipts 실행 영수증), RSI 콘솔, Dolls 상태, Memory Hub, Profile Studio, 원격 데스크톱 스트립을 한 화면에서 다루는 대시보드입니다.',
-      en: 'Browser dashboard for Mission Control (live CPU/RAM/Disk/GPU/process telemetry, Live Token Meter, /v1/dashboard/receipts), RSI console, Dolls state, Memory Hub, Profile Studio, and remote desktop control.',
+      ko: '독립 분리된 apps/api(--endpoints=local|all|saas 프리셋·포트 분리 마운트)와 apps/cockpit(Pure JSON i18n·brain_locale 동기화)에서 호스트 자원 모니터링, 실시간 토큰 미터, /v1/dashboard/receipts, RSI, Dolls, Memory Hub, 원격 데스크톱을 다룹니다.',
+      en: 'Standalone apps/api (composable --endpoints=local|all|saas presets & separate port mounts) paired with apps/cockpit (pure-JSON i18n synced on brain_locale) for Host Resources, Live Token Meter, /v1/dashboard/receipts, RSI, Dolls, Memory Hub, and remote desktop control.',
     },
     boundary: {
       ko: '보호된 REST API는 Bearer 토큰 인증으로 기본 잠금 처리됩니다.',
@@ -54,11 +54,11 @@ export const RUNTIME_NODES: RuntimeNode[] = [
     id: 'gateway',
     side: 'left',
     label: { ko: '24/7 게이트웨이', en: '24/7 Gateway' },
-    meta: 'Telegram · Slack · Discord',
+    meta: 'apps/gateway · TG · Slack · Discord',
     command: 'brain gateway setup',
     summary: {
-      ko: 'PC가 켜져 있는 동안 메신저로 작업을 지시하고 승인 버튼(Once/Session/Reject)과 브리핑을 받습니다.',
-      en: 'Always-on messenger daemon delivering tasks, inline approval buttons, and scheduled briefings.',
+      ko: 'ryuis-brain/runtime을 인프로세스로 소비하는 독립 apps/gateway 데몬으로, PC가 켜져 있는 동안 메신저 작업 지시·승인 버튼(Once/Session/Reject)·브리핑을 처리합니다.',
+      en: 'Standalone apps/gateway daemon consuming ryuis-brain/runtime in-process for always-on messenger tasks, inline approval buttons, and scheduled briefings.',
     },
     boundary: {
       ko: '발신자 화이트리스트와 채널별 세션 격리를 적용합니다.',
@@ -69,12 +69,12 @@ export const RUNTIME_NODES: RuntimeNode[] = [
   {
     id: 'voice',
     side: 'right',
-    label: { ko: '통합 음성 STT · TTS', en: 'Unified Voice STT · TTS' },
-    meta: 'sherpa-onnx · Unified TTS',
-    command: 'BRAIN_STT_CMD=... / BRAIN_TTS_PROVIDER=...',
+    label: { ko: '통합 음성 & Live Control', en: 'Unified Voice & Live Control' },
+    meta: 'sherpa-onnx · apps/live-control :3200',
+    command: 'brain live',
     summary: {
-      ko: 'SenseVoiceSmall int8 + Silero VAD 로컬 STT와 채널 공통 TTS(브라우저/OS/Edge Neural/Custom/Gemini/OpenAI)로 CLI·콕핏·메신저·용연을 묶습니다.',
-      en: 'Unifies offline SenseVoiceSmall int8 + Silero VAD STT with shared TTS backends (browser/OS/Edge Neural/Custom/Gemini/OpenAI) across CLI, Cockpit, messengers, and Yongyeon.',
+      ko: 'SenseVoiceSmall int8 + Silero VAD 로컬 STT와 공통 TTS에 더해, 독립 apps/live-control(:3200)로 Gemini Live 실시간 음성·카메라·화면 스트리밍과 안전 게이트를 제공합니다.',
+      en: 'Combines offline SenseVoiceSmall int8 + Silero VAD STT and shared TTS with standalone apps/live-control (:3200) for real-time Gemini Live audio/camera/screen streaming and safety gates.',
     },
     boundary: {
       ko: '로컬 STT와 명시적 TTS 선택이 기본이며, 클라우드 음성 폴백은 설정과 권한 정책 아래에서만 동작합니다.',
@@ -101,18 +101,99 @@ export const RUNTIME_NODES: RuntimeNode[] = [
   {
     id: 'yongyeon',
     side: 'right',
-    label: { ko: '용연 3D 신사 · 협업 허브', en: 'Yongyeon 3D · Collab Hub' },
-    meta: '127.0.0.1:3299 · 14-tool MCP · Mods',
+    label: { ko: '용연 v0.2.0 · 4-Shell', en: 'Yongyeon v0.2.0 · 4-Shell' },
+    meta: 'v0.2.0 · 4-Shell · 14-tool MCP · Mods',
     command: 'brain yongyeon',
     summary: {
-      ko: 'Aria VRM, 8종 AI 아키타입 VRM 프리셋, 실시간 협업 허브(회의실·작업 DAG·산출물 BlackBoard), 14도구 MCP, 선언형 다구역 모드를 갖춘 로컬 메타버스입니다.',
-      en: 'Local 3D ink-wash shrine & 2D office metaverse with Aria VRM, 8 AI-archetype VRM presets, real-time Collab Hub (Rooms, Task DAG, Artifact BlackBoard), 14-tool MCP, and declarative multi-zone mods.',
+      ko: 'Play/Work 도메인 완전 분리, 단방향 Work → Play 투영 브리지, 4-Shell UI, 9종 AI 아키타입과 5종 CC BY 4.0 VRM 컴패니언, 통합 WorkItem 보드(ExecutionReceipt 링크), SQLite 성장 경제·포토 갤러리·.yymod v1.1 game.define, 능력 매트릭스·감사 필터·/mobile 양방향 핸드오버·DB 화이트보드/집중 리포트를 제공합니다.',
+      en: 'Complete Play/Work domain separation, one-way Work → Play projector, 4-Shell UI, 9 AI archetypes & 5 CC BY 4.0 VRM companions, unified WorkItem board (ExecutionReceipt links), SQLite Play economy/photo gallery/.yymod v1.1 game.define, Agent Capability Matrix, Audit filters, /mobile bidirectional handover sync, and DB Whiteboard/Focus Report.',
     },
     boundary: {
       ko: '핵심 하네스 상태와 분리된 로컬 SQLite 메타버스 저장소와 읽기 전용 dolls.db 미러를 사용합니다.',
       en: 'Uses its own local SQLite metaverse store and read-only dolls.db mirror isolated from the core harness.',
     },
     docSlug: 'yongyeon',
+  },
+];
+
+export const VERIFIED_METRICS: Array<{
+  value: string;
+  label: Record<Locale, string>;
+  detail: Record<Locale, string>;
+}> = [
+  {
+    value: '383',
+    label: { ko: '순수 TS 모듈', en: 'Pure TS Modules' },
+    detail: { ko: '1,000줄+ 0 · 사이클 0 · Zone B 위반 0', en: '0 >= 1k lines · 0 cycles · 0 Zone B violations' },
+  },
+  {
+    value: '110 + 27 + 124',
+    label: { ko: '통과 테스트', en: 'Verified Tests' },
+    detail: { ko: '코어 110 · 앱 27 · 용연 124', en: 'Core 110 · Apps 27 · Yongyeon 124' },
+  },
+  {
+    value: '30 / 30',
+    label: { ko: 'Golden Eval', en: 'Golden Eval' },
+    detail: { ko: '100% · 기준선 회귀 검증', en: '100% · baseline-diff CI gate' },
+  },
+  {
+    value: '5',
+    label: { ko: '모듈형 i18n 표면', en: 'i18n Surfaces' },
+    detail: { ko: '패리티 오류 0 · HTML 경고 0', en: '0 parity errors · 0 HTML warnings' },
+  },
+];
+
+export const RELEASE_HIGHLIGHTS: Array<{
+  id: string;
+  tag: string;
+  variant: 'wood' | 'water' | 'fire' | 'earth';
+  title: Record<Locale, string>;
+  summary: Record<Locale, string>;
+  docSlug: string;
+}> = [
+  {
+    id: 'methodology',
+    tag: 'Cognitive Kernel v1',
+    variant: 'wood',
+    title: { ko: '동적 KV 인지 방법론 커널', en: 'Dynamic KV Cognitive Methodology' },
+    summary: {
+      ko: 'L0–L5 추론 사다리, semantic_dictionary.db 동적 Key-Value 아키타입 신호, CompletionGate, 통각·고유수용감각·도메인 교훈 폐루프로 작업 완성도를 제어합니다.',
+      en: 'L0–L5 reasoning ladder, dynamic Key-Value archetype signals in semantic_dictionary.db, CompletionGate, and closed-loop bio-reflexes keep execution grounded.',
+    },
+    docSlug: 'methodology',
+  },
+  {
+    id: 'workspace',
+    tag: 'Composable Apps',
+    variant: 'water',
+    title: { ko: '독립 워크스페이스 앱 & 2단계 다이어트', en: 'Standalone Apps & Tier 2 Diet' },
+    summary: {
+      ko: 'apps/api · gateway · cockpit · live-control이 ryuis-brain/runtime을 인프로세스로 소비합니다. CacheManager를 폐기하고 13개 SQLite DB / 31개 테이블로 통합했습니다.',
+      en: 'apps/api, gateway, cockpit, and live-control run directly on ryuis-brain/runtime. Retired CacheManager and consolidated core storage to 13 SQLite DBs / 31 tables.',
+    },
+    docSlug: 'workspace',
+  },
+  {
+    id: 'yongyeon-v2',
+    tag: 'Yongyeon v0.2.0',
+    variant: 'earth',
+    title: { ko: 'Play / Work 도메인 분리 & 4-Shell UI', en: 'Play / Work Separation & 4-Shell UI' },
+    summary: {
+      ko: '상호 import 0건의 Play/Work 분리, 단방향 Work → Play 투영 브리지, SQLite 성장 경제·포토 갤러리, 통합 WorkItem 보드, 5종 CC BY VRM 컴패니언, /mobile 양방향 핸드오버를 완성했습니다.',
+      en: 'Zero cross-import Play/Work domains, one-way Work → Play projector, SQLite Play economy & photo gallery, unified WorkItem board, 5 CC BY VRMs, and /mobile bidirectional handover sync.',
+    },
+    docSlug: 'yongyeon',
+  },
+  {
+    id: 'i18n',
+    tag: 'Modular i18n Phase 0–4',
+    variant: 'fire',
+    title: { ko: 'React 대비 Pure JSON i18n & CI 래칫', en: 'React-Ready Pure JSON i18n & CI Ratchet' },
+    summary: {
+      ko: '하네스 670 · 콕핏 657 · 용연 832 · 라이브 컨트롤 39 · 게이트웨이 27개 EN/KO 키를 Pure JSON으로 모듈화하고 brain_locale 통합 및 audit:i18n CI 게이트를 활성화했습니다.',
+      en: 'Modularized pure-JSON catalogs across Harness (670), Cockpit (657), Yongyeon (832), Live Control (39), and Gateway (27) — unified on brain_locale with strict audit:i18n CI checks.',
+    },
+    docSlug: 'workspace',
   },
 ];
 
@@ -141,8 +222,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: '370개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개·14개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 코어 109 + 앱 27(API 9 · 게이트웨이 7 · 콕핏 2 · 라이브 9) 헤르메틱 슈트와 30시나리오 --baseline Golden Eval로 잠급니다.',
-      en: 'A 6-layer pure DAG across 370 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 14 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 109 core + 27 app (9 API, 7 gateway, 2 cockpit, 9 live-control) hermetic suites and a 30-scenario --baseline Golden Eval.',
+      ko: '383개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개·14개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 코어 110 + 앱 27 + 용연 124 테스트와 30시나리오 --baseline Golden Eval로 잠급니다.',
+      en: 'A 6-layer pure DAG across 383 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 14 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 110 core + 27 app + 124 Yongyeon tests and a 30-scenario --baseline Golden Eval.',
     },
   },
 ];
@@ -194,6 +275,28 @@ export const FAQ_ITEMS: Array<{
     content: {
       ko: '아니요. 핵심 실행에는 Node.js 22.12+만 필요합니다. Python 3.9+, Pillow, edge-tts, uv는 용연 VRM 생성·Neural TTS·GNM 웹캠 플러그인 등 선택 기능용이며, brain doctor와 brain update apply가 config/runtime-deps.json 기준으로 상태를 자동 점검하고 한 줄 설치 명령을 안내합니다.',
       en: 'No. Core execution requires only Node.js 22.12+. Python 3.9+, Pillow, edge-tts, and uv are optional for Yongyeon VRM forge, Neural TTS, and the GNM webcam plugin — brain doctor and brain update apply verify them automatically against config/runtime-deps.json.',
+    },
+  },
+  {
+    id: 'faq-methodology',
+    title: {
+      ko: '인지 방법론 커널 v1은 고정 키워드 매칭과 어떻게 다른가요?',
+      en: 'How does Cognitive Methodology Kernel v1 avoid rigid keyword matching?',
+    },
+    content: {
+      ko: '고정 분기 대신 semantic_dictionary.db의 동적 Key-Value 시드/학습 신호를 사용합니다. memory.learnSignalAsync로 상황에 맞는 키워드·아키타입을 데이터로 추가·수정할 수 있으며 CompletionGate가 완료 조건과 생체 반사 폐루프를 검증합니다.',
+      en: 'Instead of hardcoded branches, it stores dynamic Key-Value archetype signals in semantic_dictionary.db. Add or refine signals at runtime via memory.learnSignalAsync while CompletionGate enforces completion criteria and bio-reflex loops.',
+    },
+  },
+  {
+    id: 'faq-yongyeon-v2',
+    title: {
+      ko: '용연 v0.2.0의 Play와 Work 도메인은 어떻게 분리되나요?',
+      en: 'How are Play and Work domains separated in Yongyeon v0.2.0?',
+    },
+    content: {
+      ko: 'Play(3D 신사·모드·게임·성장 DB·포토 갤러리)와 Work(2D 오피스·통합 WorkItem 보드·회의실·능력 매트릭스·감사 필터·집중 리포트)는 서로 직접 import하지 않으며 자동 가드 테스트로 잠겨 있습니다. 사용자 경험은 끌 수 있는 단방향 Work → Play 투영 브리지(기본 ON)로만 연결됩니다.',
+      en: 'Play (3D shrine, mods, games, progression DB, photo gallery) and Work (2D office, unified WorkItem board, rooms, capability matrix, audit filters, focus report) have zero cross-imports enforced by automated tests. Experience bridges through a toggleable one-way Work → Play projector (ON by default).',
     },
   },
   {

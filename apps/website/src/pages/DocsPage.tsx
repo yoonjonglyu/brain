@@ -13,10 +13,23 @@ const GROUP_ORDER: Array<'start' | 'interfaces' | 'ecosystem'> = ['start', 'inte
 
 export const DocsPage: React.FC<DocsPageProps> = ({ slug, locale, onSelectDoc }) => {
   const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const currentIndex = Math.max(0, DOC_PAGES.findIndex((p) => p.slug === slug));
   const page = DOC_PAGES[currentIndex] || DOC_PAGES[0];
   const prevPage = currentIndex > 0 ? DOC_PAGES[currentIndex - 1] : null;
   const nextPage = currentIndex < DOC_PAGES.length - 1 ? DOC_PAGES[currentIndex + 1] : null;
+
+  const q = searchQuery.trim().toLowerCase();
+  const matchesSearch = (p: (typeof DOC_PAGES)[number]) => {
+    if (!q) return true;
+    const hay = [
+      p.title[locale],
+      p.lead[locale],
+      p.eyebrow[locale],
+      ...p.sections.map((s) => s.heading[locale]),
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  };
 
   const copyCode = async (id: string, content: string) => {
     try {
@@ -28,9 +41,23 @@ export const DocsPage: React.FC<DocsPageProps> = ({ slug, locale, onSelectDoc })
     }
   };
 
-  const renderSidebarLinks = (closeOnClick?: () => void) =>
-    GROUP_ORDER.map((groupKey) => {
-      const items = DOC_PAGES.filter((p) => p.group === groupKey);
+  const renderSearchBox = () => (
+    <input
+      type="search"
+      className="site-docs-search"
+      value={searchQuery}
+      onChange={(e) => setSearchQuery(e.target.value)}
+      placeholder={locale === 'ko' ? '문서 검색...' : 'Filter docs...'}
+      aria-label={locale === 'ko' ? '문서 검색' : 'Filter documentation'}
+    />
+  );
+
+  const renderSidebarLinks = (closeOnClick?: () => void) => {
+    let totalMatches = 0;
+    const groups = GROUP_ORDER.map((groupKey) => {
+      const items = DOC_PAGES.filter((p) => p.group === groupKey && matchesSearch(p));
+      totalMatches += items.length;
+      if (items.length === 0) return null;
       return (
         <div key={groupKey} className="site-docs-group">
           <p className="site-docs-group-title">{DOC_GROUPS[groupKey][locale]}</p>
@@ -52,16 +79,23 @@ export const DocsPage: React.FC<DocsPageProps> = ({ slug, locale, onSelectDoc })
         </div>
       );
     });
+    if (totalMatches === 0) {
+      return <p className="site-muted" style={{ fontSize: '0.88rem', margin: 0 }}>{locale === 'ko' ? '일치하는 문서가 없습니다.' : 'No matching docs found.'}</p>;
+    }
+    return groups;
+  };
 
   return (
     <div className="site-docs-shell">
       <aside className="site-docs-sidebar" aria-label={locale === 'ko' ? '문서 목차' : 'Documentation index'}>
+        {renderSearchBox()}
         {renderSidebarLinks()}
       </aside>
 
       <details className="site-docs-mobile-index">
         <summary>{locale === 'ko' ? `문서 목차 · ${page.title[locale]}` : `Docs Index · ${page.title[locale]}`}</summary>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--asharyu-spacing-base)', marginTop: 'var(--asharyu-spacing-moderate)' }}>
+          {renderSearchBox()}
           {renderSidebarLinks()}
         </div>
       </details>

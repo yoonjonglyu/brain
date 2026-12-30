@@ -101,8 +101,10 @@ export const DOC_PAGES: DocPage[] = [
             ko: [
               ['brain', '대화형 터미널 REPL 시작'],
               ['brain -C /path/to/repo', '특정 프로젝트 루트에서 실행'],
-              ['brain serve 3199', '웹 콕핏 실행 (http://127.0.0.1:3199)'],
-              ['brain yongyeon', '용연 3D 신사 & 2D 오피스 실행 (http://127.0.0.1:3299)'],
+              ['brain serve 3199', '웹 콕핏 실행 (http://127.0.0.1:3199) · apps/api --endpoints=all'],
+              ['brain live', 'Gemini Live 실시간 음성·화면 컨트롤 (http://127.0.0.1:3200)'],
+              ['brain yongyeon', '용연 v0.2.0 4-Shell 성소 & 오피스 (http://127.0.0.1:3299)'],
+              ['/memory ingest|chronicle', '통합 기억 수집 · 연대기 · 동적 KV 신호 조회'],
               ['brain doctor / brain update apply', '필수·선택 런타임 진단 및 안전한 자가 업데이트'],
               ['/receipt · /identity · /doctor --verify-integrity', '실행 영수증·토큰 미터, 스코프 제한 Agent Identity, SHA-256 무결성 검증'],
               ['brain backup create', '.env를 제외한 단일 .tar.gz 백업 생성'],
@@ -110,8 +112,10 @@ export const DOC_PAGES: DocPage[] = [
             en: [
               ['brain', 'Start interactive terminal REPL'],
               ['brain -C /path/to/repo', 'Run anchored to a specific project root'],
-              ['brain serve 3199', 'Open Web Cockpit (http://127.0.0.1:3199)'],
-              ['brain yongyeon', 'Launch Yongyeon 3D Shrine & 2D Office (http://127.0.0.1:3299)'],
+              ['brain serve 3199', 'Open Web Cockpit (http://127.0.0.1:3199) · apps/api --endpoints=all'],
+              ['brain live', 'Launch Gemini Live audio/screen control (http://127.0.0.1:3200)'],
+              ['brain yongyeon', 'Launch Yongyeon v0.2.0 4-Shell Sanctuary & Office (http://127.0.0.1:3299)'],
+              ['/memory ingest|chronicle', 'Unified memory ingest, chronicle & dynamic KV signals'],
               ['brain doctor / brain update apply', 'Verify core/optional runtimes and apply safe self-updates'],
               ['/receipt · /identity · /doctor --verify-integrity', 'Execution receipts & Token Meter, scoped Agent Identity, and SHA-256 integrity checks'],
               ['brain backup create', 'Create single .tar.gz backup (.env excluded)'],
@@ -179,8 +183,8 @@ export const DOC_PAGES: DocPage[] = [
           variant: 'earth',
           title: { ko: '빌드 무결성 보장', en: 'Classic-script build safety' },
           text: {
-            ko: 'apps/cockpit/public/의 브라우저 스크립트(모듈형 i18n locales/, cockpit-inspector.js, cockpit-rsi.js, chat-renderer.js, resource-monitor.js 등 38개 에셋)는 코어 TS 컴파일과 완전히 분리되어 빌드 시 dist/bundled-apps/cockpit에 스테이징됩니다.',
-            en: 'Browser scripts in apps/cockpit/public/ (38 assets including modular i18n locales/, cockpit-inspector.js, cockpit-rsi.js, chat-renderer.js, and resource-monitor.js) are decoupled from core TS compilation and staged to dist/bundled-apps/cockpit on build.',
+            ko: 'apps/cockpit/public/의 브라우저 스크립트(Pure JSON 3개 네임스페이스 657키 i18n locales/, brain_locale 통일, resource-monitor.js 등 38개 에셋)는 코어 TS 컴파일과 분리되어 dist/bundled-apps/cockpit에 스테이징되며 독립 :3198 프록시로도 실행할 수 있습니다.',
+            en: 'Browser scripts in apps/cockpit/public/ (38 assets including 657-key pure-JSON i18n locales/ synced on brain_locale and resource-monitor.js) are decoupled from core TS compilation, staged to dist/bundled-apps/cockpit, and runnable standalone via the :3198 proxy.',
           },
         },
       },
@@ -315,21 +319,21 @@ export const DOC_PAGES: DocPage[] = [
     slug: 'yongyeon',
     group: 'ecosystem',
     eyebrow: { ko: '확장 · 3D 성소', en: 'Ecosystem · 3D Sanctuary' },
-    title: { ko: 'Aria Doll & 용연(龍淵) 3D 신사 · 2D 오피스', en: 'Aria Doll & Yongyeon 3D Shrine · 2D Office' },
+    title: { ko: 'Aria Doll & 용연(龍淵) v0.2.0', en: 'Aria Doll & Yongyeon v0.2.0' },
     lead: {
-      ko: '선택적 동행자 Aria(dolls.db)와 3D 수묵 신사 · 2D 협업 오피스 메타버스 용연(apps/yongyeon)을 연결합니다.',
-      en: 'Pair optional companion Aria (dolls.db) with Yongyeon (apps/yongyeon), a 3D ink-wash shrine and 2D collaboration office metaverse.',
+      ko: '선택적 동행자 Aria(dolls.db)와 Play/Work 도메인이 분리된 4-Shell 메타버스 용연(apps/yongyeon v0.2.0)을 연결합니다.',
+      en: 'Pair optional companion Aria (dolls.db) with Yongyeon v0.2.0 (apps/yongyeon), a 4-Shell metaverse separating Play and Work domains.',
     },
     sections: [
       {
-        heading: { ko: '로컬 실행 & 메타버스 구성', en: 'Launch locally & metaverse highlights' },
+        heading: { ko: '로컬 실행 & v0.2.0 Play/Work 분리 구성', en: 'Launch locally & v0.2.0 Play/Work architecture' },
         code: {
           label: 'Start Yongyeon Sanctuary',
           content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
         },
         body: {
-          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0 기반 3D 수묵 신사와 Gather 스타일 2D 협업 오피스를 오가며 작업합니다. 용연 모티프 8종 AI 아키타입 치비 및 CC0 VRM 프리셋, 실시간 멀티 에이전트 협업 허브(공유 회의실 · @mention 턴 제한 · 작업 DAG · 산출물 BlackBoard), 14도구 MCP(yongyeon mcp-install · 5단계 생명주기 · 영속 양방향 대화 · SSE 푸시 · Kill Switch), 선언형 다구역 모드(moon-garden v0.2.0 · jade-academy v1.1.0 · ai-companions), 인월드 3D 방송 부스, 그래픽·아바타 설정 패널(⚙️)을 기본 제공합니다. (129 JS 모듈 · 0 사이클 · 105/105 테스트 통과)',
-          en: 'Switch seamlessly between a Three.js r187 / @pixiv/three-vrm 3.7.0 3D ink-wash shrine and a Gather-style 2D collaboration office. Includes 8 AI-archetype chibi/CC0 VRM presets, a real-time Multi-Agent Collab Hub (shared Rooms with @mention & maxTurns guard, Task DAG with resource locks & approval gates, SHA-256 Artifact BlackBoard), 14-tool MCP (yongyeon mcp-install, 5-state lifecycle, persistent two-way inbox, SSE push, kill switch), declarative multi-zone mods (moon-garden v0.2.0, jade-academy v1.1.0, ai-companions), in-world 3D Broadcast Booth, and graphics/avatar controls (⚙️). (129 JS modules, 0 cycles, 105/105 tests passing)',
+          ko: 'Play(3D 수묵 신사 · 모드 · 게임 · SQLite 성장 경제 play_progression/inventory/codex · 6구역 기믹 & NPC 스케줄 · 포토 갤러리 play_photo_gallery · .yymod v1.1 game.define)와 Work(2D 오피스 · 통합 WorkItem 보드 & ExecutionReceipt 링크 · 협업 회의실/DAG · 에이전트 능력 매트릭스 · 감사 타임라인 필터 · /mobile 양방향 핸드오버 동기화 · DB 화이트보드/집중 리포트)를 상호 import 0건으로 분리하고 단방향 Work → Play 투영 브리지(기본 ON, 토글 가능)와 4-Shell UI로 제공합니다. 9종 AI 아키타입과 5종 CC BY 4.0 VRM 1.0 컴패니언(ai-companions 1.2.0), Pure JSON i18n(832키 · brain_locale)을 포함합니다. (151 JS 모듈 · 0 사이클 · 0 교차 import · 124/124 테스트 통과)',
+          en: 'Separates Play (3D ink-wash shrine, mods, games, SQLite progression/inventory/codex, 6-zone gimmicks & NPC schedule, play_photo_gallery, .yymod v1.1 game.define) from Work (2D office, unified WorkItem board with ExecutionReceipt links, collab rooms/DAG, Agent Capability Matrix, Audit Timeline filters, /mobile bidirectional handover sync, DB Whiteboard & Focus Report) with zero cross-imports, a toggleable one-way Work → Play projector (default ON), and a 4-Shell UI. Ships 9 AI archetypes, 5 authored CC BY 4.0 VRM 1.0 companions (ai-companions 1.2.0), and pure-JSON i18n (832 keys, brain_locale). (151 JS modules, 0 cycles, 0 cross-imports, 124/124 tests passing)',
         },
       },
       {
@@ -355,6 +359,106 @@ export const DOC_PAGES: DocPage[] = [
 /doll density expressive
 /doll heartbeat --dry-run
 /plugin install yongyeon-bridge`,
+        },
+      },
+    ],
+  },
+  {
+    slug: 'methodology',
+    group: 'ecosystem',
+    eyebrow: { ko: '확장 · 인지 & 기억', en: 'Ecosystem · Cognition & Memory' },
+    title: { ko: '인지 방법론 커널 v1 & 통합 기억', en: 'Cognitive Methodology Kernel v1 & Memory' },
+    lead: {
+      ko: '동적 Key-Value 아키타입 신호, CompletionGate, 생체 반사 폐루프 및 2단계 기억 다이어트로 에이전트 판단의 일관성과 검증 가능성을 높입니다.',
+      en: 'Ground agent judgment with dynamic Key-Value archetype signals, CompletionGate, closed-loop bio-reflexes, and a consolidated 13-DB memory architecture.',
+    },
+    sections: [
+      {
+        heading: { ko: '동적 KV 신호 & CompletionGate', en: 'Dynamic KV Signals & CompletionGate' },
+        bullets: {
+          ko: [
+            'L0–L5 추론 사다리: 단순 조회부터 다단계 설계·복구까지 작업 난이도에 맞는 전략을 선택합니다.',
+            '고정 키워드 금지 원칙: 기본 시드 위에 semantic_dictionary.db의 동적 Key-Value 신호(memory.learnSignalAsync / listSignalsAsync)를 데이터로 축적합니다.',
+            'CompletionGate & 폐루프 반사: 완료 조건·검증 근거와 함께 통각(피로), 고유수용감각(호스트 부하), DomainLibrary 교훈을 다음 턴 판단에 반영합니다.',
+            'Phase 4+ 로드맵: 특정 상황에서 분기별 도구를 선택하는 조건부 워크 메모리 그래프와 전용 판단 모델 연동을 예정 슬롯으로 관리합니다.',
+          ],
+          en: [
+            'L0–L5 reasoning ladder: matches rigor to task complexity from lookups to multi-step architecture and recovery.',
+            'Dynamic Key-Value rule: avoids rigid hardcoded keywords by storing extensible archetype signals in semantic_dictionary.db via memory.learnSignalAsync / listSignalsAsync.',
+            'CompletionGate & bio-reflexes: pairs completion evidence checks with Nociception fatigue, Proprioception host pressure, and DomainLibrary lessons.',
+            'Phase 4+ roadmap: reserves a conditional work-memory branching graph and dedicated decision-model slot as planned work.',
+          ],
+        },
+      },
+      {
+        heading: { ko: '2단계 기억 다이어트 (13 DB / 31 테이블)', en: 'Tier 2 Memory Diet (13 DBs / 31 Tables)' },
+        body: {
+          ko: '중복 캐시 레이어인 CacheManager와 <knowledge_cache>를 폐기하고 /memory ingest|chronicle 명령으로 단일화했습니다. 현재 실행 중인 방법론 상태와 호스트 부하는 아래 도구·명령으로 즉시 점검할 수 있습니다.',
+          en: 'Retired the redundant CacheManager and <knowledge_cache> layers and unified ingestion/chronicle under /memory ingest|chronicle. Inspect live methodology state and host pressure directly:',
+        },
+        code: {
+          label: 'CLI & Introspection Tools',
+          content: `/memory ingest <path>                 # Unified document ingestion\n/memory chronicle                     # View persistent chronicle\nself.inspectSelfAsync({"scope": "methodology"})\nmemory.listSignalsAsync()\nsystem.getHostResourcesAsync({"includeSlow": false})`,
+        },
+      },
+    ],
+  },
+  {
+    slug: 'workspace',
+    group: 'ecosystem',
+    eyebrow: { ko: '확장 · 모노레포 & i18n', en: 'Ecosystem · Monorepo & i18n' },
+    title: { ko: '조합형 워크스페이스 앱 & 모듈형 i18n', en: 'Composable Apps & Modular i18n' },
+    lead: {
+      ko: '순수 런타임 파사드(ryuis-brain/runtime) 위에 5개 독립 앱과 Pure JSON 다국어 아키텍처(CI 래칫)를 분리 배치했습니다.',
+      en: 'Five standalone companion apps consume ryuis-brain/runtime in-process, paired with React-ready pure-JSON i18n locked in CI.',
+    },
+    sections: [
+      {
+        heading: { ko: '독립 워크스페이스 앱 구성 (APP_REGISTRY)', en: 'Standalone Workspace Apps (APP_REGISTRY)' },
+        table: {
+          headers: { ko: ['패키지 / 앱', '기본 포트', '역할'], en: ['Package / App', 'Default Port', 'Role'] },
+          rows: {
+            ko: [
+              ['apps/api (@ryuis-brain/api)', ':3199', '조합형 REST · OpenAI 호환 · WebSocket · 선택형 SaaS (--endpoints, --mount, --extra-endpoint)'],
+              ['apps/cockpit (@ryuis-brain/cockpit)', ':3198 / 내장', 'Zero-build Mission Control 웹 콕핏 SPA & /v1/* SSE 프록시'],
+              ['apps/gateway (@ryuis-brain/gateway)', '데몬 / IPC', 'Telegram · Slack · Discord 24/7 상시 게이트웨이 (ryuis-brain/runtime 인프로세스)'],
+              ['apps/live-control (@ryuis-brain/live-control)', ':3200', 'Gemini Live 실시간 음성·카메라·화면 스트리밍 & Live Studio UI'],
+              ['apps/yongyeon (@ryuislabs/yongyeon v0.2.0)', ':3299', 'Play/Work 분리 4-Shell 3D 수묵 성소 · 2D 오피스 · 모드 플랫폼'],
+            ],
+            en: [
+              ['apps/api (@ryuis-brain/api)', ':3199', 'Composable REST, OpenAI-compat, WebSocket & optional SaaS (--endpoints, --mount, --extra-endpoint)'],
+              ['apps/cockpit (@ryuis-brain/cockpit)', ':3198 / embedded', 'Zero-build Mission Control Web Cockpit SPA & /v1/* SSE proxy'],
+              ['apps/gateway (@ryuis-brain/gateway)', 'daemon / IPC', '24/7 Telegram, Slack & Discord gateway (in-process ryuis-brain/runtime)'],
+              ['apps/live-control (@ryuis-brain/live-control)', ':3200', 'Real-time Gemini Live audio/camera/screen streaming & Live Studio UI'],
+              ['apps/yongyeon (@ryuislabs/yongyeon v0.2.0)', ':3299', 'Play/Work separated 4-Shell 3D shrine, 2D office & mod platform'],
+            ],
+          },
+        },
+      },
+      {
+        heading: { ko: '모듈형 i18n Phase 0–4 (CI audit:i18n 래칫)', en: 'Modular i18n Phase 0–4 (CI audit:i18n Ratchet)' },
+        body: {
+          ko: '모든 웹 앱은 향후 React 19 · asharyu-design-react 전환 시 사전을 그대로 재사용할 수 있도록 순수 JSON 카탈로그와 brain_locale 저장 키로 통일했습니다.',
+          en: 'All web surfaces share pure-JSON catalogs and the unified brain_locale storage key so dictionaries migrate directly to React 19 and asharyu-design-react.',
+        },
+        table: {
+          headers: { ko: ['표면 (Surface)', 'EN / KO 키 수', '비고'], en: ['Surface', 'EN / KO Keys', 'Notes'] },
+          rows: {
+            ko: [
+              ['harness/brain', '670 / 670', '6개 모듈 카탈로그 · CLI 명령어 25/25 전환 (rawOnly=0)'],
+              ['apps/cockpit', '657 / 657', 'Pure JSON 3개 네임스페이스 · viewsWithZeroT=0'],
+              ['apps/yongyeon', '832 / 832', 'Pure JSON 4개 네임스페이스 · withI18n=31 · rawKoOnly=0'],
+              ['apps/live-control', '39 / 39', 'Pure JSON (studio.{en,ko}.json) · 실시간 언어 전환'],
+              ['apps/gateway', '27 / 27', 'GATEWAY_CATALOG · gt(locale, key, params)'],
+            ],
+            en: [
+              ['harness/brain', '670 / 670', '6 modular catalogs · 25/25 CLI commands localized (rawOnly=0)'],
+              ['apps/cockpit', '657 / 657', '3 pure-JSON namespaces · viewsWithZeroT=0'],
+              ['apps/yongyeon', '832 / 832', '4 pure-JSON namespaces · withI18n=31 · rawKoOnly=0'],
+              ['apps/live-control', '39 / 39', 'Pure JSON (studio.{en,ko}.json) · live toggle'],
+              ['apps/gateway', '27 / 27', 'GATEWAY_CATALOG · gt(locale, key, params)'],
+            ],
+          },
         },
       },
     ],
@@ -401,14 +505,16 @@ export const DOC_PAGES: DocPage[] = [
             'Invariant #6 (타입 기반 내부 경계): src/core/ 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행합니다.',
             '통각(Nociception) 피로 누적계: 멀티턴 반복 오류·재시도 피로를 추적해 턴 회복 및 /status 경고를 제공합니다.',
             '고유수용감각(Proprioception) 호스트 텔레메트리: 모듈형 수집기(CPU %, RAM, 디스크 볼륨, GPU, 상위 프로세스, WAL, 지연)가 실제 CPU 압박(70/82/92%)과 디스크 압박(90/95%)을 감지해 반사적 컨텍스트 압축·/status·doctor 경고로 연결합니다.',
-            '순수 DAG 모듈화 완료: harness/brain/src 370개 순수 TS 파일(JS shim 0개) 기준 1,000줄 초과 파일 0개, 700줄 초과 14개, 파일 사이클 0건, Zone B 위반 0건을 유지하며, HTTP/API·선택형 SaaS는 apps/api, 24/7 메신저·IPC 게이트웨이는 apps/gateway로 분리되었습니다. 또한 app-launcher.js 기반 통합 앱 런처로 진입점을 일원화했고 최대 스크립트 길이를 run_gateway.js 505줄로 유지합니다.',
+            '순수 DAG 모듈화 완료: harness/brain/src 383개 순수 TS 파일(JS shim 0개) 기준 1,000줄 초과 파일 0개, 700줄 초과 14개, 파일 사이클 0건, Zone B 위반 0건을 유지하며, HTTP/API·선택형 SaaS는 apps/api, 24/7 메신저·IPC 게이트웨이는 apps/gateway로 분리되었습니다. 또한 app-launcher.js 기반 통합 앱 런처로 진입점을 일원화했고 최대 스크립트 길이를 run_gateway.js 505줄로 유지합니다.',
+            '인지 방법론 커널 v1 & 2단계 기억 다이어트: 동적 Key-Value 아키타입 신호(semantic_dictionary.db), CompletionGate, 폐루프 생체 반사를 통합하고 CacheManager를 폐기해 코어 저장소를 13개 SQLite DB / 31개 테이블로 정제했습니다.',
           ],
           en: [
             'Two-Zone Complexity Boundary: strictly isolates Zone A orchestration from context-blind Zone B atomic tools.',
             'Invariant #6 (Typed Internal Boundary): src/core/ passes pure TypeScript DTOs only; XML serialization happens strictly at the LLM wire boundary.',
             'Nociception Fatigue Monitor: tracks multi-turn error/retry fatigue with clean-turn recovery and live /status alerts.',
             'Proprioception Host Telemetry: modular collectors (CPU %, RAM, disk volumes, GPU, top processes, WAL, latency) wire real CPU (70/82/92%) and disk (90/95%) pressure into compact-context reflexes, /status, and doctor.',
-            'Pure DAG Modularization Complete: across 370 pure TS files in harness/brain/src (0 JS shims) — 0 files >= 1,000 lines, 14 files >= 700 lines, 0 file cycles, and 0 Zone B violations; HTTP/API & optional SaaS live in apps/api and the 24/7 messenger/IPC gateway lives in apps/gateway, orchestrated through a unified app launcher (app-launcher.js) with max script size at 505 lines (run_gateway.js).',
+            'Pure DAG Modularization Complete: across 383 pure TS files in harness/brain/src (0 JS shims) — 0 files >= 1,000 lines, 14 files >= 700 lines, 0 file cycles, and 0 Zone B violations; HTTP/API & optional SaaS live in apps/api and the 24/7 messenger/IPC gateway lives in apps/gateway, orchestrated through a unified app launcher (app-launcher.js) with max script size at 505 lines (run_gateway.js).',
+            'Cognitive Methodology Kernel v1 & Tier 2 Diet: integrates dynamic Key-Value archetype signals (semantic_dictionary.db), CompletionGate, and closed-loop bio-reflexes while retiring CacheManager to keep core storage at 13 SQLite DBs / 31 tables.',
           ],
         },
       },

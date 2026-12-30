@@ -37,11 +37,11 @@ export const RuntimeDiagram: React.FC<RuntimeDiagramProps> = ({ locale, onOpenDo
 
           <div className="site-core-hub">
             <img src="./aria-logo.png" alt="Brain Core Emblem" />
-            <span className="site-mono" style={{ fontSize: '0.75rem' }}>harness/brain</span>
+            <span className="site-mono" style={{ fontSize: '0.75rem' }}>ryuis-brain/runtime</span>
             <strong className="site-serif" style={{ fontSize: '1.15rem' }}>
               {locale === 'ko' ? '단일 로컬 런타임' : 'One Local Runtime'}
             </strong>
-            <Badge variant="water">0-SCC · 6 Layers</Badge>
+            <Badge variant="water">383 TS · 0-SCC · 6 Layers</Badge>
           </div>
 
           <div className="site-diagram-col">

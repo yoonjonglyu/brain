@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Accordion, Button, Divider, Tag } from 'asharyu-design-react';
 import { FAQ_ITEMS, PILLARS, SITE_VERSION, type Locale } from '../data/content';
 import { RuntimeDiagram } from '../components/RuntimeDiagram';
+import { ReleaseHighlightsSection } from '../components/ReleaseHighlightsSection';
 import { BiomimeticAtlasSection } from '../components/BiomimeticAtlasSection';
 import { YongyeonDollShowcase } from '../components/YongyeonDollShowcase';
 import { SetupConfigurator } from '../components/SetupConfigurator';
@@ -42,8 +43,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
 
         <p className="site-hero-subtitle">
           {locale === 'ko'
-            ? '모델, 도구, 로컬 SQLite 기억, 승인 경계를 한 런타임에 담았습니다. 터미널·웹 콕핏·24/7 메신저·오프라인 음성 STT·용연 3D 중 쓰는 기능만 켜면 됩니다.'
-            : 'Brain puts models, deterministic tools, local SQLite memory, and approval guards in one runtime. Turn on only what you use: terminal REPL, web cockpit, 24/7 messengers, offline STT, or Yongyeon 3D.'}
+            ? '동적 KV 인지 방법론 커널, 결정론적 도구, 로컬 SQLite 기억, 승인 경계를 한 런타임에 담았습니다. 독립 분리된 apps/api·게이트웨이·웹 콕핏·Live Control·용연 v0.2.0 중 쓰는 앱만 켜면 됩니다.'
+            : 'Brain puts a dynamic KV cognitive methodology kernel, deterministic tools, local SQLite memory, and approval guards in one runtime. Enable only the standalone apps you need: API, Gateway, Cockpit, Live Control, or Yongyeon v0.2.0.'}
         </p>
 
         <p className="site-hero-motto">
@@ -77,6 +78,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
 
       {/* ── Signature Focal Piece: Interactive Runtime Constellation ─────── */}
       <RuntimeDiagram locale={locale} onOpenDoc={onOpenDoc} />
+
+      <div className="site-container"><Divider /></div>
+
+      {/* ── v2.2.0 Release Highlights & Verified Metrics ─────────────────── */}
+      <ReleaseHighlightsSection locale={locale} onOpenDoc={onOpenDoc} />
+
+      <div className="site-container"><Divider /></div>
 
       {/* ── Three Editorial Architecture Pillars ─────────────────────────── */}
       <section className="site-section-tight">
