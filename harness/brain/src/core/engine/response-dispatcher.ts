@@ -66,13 +66,32 @@ export class ResponseDispatcher {
       ? parsed.tool_calls
       : [parsed.tool_call];
 
-    const configuredParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
+    const configuredParallel = Math.max(
+      1,
+      Number((configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8) || 8
+    );
     const hostPressure = proprioceptionMonitor.sample();
-    const maxParallel =
+    const maxParallelConcurrency = Math.max(
+      1,
       hostPressure.pressureLevel === 'high' || hostPressure.pressureLevel === 'critical'
         ? Math.min(configuredParallel, 2)
-        : configuredParallel;
-    const toolCalls = rawToolCalls.slice(0, maxParallel); // Max N concurrent parallel calls
+        : configuredParallel
+    );
+
+    if (rawToolCalls.length > configuredParallel) {
+      const rejectMsg = `Batch contains ${rawToolCalls.length} tool calls, exceeding the maximum allowed batch size of ${configuredParallel}. Do not drop calls silently; re-plan and emit at most ${configuredParallel} tool calls per turn.`;
+      logger.warn(`[ResponseDispatcher] Rejecting oversized tool batch (${rawToolCalls.length} > ${configuredParallel}).`);
+      return {
+        continueLoop: true,
+        nextInput: {
+          kind: 'tool_observation',
+          observation: rejectMsg,
+          isError: true,
+        },
+      };
+    }
+
+    const toolCalls = [...rawToolCalls]; // Never silently drop calls; throttle concurrency below
 
     // 0. Assign canonical unique toolCallId (request_id) per call before any guard, journal, progress, or HITL step.
     const seenIds = new Set<string>();
@@ -618,8 +637,9 @@ export class ResponseDispatcher {
         }
       }
     } else {
-      const maxParallel = proprioceptionMonitor.sample().recommendedParallelism;
-      executed = await runWithConcurrencyLimit(toolCalls, maxParallel, async (tc) => {
+      const recommended = Number(proprioceptionMonitor.sample().recommendedParallelism) || maxParallelConcurrency;
+      const effectiveConcurrency = Math.max(1, Math.min(maxParallelConcurrency, recommended));
+      executed = await runWithConcurrencyLimit(toolCalls, effectiveConcurrency, async (tc) => {
         if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
           const skipErr = 'Skipped because execution was aborted by kill-switch.';
           const skipSum = `Skipped ${tc.skill}.${tc.skillName} (session aborted).`;
