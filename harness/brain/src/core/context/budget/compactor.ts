@@ -582,6 +582,107 @@ export class BudgetCompactor {
     return assembled;
   }
 
+  private _extractCriticalInvariants(sourceText: string, focusInstruction?: string): { focusTokens: string[]; anchors: string[] } {
+    const stopWords = new Set(['must', 'keep', 'always', 'never', 'with', 'from', 'that', 'this', '반드시', '요약', '보존', '보존해줘', '유지', '유지해줘', '해줘', '조건']);
+    const focusClean = String(focusInstruction || '').trim();
+    const rawFocusTokens = focusClean.match(/[a-z0-9_=-]{2,}|[\uAC00-\uD7A3]{2,}/gi) || [];
+    const focusTokens = Array.from(
+      new Set(
+        rawFocusTokens
+          .map((t) => t.toLowerCase())
+          .filter((t) => !stopWords.has(t))
+      )
+    );
+    for (const num of focusClean.match(/\d{2,}/g) || []) {
+      if (!focusTokens.includes(num)) focusTokens.push(num);
+    }
+
+    const anchors: string[] = [];
+    const addAnchor = (val: string) => {
+      const trimmed = val.trim().replace(/[.,;)]+$/, '');
+      if (trimmed.length >= 3 && !anchors.some((a) => a.toLowerCase() === trimmed.toLowerCase())) {
+        anchors.push(trimmed);
+      }
+    };
+    const kvMatches = sourceText.match(/\b[A-Z][A-Z0-9_]{2,}=[^\s,;)]+/g) || [];
+    const cfgMatches = sourceText.match(/\b(?:port|timeout|limit|budget|version)\s*[:=]\s*[\w.-]+/gi) || [];
+    const pathMatches = sourceText.match(/(?:[A-Za-z]:\\|\/(?:etc|var|usr|home|tmp|opt|app|src|docs)\/)[\w.\\/-]+/g) || [];
+    const urlMatches = sourceText.match(/https?:\/\/[^\s)>"']+/gi) || [];
+    for (const m of [...kvMatches, ...cfgMatches, ...pathMatches, ...urlMatches]) {
+      addAnchor(m);
+      if (anchors.length >= 10) break;
+    }
+    return { focusTokens: focusTokens.slice(0, 12), anchors };
+  }
+
+  private _validateAndRepairCompactedSummary(
+    candidateSummary: string,
+    sourceText: string,
+    focusInstruction?: string,
+    maxChars: number = 1200
+  ): { valid: boolean; summary: string; missingInvariants: string[] } {
+    const trimmed = String(candidateSummary || '').trim();
+    if (trimmed.length <= 10) {
+      return { valid: false, summary: '', missingInvariants: [] };
+    }
+    const { focusTokens, anchors } = this._extractCriticalInvariants(sourceText, focusInstruction);
+    const lower = trimmed.toLowerCase();
+    const missingAnchors = anchors.filter((a) => !lower.includes(a.toLowerCase()));
+    const missingFocus = focusTokens.filter((t) => !lower.includes(t));
+    const totalTracked = anchors.length + focusTokens.length;
+    const totalMissing = missingAnchors.length + missingFocus.length;
+
+    // Reject LLM summaries that dropped almost all tracked invariants
+    if (totalTracked >= 3 && totalMissing === totalTracked) {
+      return { valid: false, summary: '', missingInvariants: [...missingAnchors, ...missingFocus] };
+    }
+
+    let repaired = trimmed;
+    const extras: string[] = [];
+    const focusClean = String(focusInstruction || '').trim();
+    if (focusClean && focusTokens.length > 0 && missingFocus.length > Math.floor(focusTokens.length * 0.5)) {
+      extras.push(`[Pinned Focus] ${focusClean.slice(0, 180)}`);
+    }
+    if (missingAnchors.length > 0) {
+      extras.push(`[Preserved Invariants] ${missingAnchors.slice(0, 6).join(', ')}`);
+    }
+    if (extras.length > 0) {
+      const suffix = extras.join('\n');
+      const budgetForBody = Math.max(200, maxChars - suffix.length - 1);
+      repaired = `${repaired.slice(0, budgetForBody)}\n${suffix}`;
+    }
+    return {
+      valid: true,
+      summary: repaired.slice(0, maxChars),
+      missingInvariants: [...missingAnchors, ...missingFocus],
+    };
+  }
+
+  private _archiveSummaryRevision(
+    session: any,
+    previousSummary: string,
+    evictedDigest: string[],
+    focusInstruction?: string
+  ): void {
+    if (!session?.context?.layer) return;
+    const prev = String(previousSummary || '').trim();
+    if (!prev && evictedDigest.length === 0) return;
+    const revisions = Array.isArray(session.context.layer._compaction_revisions)
+      ? session.context.layer._compaction_revisions
+      : [];
+    revisions.push({
+      timestamp: new Date().toISOString(),
+      previousSummary: prev.slice(0, 1200),
+      evictedTurnCount: evictedDigest.length,
+      evictedTurnDigest: evictedDigest.slice(-8),
+      ...(focusInstruction ? { focusInstruction: String(focusInstruction).slice(0, 200) } : {}),
+    });
+    session.context.layer._compaction_revisions = revisions.slice(-3);
+    if (prev) {
+      session.context.layer._chat_summary_prev_revision = prev.slice(0, 1200);
+    }
+  }
+
   /**
    * Automatic sliding-window rolling compaction for session history (shared across CLI, Telegram, Web, Runner)
    */
@@ -592,6 +693,8 @@ export class BudgetCompactor {
 
     this.autoDecayObservations(session.history);
 
+    const previousSummary = String(session.context.layer.chat_summary || '').trim();
+    const evictedLines: string[] = [];
     if (session.history.length > windowSize) {
       const evicted = session.history.slice(0, -windowSize);
       const recentEvicted = evicted.slice(-5);
@@ -604,11 +707,13 @@ export class BudgetCompactor {
           .trim()
           .slice(0, 100);
         const line = `[Turn ${h.turn || '?'}] Q: ${inSnip} -> A: ${outSnip}`;
+        evictedLines.push(line);
         this.mergeIntoChatSummary(session, line);
       }
     }
 
     if (session.history.length > maxStoredTurns) {
+      this._archiveSummaryRevision(session, previousSummary, evictedLines);
       session.history = session.history.slice(-maxStoredTurns);
     }
   }
@@ -707,9 +812,22 @@ export class BudgetCompactor {
             'Compact timeout'
           );
           const text = (res as any)?.text || (typeof res === 'string' ? res : '');
-          if (text && text.trim().length > 10) {
-            newSummary = text.trim().slice(0, 1200);
+          const validated = this._validateAndRepairCompactedSummary(
+            text,
+            combinedRaw,
+            options.focusInstruction,
+            1200
+          );
+          if (validated.valid) {
+            newSummary = validated.summary;
             llmSucceeded = true;
+            if (validated.missingInvariants.length > 0) {
+              logger.warn(
+                `[ContextBudget] Repaired LLM compaction summary with missing invariants: ${validated.missingInvariants.slice(0, 6).join(', ')}`
+              );
+            }
+          } else if (text && text.trim().length > 0) {
+            logger.warn('[ContextBudget] Rejected LLM compaction summary that dropped critical invariants; using deterministic fallback.');
           }
         }
       } catch (err: any) {
@@ -724,6 +842,7 @@ export class BudgetCompactor {
           1200
         );
       }
+      this._archiveSummaryRevision(session, existingSummary, turnDigestLines, options.focusInstruction);
     }
 
     session.context.layer.chat_summary = newSummary;
