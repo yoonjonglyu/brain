@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.1.1)
+# Brain System Architecture Documentation (v2.2.0)
 
 > [Getting Started](../../../docs/GETTING_STARTED.md) | [Workspace Docs Hub](../../../docs/README.md) | [Official Website](https://archive.ryuislabs.com/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
@@ -169,7 +169,9 @@ Historical implementation roadmaps kept for design traceability:
 
 See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.
 
-### Current release v2.1.1 / 현재 릴리스
+### Current release v2.2.0 / 현재 릴리스
+
+- **Cognitive Methodology Kernel v1, Standalone Apps, Modular i18n & Yongyeon v0.2.0**: Dynamic Key-Value Cognitive Methodology Kernel (`CompletionGate` + bio-reflexes), Tier 2 Memory Diet (retired `CacheManager`), extracted standalone apps (`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`, `apps/yongyeon` **v0.2.0** with `Play`/`Work` domain separation and 4-Shell UI), modular pure-JSON i18n across all 5 surfaces with CI `audit:i18n` ratchet, **110** core + **27** app + **124** Yongyeon tests, and **30/30** Golden Eval.
 
 - **P0/P1 Security, Receipts, Scoped Identity & RedMonk 2027 Readiness**: Dynamic identifier hardening (`safe-identifiers.ts`), context-aware shell policy (`command-prefixes.ts` + `command-classifier.ts`, `ws=` grants, opt-in `BRAIN_SANDBOX_SHELL=true`), outbound egress guard (`egress-guard.ts`), SHA-256 integrity lockfile (`/doctor --lock-integrity|--verify-integrity`), unified `tool_executions.db` Execution Receipts (`/receipt`, `GET /v1/dashboard/receipts`) + Live Token Meter, short-lived scoped Agent Identity (`/identity`), 12 judgment-first portable skills + `AGENTS.md` wire-boundary bridge, retired legacy `/gate`/`/recipe`/`/harness2` wrappers (`DomainLibrary` relocated to `/memory domains|guidance|reflect` & `/v1/memory/domains*`), **120** hermetic test suites, and **30**-scenario `--baseline` Golden Eval.
 - **14 Built-in Providers & Host Resource Monitor**: Model Taxonomy v2, vendor catalog sync/enrichment, unified cross-channel voice (`voice.tts.*`/`voice.channels.*`), and modular host telemetry (`GET /v1/dashboard/resources`, `GET /v1/desktop/resources`, `/desktop resources`).

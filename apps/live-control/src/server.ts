@@ -9,7 +9,7 @@ import { applyCorsHeaders, sendJson, serveStaticAsset } from './http-utils.js';
 import liveStreamBridge, { type LiveStreamBridge } from './live-bridge.js';
 import { handleLiveRoutes } from './live-routes.js';
 
-export const SERVICE_VERSION = '2.1.1';
+export const SERVICE_VERSION = '2.2.0';
 
 export interface LiveControlServerOptions {
   port?: number;

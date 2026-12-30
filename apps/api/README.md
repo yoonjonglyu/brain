@@ -1,6 +1,6 @@
 # @ryuis-brain/api
 
-Unified, composable HTTP/SSE/WebSocket API app for Brain (`v2.1.1`). Consolidates the local REST API, OpenAI-compatible facade, Cockpit backend routes, and optional multi-tenant SaaS backend (`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WebSocket) into **one** standalone package consuming `ryuis-brain/runtime` in-process (zero 2-hop HTTP overhead).
+Unified, composable HTTP/SSE/WebSocket API app for Brain (`v2.2.0`). Consolidates the local REST API, OpenAI-compatible facade, Cockpit backend routes, and optional multi-tenant SaaS backend (`tenants.db`, `agent_jobs.db`, `traces.db`, RFC 6455 WebSocket) into **one** standalone package consuming `ryuis-brain/runtime` in-process (zero 2-hop HTTP overhead).
 
 ## Endpoint Composition
 

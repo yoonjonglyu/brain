@@ -12,7 +12,7 @@
     <strong>English</strong> ·
     <a href="README.ko.md">한국어</a> ·
     <a href="https://www.npmjs.com/package/ryuis-brain">npm</a> ·
-    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.1.1">v2.1.1 release</a> ·
+    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.2.0">v2.2.0 release</a> ·
     <a href="docs/GETTING_STARTED.md">Getting Started</a> ·
     <a href="harness/brain/docs/CORE_RULES.md">Core Rules</a> ·
     <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">Architecture Atlas</a> ·
@@ -61,7 +61,7 @@ Brain structures agent control with explicit state machines and hard boundaries:
 Requires **Node.js 22.12+** and npm (optional features like Yongyeon VRM/TTS and Python sandbox use **Python 3.9+**, `pillow`, `edge-tts`, and `uv` — all version rules live in [`harness/brain/config/runtime-deps.json`](harness/brain/config/runtime-deps.json)).
 
 ```sh
-npm install -g ryuis-brain@2.1.1
+npm install -g ryuis-brain@2.2.0
 brain init        # Bilingual interactive wizard (providers, approval mode, gateway, STT, paths)
 brain doctor      # Verify core/optional runtimes, API keys, and gateway health
 brain             # Launch interactive terminal REPL
@@ -69,7 +69,7 @@ brain             # Launch interactive terminal REPL
 
 On Windows PowerShell environments with `AllSigned`/`Restricted` execution policy, invoke **`brain.cmd`** instead of `brain`.
 
-> **Note:** Brain v2.1.1 includes the typed internal protocol boundary (Invariant #6), Nociception fatigue monitor, Proprioception host telemetry, verifiable Execution Receipts (`/receipt`), Live Token Meter, Scoped Agent Identity (`/identity`), Outbound Egress Guard, Harness Integrity Lockfile (`/doctor --verify-integrity`), Context-Aware Shell Policy with opt-in sandbox routing, Judgment-First portable skills + `AGENTS.md` bridge, 30-scenario `--baseline` Golden Eval, and Aria Live Studio. See the [release changelog](harness/brain/CHANGELOG.md) for the implemented changes and the [Live Scenario Harness specification](harness/brain/docs/LIVE_SCENARIO_HARNESS.md) for planned work.
+> **Note:** Brain v2.2.0 introduces the dynamic Key-Value **Core Cognitive Methodology Kernel v1** (`CompletionGate` + bio-reflexes), Tier 2 Memory Diet (retired `CacheManager`), standalone composable workspace apps (`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`), workspace-wide modular React-ready i18n (Phase 0–4 with CI `audit:i18n` ratchet), and **Yongyeon v0.2.0** (`Play`/`Work` domain separation + 4-Shell UI + 5 CC BY companions), building on the v2.1.x foundation (Invariant #6, Nociception, Proprioception, `/receipt`, `/identity`, egress guard, integrity lockfile, context-aware shell policy, judgment-first skills + `AGENTS.md` bridge, and 30-scenario `--baseline` Golden Eval). See the [release changelog](harness/brain/CHANGELOG.md) for details and the [Live Scenario Harness specification](harness/brain/docs/LIVE_SCENARIO_HARNESS.md) for planned work.
 
 ## Essential Reading
 

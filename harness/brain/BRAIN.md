@@ -7,7 +7,7 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
-> **v2.1.1 / Protocol v2.3.0 (2026-12 Current Baseline)**: `harness/brain` 코어는 순수 런타임 파사드(`ryuis-brain/runtime`, `377+` 순수 TS 파일, `0` JS shim)로 정제되었으며 HTTP/OpenAI/선택형 SaaS API(`apps/api`), 24/7 메신저·IPC 게이트웨이(`apps/gateway`), 웹 콕핏(`apps/cockpit`), 실시간 라이브 스트리밍(`apps/live-control`), 3D 성역(`apps/yongyeon`)이 독립 워크스페이스 앱으로 분리되었습니다. 기억·상태 2단계 다이어트(`CacheManager`/`<knowledge_cache>` 폐기, `/memory ingest|chronicle` 통합), 동적 Key-Value 기반 **Core Cognitive Methodology Kernel v1**(`src/core/methodology/`, `CompletionGate`, 통각/고유수용감각/도메인 교훈 폐루프), **13대 내장 원자적 도구**(`self` `methodology` 스코프, `memory.learnSignalAsync`/`listSignalsAsync`, `system.getHostResourcesAsync` 포함)가 탑재되어 있으며 코어 `110+` · 앱 `27` · Golden Eval `30/30` 기준선을 통과했습니다. *(방법론 Phase 4+ — 상황-분기형 워크 메모리 그래프 + 전용 판단 모델 연동 — 는 [`docs/COGNITIVE_METHODOLOGY.md`](docs/COGNITIVE_METHODOLOGY.md) 6절 로드맵 참조)*
+> **v2.2.0 / Protocol v2.3.0 (2026-12 Current Baseline)**: `harness/brain` 코어는 순수 런타임 파사드(`ryuis-brain/runtime`, `383` 순수 TS 파일, `0` JS shim)로 정제되었으며 HTTP/OpenAI/선택형 SaaS API(`apps/api`), 24/7 메신저·IPC 게이트웨이(`apps/gateway`), 웹 콕핏(`apps/cockpit`), 실시간 라이브 스트리밍(`apps/live-control`), 3D 성역(`apps/yongyeon` **v0.2.0**)이 독립 워크스페이스 앱으로 분리되었습니다. 기억·상태 2단계 다이어트(`CacheManager`/`<knowledge_cache>` 폐기, `/memory ingest|chronicle` 통합), 동적 Key-Value 기반 **Core Cognitive Methodology Kernel v1**(`src/core/methodology/`, `CompletionGate`, 통각/고유수용감각/도메인 교훈 폐루프), **모듈형 React-ready i18n Phase 0–4**(CI `audit:i18n` 래칫), **13대 내장 원자적 도구**(`self` `methodology` 스코프, `memory.learnSignalAsync`/`listSignalsAsync`, `system.getHostResourcesAsync` 포함)가 탑재되어 있으며 코어 `110` · 앱 `27` · 용연 `124` · Golden Eval `30/30` 기준선을 통과했습니다. *(방법론 Phase 4+ — 상황-분기형 워크 메모리 그래프 + 전용 판단 모델 연동 — 는 [`docs/COGNITIVE_METHODOLOGY.md`](docs/COGNITIVE_METHODOLOGY.md) 6절 로드맵 참조)*
 
 > **v2.0.10 / Protocol v2.3.0**: 이전 릴리스 기록은 아래에 보존합니다. MCP·i18n·적응형 BASIC·관찰 기반 데스크톱·Doll·Live Studio·공식 플러그인 배포 개선 사항은 변경 이력을 참조하십시오. [CHANGELOG](CHANGELOG.md).
 
@@ -69,7 +69,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.1.1 (Composable Apps Extraction, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, 13 Atomic Tools) |
+| **버전** | 2.2.0 (Composable Apps Extraction, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, Modular i18n Phase 0–4, Yongyeon v0.2.0) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -927,7 +927,7 @@ journalctl -u brain-gateway -f
 ---
 
 *문서 최종 갱신: 2026-12-30*
-*규격 버전: Brain Agent v2.1.1 / Protocol v2.3.0 (Extracted Workspace Apps, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, 13 Atomic Tools)*
+*규격 버전: Brain Agent v2.2.0 / Protocol v2.3.0 (Extracted Workspace Apps, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, Modular i18n, Yongyeon v0.2.0)*
 
 ## v2.0.10 안정성 보완
 

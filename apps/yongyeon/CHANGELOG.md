@@ -8,9 +8,11 @@ link here, without duplicating this history.
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-30
+
 ### 2026-12-30 — Yongyeon v2 Play/Work Domain Separation (Phase 0–2B) & Modular i18n
 
-Full architectural separation between `Play` (world, sanctuary, mods, games, progression, photo gallery) and `Work` (office, unified `WorkItem` board, DAG, collaboration rooms, company ops, focus sessions) completed across `8626e82`..`90ec520`. The Yongyeon application package version remains 0.1.0.
+Full architectural separation between `Play` (world, sanctuary, mods, games, progression, photo gallery) and `Work` (office, unified `WorkItem` board, DAG, collaboration rooms, company ops, focus sessions) completed across `8626e82`..`90ec520`. Bumps the Yongyeon application package version from `0.1.0` to `0.2.0`.
 
 #### Added
 - Core EventBus (`core.*` / `play.*` / `work.*`), `AvatarPresetProvider`, strict `Play` vs `Work` domain isolation (`tests/domain-boundary.test.mjs`), and one-way `Work → Play` projection adapter (`work-to-play-projector.js`, default ON with toggle).
@@ -29,8 +31,7 @@ Full architectural separation between `Play` (world, sanctuary, mods, games, pro
 
 ### 2026-12-30 — AI Companions 1.2.0
 
-Application integration at `13da45a`. The Yongyeon application package version
-remains 0.1.0; the companion pack version is 1.2.0.
+Application integration at `13da45a`. Included in the `0.2.0` release; the companion pack version is `1.2.0`.
 
 #### Added
 - Five authored VRM 1.0 companions: Jippi (GPT/Codex), Claude (Vellum), Grok

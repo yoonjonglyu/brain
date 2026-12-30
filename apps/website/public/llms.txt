@@ -5,7 +5,7 @@
 - Website: https://archive.ryuislabs.com/brain/
 - GitHub Repository: https://github.com/yoonjonglyu/brain
 - npm Package: https://www.npmjs.com/package/ryuis-brain
-- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.1.1
+- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.2.0
 - Design System: https://docs.ryuislabs.com/
 - License: GPL-3.0-or-later (with Section 7 attribution terms)
 - Author: Yoonjong Ryu (@yoonjonglyu), RyuisLabs (https://github.com/yoonjonglyu)
@@ -15,7 +15,7 @@
 Requires Node.js 22.12+ and npm. All core (`Node.js >= 22.12.0`, `Git >= 2.30.0`) and optional (`Python 3.9+`, `pillow >= 10.0.0`, `edge-tts >= 6.1.0`, `uv >= 0.4.0`) runtime versions are declared in `harness/brain/config/runtime-deps.json` and verified automatically by `brain doctor` and `brain update apply`.
 
 ```sh
-npm install -g ryuis-brain@2.1.1
+npm install -g ryuis-brain@2.2.0
 brain init
 brain doctor
 brain
