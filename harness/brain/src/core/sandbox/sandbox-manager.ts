@@ -136,8 +136,11 @@ export class SandboxManager {
     const driver = this.drivers.get(targetName);
 
     if (!driver) {
-      logger.warn(`[SandboxManager] Driver '${targetName}' not found. Falling back to 'host-jail'.`);
-      return this.drivers.get('host-jail')!;
+      if (this.config.fallback_to_host && targetName !== 'host-jail') {
+        logger.warn(`[SandboxManager] Driver '${targetName}' not found. Falling back to 'host-jail'.`);
+        return this.drivers.get('host-jail')!;
+      }
+      throw new Error(`Sandbox driver '${targetName}' is not registered and host fallback is disabled.`);
     }
 
     const available = await driver.checkAvailability();
@@ -158,6 +161,9 @@ export class SandboxManager {
   async execute(command: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
     this._ensureDrivers();
     if (!this.config.enabled) {
+      if (!this.config.fallback_to_host) {
+        throw new Error('Sandbox is disabled in policy and host fallback is prohibited.');
+      }
       logger.warn('[SandboxManager] Sandbox is disabled in policy. Running via host-jail fallback.');
       const fallback = this.drivers.get('host-jail')!;
       return fallback.execute(command, options);
