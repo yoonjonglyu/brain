@@ -260,27 +260,89 @@ export class SkillInstaller {
       throw new Error(`Skill '${skillName}' already exists (${destFile}). overwrite: false`);
     }
 
-    fs.mkdirSync(destDir, { recursive: true });
-    fs.writeFileSync(destFile, rawMarkdown, 'utf8');
+    fs.mkdirSync(baseTargetDir, { recursive: true });
+    const stageToken = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const stagingDir = path.join(baseTargetDir, `.staging-${skillName}-${stageToken}`);
+    const backupDir = path.join(baseTargetDir, `.backup-${skillName}-${stageToken}`);
+    this.assertContainedInBase(baseTargetDir, stagingDir, skillName);
+    this.assertContainedInBase(baseTargetDir, backupDir, skillName);
 
-    // For local directory sources, also copy auxiliary assets (scripts, templates, references, etc.)
-    if (localSourcePath && fs.statSync(localSourcePath).isDirectory()) {
-      try {
+    const stagedFiles: string[] = ['SKILL.md'];
+    try {
+      fs.mkdirSync(stagingDir, { recursive: true });
+      fs.writeFileSync(path.join(stagingDir, 'SKILL.md'), rawMarkdown, 'utf8');
+
+      // For local directory sources, copy all auxiliary assets into staging first; fail atomically on any copy error
+      if (localSourcePath && fs.statSync(localSourcePath).isDirectory()) {
         const entries = fs.readdirSync(localSourcePath, { withFileTypes: true });
         for (const entry of entries) {
-          if (entry.name === 'SKILL.md') continue;
+          if (entry.name === 'SKILL.md' || entry.name === '.install-manifest.json') continue;
           const srcEntry = path.join(localSourcePath, entry.name);
-          const dstEntry = path.join(destDir, entry.name);
-          this.assertContainedInBase(destDir, dstEntry, skillName);
+          const dstEntry = path.join(stagingDir, entry.name);
+          this.assertContainedInBase(stagingDir, dstEntry, skillName);
           fs.cpSync(srcEntry, dstEntry, { recursive: true, force: true });
+          if (!fs.existsSync(dstEntry)) {
+            throw new Error(`Auxiliary asset verification failed for '${entry.name}'`);
+          }
+          stagedFiles.push(entry.name);
         }
-      } catch (copyErr: any) {
-        logger.warn(`[SkillInstaller] Warning copying auxiliary assets for ${skillName}: ${copyErr.message}`);
       }
+
+      fs.writeFileSync(
+        path.join(stagingDir, '.install-manifest.json'),
+        JSON.stringify(
+          {
+            skillName,
+            source,
+            sourceType: localSourcePath ? 'local' : 'remote',
+            files: stagedFiles,
+            reviewStatus: 'unreviewed',
+            installedAt: new Date().toISOString(),
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+    } catch (stageErr: any) {
+      try {
+        if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true });
+      } catch {}
+      throw new Error(`Skill staging failed for '${skillName}': ${stageErr?.message || stageErr}`);
     }
 
-    // 6. Trigger hot reload
-    skillLoader.reload();
+    // 6. Atomic generation swap with rollback on swap or reload failure
+    let movedPrevious = false;
+    try {
+      if (fs.existsSync(destDir)) {
+        fs.renameSync(destDir, backupDir);
+        movedPrevious = true;
+      }
+      fs.renameSync(stagingDir, destDir);
+      skillLoader.reload();
+    } catch (swapErr: any) {
+      try {
+        if (fs.existsSync(destDir)) fs.rmSync(destDir, { recursive: true, force: true });
+      } catch {}
+      try {
+        if (fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true });
+      } catch {}
+      if (movedPrevious && fs.existsSync(backupDir)) {
+        try {
+          fs.renameSync(backupDir, destDir);
+          skillLoader.reload();
+        } catch (restoreErr: any) {
+          logger.error(`[SkillInstaller] Failed to restore previous generation for '${skillName}': ${restoreErr?.message || restoreErr}`);
+        }
+      }
+      throw new Error(`Skill installation aborted and rolled back for '${skillName}': ${swapErr?.message || swapErr}`);
+    }
+
+    if (movedPrevious && fs.existsSync(backupDir)) {
+      try {
+        fs.rmSync(backupDir, { recursive: true, force: true });
+      } catch {}
+    }
 
     logger.info(`[SkillInstaller] Successfully installed skill '${skillName}' to ${destFile} (scope: ${scope})`);
 
