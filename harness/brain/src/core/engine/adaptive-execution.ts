@@ -2,8 +2,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DecisionModelAdapter } from '../../models/decision/types.js';
 const explicitModelContext = new AsyncLocalStorage<boolean>();
+const scopedModelContext = new AsyncLocalStorage<string | null>();
 export const isExplicitModelOverride = () => explicitModelContext.getStore() === true;
-export function withExplicitModelOverride<T>(explicit: boolean, run: () => T): T { return explicitModelContext.run(explicit, run); }
+export const getScopedModelOverride = (): string | null => scopedModelContext.getStore() || null;
+export function withExplicitModelOverride<T>(explicit: boolean, run: () => T, modelId?: string | null): T {
+  const normalizedModel = typeof modelId === 'string' && modelId.trim() ? modelId.trim() : null;
+  return explicitModelContext.run(explicit, () =>
+    explicit && normalizedModel ? scopedModelContext.run(normalizedModel, run) : run()
+  );
+}
 export type AdaptiveStage = 'planner' | 'verifier';
 export type AdaptiveReason = 'complex_entry' | 'visual_observation' | 'uncertain_desktop_outcome' | 'repeated_failure' | 'repeated_success' | 'high_risk_observation';
 export interface BasicExecutionConfig { enabled: boolean; originalGoal: string; explicitModel: boolean; }

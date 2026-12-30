@@ -183,7 +183,6 @@ export async function handleSessionRoutes(
     const prevProfile = session.profile?.profileId;
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
-    const prevMgrActive = modelManager.getActiveModelId();
     const rawProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
     const rawProfileId = typeof body.profileId === 'string' && body.profileId.trim() ? body.profileId.trim() : '';
     if (rawProfile && rawProfileId && rawProfile !== rawProfileId) {
@@ -192,12 +191,12 @@ export async function handleSessionRoutes(
     }
     const overrideProfile = !broadcastOnly ? rawProfile || rawProfileId : '';
     const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
+    const canOverrideModel = Boolean(overrideModel && modelManager.models.has(overrideModel));
 
     if (overrideProfile && prevProfile !== overrideProfile) {
       orchestrator.switchProfile(session, overrideProfile);
     }
-    if (overrideModel && modelManager.models.has(overrideModel)) {
-      modelManager.setActiveModel(overrideModel);
+    if (canOverrideModel) {
       session.context.model = overrideModel;
       session.context.activeModel = overrideModel;
     }
@@ -209,7 +208,11 @@ export async function handleSessionRoutes(
     const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
     try {
-      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory)));
+      const result = await withExplicitModelOverride(
+        canOverrideModel,
+        () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory)),
+        canOverrideModel ? overrideModel : null
+      );
 
       const errorMessage = result.error instanceof Error ? result.error.message : result.error ? String(result.error) : undefined;
       const hasFailure = Boolean(
@@ -232,10 +235,9 @@ export async function handleSessionRoutes(
       });
     } finally {
       delete session.context._pendingVisionImages;
-      if (overrideModel && modelManager.models.has(overrideModel)) {
+      if (canOverrideModel) {
         session.context.model = prevModel;
         session.context.activeModel = prevActiveModel;
-        modelManager.setActiveModel(prevMgrActive);
       }
     }
     return true;

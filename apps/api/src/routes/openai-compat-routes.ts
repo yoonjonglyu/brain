@@ -481,13 +481,11 @@ export async function handleOpenAiCompatRoutes(
 
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
-    const prevManagerActive = modelManager.getActiveModelId();
 
     if (profileId && session.profile?.profileId !== profileId) {
       orchestrator.switchProfile(session, profileId);
     }
     if (modelOverride) {
-      modelManager.setActiveModel(modelOverride);
       session.context.model = modelOverride;
       session.context.activeModel = modelOverride;
     }
@@ -526,7 +524,11 @@ export async function handleOpenAiCompatRoutes(
       let wasInterrupted = false;
       try {
         sendChunk({ role: 'assistant' }, null);
-        const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
+        const result = await withExplicitModelOverride(
+          Boolean(modelOverride),
+          () => runner.run(session, effectivePrompt, prevHistory),
+          modelOverride || null
+        );
         wasInterrupted = Boolean(result.interrupted);
         if (isStateless && wasInterrupted) {
           session.context._ephemeralApprovalExpiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -556,7 +558,6 @@ export async function handleOpenAiCompatRoutes(
         if (modelOverride) {
           session.context.model = prevModel;
           session.context.activeModel = prevActiveModel;
-          modelManager.setActiveModel(prevManagerActive);
         }
         if (isStateless && !wasInterrupted) {
           try {
@@ -570,7 +571,11 @@ export async function handleOpenAiCompatRoutes(
 
     let wasInterrupted = false;
     try {
-      const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
+      const result = await withExplicitModelOverride(
+        Boolean(modelOverride),
+        () => runner.run(session, effectivePrompt, prevHistory),
+        modelOverride || null
+      );
       wasInterrupted = Boolean(result.interrupted);
       if (isStateless && wasInterrupted) {
         session.context._ephemeralApprovalExpiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -618,7 +623,6 @@ export async function handleOpenAiCompatRoutes(
       if (modelOverride) {
         session.context.model = prevModel;
         session.context.activeModel = prevActiveModel;
-        modelManager.setActiveModel(prevManagerActive);
       }
       if (isStateless && !wasInterrupted) {
         try {

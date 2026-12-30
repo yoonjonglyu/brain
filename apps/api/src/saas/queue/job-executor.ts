@@ -130,9 +130,7 @@ export class InProcessBrainJobExecutor implements JobExecutor {
     const canOverrideModel = Boolean(overrideModel && modelManager.models.has(overrideModel));
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
-    const prevMgrActive = modelManager.getActiveModelId();
     if (canOverrideModel) {
-      modelManager.setActiveModel(overrideModel);
       session.context.model = overrideModel;
       session.context.activeModel = overrideModel;
     }
@@ -142,8 +140,10 @@ export class InProcessBrainJobExecutor implements JobExecutor {
     }
     const prevHistory = Array.isArray(session.history) ? session.history.slice(-10) : [];
     try {
-      const result = await withExplicitModelOverride(canOverrideModel, () =>
-        runner.run(session, job.prompt, prevHistory, options.onProgress)
+      const result = await withExplicitModelOverride(
+        canOverrideModel,
+        () => runner.run(session, job.prompt, prevHistory, options.onProgress),
+        canOverrideModel ? overrideModel : null
       );
       return {
         output: String(result?.output || ''),
@@ -159,7 +159,6 @@ export class InProcessBrainJobExecutor implements JobExecutor {
       if (canOverrideModel) {
         session.context.model = prevModel;
         session.context.activeModel = prevActiveModel;
-        modelManager.setActiveModel(prevMgrActive);
       }
     }
   }

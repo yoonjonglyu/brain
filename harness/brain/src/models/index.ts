@@ -1,5 +1,6 @@
 import config from '../infra/config/index.js';
 import PATHS from '../infra/paths.js';
+import { getScopedModelOverride } from '../core/engine/adaptive-execution.js';
 import { DEFAULT_MODEL_PRESETS, MODEL_ID_ALIAS_MAP } from './presets.js';
 import {
   detectSpecializedTask as classifySpecializedTask,
@@ -593,16 +594,20 @@ export class ModelManager {
   }
 
   getActiveModelId() {
+    const scoped = getScopedModelOverride();
+    if (scoped && this.models.has(scoped)) {
+      return scoped;
+    }
     return this.activeModelId;
   }
 
   getModelSettings(modelId: string | null = null) {
-    const id = modelId || this.activeModelId;
+    const id = modelId || this.getActiveModelId();
     return this.modelSettings[id] || { contextWindow: 32768 };
   }
 
   normalizeModelId(modelId?: string | null): string {
-    if (!modelId || typeof modelId !== 'string') return this.activeModelId || this.defaultModelId;
+    if (!modelId || typeof modelId !== 'string') return this.getActiveModelId() || this.defaultModelId;
     const clean = modelId.trim();
     const mapped = MODEL_ID_ALIAS_MAP[clean.toLowerCase()] || clean;
     if (this.models.has(mapped)) return mapped;
