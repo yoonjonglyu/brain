@@ -65,22 +65,74 @@ export function createSqliteDatabase(
   return db;
 }
 
+export interface WalCheckpointDbResult {
+  busy: number;
+  log: number;
+  checkpointed: number;
+  completed: boolean;
+}
+
+export interface WalCheckpointSummary {
+  mode: 'PASSIVE' | 'TRUNCATE';
+  attempted: number;
+  completed: number;
+  busyCount: number;
+  totalLogFrames: number;
+  totalCheckpointedFrames: number;
+  remainingFrames: number;
+  results: WalCheckpointDbResult[];
+}
+
 /**
- * Runs a WAL checkpoint across all active writable databases to prevent -wal growth.
+ * Runs a WAL checkpoint across all active writable databases and inspects pragma return rows
+ * to separate attempts from actual completion / busy / remaining frames (R08).
  */
-export function checkpointAllSqliteDatabases(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): number {
-  let checkpointed = 0;
+export function checkpointAllSqliteDatabasesDetailed(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): WalCheckpointSummary {
+  const summary: WalCheckpointSummary = {
+    mode,
+    attempted: 0,
+    completed: 0,
+    busyCount: 0,
+    totalLogFrames: 0,
+    totalCheckpointedFrames: 0,
+    remainingFrames: 0,
+    results: [],
+  };
   for (const db of openWritableDatabases) {
     if (!db || (db as any).open === false) {
       openWritableDatabases.delete(db);
       continue;
     }
+    summary.attempted++;
     try {
-      db.pragma(`wal_checkpoint(${mode})`);
-      checkpointed++;
-    } catch {}
+      const rows = db.pragma(`wal_checkpoint(${mode})`) as Array<{ busy?: number; log?: number; checkpointed?: number }> | undefined;
+      const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+      const busy = Number(row?.busy ?? 0);
+      const log = Number(row?.log ?? 0);
+      const checkpointed = Number(row?.checkpointed ?? 0);
+      const completed = busy === 0 && (log <= 0 || checkpointed >= log);
+      const remaining = log > 0 ? Math.max(0, log - checkpointed) : 0;
+
+      summary.totalLogFrames += Math.max(0, log);
+      summary.totalCheckpointedFrames += Math.max(0, checkpointed);
+      summary.remainingFrames += remaining;
+      if (busy > 0) summary.busyCount++;
+      if (completed) summary.completed++;
+      summary.results.push({ busy, log, checkpointed, completed });
+    } catch {
+      summary.busyCount++;
+      summary.results.push({ busy: 1, log: -1, checkpointed: -1, completed: false });
+    }
   }
-  return checkpointed;
+  return summary;
+}
+
+/**
+ * Runs a WAL checkpoint across all active writable databases to prevent -wal growth.
+ * Preserves legacy numeric return semantics (attempted count); use checkpointAllSqliteDatabasesDetailed for full status.
+ */
+export function checkpointAllSqliteDatabases(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): number {
+  return checkpointAllSqliteDatabasesDetailed(mode).attempted;
 }
 
 /**

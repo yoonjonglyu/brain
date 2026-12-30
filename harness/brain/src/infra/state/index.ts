@@ -142,12 +142,22 @@ export class StateManager {
     this._sessionCache.clear();
   }
 
-  public checkpointWal(mode: 'PASSIVE' | 'TRUNCATE' = 'TRUNCATE'): boolean {
+  public checkpointWal(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): boolean {
     if (!this._db || (this._db as any).open === false) return false;
     try {
-      this._db.pragma(`wal_checkpoint(${mode})`);
-      this._writesSinceCheckpoint = 0;
-      return true;
+      const rows = this._db.pragma(`wal_checkpoint(${mode})`) as
+        | Array<{ busy?: number; log?: number; checkpointed?: number }>
+        | undefined;
+      const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+      const busy = Number(row?.busy ?? 0);
+      const log = Number(row?.log ?? 0);
+      const checkpointed = Number(row?.checkpointed ?? 0);
+      const completed = busy === 0 && (log <= 0 || checkpointed >= log);
+      (this as any)._lastWalCheckpoint = { mode, busy, log, checkpointed, completed, at: new Date().toISOString() };
+      if (completed) {
+        this._writesSinceCheckpoint = 0;
+      }
+      return completed;
     } catch (err: any) {
       logger.debug(`[StateManager] WAL checkpoint(${mode}) skipped: ${err?.message || err}`);
       return false;
@@ -388,7 +398,7 @@ export class StateManager {
       this._sessionCache.set(session.sessionId, persistSession);
       this._writesSinceCheckpoint++;
       if (this._writesSinceCheckpoint >= StateManager.WAL_CHECKPOINT_WRITE_INTERVAL) {
-        this.checkpointWal('TRUNCATE');
+        this.checkpointWal('PASSIVE');
       }
     } catch (err: any) {
       logger.error(`[StateManager] SQLite save failed for session ${session.sessionId}: ${err.message}`);
