@@ -17,6 +17,10 @@ import {
   type JobExecutor,
 } from '../src/index.js';
 import { BrainApiServer } from '../src/index.js';
+import {
+  buildScopedRuntimeSessionId,
+  HttpBrainJobExecutor,
+} from '../src/saas/queue/job-executor.js';
 
 const SANDBOX_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-agent-backend-test-'));
 process.env.BRAIN_AGENT_BACKEND_DATA_DIR = SANDBOX_DIR;
@@ -398,6 +402,52 @@ async function run() {
       fs.rmSync(SANDBOX_DIR, { recursive: true, force: true });
     } catch {}
   }
+
+  // 7. A01 Runtime Session Key Isolation Tests (same logical sessionId across tenants)
+  console.log('🔹 7. Testing A01 SaaS Runtime Session Key Isolation...');
+  const scopedA1 = buildScopedRuntimeSessionId('tenant_alpha', 'shared-session');
+  const scopedA2 = buildScopedRuntimeSessionId('tenant_alpha', 'shared-session');
+  const scopedB1 = buildScopedRuntimeSessionId('tenant_beta', 'shared-session');
+  const scopedAdv1 = buildScopedRuntimeSessionId('tenant_a', 'b_c');
+  const scopedAdv2 = buildScopedRuntimeSessionId('tenant_a_b', 'c');
+  assert.strictEqual(scopedA1, scopedA2, 'Same tenant + logical session must remain deterministic');
+  assert.notStrictEqual(scopedA1, scopedB1, 'Different tenants with same logical session must map to distinct runtime session keys');
+  assert.notStrictEqual(scopedAdv1, scopedAdv2, 'Composite delimiter must prevent tenant/session boundary collisions');
+  assert.notStrictEqual(scopedA1, 'shared-session', 'Runtime session key must never equal raw logical sessionId');
+  assert.throws(() => buildScopedRuntimeSessionId('', 'shared-session'), /tenantId/);
+  assert.throws(() => buildScopedRuntimeSessionId('tenant_alpha', ''), /sessionId/);
+
+  const capturedUrls: string[] = [];
+  const httpExec = new HttpBrainJobExecutor({
+    token: 'tok',
+    fetchFn: (async (targetUrl: any) => {
+      capturedUrls.push(String(targetUrl));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ output: 'ok', interrupted: false }),
+      } as any;
+    }) as any,
+  });
+  const baseJob = {
+    id: 'job_iso_1',
+    profileId: 'developer',
+    prompt: 'hello',
+    status: 'queued' as const,
+    progress: { iteration: 0, phase: 'queued', lastUpdate: new Date().toISOString() },
+    result: null,
+    interrupt: null,
+    createdAt: new Date().toISOString(),
+    startedAt: null,
+    finishedAt: null,
+  };
+  await httpExec.execute({ ...baseJob, tenantId: 'tenant_alpha', sessionId: 'shared-session' });
+  await httpExec.execute({ ...baseJob, id: 'job_iso_2', tenantId: 'tenant_beta', sessionId: 'shared-session' });
+  assert.strictEqual(capturedUrls.length, 2);
+  assert.notStrictEqual(capturedUrls[0], capturedUrls[1], 'HTTP executor must target distinct runtime sessions per tenant');
+  assert.ok(capturedUrls[0].includes(encodeURIComponent(scopedA1)));
+  assert.ok(capturedUrls[1].includes(encodeURIComponent(scopedB1)));
+  console.log('   ✅ A01 SaaS Runtime Session Key Isolation passed');
 
   console.log('\n🎉 ALL @ryuis-brain/agent-backend tests PASSED!\n');
 }

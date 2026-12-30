@@ -1,9 +1,32 @@
 // apps/agent-backend/src/queue/job-executor.ts
 // Pluggable job execution adapter decoupling @ryuis-brain/agent-backend from harness/brain internals
 
+import crypto from 'crypto';
 import { resolveServerToken } from '../../middleware/auth.js';
 import { runner, stateManager } from 'ryuis-brain/runtime';
 import type { AgentJob } from '../types.js';
+
+/**
+ * Derives an isolated, collision-resistant runtime session key scoped to (tenantId, logicalSessionId).
+ * Prevents cross-tenant session collisions when different tenants supply the same logical sessionId.
+ */
+export function buildScopedRuntimeSessionId(tenantId: string, logicalSessionId: string): string {
+  const cleanTenant = String(tenantId || '').trim();
+  const cleanSession = String(logicalSessionId || '').trim();
+  if (!cleanTenant) {
+    throw new Error('SaaS job requires a non-empty tenantId for runtime session isolation');
+  }
+  if (!cleanSession) {
+    throw new Error('SaaS job requires a non-empty sessionId for runtime session isolation');
+  }
+  const digest = crypto
+    .createHash('sha256')
+    .update(`${cleanTenant}\0${cleanSession}`)
+    .digest('hex')
+    .slice(0, 24);
+  const safeTenant = cleanTenant.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || 'tenant';
+  return `saas_${safeTenant}_${digest}`;
+}
 
 export interface JobResumeOptions {
   interruptId: string;
@@ -51,8 +74,14 @@ export class InProcessBrainJobExecutor implements JobExecutor {
     job: AgentJob,
     options: { resume?: JobResumeOptions; onProgress?: (event: any) => void } = {}
   ): Promise<JobExecutionOutcome> {
-    const session = stateManager.loadSession(job.sessionId);
+    const runtimeSessionId = buildScopedRuntimeSessionId(job.tenantId, job.sessionId);
+    const session = stateManager.loadSession(runtimeSessionId);
     if (!session.context) session.context = {};
+    if (session.context.tenantId && session.context.tenantId !== job.tenantId) {
+      throw new Error(`Runtime session ownership mismatch for tenant ${job.tenantId}`);
+    }
+    session.context.tenantId = job.tenantId;
+    session.context.logicalSessionId = job.sessionId;
     if (!session.context.channel) session.context.channel = 'api';
 
     if (options.resume) {
@@ -120,7 +149,8 @@ export class HttpBrainJobExecutor implements JobExecutor {
     job: AgentJob,
     options: { resume?: JobResumeOptions; onProgress?: (event: any) => void } = {}
   ): Promise<JobExecutionOutcome> {
-    const encodedSession = encodeURIComponent(job.sessionId);
+    const runtimeSessionId = buildScopedRuntimeSessionId(job.tenantId, job.sessionId);
+    const encodedSession = encodeURIComponent(runtimeSessionId);
 
     if (options.resume) {
       const action = options.resume.approved ? 'approve' : 'reject';
