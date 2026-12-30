@@ -360,11 +360,25 @@ export async function handleSessionRoutes(
     return true;
   }
 
+  const resolveCheckpointRoot = async (sessionIdParam?: unknown): Promise<string> => {
+    const { pathGuard } = await import('ryuis-brain/runtime');
+    const sid = typeof sessionIdParam === 'string' ? sessionIdParam.trim() : '';
+    if (sid) {
+      const sess = stateManager.loadSession(sid);
+      const sessRoot = (sess as any)?.context?.workspaceRoot;
+      if (typeof sessRoot === 'string' && sessRoot.trim()) {
+        return sessRoot.trim();
+      }
+    }
+    return pathGuard.getWorkspaceRoot() || process.cwd();
+  };
+
   // GET /v1/checkpoints
   if (pathname === '/v1/checkpoints' && method === 'GET') {
     const { checkpointManager } = await import('ryuis-brain/runtime');
-    const list = checkpointManager.listCheckpoints(process.cwd());
-    sendJson(res, 200, { success: true, checkpoints: list });
+    const root = await resolveCheckpointRoot(parsedUrl.query?.sessionId);
+    const list = checkpointManager.listCheckpoints(root);
+    sendJson(res, 200, { success: true, root, checkpoints: list });
     return true;
   }
 
@@ -372,7 +386,8 @@ export async function handleSessionRoutes(
   const cpDiffMatch = pathname.match(/^\/v1\/checkpoints\/([^/]+)\/diff$/);
   if (cpDiffMatch && method === 'GET') {
     const { checkpointManager } = await import('ryuis-brain/runtime');
-    const diffRes = await checkpointManager.diffCheckpoint(process.cwd(), decodeURIComponent(cpDiffMatch[1]));
+    const root = await resolveCheckpointRoot(parsedUrl.query?.sessionId);
+    const diffRes = await checkpointManager.diffCheckpoint(root, decodeURIComponent(cpDiffMatch[1]));
     sendJson(res, diffRes.success ? 200 : 404, diffRes);
     return true;
   }
@@ -382,7 +397,8 @@ export async function handleSessionRoutes(
     const body = await parseJsonBody(req);
     const target = body.checkpointId || body.turn || 'latest';
     const { checkpointManager } = await import('ryuis-brain/runtime');
-    const rbRes = await checkpointManager.rollback(process.cwd(), target);
+    const root = await resolveCheckpointRoot(body.sessionId || parsedUrl.query?.sessionId);
+    const rbRes = await checkpointManager.rollback(root, target);
     sendJson(res, rbRes.success ? 200 : 400, rbRes);
     return true;
   }

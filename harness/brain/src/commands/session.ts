@@ -401,7 +401,8 @@ export const rewindHandler: SlashCommandHandler = {
     if (!target && isUndo) {
       target = 'latest';
     }
-    const cwd = process.cwd();
+    const pathGuardMod = (await import('../guards/path-guard.js')).default;
+    const cwd = (session as any)?.context?.workspaceRoot || pathGuardMod.getWorkspaceRoot() || process.cwd();
 
     const checkpointManager = (await import('../core/checkpoints/checkpoint-manager.js')).default;
     const checkpoints = checkpointManager.listCheckpoints(cwd);
