@@ -489,9 +489,17 @@ export async function handleOpenAiCompatRoutes(
         );
       };
 
+      let wasInterrupted = false;
       try {
         sendChunk({ role: 'assistant' }, null);
         const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
+        wasInterrupted = Boolean(result.interrupted);
+        if (isStateless && wasInterrupted) {
+          session.context._ephemeralApprovalExpiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+          try {
+            stateManager.saveSessionSync(session);
+          } catch {}
+        }
         const outputText = String(result.output || '');
         sendChunk({ content: outputText }, null);
         sendChunk({}, result.interrupted ? 'tool_calls' : 'stop', {
@@ -516,7 +524,7 @@ export async function handleOpenAiCompatRoutes(
           session.context.activeModel = prevActiveModel;
           modelManager.setActiveModel(prevManagerActive);
         }
-        if (isStateless) {
+        if (isStateless && !wasInterrupted) {
           try {
             stateManager.deleteSession(scopedSessionId);
           } catch {}
@@ -526,8 +534,16 @@ export async function handleOpenAiCompatRoutes(
       return true;
     }
 
+    let wasInterrupted = false;
     try {
       const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
+      wasInterrupted = Boolean(result.interrupted);
+      if (isStateless && wasInterrupted) {
+        session.context._ephemeralApprovalExpiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        try {
+          stateManager.saveSessionSync(session);
+        } catch {}
+      }
       const totalTokens = Number(result.stats?.tokens || 0);
       const lastUsage = modelManager.getLastUsage() || { prompt: 0, completion: 0, total: totalTokens };
       sendJson(res, 200, {
@@ -570,7 +586,7 @@ export async function handleOpenAiCompatRoutes(
         session.context.activeModel = prevActiveModel;
         modelManager.setActiveModel(prevManagerActive);
       }
-      if (isStateless) {
+      if (isStateless && !wasInterrupted) {
         try {
           stateManager.deleteSession(scopedSessionId);
         } catch {}
