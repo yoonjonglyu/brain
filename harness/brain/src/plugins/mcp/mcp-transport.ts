@@ -2,6 +2,7 @@
 // Zero-Dependency Stdio & Streamable HTTP JSON-RPC 2.0 Transports for MCP Servers
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
+import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
 import type { McpRequestOptions, McpTransport } from './mcp-types.js';
 import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
@@ -113,7 +114,7 @@ export class StdioMcpTransport implements McpTransport {
     });
 
     this.proc.stdin.on('error', (err) => {
-      failPending(`MCP stdio stdin error (${this.command}): ${err.message}`);
+      failPending(`MCP stdio stdin error (${this.command}): ${scrubSecretsFromText(String(err.message || ''))}`);
     });
 
     this.proc.stderr.setEncoding('utf8');
@@ -122,7 +123,7 @@ export class StdioMcpTransport implements McpTransport {
       const lines = this.stderrBuffer.split(/\r?\n/);
       this.stderrBuffer = lines.pop() || '';
       for (const line of lines) {
-        this.pushStderrLine(line);
+        this.pushStderrLine(scrubSecretsFromText(line).slice(0, 160));
       }
     });
 
@@ -168,11 +169,12 @@ export class StdioMcpTransport implements McpTransport {
     };
 
     this.proc.on('error', (err) => {
-      failPending(`MCP stdio process error (${this.command}): ${err.message}`);
+      failPending(`MCP stdio process error (${this.command}): ${scrubSecretsFromText(String(err.message || ''))}`);
     });
 
     this.proc.on('exit', (code, signal) => {
-      const detail = this.recentStderr.length > 0 ? ` — stderr: ${this.recentStderr.slice(-2).join(' | ')}` : '';
+      const safeStderr = this.recentStderr.slice(-2).map((l) => scrubSecretsFromText(l).slice(0, 140));
+      const detail = safeStderr.length > 0 ? ` — stderr: ${safeStderr.join(' | ')}` : '';
       failPending(`MCP stdio process exited (${this.command}, code=${code ?? 'null'}, signal=${signal ?? 'none'})${detail}`);
     });
 

@@ -7,6 +7,24 @@ import { pathToFileURL } from 'url';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
+import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
+
+function redactDeliveryTarget(raw: string): string {
+  const str = String(raw || '').trim();
+  if (!str) return '[empty]';
+  const prefixMatch = str.match(/^([a-z0-9_-]+):(.*)$/i);
+  const prefix = prefixMatch ? prefixMatch[1].toLowerCase() : '';
+  const rest = prefixMatch ? prefixMatch[2].trim() : str;
+  if (prefix === 'webhook' || /^https?:\/\//i.test(str)) {
+    try {
+      const u = new URL(prefix === 'webhook' ? rest : str);
+      return `${prefix ? `${prefix}:` : ''}${u.protocol}//${u.host}/[redacted]`;
+    } catch {
+      return `${prefix ? `${prefix}:` : ''}[redacted-url]`;
+    }
+  }
+  return prefix ? `${prefix}:[redacted]` : '[redacted]';
+}
 import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 import type { AssistantTask } from './types.js';
 
@@ -253,14 +271,14 @@ export async function dispatchDelivery(
         signal: AbortSignal.timeout(webhookTimeoutMs),
       });
       if (!res.ok) {
-        logger.warn(`[Delivery] Webhook HTTP ${res.status} (${res.statusText}) for ${url}`);
+        logger.warn(`[Delivery] Webhook HTTP ${res.status} (${res.statusText}) for ${redactDeliveryTarget(url)}`);
         return false;
       }
-      logger.info(`[Delivery] Delivered report to Webhook ${url}`);
+      logger.info(`[Delivery] Delivered report to Webhook ${redactDeliveryTarget(url)}`);
       return true;
     }
   } catch (err: any) {
-    logger.warn(`[Delivery] Delivery failed for target '${target}': ${err.message}`);
+    logger.warn(`[Delivery] Delivery failed for target '${redactDeliveryTarget(target)}': ${scrubSecretsFromText(String(err?.message || err))}`);
   }
   return false;
 }

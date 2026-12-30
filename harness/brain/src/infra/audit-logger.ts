@@ -4,6 +4,7 @@
 import path from 'path';
 import PATHS from './paths.js';
 import logger from './log/index.js';
+import { scrubSecretsFromText } from './secret-scrubber.js';
 import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from './sqlite.js';
 
 export interface AuditEventInput {
@@ -67,6 +68,12 @@ export class AuditLogger {
   public log(event: AuditEventInput): void {
     try {
       const db = this.ensureDb();
+      const traceId = logger.getContext?.()?.traceId;
+      const scrubbedAction = scrubSecretsFromText(String(event.actionName || '')).slice(0, 200);
+      const scrubbedDetail = scrubSecretsFromText(String(event.detail || '')).slice(0, 400);
+      const detailWithTrace = traceId && traceId !== 'trace-default' && !scrubbedDetail.includes('traceId=')
+        ? (scrubbedDetail ? `[traceId=${traceId}] ${scrubbedDetail}` : `[traceId=${traceId}]`).slice(0, 450)
+        : scrubbedDetail;
       db.prepare(`
         INSERT INTO audit_events (
           timestamp, platform, user_id, user_name, role,
@@ -80,9 +87,9 @@ export class AuditLogger {
         String(event.role || 'admin'),
         String(event.sessionId || ''),
         event.actionType,
-        String(event.actionName || '').slice(0, 200),
+        scrubbedAction,
         event.decision,
-        String(event.detail || '').slice(0, 1000)
+        detailWithTrace
       );
     } catch (err: any) {
       logger.debug(`[AuditLogger] Failed to write audit event: ${err.message}`);

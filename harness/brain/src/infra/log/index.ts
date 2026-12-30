@@ -94,15 +94,21 @@ export class ObservabilityLogger {
   }
 
   _redactSecrets(obj: any): any {
+    if (typeof obj === 'string') return scrubSecretsFromText(obj);
     if (!obj || typeof obj !== 'object') return obj;
     const seen = new WeakMap<object, any>();
     const cloneAndRedact = (val: any, depth: number): any => {
+      if (typeof val === 'string') return scrubSecretsFromText(val);
       if (!val || typeof val !== 'object') return val;
       if (depth > 8) return '[MaxDepth]';
       if (seen.has(val)) return '[Circular]';
 
       if (val instanceof Error) {
-        return { name: val.name, message: val.message, stack: val.stack };
+        return {
+          name: val.name,
+          message: scrubSecretsFromText(String(val.message || '')),
+          stack: typeof val.stack === 'string' ? scrubSecretsFromText(val.stack) : undefined,
+        };
       }
       if (Array.isArray(val)) {
         const arrOut: any[] = [];
@@ -120,9 +126,11 @@ export class ObservabilityLogger {
         if (
           typeof v === 'string' &&
           v.length > 0 &&
-          (lk.includes('key') || lk.includes('token') || lk.includes('secret') || lk.includes('password') || lk.includes('auth'))
+          (lk.includes('key') || lk.includes('token') || lk.includes('secret') || lk.includes('password') || lk.includes('auth') || lk.includes('cookie'))
         ) {
-          out[k] = v.substring(0, 4) + '***' + (v.length > 8 ? v.substring(v.length - 2) : '');
+          out[k] = '[REDACTED]';
+        } else if (typeof v === 'string') {
+          out[k] = scrubSecretsFromText(v);
         } else if (typeof v === 'object' && v !== null) {
           out[k] = cloneAndRedact(v, depth + 1);
         } else {
@@ -175,7 +183,7 @@ export class ObservabilityLogger {
 
     // Console output only when verbose/debug mode is explicitly enabled
     if (this.enableConsole) {
-      const consoleText = `[${entry.timestamp}] [${level.toUpperCase()}] [${category}] ${message}` +
+      const consoleText = `[${entry.timestamp}] [${level.toUpperCase()}] [${category}] ${entry.message}` +
         (sanitizedMetadata ? ` | ${JSON.stringify(sanitizedMetadata)}` : '');
       if (level === 'error') {
         console.error(consoleText);
