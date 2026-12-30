@@ -29,5 +29,8 @@ export interface EngineResult {
   interruptPayload?: any;
   error?: Error;
   isSafetyRefusal?: boolean;
+  limitReached?: boolean;
+  isAborted?: boolean;
+  isLoopBreaker?: boolean;
   [key: string]: any;
 }

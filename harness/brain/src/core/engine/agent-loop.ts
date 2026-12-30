@@ -617,6 +617,7 @@ export class AgentLoop {
           output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}${stepLines}`,
           stats,
           history: currentHistory,
+          limitReached: true,
           ...(fallbackAtts.length > 0 ? { attachments: fallbackAtts } : {}),
         };
       }

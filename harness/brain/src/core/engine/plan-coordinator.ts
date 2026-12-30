@@ -23,7 +23,14 @@ export class PlanCoordinator {
   }
 
   canCompleteStep(result: EngineResult): boolean {
-    return !result.error && !result.isLoopBreaker && !result.isAborted && !result.interrupted && !result.isSafetyRefusal;
+    return (
+      !result.error &&
+      !result.isLoopBreaker &&
+      !result.isAborted &&
+      !result.interrupted &&
+      !result.isSafetyRefusal &&
+      !result.limitReached
+    );
   }
 
   parsePlan(planText: string): { steps: PlanStepParsed[] } {

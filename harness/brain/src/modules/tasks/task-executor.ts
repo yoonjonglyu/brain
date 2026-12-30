@@ -216,8 +216,14 @@ export async function executeAssistantTask(
     }
 
     const outputText = typeof res.output === 'string' ? res.output : '';
+    const isNonCompletionStop =
+      !!res.isAborted ||
+      !!res.isLoopBreaker ||
+      !!res.limitReached ||
+      !!res.isSafetyRefusal;
     const isExecutionFailure =
       !!res.error ||
+      isNonCompletionStop ||
       outputText.startsWith('❌ Execution Error') ||
       outputText.startsWith('[Script Error]:') ||
       outputText.includes('"RESOURCE_EXHAUSTED"') ||
@@ -227,7 +233,19 @@ export async function executeAssistantTask(
 
     if (isExecutionFailure) {
       task.status = 'failed';
-      task.error = (res.error instanceof Error ? res.error.message : String(res.error || '')) || outputText.slice(0, 300);
+      const flagReason = res.isAborted
+        ? 'Execution aborted'
+        : res.isLoopBreaker
+          ? 'Execution stopped by loop breaker'
+          : res.limitReached
+            ? 'Execution reached maximum iteration limit'
+            : res.isSafetyRefusal
+              ? 'Execution refused by safety policy'
+              : '';
+      task.error =
+        (res.error instanceof Error ? res.error.message : String(res.error || '')) ||
+        flagReason ||
+        outputText.slice(0, 300);
       task.failureStreak = (task.failureStreak || 0) + 1;
 
       const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution failure');
