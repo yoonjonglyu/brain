@@ -102,8 +102,27 @@ export class RsiOverlayManager {
     const overlayPaths: string[] = [];
     const backups: string[] = [];
     const touchedSkillSlugs = new Set<string>();
+    const appliedOps: Array<{ targetAbs: string; backupPath?: string; existedBefore: boolean }> = [];
+
+    const rollbackAppliedOverlay = (): void => {
+      for (let i = appliedOps.length - 1; i >= 0; i--) {
+        const op = appliedOps[i];
+        try {
+          if (op.backupPath && fs.existsSync(op.backupPath)) {
+            fs.mkdirSync(path.dirname(op.targetAbs), { recursive: true });
+            fs.copyFileSync(op.backupPath, op.targetAbs);
+          } else if (!op.existedBefore && fs.existsSync(op.targetAbs)) {
+            fs.unlinkSync(op.targetAbs);
+          }
+        } catch (rbErr: any) {
+          logger.warn(`[RsiOverlayManager] Failed to roll back overlay file '${op.targetAbs}': ${rbErr?.message || rbErr}`);
+        }
+      }
+    };
 
     try {
+      // Pre-validate all target paths before mutating any file on disk
+      const plannedTargets: Array<{ normRel: string; relCheck: string; targetAbs: string; srcAbs: string }> = [];
       for (const rel of changedFiles) {
         const normRel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
         const targetAbs = mapRepoPathToOverlayTarget(normRel, userHome);
@@ -128,31 +147,38 @@ export class RsiOverlayManager {
             backups,
           };
         }
+        plannedTargets.push({ normRel, relCheck, targetAbs, srcAbs: path.resolve(worktreePath, normRel) });
+      }
 
-        const srcAbs = path.resolve(worktreePath, normRel);
+      for (const { normRel, relCheck, targetAbs, srcAbs } of plannedTargets) {
+        const existedBefore = fs.existsSync(targetAbs);
+        let backupPath: string | undefined;
+
         if (!fs.existsSync(srcAbs)) {
           // Deletion in worktree -> back up and remove existing overlay file if present
-          if (fs.existsSync(targetAbs)) {
-            const bakPath = path.join(backupDir, relCheck);
-            fs.mkdirSync(path.dirname(bakPath), { recursive: true });
-            fs.copyFileSync(targetAbs, bakPath);
-            backups.push(bakPath);
+          if (existedBefore) {
+            backupPath = path.join(backupDir, relCheck);
+            fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+            fs.copyFileSync(targetAbs, backupPath);
+            backups.push(backupPath);
             fs.unlinkSync(targetAbs);
+            appliedOps.push({ targetAbs, backupPath, existedBefore: true });
           }
           continue;
         }
 
-        if (fs.existsSync(targetAbs)) {
-          const bakPath = path.join(backupDir, relCheck);
-          fs.mkdirSync(path.dirname(bakPath), { recursive: true });
-          fs.copyFileSync(targetAbs, bakPath);
-          backups.push(bakPath);
+        if (existedBefore) {
+          backupPath = path.join(backupDir, relCheck);
+          fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+          fs.copyFileSync(targetAbs, backupPath);
+          backups.push(backupPath);
         }
 
         fs.mkdirSync(path.dirname(targetAbs), { recursive: true });
         const tmpTarget = `${targetAbs}.tmp-${Date.now()}`;
         fs.copyFileSync(srcAbs, tmpTarget);
         fs.renameSync(tmpTarget, targetAbs);
+        appliedOps.push({ targetAbs, backupPath, existedBefore });
         overlayPaths.push(targetAbs);
 
         if (/^skills\/([^/]+)\//i.test(normRel)) {
@@ -171,23 +197,15 @@ export class RsiOverlayManager {
       }
 
       if (touchedSkillSlugs.size > 0) {
-        try {
-          const { default: skillLoader } = await import('../../core/skills/skill-loader.js');
-          if (typeof skillLoader?.reload === 'function') {
-            skillLoader.reload();
-          }
-        } catch (reloadErr: any) {
-          logger.debug(`[RsiOverlayManager] SkillLoader reload skipped: ${reloadErr?.message || reloadErr}`);
+        const { default: skillLoader } = await import('../../core/skills/skill-loader.js');
+        if (typeof skillLoader?.reload === 'function') {
+          skillLoader.reload();
         }
       }
 
       if (changedFiles.some((f) => /^config\/methodology-rules\.json$/i.test(String(f || '').replace(/\\/g, '/').replace(/^\.\//, '')))) {
-        try {
-          const { clearMethodologyRulesCache } = await import('../../core/methodology/rules-loader.js');
-          clearMethodologyRulesCache();
-        } catch (methErr: any) {
-          logger.debug(`[RsiOverlayManager] Methodology rules cache clear skipped: ${methErr?.message || methErr}`);
-        }
+        const { clearMethodologyRulesCache } = await import('../../core/methodology/rules-loader.js');
+        clearMethodologyRulesCache();
       }
 
       return {
@@ -197,11 +215,12 @@ export class RsiOverlayManager {
         backups,
       };
     } catch (err: any) {
+      rollbackAppliedOverlay();
       return {
         success: false,
         code: 'ERR_RSI_OVERLAY_APPLY_FAILED',
-        message: `Tier 2 overlay placement failed: ${err?.message || String(err)}`,
-        overlayPaths,
+        message: `Tier 2 overlay placement failed (reverted ${appliedOps.length} applied file(s)): ${err?.message || String(err)}`,
+        overlayPaths: [],
         backups,
       };
     }
