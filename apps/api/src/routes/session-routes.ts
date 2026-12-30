@@ -184,7 +184,13 @@ export async function handleSessionRoutes(
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
     const prevMgrActive = modelManager.getActiveModelId();
-    const overrideProfile = !broadcastOnly && typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
+    const rawProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
+    const rawProfileId = typeof body.profileId === 'string' && body.profileId.trim() ? body.profileId.trim() : '';
+    if (rawProfile && rawProfileId && rawProfile !== rawProfileId) {
+      sendJson(res, 400, { success: false, error: 'Conflicting "profile" and "profileId" fields' });
+      return true;
+    }
+    const overrideProfile = !broadcastOnly ? rawProfile || rawProfileId : '';
     const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
 
     if (overrideProfile && prevProfile !== overrideProfile) {

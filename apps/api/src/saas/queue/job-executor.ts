@@ -3,7 +3,7 @@
 
 import crypto from 'crypto';
 import { resolveServerToken } from '../../middleware/auth.js';
-import { runner, stateManager } from 'ryuis-brain/runtime';
+import { modelManager, orchestrator, runner, stateManager, withExplicitModelOverride } from 'ryuis-brain/runtime';
 import type { AgentJob } from '../types.js';
 
 /**
@@ -102,12 +102,31 @@ export class InProcessBrainJobExecutor implements JobExecutor {
       };
     }
 
+    const requestedProfile = typeof job.profileId === 'string' && job.profileId.trim() ? job.profileId.trim() : '';
+    if (requestedProfile && session.profile?.profileId !== requestedProfile) {
+      orchestrator.switchProfile(session, requestedProfile);
+    }
+
+    const overrideModel =
+      typeof job.metadata?.model === 'string' && job.metadata.model.trim() ? job.metadata.model.trim() : '';
+    const canOverrideModel = Boolean(overrideModel && modelManager.models.has(overrideModel));
+    const prevModel = session.context.model;
+    const prevActiveModel = session.context.activeModel;
+    const prevMgrActive = modelManager.getActiveModelId();
+    if (canOverrideModel) {
+      modelManager.setActiveModel(overrideModel);
+      session.context.model = overrideModel;
+      session.context.activeModel = overrideModel;
+    }
+
     if (Array.isArray(job.metadata?.images) && job.metadata.images.length > 0) {
       session.context._pendingVisionImages = job.metadata.images;
     }
     const prevHistory = Array.isArray(session.history) ? session.history.slice(-10) : [];
     try {
-      const result = await runner.run(session, job.prompt, prevHistory, options.onProgress);
+      const result = await withExplicitModelOverride(canOverrideModel, () =>
+        runner.run(session, job.prompt, prevHistory, options.onProgress)
+      );
       return {
         output: String(result?.output || ''),
         interrupted: Boolean(result?.interrupted),
@@ -118,6 +137,11 @@ export class InProcessBrainJobExecutor implements JobExecutor {
       };
     } finally {
       delete session.context._pendingVisionImages;
+      if (canOverrideModel) {
+        session.context.model = prevModel;
+        session.context.activeModel = prevActiveModel;
+        modelManager.setActiveModel(prevMgrActive);
+      }
     }
   }
 }
@@ -184,7 +208,9 @@ export class HttpBrainJobExecutor implements JobExecutor {
       headers: this.buildHeaders(),
       body: JSON.stringify({
         message: job.prompt,
-        profileId: job.profileId,
+        ...(typeof job.profileId === 'string' && job.profileId.trim()
+          ? { profile: job.profileId.trim(), profileId: job.profileId.trim() }
+          : {}),
         ...(typeof job.metadata?.model === 'string' && job.metadata.model.trim()
           ? { model: job.metadata.model.trim() }
           : {}),
