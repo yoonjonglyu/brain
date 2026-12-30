@@ -475,6 +475,8 @@ export class BrainRunner {
 
       // 1. Reflect into Google Research Harness² technical lesson library
       // Skip conversational profiles and pure text Q&A turns (zero tools & no error) to avoid generic [general] clutter
+      const tenantIdVal = typeof session?.context?.tenantId === 'string' ? session.context.tenantId.trim() : '';
+      const lessonOwnerScope = tenantIdVal ? `tenant:${tenantIdVal}` : undefined;
       if (!isConversational && !isGreeting && (toolCalls.length > 0 || !isSuccess)) {
         if (
           !isTestSession &&
@@ -489,6 +491,7 @@ export class BrainRunner {
             resultOutput: result.output || '',
             toolCalls,
             success: isSuccess,
+            ownerScope: lessonOwnerScope,
           }).catch((err: any) => {
             logger.debug(`[DomainLibrary] Async generative reflection skipped: ${err.message}`);
           });
@@ -498,6 +501,7 @@ export class BrainRunner {
             resultOutput: result.output || '',
             toolCalls,
             success: isSuccess,
+            ownerScope: lessonOwnerScope,
           });
         }
       }

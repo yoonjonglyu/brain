@@ -400,8 +400,18 @@ export class PromptBook {
       options.includeDomainLessons !== false &&
       (options.includeDomainLessons === true || options.pullDomainLessons === true || recoverFromFailure);
 
+    const lessonTenantId = typeof options.session?.context?.tenantId === 'string'
+      ? options.session.context.tenantId.trim()
+      : '';
+    const lessonOwnerScope = lessonTenantId ? `tenant:${lessonTenantId}` : undefined;
     const domainLessonsXml = shouldInjectDomainLessons
-      ? renderDomainGuidanceXml(domainLibrary.getGuidanceSnapshot(targetDomain, compactMode ? 1 : 2))
+      ? renderDomainGuidanceXml(
+          domainLibrary.getGuidanceSnapshot(
+            targetDomain,
+            compactMode ? 1 : 2,
+            lessonOwnerScope ? { ownerScope: lessonOwnerScope } : undefined
+          )
+        )
       : '';
 
     // 4.7 Build immutable character/profile constraints and static scenario for <system>;

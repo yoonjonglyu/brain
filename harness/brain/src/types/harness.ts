@@ -8,6 +8,8 @@ export interface DomainLesson {
   success: boolean;
   keyLearnings: string[];
   toolGuidance: string[];
+  ownerScope?: string;
+  shared?: boolean;
 }
 
 export interface DomainRecord {

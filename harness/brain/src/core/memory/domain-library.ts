@@ -22,6 +22,11 @@ export interface ReflectOptions {
   toolCalls?: Array<{ tool?: string; output?: string; error?: any; result?: any; input?: any }>;
   success?: boolean;
   domain?: string | null;
+  ownerScope?: string;
+}
+
+export interface DomainGuidanceQueryOptions {
+  ownerScope?: string;
 }
 
 function cleanToolObservationText(raw: unknown, maxLen: number = 140): string {
@@ -298,7 +303,8 @@ export class DomainLibrary {
    * Experience Reflector (offline / deterministic unit-test compatible fallback):
    * Analyzes task execution results and trajectories to accumulate empirical lessons.
    */
-  reflect({ taskPrompt, resultOutput: _resultOutput, toolCalls = [], success = true, domain = null }: ReflectOptions): DomainLesson {
+  reflect({ taskPrompt, resultOutput: _resultOutput, toolCalls = [], success = true, domain = null, ownerScope }: ReflectOptions): DomainLesson {
+    const normalizedOwnerScope = typeof ownerScope === 'string' && ownerScope.trim() ? ownerScope.trim() : undefined;
     const targetDomain = domain || this.detectDomain(taskPrompt);
     if (!this.cache.has(targetDomain)) {
       this.cache.set(targetDomain, {
@@ -319,6 +325,7 @@ export class DomainLibrary {
       success,
       keyLearnings: [],
       toolGuidance: [],
+      ...(normalizedOwnerScope ? { ownerScope: normalizedOwnerScope } : {}),
     };
 
     // 1. Analyze tool error recovery experience (exclude toxic refusal/permission/security errors and deduplicate repeated failures)
@@ -411,10 +418,10 @@ export class DomainLibrary {
       }
     }
 
-    // Duplicate lesson check (verify whether an identical keyLearnings and toolGuidance combination already exists)
-    const newLearningsSig = JSON.stringify({ kl: newLesson.keyLearnings, tg: newLesson.toolGuidance });
+    // Duplicate lesson check scoped by ownerScope so distinct tenants never merge lessons
+    const newLearningsSig = JSON.stringify({ owner: normalizedOwnerScope || '', kl: newLesson.keyLearnings, tg: newLesson.toolGuidance });
     const existingIndex = domainRecord.lessons.findIndex((l) =>
-      JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === newLearningsSig
+      JSON.stringify({ owner: l.ownerScope || '', kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === newLearningsSig
     );
 
     if (existingIndex !== -1) {
@@ -448,7 +455,9 @@ export class DomainLibrary {
     toolCalls = [],
     success = true,
     domain = null,
+    ownerScope,
   }: ReflectOptions): Promise<DomainLesson> {
+    const normalizedOwnerScope = typeof ownerScope === 'string' && ownerScope.trim() ? ownerScope.trim() : undefined;
     let targetDomain = domain || this.detectDomain(taskPrompt);
 
     let modelMgr: any = null;
@@ -469,7 +478,7 @@ export class DomainLibrary {
       const minHeadroom = Math.max(2500, Math.floor(tpmLimit * 0.35));
       if (bgModelId && (modelMgr.isCircuitOpen?.(bgModelId) || availTpm < minHeadroom)) {
         logger.debug(`[DomainLibrary] Skipping generative reflection on [${bgModelId}] due to tight TPM/circuit headroom.`);
-        return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain });
+        return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain, ownerScope: normalizedOwnerScope });
       }
       try {
         const formattedToolCalls = toolCalls
@@ -534,6 +543,7 @@ export class DomainLibrary {
             success,
             keyLearnings: Array.isArray(parsed.keyLearnings) ? parsed.keyLearnings.map(String) : [],
             toolGuidance: Array.isArray(parsed.toolGuidance) ? parsed.toolGuidance.map(String) : [],
+            ...(normalizedOwnerScope ? { ownerScope: normalizedOwnerScope } : {}),
           };
 
           if (generativeLesson.keyLearnings.length > 0 || generativeLesson.toolGuidance.length > 0) {
@@ -546,10 +556,10 @@ export class DomainLibrary {
             }
             const domainRecord = this.cache.get(targetDomain)!;
 
-            // Deduplication check
-            const sig = JSON.stringify({ kl: generativeLesson.keyLearnings, tg: generativeLesson.toolGuidance });
+            // Deduplication check scoped by ownerScope
+            const sig = JSON.stringify({ owner: normalizedOwnerScope || '', kl: generativeLesson.keyLearnings, tg: generativeLesson.toolGuidance });
             const existingIdx = domainRecord.lessons.findIndex(
-              (l) => JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === sig
+              (l) => JSON.stringify({ owner: l.ownerScope || '', kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === sig
             );
 
             if (existingIdx !== -1) {
@@ -577,21 +587,35 @@ export class DomainLibrary {
     }
 
     // Safely fall back to deterministic heuristic reflection if LLM is absent or fails
-    return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain });
+    return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain, ownerScope: normalizedOwnerScope });
   }
 
   /**
    * Retrieve accumulated evidence-based lessons for the given domain (syncing cross-process SQLite updates).
+   * Enforces ownerScope isolation so tenant-scoped tool observations never leak across tenants or into local sessions.
    */
-  getDomainGuidance(domain: string, limit: number = 5): string[] {
+  getDomainGuidance(domain: string, limit: number = 5, options?: DomainGuidanceQueryOptions): string[] {
     this.refreshFromDb(domain);
     const record = this.cache.get(domain);
     if (!record || !record.lessons || record.lessons.length === 0) {
       return [];
     }
 
+    const requestedScope = typeof options?.ownerScope === 'string' && options.ownerScope.trim()
+      ? options.ownerScope.trim()
+      : undefined;
+
+    const eligibleLessons = record.lessons.filter((l) => {
+      const isSharedSeed = l.shared === true || (typeof l.id === 'string' && l.id.startsWith('seed-'));
+      if (isSharedSeed) return true;
+      if (requestedScope) {
+        return l.ownerScope === requestedScope;
+      }
+      return !l.ownerScope || !l.ownerScope.startsWith('tenant:');
+    });
+
     const tips: string[] = [];
-    for (const l of record.lessons.slice(0, limit)) {
+    for (const l of eligibleLessons.slice(0, limit)) {
       tips.push(...(l.keyLearnings || []));
       tips.push(...(l.toolGuidance || []));
     }
@@ -601,9 +625,9 @@ export class DomainLibrary {
   /**
    * Returns pure structured domain empirical lessons DTO (zero XML formatting).
    */
-  getGuidanceSnapshot(domain: string, limit: number = 3): DomainGuidanceSnapshot | null {
+  getGuidanceSnapshot(domain: string, limit: number = 3, options?: DomainGuidanceQueryOptions): DomainGuidanceSnapshot | null {
     if (!domain) return null;
-    const tips = this.getDomainGuidance(domain, limit);
+    const tips = this.getDomainGuidance(domain, limit, options);
     if (!tips || tips.length === 0) return null;
     return { domain, tips };
   }
