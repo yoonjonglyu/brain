@@ -75,7 +75,23 @@ export function prepareModelExecution(
       requestedId = guard.downgradeModelId;
     }
   }
-  const estimatedTokens = Math.ceil((prompt.length + (options?.system || '').length) / 3.5);
+  const imageCount = Array.isArray(options?.images) ? options.images.filter((img: any) => img && img.base64).length : 0;
+  const outputReserve = Math.max(
+    512,
+    Number(
+      options?.config?.maxTokens ||
+        options?.config?.max_tokens ||
+        options?.config?.max_completion_tokens ||
+        options?.config?.maxOutputTokens ||
+        1024
+    ) || 1024
+  );
+  const estimatedInputTokens =
+    estimateModelTokens(prompt) +
+    estimateModelTokens(options?.system || '') +
+    imageCount * 1024;
+  const estimatedTokens = estimatedInputTokens + outputReserve;
+
   const candidateChain = ctx.fallbackRouter.buildCandidateChain({
     requestedId,
     configuredFallback: ctx.modelSettings[requestedId]?.fallback,
@@ -87,7 +103,7 @@ export function prepareModelExecution(
     extraFallbackHops: ctx.buildDynamicFallbackHops(requestedId),
     getTpmLimit: (id) => ctx.getEffectiveTpmLimit(id),
     getRpmLimit: (id) => ctx.getEffectiveRpmLimit(id),
-    requiresVision: Array.isArray(options?.images) && options.images.length > 0,
+    requiresVision: imageCount > 0,
     supportsVision: (id) => ctx.getModelCapabilities(id).supportsVision,
     getContextWindow: (id) => Number(ctx.modelSettings[id]?.contextWindow || 0),
     isModelAvailable: (id) => ctx.isModelVendorAvailable(id) && (!excludedIds || !excludedIds.has(id)),
@@ -98,10 +114,23 @@ export function prepareModelExecution(
     isChatModel: (id) => ctx.isChatModel(id),
     getTrustTier: (id) => ctx.getModelTrustTier(id),
   });
-  if (candidateChain.length === 0) {
+  const fittingChain = candidateChain.filter((id) => {
+    const win = Number(ctx.modelSettings[id]?.contextWindow || 0);
+    return win <= 0 || estimatedTokens <= win;
+  });
+  const effectiveChain = fittingChain.length > 0 ? fittingChain : candidateChain;
+  if (effectiveChain.length === 0) {
     throw new Error(`No eligible model for '${requestedId}'. Check provider, capability, quota and fallback settings.`);
   }
-  return { requestedId, candidateChain };
+  if (fittingChain.length === 0) {
+    const maxWin = Math.max(...candidateChain.map((id) => Number(ctx.modelSettings[id]?.contextWindow || 0)));
+    if (maxWin > 0 && estimatedInputTokens > maxWin) {
+      throw new Error(
+        `ContextWindowExceededError: Estimated input (${estimatedInputTokens} tokens, +${outputReserve} reserve) exceeds maximum candidate context window (${maxWin} tokens).`
+      );
+    }
+  }
+  return { requestedId, candidateChain: effectiveChain };
 }
 
 export interface FinalizeUsageContext {
