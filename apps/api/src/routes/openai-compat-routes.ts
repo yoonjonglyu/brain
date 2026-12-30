@@ -285,11 +285,21 @@ export async function handleOpenAiCompatRoutes(
 
     // 1. Direct LLM Mesh mode (bypasses tool loop; fast stateless/gateway completions)
     if (mode === 'direct') {
+      const clientAbort = new AbortController();
+      const onClientClose = () => {
+        if (!res.writableEnded && !clientAbort.signal.aborted) {
+          clientAbort.abort(new Error('Client disconnected'));
+        }
+      };
+      req.on('close', onClientClose);
+      res.on('close', onClientClose);
+
       const callMeta: { modelId?: string; usage?: { prompt: number; completion: number; total: number } } = {};
       const callOpts = {
         system: effectiveSystem,
         ...(modelOverride ? { modelOverride } : {}),
         ...(normalizedImages.length > 0 ? { images: normalizedImages } : {}),
+        signal: clientAbort.signal,
         config: {
           ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
           ...(typeof requestedMaxTokens === 'number' ? { maxTokens: requestedMaxTokens } : {}),

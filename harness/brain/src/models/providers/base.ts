@@ -174,9 +174,32 @@ export async function executeWithRetry<T>(
   let outputEmitted = false;
   const maxRetries = options.disableRetries ? 0 : Math.max(0, Number(capabilities.maxRetries ?? 1));
   const customTimeoutMs = Number(options.timeoutMs || options.config?.timeoutMs || capabilities.timeoutMs);
+  const hasDeadline = Number.isFinite(customTimeoutMs) && customTimeoutMs > 0;
+  const deadlineAt = hasDeadline ? Date.now() + customTimeoutMs : Infinity;
+
+  const sleepAbortable = (ms: number, signal?: AbortSignal): Promise<void> =>
+    new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject((signal as any).reason || new Error('Aborted during retry backoff'));
+        return;
+      }
+      const timer = setTimeout(() => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject((signal as any)?.reason || new Error('Aborted during retry backoff'));
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const timeoutCtx = createAbortTimeoutContext(customTimeoutMs, options.signal);
+    const remainingMs = hasDeadline ? deadlineAt - Date.now() : customTimeoutMs;
+    if (hasDeadline && remainingMs <= 0) {
+      throw lastError || new Error(`Inference deadline exceeded (${customTimeoutMs}ms)`);
+    }
+    const timeoutCtx = createAbortTimeoutContext(remainingMs, options.signal);
     const isExternalAbort = () => Boolean(options.signal?.aborted);
     let onAbortReject: (() => void) | null = null;
     try {
@@ -222,6 +245,10 @@ export async function executeWithRetry<T>(
         throw err;
       }
 
+      if (hasDeadline && Date.now() >= deadlineAt) {
+        throw err;
+      }
+
       if (onError) {
         const decision = onError(err, attempt, maxRetries);
         if (decision === 'retry' && attempt < maxRetries) {
@@ -234,11 +261,14 @@ export async function executeWithRetry<T>(
 
       if (isTemporaryProviderError(err) && !shouldSkipShortBackoff && attempt < maxRetries) {
         const backoffMs = (attempt + 1) * 600;
+        if (hasDeadline && Date.now() + backoffMs >= deadlineAt) {
+          throw err;
+        }
         const msg = String(err?.message || err);
         logger.warn(
           `[${label}] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries + 1}. Backing off ${backoffMs}ms...`
         );
-        await new Promise((r) => setTimeout(r, backoffMs));
+        await sleepAbortable(backoffMs, options.signal);
         continue;
       }
 
