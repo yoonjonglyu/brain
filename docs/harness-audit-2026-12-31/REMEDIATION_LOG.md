@@ -43,6 +43,14 @@
 |3. 영속성과 복구|**R06**|P1|`70090ad`|`job-store.ts`·`job-queue.ts`·`job-worker.ts`에 SQLite `IMMEDIATE` 트랜잭션 기반 `claimNextQueuedJob` 도입으로 다중 워커 중복 실행 차단|
 |3. 영속성과 복구|**R07**|P1|`efd6bc0`|`assistant.ts`(`cancelTask`) 및 `job-queue.ts`(`cancelJob`) 취소 시 활성 세션 런타임 `abortSession` 즉시 호출|
 |3. 영속성과 복구|**R10**|P1|`f57f4fe`|`core/checkpoints/checkpoint-manager.ts` 대소문자 보존 루트 해시, 작업별 임시 `GIT_INDEX_FILE`, 루트 잠금, CAS `update-ref` 및 롤백 루트 일치 검증|
+|4. 모델·비용·문맥|**M01**|P1|`1fd65cc`|`models/providers/base.ts`·`anthropic.ts`·`google.ts`에서 첫 스트림 델타 방출 이후 내부 재시도 금지(`markOutputEmitted`, `partialOutputEmitted`) 적용|
+|4. 모델·비용·문맥|**M02**|P1|`c195519`|`models/providers/anthropic.ts` SSE 스트림 `TextDecoder` 및 잔여 버퍼 플러시, `error` 이벤트/잘못된 JSON 예외 처리, `message_stop` 종료 마커 필수화|
+|4. 모델·비용·문맥|**M03**|P1|`ee00b58`|`openai-compat-routes.ts`·`base.ts`·`google.ts`에 `json_schema`/`maxTokens` 정규화 전달, v2 캐시 키에 `maxTokens`·스키마 SHA-256 지문 포함 및 무효 JSON 캐싱 차단|
+|4. 모델·비용·문맥|**M04**|P2|`9d0b6bd`|`models/providers/base.ts`·`openai-compat-routes.ts`에 절대 `deadlineAt` 기반 재시도 백오프 상한 및 클라이언트 연결 종료 `AbortSignal` 전파 적용|
+|4. 모델·비용·문맥|**M05**|P1|`fa7fef0`|`adaptive-execution.ts` `AsyncLocalStorage` 기반 요청 스코프 모델 오버라이드 도입, `openai-compat-routes.ts`·`session-routes.ts`·`job-executor.ts` 전역 `setActiveModel` 변이 제거|
+|4. 모델·비용·문맥|**M07**|P2|`759b95e`|`models/execution-engine.ts` 토큰 추정을 CJK 인식 `estimateModelTokens` + 이미지 오버헤드(`1024/img`) + 출력 예약으로 교체하고 컨텍스트 초과 후보 필터링·차단|
+|4. 모델·비용·문맥|**M08**|P2|`0697812`|`cost-ledger.ts`·`runtime-hooks.ts`·`execution-engine.ts`·`agent-loop.ts`에 동시 호출 인플라이트 예산 예약/해제, 원장 기록 실패 추적 및 단계별 실비용 합산 적용|
+|4. 모델·비용·문맥|**M09**|P2|`e669daa`|`core/context/budget/compactor.ts`에서 LLM 압축 결과의 핵심 불변량(키-값·포트·경로·포커스) 검증/보강·폴백 및 이전 요약 복구 리비전 아카이브 적용|
 
 ## 잔여 단계 현황
 
@@ -50,7 +58,7 @@
 - **단계 1 (효과 직전 보호)**: **완료 (13/13)** — `B01`, `B02`, `B03`, `B06`, `B07`, `E02`, `E06`, `R02`, `R09`, `A09`, `S01`, `S02`, `S03`
 - **단계 2 (결과와 API 계약)**: **완료 (8/8)** — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
 - **단계 3 (영속성과 복구)**: **완료 (12/12)** — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
-- **단계 4 (모델·비용·문맥)**: 대기 (8건) — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
+- **단계 4 (모델·비용·문맥)**: **완료 (8/8)** — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
 - **단계 5 (운영·구조)**: 대기 (5건) — `B04`, `B05`, `B08`, `A06`, `D01`
 
 ## 검증 메모
