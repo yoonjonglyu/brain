@@ -429,7 +429,7 @@ export class TaskStore {
     if (!this.db) return null;
     const db = this.db;
     const claimTx = db.transaction((): AssistantTask | null => {
-      const candidate = db.prepare(`
+      const candidates = db.prepare(`
         SELECT * FROM tasks
         WHERE status = 'pending'
           AND scheduled_at <= ?
@@ -443,17 +443,42 @@ export class TaskStore {
             ELSE 2
           END DESC,
           scheduled_at ASC
-        LIMIT 1
-      `).get(nowIso) as any;
+        LIMIT 50
+      `).all(nowIso) as any[];
+
+      if (!candidates || candidates.length === 0) return null;
+
+      let candidate: any = null;
+      let meta: Record<string, any> = {};
+      const depCheckStmt = db.prepare('SELECT status FROM tasks WHERE id = ?');
+
+      for (const row of candidates) {
+        let parsedMeta: Record<string, any> = {};
+        try {
+          parsedMeta = row.metadata ? JSON.parse(row.metadata) : {};
+        } catch {
+          parsedMeta = {};
+        }
+        const deps: string[] = Array.isArray(parsedMeta.dependsOn)
+          ? parsedMeta.dependsOn.filter((d: any) => typeof d === 'string' && d.trim())
+          : [];
+        if (deps.length > 0) {
+          let blocked = false;
+          for (const depId of deps) {
+            const depRow = depCheckStmt.get(depId) as { status: string } | undefined;
+            if (!depRow || depRow.status !== 'completed') {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
+        candidate = row;
+        meta = parsedMeta;
+        break;
+      }
 
       if (!candidate) return null;
-
-      let meta: Record<string, any> = {};
-      try {
-        meta = candidate.metadata ? JSON.parse(candidate.metadata) : {};
-      } catch {
-        meta = {};
-      }
       meta.workerPid = workerPid;
       meta.heartbeatAt = nowIso;
       meta.claimGeneration = (Number(meta.claimGeneration) || 0) + 1;

@@ -2,6 +2,7 @@
 // Autonomous Project Decomposer & Lifecycle Orchestrator for Brain Agent
 // Autonomously analyzes, decomposes, queues, and oversees phased execution for complex long-term projects (e.g., 3D Blender game development)
 
+import crypto from 'crypto';
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
@@ -11,6 +12,7 @@ export interface ProjectDecomposeOptions {
   profileId?: string;
   category?: string;
   autoEnqueue?: boolean;
+  projectId?: string;
 }
 
 export interface ProjectPhaseStep {
@@ -22,6 +24,7 @@ export interface ProjectPhaseStep {
 }
 
 export interface DecomposeResult {
+  projectId: string;
   projectGoal: string;
   totalPhases: number;
   tasks: Array<AssistantTask | ProjectPhaseStep>;
@@ -126,24 +129,38 @@ export class ProjectOrchestrator {
             profileId,
           }));
 
-          let tasks: AssistantTask[] = [];
-          if (options.autoEnqueue) {
-            tasks = planSteps.map((step) =>
-              this.assistant.enqueueTask({
+          const projectId = options.projectId || `proj_${crypto.randomUUID().slice(0, 12)}`;
+          const shouldEnqueue = options.autoEnqueue !== false;
+          const tasks: AssistantTask[] = [];
+          if (shouldEnqueue) {
+            let prevTaskId: string | null = null;
+            for (const step of planSteps) {
+              const task = this.assistant.enqueueTask({
                 title: step.title,
                 prompt: step.prompt,
                 priority: step.priority,
                 profileId: step.profileId,
-                metadata: { projectGoal, phaseStep: step.step },
-              })
-            );
+                metadata: {
+                  projectId,
+                  projectGoal,
+                  phaseStep: step.step,
+                  stepIndex: step.step,
+                  totalSteps: planSteps.length,
+                  isProjectSubtask: true,
+                  dependsOn: prevTaskId ? [prevTaskId] : [],
+                },
+              });
+              tasks.push(task);
+              prevTaskId = task.id;
+            }
           }
 
-          logger.info(`[ProjectOrchestrator] LLM dynamically decomposed project goal into ${planSteps.length} phases.`);
+          logger.info(`[ProjectOrchestrator] LLM dynamically decomposed project goal into ${planSteps.length} phases (projectId=${projectId}).`);
           return {
+            projectId,
             projectGoal,
             totalPhases: planSteps.length,
-            tasks: options.autoEnqueue ? tasks : planSteps,
+            tasks: shouldEnqueue ? tasks : planSteps,
           };
         }
       } catch (err: any) {
@@ -232,8 +249,10 @@ export class ProjectOrchestrator {
       ];
     }
 
+    const projectId = options.projectId || `proj_${crypto.randomUUID().slice(0, 12)}`;
     const enqueuedTasks: AssistantTask[] = [];
     if (options.autoEnqueue !== false) {
+      let prevTaskId: string | null = null;
       for (const step of planSteps) {
         const task = this.assistant.enqueueTask({
           title: step.title,
@@ -241,18 +260,23 @@ export class ProjectOrchestrator {
           priority: step.priority,
           profileId: step.profileId,
           metadata: {
+            projectId,
             projectGoal,
+            phaseStep: step.step,
             stepIndex: step.step,
             totalSteps: planSteps.length,
             isProjectSubtask: true,
+            dependsOn: prevTaskId ? [prevTaskId] : [],
           },
         });
         enqueuedTasks.push(task);
+        prevTaskId = task.id;
       }
-      logger.info(`[ProjectOrchestrator] Decomposed goal "${projectGoal}" into ${enqueuedTasks.length} autonomous tasks.`);
+      logger.info(`[ProjectOrchestrator] Decomposed goal "${projectGoal}" into ${enqueuedTasks.length} sequential tasks (projectId=${projectId}).`);
     }
 
     return {
+      projectId,
       projectGoal,
       totalPhases: planSteps.length,
       tasks: enqueuedTasks.length > 0 ? enqueuedTasks : planSteps,
@@ -260,13 +284,15 @@ export class ProjectOrchestrator {
   }
 
   /**
-   * Aggregates project status and subtask progress percentage
+   * Aggregates project status and subtask progress percentage (scoped by projectId when matched, else projectGoal)
    */
-  getProjectProgress(projectGoal: string): ProjectProgressResult | null {
+  getProjectProgress(projectIdOrGoal: string): ProjectProgressResult | null {
     const allTasks = this.assistant.listTasks();
-    const projectTasks = allTasks.filter(
-      (t) => t.metadata && t.metadata.projectGoal === projectGoal
-    );
+    const byId = allTasks.filter((t) => t.metadata && t.metadata.projectId === projectIdOrGoal);
+    const projectTasks =
+      byId.length > 0
+        ? byId
+        : allTasks.filter((t) => t.metadata && t.metadata.projectGoal === projectIdOrGoal);
 
     if (projectTasks.length === 0) return null;
 
