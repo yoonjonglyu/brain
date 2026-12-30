@@ -51,15 +51,20 @@
 |4. 모델·비용·문맥|**M07**|P2|`759b95e`|`models/execution-engine.ts` 토큰 추정을 CJK 인식 `estimateModelTokens` + 이미지 오버헤드(`1024/img`) + 출력 예약으로 교체하고 컨텍스트 초과 후보 필터링·차단|
 |4. 모델·비용·문맥|**M08**|P2|`0697812`|`cost-ledger.ts`·`runtime-hooks.ts`·`execution-engine.ts`·`agent-loop.ts`에 동시 호출 인플라이트 예산 예약/해제, 원장 기록 실패 추적 및 단계별 실비용 합산 적용|
 |4. 모델·비용·문맥|**M09**|P2|`e669daa`|`core/context/budget/compactor.ts`에서 LLM 압축 결과의 핵심 불변량(키-값·포트·경로·포커스) 검증/보강·폴백 및 이전 요약 복구 리비전 아카이브 적용|
+|5. 운영·구조|**B04**|P2|`1a2ba41`|`kernel/registry.ts`·`plugins/loader.ts`에서 플러그인 소유권 핸들·별칭 충돌 검사 도입, `onLoad`/등록 실패 시 역순 롤백 및 미소유 항목 해제 차단|
+|5. 운영·구조|**B05**|P2|`67252fa`|`core/skills/skill-installer.ts` 임시 세대 스테이징, 보조 파일 복사 완전성 검증, `.install-manifest.json` 기록 및 교체·리로드 실패 시 이전 세대 복구|
+|5. 운영·구조|**B08**|P2|`4af2125`|`infra/log/index.ts`·`audit-logger.ts`·`mcp-transport.ts`·`delivery.ts` 전반에 공통 민감정보 정제, 콘솔 원문 차단, MCP stderr 최소화, 웹훅 URL 마스킹 및 `traceId` 상관 연계 적용|
+|5. 운영·구조|**A06**|P1|`438b9e7`|`harness/brain/bin/brain.js`에서 소스 로더 준비 오류와 `main()` 실행 오류를 분리해 실행 시작 후 `dist` 중복 재진입 차단 및 런타임 모드(`BRAIN_RUNTIME_MODE`) 명시|
+|5. 운영·구조|**D01**|P2|`77b1265`|`README.ko.md`·`README.md`·`BRAIN.md`·`RSI_ARCHITECTURE.md`에서 폐기된 PPC(`harness2-loop.ts`) 활성 참조 제거 및 `HARNESS_MODULARIZATION_PLAN.md` §9 역사적 스냅샷 명시|
 
-## 잔여 단계 현황
+## 전체 단계 현황 (49/49 완료)
 
 - **단계 0 (격리)**: **완료 (3/3)** — `A01`, `A07`, `M10`
 - **단계 1 (효과 직전 보호)**: **완료 (13/13)** — `B01`, `B02`, `B03`, `B06`, `B07`, `E02`, `E06`, `R02`, `R09`, `A09`, `S01`, `S02`, `S03`
 - **단계 2 (결과와 API 계약)**: **완료 (8/8)** — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
 - **단계 3 (영속성과 복구)**: **완료 (12/12)** — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
 - **단계 4 (모델·비용·문맥)**: **완료 (8/8)** — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
-- **단계 5 (운영·구조)**: 대기 (5건) — `B04`, `B05`, `B08`, `A06`, `D01`
+- **단계 5 (운영·구조)**: **완료 (5/5)** — `B04`, `B05`, `B08`, `A06`, `D01`
 
 ## 검증 메모
 
