@@ -48,6 +48,17 @@ export interface ScaffoldPluginResult {
 export class PluginLoader {
   private _loadedPlugins = new Map<string, PluginManifest>();
   private _pluginMeta = new Map<string, PluginRuntimeMeta>();
+  private _pluginHandles = new Map<
+    string,
+    {
+      generation: number;
+      ownerId: string;
+      registeredCommands: string[];
+      registeredTools: string[];
+      registeredMiddlewares: any[];
+    }
+  >();
+  private _generationSeq = 0;
   private _lastErrors: PluginLoadError[] = [];
   private _importSeq = 0;
 
@@ -201,6 +212,30 @@ export class PluginLoader {
     }
   }
 
+  private _rollbackHandle(handle: {
+    ownerId: string;
+    registeredCommands: string[];
+    registeredTools: string[];
+    registeredMiddlewares: any[];
+  }): void {
+    for (let i = handle.registeredMiddlewares.length - 1; i >= 0; i--) {
+      const mw = handle.registeredMiddlewares[i];
+      try {
+        defaultToolPipeline.remove(mw?.name || mw);
+      } catch {}
+    }
+    for (let i = handle.registeredTools.length - 1; i >= 0; i--) {
+      try {
+        unregisterToolModule(handle.registeredTools[i]);
+      } catch {}
+    }
+    for (let i = handle.registeredCommands.length - 1; i >= 0; i--) {
+      try {
+        commandRegistry.unregister(handle.registeredCommands[i], handle.ownerId);
+      } catch {}
+    }
+  }
+
   async registerPlugin(
     plugin: PluginManifest,
     meta?: Partial<Omit<PluginRuntimeMeta, 'loadedAt'>>
@@ -209,60 +244,86 @@ export class PluginLoader {
       await this.unloadPlugin(plugin.name);
     }
 
-    // 1. Register Slash Commands (forbid overwriting built-in commands)
-    if (Array.isArray(plugin.commands)) {
-      for (const cmd of plugin.commands) {
-        if (cmd?.name && commandRegistry.has(cmd.name)) {
-          logger.warn(`[PluginLoader] Refusing to overwrite existing command '${cmd.name}' from plugin '${plugin.name}'.`);
-          continue;
+    const generation = ++this._generationSeq;
+    const handle = {
+      generation,
+      ownerId: `plugin:${plugin.name}@${generation}`,
+      registeredCommands: [] as string[],
+      registeredTools: [] as string[],
+      registeredMiddlewares: [] as any[],
+    };
+
+    try {
+      // 1. Register Slash Commands (forbid overwriting built-in or existing commands/aliases)
+      if (Array.isArray(plugin.commands)) {
+        for (const cmd of plugin.commands) {
+          if (!cmd?.name) continue;
+          const hasAliasCollision = Array.isArray(cmd.aliases)
+            ? cmd.aliases.some((a) => typeof a === 'string' && a.trim() && commandRegistry.has(a))
+            : false;
+          if (commandRegistry.has(cmd.name) || hasAliasCollision) {
+            logger.warn(`[PluginLoader] Refusing to overwrite existing command or alias '${cmd.name}' from plugin '${plugin.name}'.`);
+            continue;
+          }
+          commandRegistry.register(cmd, false, handle.ownerId);
+          handle.registeredCommands.push(cmd.name);
         }
-        commandRegistry.register(cmd, false);
       }
-    }
 
-    // 2. Register Agent Tools (synchronize agentTools facade & kernelToolRegistry)
-    if (Array.isArray(plugin.tools)) {
-      for (const tool of plugin.tools) {
-        if (!tool || !tool.name || !tool.execute) continue;
-        registerToolModule({
-          name: tool.name,
-          manifest: {
+      // 2. Register Agent Tools (only track tools actually owned by this registration)
+      if (Array.isArray(plugin.tools)) {
+        for (const tool of plugin.tools) {
+          if (!tool || !tool.name || !tool.execute) continue;
+          if (kernelToolRegistry.has(tool.name)) {
+            logger.warn(`[PluginLoader] Refusing to overwrite existing tool '${tool.name}' from plugin '${plugin.name}'.`);
+            continue;
+          }
+          registerToolModule({
             name: tool.name,
-            version: tool.version || plugin.version,
-            description: tool.description || '',
-            category: tool.category || 'plugin',
+            manifest: {
+              name: tool.name,
+              version: tool.version || plugin.version,
+              description: tool.description || '',
+              category: tool.category || 'plugin',
+              invocationMode: tool.invocationMode || 'object',
+              functions: (tool.functions || []).map((f: any) => ({
+                ...f,
+                riskTier: f.riskTier ?? f.tier ?? 3,
+              })),
+              ...(Array.isArray((tool as any).keywords) ? { keywords: (tool as any).keywords } : {}),
+              ...(Array.isArray((tool as any).intentPatterns) ? { intentPatterns: (tool as any).intentPatterns } : {}),
+              ...(Array.isArray((tool as any).relatedSkills) ? { relatedSkills: (tool as any).relatedSkills } : {}),
+            },
+            execute: tool.execute,
+            aliases: tool.aliases,
+            argAliases: tool.argAliases,
             invocationMode: tool.invocationMode || 'object',
-            functions: (tool.functions || []).map((f: any) => ({
-              ...f,
-              riskTier: f.riskTier ?? f.tier ?? 3,
-            })),
-            ...(Array.isArray((tool as any).keywords) ? { keywords: (tool as any).keywords } : {}),
-            ...(Array.isArray((tool as any).intentPatterns) ? { intentPatterns: (tool as any).intentPatterns } : {}),
-            ...(Array.isArray((tool as any).relatedSkills) ? { relatedSkills: (tool as any).relatedSkills } : {}),
-          },
-          execute: tool.execute,
-          aliases: tool.aliases,
-          argAliases: tool.argAliases,
-          invocationMode: tool.invocationMode || 'object',
-          isDynamic: true,
-          source: 'plugin',
-        });
+            isDynamic: true,
+            source: 'plugin',
+          });
+          handle.registeredTools.push(tool.name);
+        }
       }
-    }
 
-    // 3. Register Middleware
-    if (Array.isArray(plugin.middlewares)) {
-      for (const mw of plugin.middlewares) {
-        defaultToolPipeline.use(mw);
+      // 3. Register Middleware
+      if (Array.isArray(plugin.middlewares)) {
+        for (const mw of plugin.middlewares) {
+          defaultToolPipeline.use(mw);
+          handle.registeredMiddlewares.push(mw);
+        }
       }
-    }
 
-    // 4. Lifecycle hook
-    if (typeof plugin.onLoad === 'function') {
-      await plugin.onLoad({ commandRegistry, defaultToolPipeline, agentTools, kernelToolRegistry });
+      // 4. Lifecycle hook
+      if (typeof plugin.onLoad === 'function') {
+        await plugin.onLoad({ commandRegistry, defaultToolPipeline, agentTools, kernelToolRegistry });
+      }
+    } catch (err: any) {
+      this._rollbackHandle(handle);
+      throw err;
     }
 
     this._loadedPlugins.set(plugin.name, plugin);
+    this._pluginHandles.set(plugin.name, handle);
     this._pluginMeta.set(plugin.name, {
       sourceType: meta?.sourceType || 'memory',
       ...(meta?.sourceDir ? { sourceDir: meta.sourceDir } : {}),
@@ -297,24 +358,25 @@ export class PluginLoader {
   async unloadPlugin(pluginName: string): Promise<boolean> {
     const plugin = this._loadedPlugins.get(pluginName);
     if (!plugin) return false;
+    const handle = this._pluginHandles.get(pluginName);
 
-    if (Array.isArray(plugin.commands)) {
-      for (const cmd of plugin.commands) {
-        commandRegistry.unregister(cmd.name);
-      }
-    }
-
-    if (Array.isArray(plugin.tools)) {
-      for (const tool of plugin.tools) {
-        if (tool?.name) {
-          unregisterToolModule(tool.name);
+    if (handle) {
+      this._rollbackHandle(handle);
+    } else {
+      if (Array.isArray(plugin.middlewares)) {
+        for (const mw of plugin.middlewares) {
+          defaultToolPipeline.remove(mw?.name || mw);
         }
       }
-    }
-
-    if (Array.isArray(plugin.middlewares)) {
-      for (const mw of plugin.middlewares) {
-        defaultToolPipeline.remove(mw?.name || mw);
+      if (Array.isArray(plugin.tools)) {
+        for (const tool of plugin.tools) {
+          if (tool?.name) unregisterToolModule(tool.name);
+        }
+      }
+      if (Array.isArray(plugin.commands)) {
+        for (const cmd of plugin.commands) {
+          if (cmd?.name) commandRegistry.unregister(cmd.name);
+        }
       }
     }
 
@@ -327,6 +389,7 @@ export class PluginLoader {
     }
 
     this._loadedPlugins.delete(pluginName);
+    this._pluginHandles.delete(pluginName);
     this._pluginMeta.delete(pluginName);
     return true;
   }
