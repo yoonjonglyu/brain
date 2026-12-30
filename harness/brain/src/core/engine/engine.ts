@@ -464,6 +464,84 @@ export class BrainEngine {
         toolCall.skill = pipelineRes.action.target.skill;
         toolCall.skillName = pipelineRes.action.target.skillName;
         args = pipelineRes.action.target.args;
+      } else if (pipelineRes.action?.status === 'shortCircuit') {
+        const executionMs = Date.now() - startTime;
+        const scRes = pipelineRes.action.result;
+        const scOutput = typeof scRes === 'string' ? scRes : JSON.stringify(scRes ?? '');
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 1, actorId });
+        toolExecutionJournal.markOutcome(requestId, {
+          status: 'succeeded',
+          policyDecision: 'middleware_short_circuit',
+          summary: `Short-circuited by middleware: ${scOutput.slice(0, 160)}`,
+          executionMs,
+        });
+        return {
+          toolResult: {
+            request_id: requestId,
+            skill: toolCall.skill,
+            skillName: toolCall.skillName,
+            success: true,
+            output: scOutput,
+            summary: `Short-circuited by middleware`,
+            shortCircuited: true,
+            tokens_used: 0,
+            execution_ms: executionMs,
+          },
+        };
+      } else if (pipelineRes.action?.status === 'interrupt') {
+        const executionMs = Date.now() - startTime;
+        const interruptMsg = pipelineRes.action.output || 'Tool execution interrupted by middleware.';
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4, actorId });
+        toolExecutionJournal.markOutcome(requestId, {
+          status: 'blocked',
+          policyDecision: 'middleware_interrupt',
+          error: interruptMsg,
+          summary: `Middleware interrupted tool execution (${pipelineRes.action.interruptId || 'no-id'}).`,
+          executionMs,
+        });
+        return {
+          toolResult: {
+            request_id: requestId,
+            skill: toolCall.skill,
+            skillName: toolCall.skillName,
+            success: false,
+            interrupted: true,
+            interruptId: pipelineRes.action.interruptId,
+            interruptPayload: pipelineRes.action.payload,
+            output: interruptMsg,
+            summary: `Middleware interrupted tool execution.`,
+            errorType: 'MiddlewareInterruptError',
+            error: interruptMsg,
+            tokens_used: 0,
+            execution_ms: executionMs,
+          },
+        };
+      } else if (pipelineRes.action && pipelineRes.action.status !== 'continue') {
+        const executionMs = Date.now() - startTime;
+        const unknownStatus = String((pipelineRes.action as any).status || 'unknown');
+        const errMsg = `Unsupported middleware action status: '${unknownStatus}'. Tool execution aborted.`;
+        toolExecutionJournal.recordAttempt({ toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4, actorId });
+        toolExecutionJournal.markOutcome(requestId, {
+          status: 'blocked',
+          policyDecision: 'middleware_unsupported_action',
+          error: errMsg,
+          summary: errMsg,
+          executionMs,
+        });
+        return {
+          toolResult: {
+            request_id: requestId,
+            skill: toolCall.skill,
+            skillName: toolCall.skillName,
+            success: false,
+            output: errMsg,
+            summary: errMsg,
+            errorType: 'MiddlewareActionError',
+            error: errMsg,
+            tokens_used: 0,
+            execution_ms: executionMs,
+          },
+        };
       } else {
         toolCall.skill = pipelineRes.currentCall.skill;
         toolCall.skillName = pipelineRes.currentCall.skillName;
