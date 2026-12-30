@@ -17,6 +17,7 @@ import {
   parseRateLimitRetryMs,
 } from './providers/base.js';
 import { estimateModelTokens, getModelCostHooks } from './runtime-hooks.js';
+import { resolveModelPricingRates } from './pricing.js';
 import modelHealthStore, {
   extractHttpStatusCode,
   isAccountUnavailableError,
@@ -47,7 +48,7 @@ export function prepareModelExecution(
   ctx: PrepareExecutionContext,
   prompt: string,
   options: any
-): { requestedId: string; candidateChain: string[] } {
+): { requestedId: string; candidateChain: string[]; reservationId?: string } {
   let requestedId = ctx.normalizeModelId(options?.modelOverride || options?.model || ctx.activeModelId);
   const excludedIds = Array.isArray(options?.excludeModelIds) ? new Set<string>(options.excludeModelIds.map(String)) : null;
   const configuredAvailable = Array.from(ctx.models.keys()).filter(
@@ -62,19 +63,6 @@ export function prepareModelExecution(
     configuredAvailable.length > 0
       ? configuredAvailable
       : Array.from(ctx.models.keys()).filter((id) => ctx.isChatModel(id) && ctx.isFallbackProviderAllowed(requestedId, id));
-  const costHooks = getModelCostHooks();
-  if (costHooks) {
-    const guard = costHooks.checkBudgetGuard(requestedId, guardCandidates);
-    if (!guard.allowed) {
-      throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
-    }
-    if (guard.downgradeModelId) {
-      if (!ctx.isFallbackProviderAllowed(requestedId, guard.downgradeModelId)) {
-        throw new Error('Budget guard cannot switch providers without explicit permission.');
-      }
-      requestedId = guard.downgradeModelId;
-    }
-  }
   const imageCount = Array.isArray(options?.images) ? options.images.filter((img: any) => img && img.base64).length : 0;
   const outputReserve = Math.max(
     512,
@@ -91,6 +79,29 @@ export function prepareModelExecution(
     estimateModelTokens(options?.system || '') +
     imageCount * 1024;
   const estimatedTokens = estimatedInputTokens + outputReserve;
+  const reqRates = resolveModelPricingRates(requestedId);
+  const estimatedCallCostUsd = Number(
+    (
+      (estimatedInputTokens / 1_000_000) * reqRates.input +
+      (outputReserve / 1_000_000) * reqRates.output
+    ).toFixed(6)
+  );
+  let reservationId: string | undefined;
+  const costHooks = getModelCostHooks();
+  if (costHooks) {
+    const guard = costHooks.checkBudgetGuard(requestedId, guardCandidates, estimatedCallCostUsd);
+    if (!guard.allowed) {
+      throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
+    }
+    reservationId = guard.reservationId;
+    if (guard.downgradeModelId) {
+      if (!ctx.isFallbackProviderAllowed(requestedId, guard.downgradeModelId)) {
+        if (reservationId) costHooks.releaseBudgetReservation?.(reservationId);
+        throw new Error('Budget guard cannot switch providers without explicit permission.');
+      }
+      requestedId = guard.downgradeModelId;
+    }
+  }
 
   const candidateChain = ctx.fallbackRouter.buildCandidateChain({
     requestedId,
@@ -120,17 +131,19 @@ export function prepareModelExecution(
   });
   const effectiveChain = fittingChain.length > 0 ? fittingChain : candidateChain;
   if (effectiveChain.length === 0) {
+    if (reservationId) costHooks?.releaseBudgetReservation?.(reservationId);
     throw new Error(`No eligible model for '${requestedId}'. Check provider, capability, quota and fallback settings.`);
   }
   if (fittingChain.length === 0) {
     const maxWin = Math.max(...candidateChain.map((id) => Number(ctx.modelSettings[id]?.contextWindow || 0)));
     if (maxWin > 0 && estimatedInputTokens > maxWin) {
+      if (reservationId) costHooks?.releaseBudgetReservation?.(reservationId);
       throw new Error(
         `ContextWindowExceededError: Estimated input (${estimatedInputTokens} tokens, +${outputReserve} reserve) exceeds maximum candidate context window (${maxWin} tokens).`
       );
     }
   }
-  return { requestedId, candidateChain: effectiveChain };
+  return { requestedId, candidateChain: effectiveChain, reservationId };
 }
 
 export interface FinalizeUsageContext {
@@ -160,16 +173,14 @@ export async function finalizeModelUsage(
   const completionTokens = tokens && tokens.completion ? tokens.completion : estimateModelTokens(text);
   const totalTokens = tokens && tokens.total ? tokens.total : promptTokens + completionTokens;
 
+  const cachedTokens = Math.max(0, Number(tokens?.cached || 0));
   const normalizedUsage = {
     prompt: promptTokens,
     completion: completionTokens,
     total: totalTokens,
+    cached: cachedTokens,
   };
   ctx.setLastUsage(normalizedUsage);
-  if (options?._callMeta && typeof options._callMeta === 'object') {
-    options._callMeta.modelId = modelId;
-    options._callMeta.usage = normalizedUsage;
-  }
 
   // Record actual consumed tokens (prompt + completion) in TPM tracker, observed provider rate limits, and CostLedger
   ctx.recordTpmUsage(modelId, totalTokens);
@@ -178,20 +189,27 @@ export async function finalizeModelUsage(
   } else {
     modelHealthStore.recordAimdSuccess(modelId);
   }
-  getModelCostHooks()?.recordUsage({
+  const recordedCostUsd = getModelCostHooks()?.recordUsage({
     modelId,
     sessionId: options?.sessionId || '',
     promptTokens,
     completionTokens,
-    cachedTokens: tokens?.cached || 0,
+    cachedTokens,
   });
+  if (options?._callMeta && typeof options._callMeta === 'object') {
+    options._callMeta.modelId = modelId;
+    options._callMeta.usage = normalizedUsage;
+    if (typeof recordedCostUsd === 'number' && Number.isFinite(recordedCostUsd)) {
+      options._callMeta.costUsd = recordedCostUsd;
+    }
+  }
 
   return text;
 }
 
 export interface ExecutionLoopContext {
   models: Map<string, any>;
-  prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[] };
+  prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[]; reservationId?: string };
   getEffectiveTimeoutMs(modelId: string, isFallbackHop: boolean, remainingBudgetMs: number): number;
   invokeModel(modelId: string, prompt: string, options: any): Promise<any>;
   finalizeUsage(modelId: string, prompt: string, options: any, res: any): Promise<string>;
@@ -205,6 +223,7 @@ export async function executeGenerateWithFallback(
   options: any = { system: '', config: {}, modelOverride: null }
 ) {
   const prepared = ctx.prepareExecutionWithMeta(prompt, options);
+  try {
   const requestedId = prepared.requestedId;
   const boundedDoll = Number.isFinite(options?.dollOutputCap);
   const candidateChain = boundedDoll ? prepared.candidateChain.slice(0, 1) : prepared.candidateChain;
@@ -287,6 +306,11 @@ export async function executeGenerateWithFallback(
   }
 
   throw firstTransientError || lastError;
+  } finally {
+    if (prepared.reservationId) {
+      getModelCostHooks()?.releaseBudgetReservation?.(prepared.reservationId);
+    }
+  }
 }
 
 export async function executeStreamWithFallback(
@@ -295,7 +319,9 @@ export async function executeStreamWithFallback(
   options: any = { system: '', config: {}, modelOverride: null, signal: null },
   onChunk: any = null
 ) {
-  const { requestedId, candidateChain } = ctx.prepareExecutionWithMeta(prompt, options);
+  const prepared = ctx.prepareExecutionWithMeta(prompt, options);
+  try {
+  const { requestedId, candidateChain } = prepared;
   if (candidateChain[0] && candidateChain[0] !== requestedId) {
     logger.info(`[ModelManager] Rerouted stream primary [${requestedId}] -> [${candidateChain[0]}] before dispatch.`);
   }
@@ -360,6 +386,11 @@ export async function executeStreamWithFallback(
   }
 
   throw lastError;
+  } finally {
+    if (prepared.reservationId) {
+      getModelCostHooks()?.releaseBudgetReservation?.(prepared.reservationId);
+    }
+  }
 }
 
 export function recordModelFailure(

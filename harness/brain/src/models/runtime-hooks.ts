@@ -5,6 +5,7 @@ export interface ModelBudgetGuardDecision {
   allowed: boolean;
   downgradeModelId?: string;
   reason?: string;
+  reservationId?: string;
 }
 
 export interface ModelUsageRecord {
@@ -16,8 +17,14 @@ export interface ModelUsageRecord {
 }
 
 export interface ModelCostHooks {
-  checkBudgetGuard(requestedId: string, candidateIds: string[]): ModelBudgetGuardDecision;
-  recordUsage(input: ModelUsageRecord): void;
+  checkBudgetGuard(
+    requestedId: string,
+    candidateIds: string[],
+    estimatedCostUsd?: number
+  ): ModelBudgetGuardDecision;
+  reserveBudget?(requestedId: string, estimatedCostUsd: number): string | null;
+  releaseBudgetReservation?(reservationId: string): void;
+  recordUsage(input: ModelUsageRecord): number | void;
 }
 
 export type TokenEstimatorFn = (text: string) => number;

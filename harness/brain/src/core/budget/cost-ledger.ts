@@ -35,6 +35,8 @@ export interface BudgetGuardResult {
   reason?: string;
   todayUsd: number;
   monthUsd: number;
+  reservedUsd?: number;
+  reservationId?: string;
 }
 
 import {
@@ -95,9 +97,58 @@ export class CostLedger {
 
   private db: SqliteDatabase | null = null;
   private dbPath: string;
+  private reservations = new Map<string, { costUsd: number; createdAt: number; modelId: string }>();
+  private reservationSeq = 0;
+  private failedWriteCount = 0;
+  private uncertainSpendUsd = 0;
 
   constructor(customDbPath?: string) {
     this.dbPath = customDbPath || path.join(PATHS.data, 'budget.db');
+  }
+
+  private pruneStaleReservations(maxAgeMs: number = 15 * 60 * 1000): void {
+    const cutoff = Date.now() - maxAgeMs;
+    for (const [id, entry] of this.reservations.entries()) {
+      if (entry.createdAt < cutoff) {
+        this.reservations.delete(id);
+      }
+    }
+  }
+
+  public getReservedUsd(): number {
+    this.pruneStaleReservations();
+    let sum = 0;
+    for (const entry of this.reservations.values()) {
+      sum += entry.costUsd;
+    }
+    return Number(sum.toFixed(6));
+  }
+
+  public reserveBudget(modelId: string, estimatedCostUsd: number): string {
+    this.pruneStaleReservations();
+    const safeCost = Math.max(0, Number(estimatedCostUsd) || 0);
+    const id = `res_${Date.now()}_${++this.reservationSeq}`;
+    this.reservations.set(id, { costUsd: safeCost, createdAt: Date.now(), modelId });
+    return id;
+  }
+
+  public releaseBudgetReservation(reservationId?: string | null): void {
+    if (!reservationId) return;
+    this.reservations.delete(reservationId);
+  }
+
+  public getLedgerHealth(): {
+    failedWriteCount: number;
+    uncertainSpendUsd: number;
+    activeReservations: number;
+    reservedUsd: number;
+  } {
+    return {
+      failedWriteCount: this.failedWriteCount,
+      uncertainSpendUsd: Number(this.uncertainSpendUsd.toFixed(6)),
+      activeReservations: this.reservations.size,
+      reservedUsd: this.getReservedUsd(),
+    };
   }
 
   private ensureDb(): SqliteDatabase {
@@ -131,17 +182,17 @@ export class CostLedger {
   }
 
   public recordUsage(input: UsageRecordInput): number {
+    const cached = Math.max(0, Number(input.cachedTokens) || 0);
+    const costUsd = estimateCostUsd(
+      input.modelId,
+      input.promptTokens,
+      input.completionTokens,
+      cached
+    );
     try {
       const db = this.ensureDb();
       const now = new Date();
       const { dateKey, monthKey } = getDateKeys(now);
-      const cached = Math.max(0, Number(input.cachedTokens) || 0);
-      const costUsd = estimateCostUsd(
-        input.modelId,
-        input.promptTokens,
-        input.completionTokens,
-        cached
-      );
 
       db.prepare(`
         INSERT INTO usage_ledger (
@@ -161,8 +212,12 @@ export class CostLedger {
       );
       return costUsd;
     } catch (err: any) {
-      logger.debug(`[CostLedger] Failed to record usage: ${err.message}`);
-      return 0;
+      this.failedWriteCount += 1;
+      this.uncertainSpendUsd += costUsd;
+      logger.warn(
+        `[CostLedger] Failed to persist usage (failedWrites=${this.failedWriteCount}, unrecordedUsd=$${this.uncertainSpendUsd.toFixed(6)}): ${err.message}`
+      );
+      return costUsd;
     }
   }
 
@@ -275,28 +330,41 @@ export class CostLedger {
 
   public checkBudgetGuard(
     requestedModelId: string,
-    availableModels: string[] = []
+    availableModels: string[] = [],
+    estimatedNextUsd: number = 0
   ): BudgetGuardResult {
     const summary = this.getSummary();
+    const reservedUsd = this.getReservedUsd();
+    const pendingUsd = Math.max(0, Number(estimatedNextUsd) || 0);
+    const includePending = summary.action === 'pause' ? pendingUsd : 0;
+    const effectiveTodayUsd = Number((summary.todayUsd + reservedUsd + this.uncertainSpendUsd + includePending).toFixed(6));
+    const effectiveMonthUsd = Number((summary.monthUsd + reservedUsd + this.uncertainSpendUsd + includePending).toFixed(6));
     let exceededScope: 'daily' | 'monthly' | undefined;
 
-    if (summary.dailyLimitUsd !== null && summary.dailyLimitUsd > 0 && summary.todayUsd >= summary.dailyLimitUsd) {
+    if (summary.dailyLimitUsd !== null && summary.dailyLimitUsd > 0 && effectiveTodayUsd >= summary.dailyLimitUsd) {
       exceededScope = 'daily';
     } else if (
       summary.monthlyLimitUsd !== null &&
       summary.monthlyLimitUsd > 0 &&
-      summary.monthUsd >= summary.monthlyLimitUsd
+      effectiveMonthUsd >= summary.monthlyLimitUsd
     ) {
       exceededScope = 'monthly';
     }
 
     if (!exceededScope) {
-      return { allowed: true, todayUsd: summary.todayUsd, monthUsd: summary.monthUsd };
+      const reservationId = pendingUsd > 0 ? this.reserveBudget(requestedModelId, pendingUsd) : undefined;
+      return {
+        allowed: true,
+        todayUsd: summary.todayUsd,
+        monthUsd: summary.monthUsd,
+        reservedUsd,
+        ...(reservationId ? { reservationId } : {}),
+      };
     }
 
     const limitVal = exceededScope === 'daily' ? summary.dailyLimitUsd : summary.monthlyLimitUsd;
-    const currentVal = exceededScope === 'daily' ? summary.todayUsd : summary.monthUsd;
-    const reason = `${exceededScope} budget limit reached ($${currentVal.toFixed(4)} / $${limitVal?.toFixed(2)})`;
+    const currentVal = exceededScope === 'daily' ? effectiveTodayUsd : effectiveMonthUsd;
+    const reason = `${exceededScope} budget limit reached ($${currentVal.toFixed(4)} / $${limitVal?.toFixed(2)}, inFlight=$${reservedUsd.toFixed(4)})`;
 
     if (summary.action === 'pause') {
       return {
@@ -306,6 +374,7 @@ export class CostLedger {
         reason,
         todayUsd: summary.todayUsd,
         monthUsd: summary.monthUsd,
+        reservedUsd,
       };
     }
 
@@ -358,7 +427,10 @@ export class CostLedger {
 
 export const costLedger = CostLedger.getInstance();
 registerModelCostHooks({
-  checkBudgetGuard: (requestedId, candidateIds) => costLedger.checkBudgetGuard(requestedId, candidateIds),
+  checkBudgetGuard: (requestedId, candidateIds, estimatedCostUsd) =>
+    costLedger.checkBudgetGuard(requestedId, candidateIds, estimatedCostUsd),
+  reserveBudget: (requestedId, estimatedCostUsd) => costLedger.reserveBudget(requestedId, estimatedCostUsd),
+  releaseBudgetReservation: (reservationId) => costLedger.releaseBudgetReservation(reservationId),
   recordUsage: (input) => costLedger.recordUsage(input),
 });
 export default costLedger;

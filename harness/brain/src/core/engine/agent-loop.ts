@@ -116,6 +116,9 @@ export class AgentLoop {
     let visionOmitted = false;
     let turnPromptTokens = 0;
     let turnCompletionTokens = 0;
+    let turnCachedTokens = 0;
+    let turnRecordedCostUsd = 0;
+    let hasTurnRecordedCost = false;
     let lastTurnModelId = String(modelOverride || session.context?.model || modelManager.getActiveModelId?.() || '');
     const lastApprovedSig = consumeLastApprovedToolSig(session);
     const toolGuardrailTracker = {
@@ -345,8 +348,19 @@ export class AgentLoop {
           : null);
         if (succeededModel) lastTurnModelId = String(succeededModel);
         if (callMeta.usage) {
-          turnPromptTokens += Number(callMeta.usage.prompt || 0);
-          turnCompletionTokens += Number(callMeta.usage.completion || 0);
+          const stepPrompt = Number(callMeta.usage.prompt || 0);
+          const stepComp = Number(callMeta.usage.completion || 0);
+          const stepCached = Number((callMeta.usage as any).cached || 0);
+          turnPromptTokens += stepPrompt;
+          turnCompletionTokens += stepComp;
+          turnCachedTokens += stepCached;
+          if (typeof (callMeta as any).costUsd === 'number' && Number.isFinite((callMeta as any).costUsd)) {
+            turnRecordedCostUsd += (callMeta as any).costUsd;
+            hasTurnRecordedCost = true;
+          } else if (succeededModel) {
+            turnRecordedCostUsd += estimateCostUsd(String(succeededModel), stepPrompt, stepComp, stepCached);
+            hasTurnRecordedCost = true;
+          }
         }
         if (succeededModel || requestedStepModel) {
           proprioceptionMonitor.recordModelLatency(String(succeededModel || requestedStepModel), Date.now() - stepStartMs, true);
@@ -638,12 +652,16 @@ export class AgentLoop {
           : undefined;
         const promptTok = turnPromptTokens || Math.round((stats.tokens || 0) * 0.75);
         const compTok = turnCompletionTokens || Math.max(0, (stats.tokens || 0) - promptTok);
+        const meterUsd = hasTurnRecordedCost
+          ? Number(turnRecordedCostUsd.toFixed(6))
+          : estimateCostUsd(lastTurnModelId || 'unknown', promptTok, compTok, turnCachedTokens);
         (rt as any).lastTurnMeter = {
           modelId: lastTurnModelId || 'unknown',
           promptTokens: promptTok,
           completionTokens: compTok,
-          cachedTokens: 0,
-          estimatedUsd: estimateCostUsd(lastTurnModelId || 'unknown', promptTok, compTok, 0),
+          cachedTokens: turnCachedTokens,
+          estimatedUsd: meterUsd,
+          costSource: hasTurnRecordedCost ? 'ledger_sum' : 'fallback_estimate',
           contextUsedTokens: promptTok + compTok,
           contextSoftBudget: softBudget,
           updatedAt: new Date().toISOString(),

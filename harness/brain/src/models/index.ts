@@ -838,7 +838,7 @@ export class ModelManager {
     return resolveHealthyModelChoice(this._fallbackSelectionCtx(), requestedId, opts);
   }
 
-  private _prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[] } {
+  private _prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[]; reservationId?: string } {
     return prepareModelExecution(
       {
         models: this.models,
