@@ -306,6 +306,18 @@ export async function executeAssistantTask(
     } else if (runOutcomeStatus === 'failed') {
       logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
     }
+    const deliverTarget = task.deliver || task.metadata?.deliver;
+    const deliveryIdempotencyKey = deliverTarget
+      ? `${task.id}:${task.metadata?.occurrenceKey || task.finishedAt || 'run'}:${deliverTarget}`
+      : undefined;
+    if (deliverTarget && shouldAlert) {
+      if (!task.metadata) task.metadata = {};
+      task.metadata.deliveryStatus = 'pending';
+      task.metadata.deliveryTarget = String(deliverTarget);
+      task.metadata.deliveryIdempotencyKey = deliveryIdempotencyKey;
+      task.metadata.deliveryUpdatedAt = task.finishedAt;
+    }
+
     const claimGen =
       typeof task.metadata?.claimGeneration === 'number' ? task.metadata.claimGeneration : undefined;
     const persisted =
@@ -332,7 +344,6 @@ export async function executeAssistantTask(
       });
     }
 
-    const deliverTarget = task.deliver || task.metadata?.deliver;
     if (deliverTarget && shouldAlert) {
       let deliverMsg = res.output;
       if (task.status === 'paused') {
@@ -340,7 +351,31 @@ export async function executeAssistantTask(
       } else if (res.interrupted) {
         deliverMsg = formatHitlRequestMessage(task.title, res.interruptId || '', (res as any).interruptPayload);
       }
-      await deps.dispatchDelivery(deliverTarget, task, deliverMsg, (res as any).attachments);
+      let delivered = false;
+      let deliveryError: string | null = null;
+      try {
+        const dispatchRes = await deps.dispatchDelivery(deliverTarget, task, deliverMsg, (res as any).attachments);
+        delivered = dispatchRes !== false;
+        if (!delivered) {
+          deliveryError = `Delivery target "${deliverTarget}" returned false`;
+        }
+      } catch (delErr: any) {
+        delivered = false;
+        deliveryError = delErr?.message || String(delErr);
+        logger.warn(`[Assistant Worker] Delivery failed for task [${task.id}] -> ${deliverTarget}: ${deliveryError}`);
+      }
+      const deliveryPatch = {
+        deliveryStatus: delivered ? 'delivered' : 'failed',
+        deliveryTarget: String(deliverTarget),
+        deliveryIdempotencyKey,
+        deliveryError,
+        deliveryUpdatedAt: new Date().toISOString(),
+      };
+      if (!task.metadata) task.metadata = {};
+      Object.assign(task.metadata, deliveryPatch);
+      if (typeof (deps.store as any).patchTaskMetadata === 'function') {
+        (deps.store as any).patchTaskMetadata(task.id, deliveryPatch);
+      }
     }
 
     return res;
@@ -377,6 +412,18 @@ export async function executeAssistantTask(
       deps.archiveOldTasks(archiveKeepCount);
     }
 
+    const errDeliverTarget = task.deliver || task.metadata?.deliver;
+    const errDeliveryKey = errDeliverTarget
+      ? `${task.id}:err:${task.finishedAt}:${errDeliverTarget}`
+      : undefined;
+    if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
+      if (!task.metadata) task.metadata = {};
+      task.metadata.deliveryStatus = 'pending';
+      task.metadata.deliveryTarget = String(errDeliverTarget);
+      task.metadata.deliveryIdempotencyKey = errDeliveryKey;
+      task.metadata.deliveryUpdatedAt = task.finishedAt;
+    }
+
     const errClaimGen =
       typeof task.metadata?.claimGeneration === 'number' ? task.metadata.claimGeneration : undefined;
     const savedErr =
@@ -387,15 +434,36 @@ export async function executeAssistantTask(
       logger.info(`🛑 [Assistant Worker] Task [${task.id}] state changed concurrently during error handling; skipped overwrite.`);
       return { cancelled: true, error: err.message };
     }
-    const errDeliverTarget = task.deliver || task.metadata?.deliver;
     if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
       const errNotice =
         task.status === 'paused'
           ? `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak} consecutive exceptions.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`
           : `❌ [Cron/Task Failed] "${task.title}": ${err.message}`;
-      await deps.dispatchDelivery(errDeliverTarget, task, errNotice).catch((delErr: any) => {
-        logger.debug(`[Assistant Worker] Error notification dispatch skipped: ${delErr?.message || delErr}`);
-      });
+      let delivered = false;
+      let deliveryError: string | null = null;
+      try {
+        const dispatchRes = await deps.dispatchDelivery(errDeliverTarget, task, errNotice);
+        delivered = dispatchRes !== false;
+        if (!delivered) {
+          deliveryError = `Error delivery target "${errDeliverTarget}" returned false`;
+        }
+      } catch (delErr: any) {
+        delivered = false;
+        deliveryError = delErr?.message || String(delErr);
+        logger.debug(`[Assistant Worker] Error notification dispatch skipped: ${deliveryError}`);
+      }
+      const deliveryPatch = {
+        deliveryStatus: delivered ? 'delivered' : 'failed',
+        deliveryTarget: String(errDeliverTarget),
+        deliveryIdempotencyKey: errDeliveryKey,
+        deliveryError,
+        deliveryUpdatedAt: new Date().toISOString(),
+      };
+      if (!task.metadata) task.metadata = {};
+      Object.assign(task.metadata, deliveryPatch);
+      if (typeof (deps.store as any).patchTaskMetadata === 'function') {
+        (deps.store as any).patchTaskMetadata(task.id, deliveryPatch);
+      }
     }
     logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
     return { error: err.message };
