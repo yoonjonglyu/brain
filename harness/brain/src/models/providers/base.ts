@@ -342,10 +342,23 @@ export class OpenAICompatibleProvider implements ModelProvider {
     return messages;
   }
 
+  private normalizeSdkConfig(customConfig: Record<string, any>): { timeoutMs?: number; sdkConfig: Record<string, any> } {
+    const { timeoutMs, maxTokens, ...rest } = customConfig || {};
+    const sdkConfig: Record<string, any> = { ...rest };
+    if (
+      typeof maxTokens === 'number' &&
+      sdkConfig.max_tokens === undefined &&
+      sdkConfig.max_completion_tokens === undefined
+    ) {
+      sdkConfig.max_tokens = maxTokens;
+    }
+    return { timeoutMs, sdkConfig };
+  }
+
   async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
     const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
-    const { timeoutMs, ...sdkConfig } = customConfig;
+    const { timeoutMs, sdkConfig } = this.normalizeSdkConfig(customConfig);
 
     return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
       const apiPromise: any = this.ai.chat.completions.create(
@@ -398,7 +411,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   ): Promise<ProviderResponse> {
     const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
-    const { timeoutMs, ...sdkConfig } = customConfig;
+    const { timeoutMs, sdkConfig } = this.normalizeSdkConfig(customConfig);
     const supportsStreamUsage = !this.baseURL || /openai\.com|openrouter\.ai/i.test(this.baseURL);
 
     return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal, markOutputEmitted }) => {

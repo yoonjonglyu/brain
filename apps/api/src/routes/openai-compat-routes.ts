@@ -261,11 +261,25 @@ export async function handleOpenAiCompatRoutes(
     let effectivePrompt = extracted.promptText;
     let effectiveSystem = extracted.systemPrompt;
     const respFmt = body.response_format?.type;
+    const requestedMaxTokens =
+      typeof body.max_completion_tokens === 'number'
+        ? body.max_completion_tokens
+        : typeof body.max_tokens === 'number'
+          ? body.max_tokens
+          : undefined;
+    const responseSchemaFingerprint = body.response_format
+      ? crypto.createHash('sha256').update(JSON.stringify(body.response_format)).digest('hex').slice(0, 16)
+      : 'none';
+
     if (respFmt === 'json_object' || respFmt === 'json_schema') {
-      const jsonDirective = 'IMPORTANT: Respond ONLY with valid JSON matching the requested schema, with no markdown fences.';
+      const schemaSnippet =
+        respFmt === 'json_schema' && body.response_format?.json_schema
+          ? `\nTarget JSON Schema:\n${JSON.stringify(body.response_format.json_schema)}`
+          : '';
+      const jsonDirective = `IMPORTANT: Respond ONLY with valid JSON matching the requested schema, with no markdown fences.${schemaSnippet}`;
       effectiveSystem = effectiveSystem ? `${effectiveSystem}\n\n${jsonDirective}` : jsonDirective;
       if (mode === 'agent') {
-        effectivePrompt = `${effectivePrompt}\n\n[Output Format Requirement: Respond ONLY with valid JSON.]`;
+        effectivePrompt = `${effectivePrompt}\n\n[Output Format Requirement: Respond ONLY with valid JSON.${schemaSnippet ? ' Follow the schema in system instructions.' : ''}]`;
       }
     }
 
@@ -278,7 +292,8 @@ export async function handleOpenAiCompatRoutes(
         ...(normalizedImages.length > 0 ? { images: normalizedImages } : {}),
         config: {
           ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
-          ...(typeof body.max_tokens === 'number' ? { maxTokens: body.max_tokens } : {}),
+          ...(typeof requestedMaxTokens === 'number' ? { maxTokens: requestedMaxTokens } : {}),
+          ...(body.response_format ? { response_format: body.response_format } : {}),
         },
         _callMeta: callMeta,
       };
@@ -338,7 +353,7 @@ export async function handleOpenAiCompatRoutes(
         model: cacheKeyModel,
         system: effectiveSystem,
         prompt: effectivePrompt,
-        responseFormat: respFmt ? String(respFmt) : '',
+        responseFormat: `v2:${respFmt ? String(respFmt) : 'text'}:max=${requestedMaxTokens ?? 'auto'}:schema=${responseSchemaFingerprint}`,
         temperature: tempVal,
         imageHashes,
       });
@@ -380,7 +395,16 @@ export async function handleOpenAiCompatRoutes(
       const usedModel = callMeta.modelId || modelOverride || modelManager.getActiveModelId();
       const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
 
-      if (canWriteCache) {
+      let isValidForCache = canWriteCache;
+      if (isValidForCache && (respFmt === 'json_object' || respFmt === 'json_schema')) {
+        try {
+          JSON.parse(String(text || '').trim());
+        } catch {
+          isValidForCache = false;
+        }
+      }
+
+      if (isValidForCache) {
         apiResponseCache.set(
           responseCacheKey,
           {

@@ -57,7 +57,18 @@ export class GoogleProvider implements ModelProvider {
 
   private buildRequestPayload(prompt: string, options: ProviderOptions, abortSignal: AbortSignal) {
     const { system = '', config: customConfig = {}, images = [] } = options;
-    const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
+    const { timeoutMs: _ignoredTimeout, maxTokens, response_format, ...rawSdkConfig } = customConfig as Record<string, any>;
+    const sdkConfig: Record<string, any> = { ...rawSdkConfig };
+    if (typeof maxTokens === 'number' && sdkConfig.maxOutputTokens === undefined) {
+      sdkConfig.maxOutputTokens = maxTokens;
+    }
+    if (
+      response_format &&
+      (response_format.type === 'json_object' || response_format.type === 'json_schema') &&
+      sdkConfig.responseMimeType === undefined
+    ) {
+      sdkConfig.responseMimeType = 'application/json';
+    }
     const useSystemField = this._runtimeSupportsSystemInstruction;
     const userText = !useSystemField && system ? `${system}\n\n${prompt}` : prompt;
     const validImages = Array.isArray(images) ? images.filter((img) => img && img.base64) : [];
