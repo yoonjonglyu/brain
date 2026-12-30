@@ -211,9 +211,18 @@ export async function handleSessionRoutes(
     try {
       const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory)));
 
+      const errorMessage = result.error instanceof Error ? result.error.message : result.error ? String(result.error) : undefined;
+      const hasFailure = Boolean(
+        errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal
+      );
       sendJson(res, 200, {
-        success: true,
+        success: !hasFailure,
         output: result.output,
+        ...(errorMessage ? { error: errorMessage } : {}),
+        ...(result.isAborted ? { isAborted: true } : {}),
+        ...(result.isLoopBreaker ? { isLoopBreaker: true } : {}),
+        ...(result.limitReached ? { limitReached: true } : {}),
+        ...(result.isSafetyRefusal ? { isSafetyRefusal: true } : {}),
         ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
         interrupted: !!result.interrupted,
         interruptId: result.interruptId || null,
@@ -357,9 +366,18 @@ export async function handleSessionRoutes(
     const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;
     const result = await withLocale(resolveSessionLocale(session, body.locale), () => runner.resume(session, interruptId, approved, feedback, validScope));
 
+    const errorMessage = result.error instanceof Error ? result.error.message : result.error ? String(result.error) : undefined;
+    const hasFailure = Boolean(
+      errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal
+    );
     sendJson(res, 200, {
-      success: true,
+      success: !hasFailure,
       output: result.output,
+      ...(errorMessage ? { error: errorMessage } : {}),
+      ...(result.isAborted ? { isAborted: true } : {}),
+      ...(result.isLoopBreaker ? { isLoopBreaker: true } : {}),
+      ...(result.limitReached ? { limitReached: true } : {}),
+      ...(result.isSafetyRefusal ? { isSafetyRefusal: true } : {}),
       ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
       interrupted: !!result.interrupted,
       interruptId: result.interruptId || null,

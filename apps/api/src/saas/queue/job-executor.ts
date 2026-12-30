@@ -40,12 +40,29 @@ export interface JobExecutionOutcome {
   interrupted?: boolean;
   interruptId?: string | null;
   interruptPayload?: any;
+  error?: string;
+  isAborted?: boolean;
+  isLoopBreaker?: boolean;
+  limitReached?: boolean;
+  isSafetyRefusal?: boolean;
   attachments?: any[];
   stats?: {
     iterations?: number;
     apiCalls?: number;
     tokens?: number;
     durationMs?: number;
+  };
+}
+
+function extractOutcomeFlags(source: any): Pick<JobExecutionOutcome, 'error' | 'isAborted' | 'isLoopBreaker' | 'limitReached' | 'isSafetyRefusal'> {
+  const errRaw = source?.error;
+  const error = errRaw instanceof Error ? errRaw.message : errRaw ? String(errRaw) : undefined;
+  return {
+    ...(error ? { error } : {}),
+    ...(source?.isAborted ? { isAborted: true } : {}),
+    ...(source?.isLoopBreaker ? { isLoopBreaker: true } : {}),
+    ...(source?.limitReached ? { limitReached: true } : {}),
+    ...(source?.isSafetyRefusal ? { isSafetyRefusal: true } : {}),
   };
 }
 
@@ -97,6 +114,7 @@ export class InProcessBrainJobExecutor implements JobExecutor {
         interrupted: Boolean(result?.interrupted),
         interruptId: result?.interruptId || null,
         interruptPayload: result?.interruptPayload || null,
+        ...extractOutcomeFlags(result),
         attachments: Array.isArray((result as any)?.attachments) ? (result as any).attachments : undefined,
         stats: result?.stats || undefined,
       };
@@ -132,6 +150,7 @@ export class InProcessBrainJobExecutor implements JobExecutor {
         interrupted: Boolean(result?.interrupted),
         interruptId: result?.interruptId || null,
         interruptPayload: result?.interruptPayload || null,
+        ...extractOutcomeFlags(result),
         attachments: Array.isArray((result as any)?.attachments) ? (result as any).attachments : undefined,
         stats: result?.stats || undefined,
       };
@@ -198,6 +217,7 @@ export class HttpBrainJobExecutor implements JobExecutor {
         interrupted: Boolean(data?.interrupted),
         interruptId: data?.interruptId || null,
         interruptPayload: data?.interruptPayload || data?.interrupt || null,
+        ...extractOutcomeFlags(data),
         attachments: Array.isArray(data?.attachments) ? data.attachments : undefined,
         stats: data?.stats || undefined,
       };
@@ -228,6 +248,7 @@ export class HttpBrainJobExecutor implements JobExecutor {
       interrupted: Boolean(data?.interrupted),
       interruptId: data?.interruptId || null,
       interruptPayload: data?.interruptPayload || data?.interrupt || null,
+      ...extractOutcomeFlags(data),
       attachments: Array.isArray(data?.attachments) ? data.attachments : undefined,
       stats: data?.stats || undefined,
     };

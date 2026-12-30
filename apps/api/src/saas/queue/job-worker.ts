@@ -175,22 +175,60 @@ export class JobWorkerPool {
       }
 
       const finishedAt = new Date().toISOString();
+      const computedStats = {
+        iterations: result.stats?.iterations ?? 0,
+        apiCalls: result.stats?.apiCalls ?? 0,
+        tokens: result.stats?.tokens ?? 0,
+        durationMs: result.stats?.durationMs ?? (Date.now() - new Date(job.startedAt!).getTime()),
+      };
+
+      const hasFailure = Boolean(
+        result.error ||
+        result.isAborted ||
+        result.isLoopBreaker ||
+        result.limitReached ||
+        result.isSafetyRefusal
+      );
+
+      if (result.stats?.tokens) {
+        this.tenantStore.updateTenantQuotas(job.tenantId, result.stats.tokens);
+      }
+
+      if (hasFailure) {
+        const failureReason =
+          result.error ||
+          (result.isAborted
+            ? 'Execution aborted'
+            : result.isLoopBreaker
+              ? 'Execution stopped by loop breaker'
+              : result.limitReached
+                ? 'Execution reached maximum iteration limit'
+                : 'Execution refused by safety policy');
+        job.status = 'failed';
+        job.finishedAt = finishedAt;
+        job.result = {
+          output: result.output || '',
+          error: failureReason,
+          ...(Array.isArray(result.attachments) ? { attachments: result.attachments } : {}),
+          stats: computedStats,
+        };
+        this.queue.updateJob(job);
+        this.queue.emitEvent(job.id, 'job:failed', {
+          jobId: job.id,
+          error: failureReason,
+          result: job.result,
+          finishedAt,
+        });
+        return;
+      }
+
       job.status = 'completed';
       job.finishedAt = finishedAt;
       job.result = {
         output: result.output || '',
         ...(Array.isArray(result.attachments) ? { attachments: result.attachments } : {}),
-        stats: {
-          iterations: result.stats?.iterations || 1,
-          apiCalls: result.stats?.apiCalls || 1,
-          tokens: result.stats?.tokens || 0,
-          durationMs: result.stats?.durationMs || (Date.now() - new Date(job.startedAt!).getTime()),
-        },
+        stats: computedStats,
       };
-
-      if (result.stats?.tokens) {
-        this.tenantStore.updateTenantQuotas(job.tenantId, result.stats.tokens);
-      }
 
       this.queue.updateJob(job);
       this.queue.emitEvent(job.id, 'job:completed', {
