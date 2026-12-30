@@ -664,16 +664,37 @@ export class BrainEngine {
       }
 
       const fnMeta = skillRegistry.getFunctionMetadata(toolCall.skill, toolCall.skillName);
-      toolExecutionJournal.recordAttempt({
+      const effectiveRiskTier = fnMeta ? (fnMeta.riskTier ?? 1) : 1;
+      const attemptRecord = toolExecutionJournal.recordAttempt({
         toolCallId: requestId,
         sessionId,
         iteration,
         skill: toolCall.skill,
         skillName: toolCall.skillName,
         args,
-        riskTier: fnMeta ? (fnMeta.riskTier ?? 1) : 1,
+        riskTier: effectiveRiskTier,
         actorId,
       });
+      // R02: Mutating/high-risk tools (Tier 3+) must not execute if durable journal recording failed
+      if (!attemptRecord && effectiveRiskTier >= 3) {
+        const executionMs = Date.now() - startTime;
+        const errMsg = `Durable tool execution journal unavailable for mutating action ${toolCall.skill}.${toolCall.skillName}; aborting execution (R02).`;
+        logger.error(`[Engine] ${errMsg}`);
+        return {
+          toolResult: {
+            request_id: requestId,
+            skill: toolCall.skill,
+            skillName: toolCall.skillName,
+            success: false,
+            output: errMsg,
+            summary: errMsg,
+            errorType: 'JournalPersistenceError',
+            error: errMsg,
+            tokens_used: 0,
+            execution_ms: executionMs,
+          },
+        };
+      }
       toolExecutionJournal.markExecuting(requestId);
 
       let result: any;
