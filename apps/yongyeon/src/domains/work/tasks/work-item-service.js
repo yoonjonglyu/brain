@@ -423,7 +423,7 @@ export function createWorkItemService({
             ? collabDag.approveTask(found.id)
             : collabDag.completeTask(found.id, { outputArtifactId });
           unblockedTasks = resDag.unblockedTasks || [];
-          eventBus?.publish?.('work.task.completed', {
+          if (resDag.task.status === 'done') eventBus?.publish?.('work.task.completed', {
             taskId: resDag.task.id,
             botId: resDag.task.assigneeId || null,
             reviewerId: resDag.task.reviewerId || null,
@@ -442,8 +442,7 @@ export function createWorkItemService({
           const task = collabDag.failTask(found.id, { reason: reason || note || 'task_failed' });
           eventBus?.publish?.('work.task.failed', { taskId: task.id, botId: task.assigneeId || null, title: task.title, reason: task.failureReason || '', source: 'dag' });
         } else if (act === 'retry') {
-          const task = collabDag.retryTask(found.id);
-          eventBus?.publish?.('work.task.started', { taskId: task.id, botId: task.assigneeId || null, title: task.title, zoneId: 'craft', source: 'dag' });
+          collabDag.retryTask(found.id);
         } else {
           return { ok: false, statusCode: 400, code: 'UNSUPPORTED_ACTION', error: `Unsupported DAG action '${act}'` };
         }

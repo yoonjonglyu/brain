@@ -60,7 +60,6 @@ export function createPeerRunner({
     const cur = active.get(botId);
     if (cur) {
       try { cur.controller.abort(); } catch {}
-      active.delete(botId);
     }
   }
 
@@ -102,13 +101,19 @@ export function createPeerRunner({
       try {
         const peer = peerGateway.getPeer(botId);
         const result = await cfg.invoke({ botId, peer, event, attempt, signal: controller.signal });
+        controller.signal.throwIfAborted();
+        if (result?.ok === false || result?.success === false) {
+          lastErr = new Error('runner_declined');
+          break;
+        }
         st.succeeded += 1;
         st.lastError = null;
         return { ok: true, result, attempt };
       } catch (err) {
         lastErr = err;
         if (controller.signal.aborted) {
-          st.timedOut += 1;
+          if (controller.signal.reason?.message === 'runner_timeout') st.timedOut += 1;
+          break;
         }
         if (attempt > cfg.maxRetries || paused) break;
       } finally {

@@ -31,6 +31,8 @@ export function createChatVoiceController({
   switchTab,
 }) {
   let sanctuaryChatRevision = 0;
+  let threadRevision = 0;
+  const retries = new Map();
 
   const sanctuaryLipSync = createLipSyncController({
     onWeights: (w) => {
@@ -136,11 +138,15 @@ export function createChatVoiceController({
 
   function setChatTarget(botId) {
     state.selectedChatTargetId = String(botId || '');
+    state.selectedBotThread = [];
+    renderHideoutPanel();
     renderChatTargetSelect();
     void refreshSelectedBotThread(state.selectedChatTargetId);
   }
 
   async function refreshSelectedBotThread(botId) {
+    if ((botId || '') !== (state.selectedChatTargetId || '')) return;
+    const revision = ++threadRevision;
     if (!botId || botId === '__all__') {
       state.selectedBotThread = [];
       renderHideoutPanel();
@@ -148,6 +154,7 @@ export function createChatVoiceController({
     }
     try {
       const res = await api(`/api/world/hideout/threads/${encodeURIComponent(botId)}?limit=12`);
+      if (revision !== threadRevision || state.selectedChatTargetId !== botId) return;
       if (res?.ok && Array.isArray(res.messages)) {
         state.selectedBotThread = res.messages;
         renderHideoutPanel();
@@ -177,15 +184,25 @@ export function createChatVoiceController({
       return;
     }
     if (targetId) {
-      const clientMessageId = `ui_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const res = await api('/api/world/hideout/chat', {
-        method: 'POST',
-        body: JSON.stringify({ botId: targetId, message: text, clientMessageId }),
-      });
+      const previous = retries.get(targetId);
+      const clientMessageId = previous?.text === text ? previous.clientMessageId
+        : `ui_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      let res;
+      try {
+        res = await api('/api/world/hideout/chat', {
+          method: 'POST',
+          body: JSON.stringify({ botId: targetId, message: text, clientMessageId }),
+        });
+      } catch {
+        retries.set(targetId, { text, clientMessageId });
+        showSpeech(t('chat.directFail', { error: t('chat.lifecycle.disconnected') }));
+        return false;
+      }
       if (!res?.ok) {
         showSpeech(t('chat.directFail', { error: res?.error || 'unknown error' }));
-        return;
+        return false;
       }
+      retries.delete(targetId);
       if (res.world) applyWorld(res.world);
       const stLabel = getMsgStatusLabel(res.message?.status);
       showSpeech(`[@${res.botName} · ${stLabel}] ${res.reply}`);
@@ -205,10 +222,17 @@ export function createChatVoiceController({
     applyWorld(res.world, res.bridge);
     // Speech is attached to the actual response, independent of ancillary refreshes.
     if (revision === sanctuaryChatRevision && !document.hidden) {
-      showSpeech(res.reply);
+      showSpeech(res.brainUnavailable ? `[Brain · ${t('chat.lifecycle.disconnected')} / ${res.source}] ${res.reply}` : res.reply);
       void speakLocalIfEnabled(res.reply);
     }
     void refreshBrief().catch(() => {});
+  }
+
+  async function submitChat(input, text) {
+    const target = state.selectedChatTargetId;
+    if (await sendSanctuaryChat(text) === false && !input.value && target === state.selectedChatTargetId) {
+      input.value = text;
+    }
   }
 
   function mount() {
@@ -274,7 +298,7 @@ export function createChatVoiceController({
       const text = input.value.trim();
       if (!text) return;
       input.value = '';
-      await sendSanctuaryChat(text);
+      await submitChat(input, text);
     });
 
     document.getElementById('composer-form')?.addEventListener('submit', async (ev) => {
@@ -313,7 +337,7 @@ export function createChatVoiceController({
         }
       }
 
-      await sendSanctuaryChat(text);
+      await submitChat(input, text);
     });
 
     // Opt-in local Web Speech dictation

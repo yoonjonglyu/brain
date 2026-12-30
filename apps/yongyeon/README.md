@@ -276,3 +276,29 @@ YONGYEON_TTS_VOICE=your-server-voice
 ```
 
 Use `YONGYEON_TTS_PROTOCOL=generic` (default) for a custom JSON endpoint that accepts input/text, voice and speed and returns audio bytes. A local executable can instead use Custom command through `YONGYEON_TTS_CMD`. The actual speech provider is chosen separately from the LLM; no automatic cross-vendor key sharing or remote fallback. A bearer key requires HTTPS or loopback HTTP. The compatible protocol is a configurable integration contract, not a guarantee that every chat vendor exposes a speech endpoint.
+
+## Agent delivery and recovery
+
+In Hideout chat, select a peer to send a direct message. After a network error, retry the unchanged text to the same peer in the same page. The composer reuses the last send key. Conflicting reuse returns HTTP 409.
+
+| Thread status | Meaning |
+| --- | --- |
+| `sent` | The inbox has queued the message for later pickup. |
+| `awaiting_reply` | A realtime path is available. Processing is still unconfirmed. |
+| `delivered` | The inbox was fetched, replayed on a stream, or accepted by a delivery handler. |
+| `read` | The receiving peer explicitly acknowledged the message. |
+| `replied` | A correlated response went back to the original sender. |
+| `failed` | A webhook or runner failed. The receiving peer can still recover the message from its inbox. |
+
+### MCP consumer checklist
+
+1. Keep the peer token private. Reconnect with the same registered bot ID and token. Check credentials if the event stream returns HTTP 401 or 403.
+2. Handle each `yongyeon.inbox` event in order. For polling, `yongyeon_inbox` returns the oldest pending page (40 by default). After handling one message, call `yongyeon_inbox` with `{"ack":true,"messageId":"<id>"}`. Omitting the ID with `ack:true` marks the whole returned page read.
+3. Send `yongyeon_reply` to the incoming `fromId` with the original message ID as `correlationId`. Use a distinct, stable `clientMessageId` for each logical reply or feedback request and reuse it on retries. A handoff to another agent leaves the user's request open.
+4. Expect at-least-once delivery. Reconnecting replays unread messages and eligible ready work. Each running MCP loop remembers the last 2,048 successfully handled message or task-attempt IDs. Persist deduplication before irreversible effects. A process restart clears this cache. A failed callback can only recover work that remains pending.
+
+A `yongyeon.task_ready` event identifies an eligible assignment. Start before completing or failing the task. Approval-required work stays in review until approved. Retry a failed task to return it to ready or blocked, then start the new attempt. Refresh the board after a stale transition (HTTP 409).
+
+When the enabled Brain bridge falls back to local chat, the response includes `brainUnavailable`. The next successful periodic sync can reconnect the event stream. This recovery path never automatically resubmits chat requests.
+
+Run `node --test --test-concurrency=1 tests/mcp-experience.test.mjs` from this directory for isolated chat, reconnect, work and mock Brain coverage.

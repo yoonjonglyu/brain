@@ -44,6 +44,9 @@ export function createHideoutMessagingRouter(ctx) {
             hopCount: 0,
           });
           const meta = peerGateway.getPeer(bot.id);
+          if (enq.ok && !enq.duplicate) {
+            peerRunner.dispatch(bot.id, { type: 'inbox', botId: bot.id, message: enq.message });
+          }
           if (meta?.canReceiveRealtime) realtimeCount += 1;
           else queuedOfflineCount += 1;
           results.push({
@@ -112,7 +115,14 @@ export function createHideoutMessagingRouter(ctx) {
         sendJson(res, 404, { ok: false, error: `Unknown agent_bot '${botId}'` });
         return true;
       }
-      kernel.act({ type: 'speak', actorId: 'user', text: `@${bot.name} ${message}` });
+      const prior = peerGateway.findClientMessage(bot.id, body?.clientMessageId);
+      if (prior && (prior.direction !== 'inbound_to_peer' || prior.fromId !== 'user'
+        || prior.summary !== sanitizePublicText(message, 260)
+        || prior.correlationId !== (body?.correlationId ? sanitizePublicText(body.correlationId, 80) : prior.id))) {
+        sendJson(res, 409, { ok: false, error: 'clientMessageId already used for another message' });
+        return true;
+      }
+      if (!prior) kernel.act({ type: 'speak', actorId: 'user', text: `@${bot.name} ${message}` });
       if (peerGateway.hasPeer(bot.id)) {
         const enq = peerGateway.enqueueInbox(bot.id, {
           fromId: 'user',
@@ -134,7 +144,7 @@ export function createHideoutMessagingRouter(ctx) {
           : meta?.canReceiveRealtime
           ? `${bot.name} 수신함에 메시지를 전달했어요. 실시간 응답을 기다리고 있어요.`
           : `${bot.name}은(는) 현재 호출형/오프라인 상태예요. 메시지는 안전하게 보관해 두었어요.`;
-        broadcast('character_react', {
+        if (!enq.duplicate) broadcast('character_react', {
           botId: bot.id,
           lookAtId: 'user',
           reaction: meta?.canReceiveRealtime ? 'thinking' : 'wave',
@@ -151,7 +161,7 @@ export function createHideoutMessagingRouter(ctx) {
           message: msg,
           peerState: meta,
           peerOnline: online,
-          pendingPeerReply: Boolean(meta?.canReceiveRealtime),
+          pendingPeerReply: Boolean(meta?.canReceiveRealtime) && !['replied', 'failed'].includes(msg?.status),
           reply,
           world: kernel.getViewModel(),
         });

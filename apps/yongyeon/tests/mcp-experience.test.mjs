@@ -251,3 +251,255 @@ test('MCP Experience E2E: lifecycle, restart-safe inbox, dedup, correlationId, q
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('Authenticated replies, partial receipts, replay and review transitions', async (t) => {
+  const { dir, dbPath } = makeTempDb();
+  const srv = createYongyeonServer({ dbPath, port: 0, host: '127.0.0.1', enableBrainBridge: false, syncIntervalMs: 0, ambientIntervalMs: 0 });
+  const baseUrl = loopback((await srv.start()).port);
+  t.after(async () => { await srv.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); });
+  const post = (route, body, token) => fetch(baseUrl + '/api/' + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}) },
+    body: JSON.stringify(body),
+  });
+  async function register(botId) {
+    const reg = await (await post('world/peers/register', { botId, name: botId, adapter: 'mcp', trustScope: 'hideout' })).json();
+    assert.ok(reg.token);
+    return { token: reg.token, mcp: createYongyeonMcpServer({ baseUrl, botId, token: reg.token, autoJoin: false }) };
+  }
+  const a = await register('audit_a');
+  const b = await register('audit_b');
+  const send = async id => (await (await post('world/hideout/chat', { botId:'audit_a', message:id, clientMessageId:id })).json()).message;
+  const first = await send('alpha');
+  const second = await send('beta');
+  await t.test('do not accept a changed payload for an existing direct message key', async () => {
+    const conflict = await post('world/hideout/chat', {botId:'audit_a',message:'changed',clientMessageId:'alpha'});
+    assert.equal(conflict.status,409);
+  });
+  await t.test('read receipt only affects the addressed peer and message', async () => {
+    const wrong = await post('world/peers/audit_b/messages/' + first.id + '/read', {}, b.token);
+    assert.equal(wrong.status, 404);
+    const ack = await a.mcp.callTool('yongyeon_inbox', { messageId: first.id, ack:true });
+    assert.equal(ack.messages.length, 1);
+    assert.equal(ack.messages[0].status, 'read');
+    assert.deepEqual((await a.mcp.callTool('yongyeon_inbox')).messages.map(m => m.id), [second.id]);
+  });
+  await t.test('one peer inbox delivery per concurrent reply retry', async () => {
+    const body = { toId:'audit_b', summary:'one handoff', clientMessageId:'handoff-1' };
+    const receipts = await Promise.all([1,2].map(() => a.mcp.callTool('yongyeon_reply', body)));
+    assert.equal(receipts.filter(r => r.duplicate).length, 1);
+    assert.equal((await b.mcp.callTool('yongyeon_inbox')).messages.length, 1);
+    const conflict = await post('world/peers/audit_a/reply', { ...body, summary:'unrelated' }, a.token);
+    assert.equal(conflict.status, 409);
+  });
+  await t.test('a peer handoff cannot mark an unrelated user request replied', async () => {
+    await a.mcp.callTool('yongyeon_reply', { toId:'audit_b', summary:'context', correlationId:second.id });
+    assert.equal(srv.peerGateway.getThread('audit_a').find(m => m.id === second.id).status, 'delivered');
+  });
+  await t.test('a late read cannot undo a correlated reply', async () => {
+    const reply = await a.mcp.callTool('yongyeon_reply', {summary:'answer',correlationId:second.id,clientMessageId:'answer-2'});
+    assert.ok(reply.ok);
+    await post('world/peers/audit_a/messages/' + second.id + '/read', {}, a.token);
+    const thread = await (await fetch(baseUrl + '/api/world/hideout/threads/audit_a')).json();
+    assert.equal(thread.messages.find(m=>m.id === second.id).status,'replied');
+    assert.equal(thread.messages.filter(m=>m.summary === 'answer').length,1);
+  });
+  await t.test('runner rejection stays visible and can be recovered by the addressed peer', async () => {
+    srv.peerRunner.registerHandler('audit_a', {maxRetries:0, async invoke() { return { ok:false }; }});
+    const rejected = await send('runner-declined');
+    const row = srv.peerGateway.getThread('audit_a').find(m => m.id === rejected.id);
+    assert.equal(row.status, 'failed');
+    const recovered = (await a.mcp.callTool('yongyeon_inbox')).messages.find(m => m.id === rejected.id);
+    assert.equal(recovered.status, 'delivered');
+    assert.equal(recovered.errorReason, null);
+    srv.peerRunner.unregisterHandler('audit_a');
+  });
+  await t.test('review is not completion, stale operations do not reopen work', async () => {
+    const seen = [];
+    srv.eventBus.on('work.task.completed', e => seen.push(e.id));
+    const route = 'world/dag/tasks';
+    await post(route, {id:'work_a', title:'Audit', assigneeId:'audit_a', requireApproval:true});
+    await post(route, {id:'work_b', title:'Blocked', dependsOn:['work_a']});
+    const op = name => post(route + '/work_a/' + name, {});
+    await op('start');
+    const review = await (await op('complete')).json();
+    assert.equal(review.task.status,'review');
+    assert.equal(seen.length,0);
+    assert.equal((await post(route + '/work_b/complete',{})).status,409);
+    assert.equal((await op('approve')).status,200);
+    assert.equal(seen.length,1);
+    for (const name of ['start','complete','fail','retry','approve']) assert.equal((await op(name)).status,409);
+  });
+});
+
+
+test('Chat controller retries the same send and ignores late thread data after switching bots', async () => {
+  const { createChatVoiceController } = await import('../src/renderers/web-play/ui/chat-voice-controller.js');
+  const state = { selectedChatTargetId:'alpha', selectedBotThread:[] };
+  const keys = [];
+  let finish;
+  const chat = createChatVoiceController({
+    state, showSpeech() {}, renderHideoutPanel() {},
+    api: async (url, opts) => {
+      if (url.endsWith('/chat')) {
+        keys.push(JSON.parse(opts.body).clientMessageId);
+        if (keys.length === 1) throw new Error('response lost');
+        return {ok:true, botName:'Alpha', message:{ status:'sent' }};
+      }
+      if (url.includes('/threads/alpha') && keys.length === 0) return new Promise(r => { finish = r; });
+      return {ok:true, messages:[{id:'latest'}]};
+    },
+  });
+  const old = chat.refreshSelectedBotThread('alpha');
+  state.selectedChatTargetId = 'beta';
+  await chat.refreshSelectedBotThread('beta');
+  finish({ok:true,messages:[{id:'old'}]});
+  await old;
+  assert.equal(state.selectedBotThread[0].id,'latest');
+  assert.equal(await chat.sendSanctuaryChat('check'), false);
+  await chat.sendSanctuaryChat('check');
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[1]);
+});
+
+test('MCP reconnect serializes async delivery, deduplicates completed replay and stops the stream', async () => {
+  const delivered = [];
+  let attempts = 0;
+  let closed = false;
+  let attemptsB = 0;
+  const mcp = createYongyeonMcpServer({
+    baseUrl:loopback(1), botId:'test', token:'local-fixture', autoJoin:false,
+    fetchImpl: async (_url, {signal}) => {
+      const n = ++attempts;
+      const body = new ReadableStream({
+        start(controller) {
+          const ids = n === 1 ? ['a', 'b'] : ['a','b','c'];
+          const frame = ids.map(id => 'event: yongyeon.inbox\ndata: ' + JSON.stringify({message:{id},replay:n>1}) + '\n\n').join('');
+          controller.enqueue(new TextEncoder().encode(frame));
+          if (n === 1) controller.close();
+          else signal?.addEventListener('abort', () => { closed = true; controller.close(); });
+        },
+        cancel() { closed = true; },
+      });
+      return new Response(body);
+    },
+  });
+  const stop = mcp.startEventLoop({ reconnectMs:250, async onEvent(_, data) {
+    const id = data.message.id;
+    if (id === 'a') await new Promise(r => setTimeout(r, 25));
+    if (id === 'b' && ++attemptsB === 1) throw new Error('consumer failed');
+    delivered.push(id);
+  }});
+  try {
+    for (let n=0; n<100 && !delivered.includes('c'); n++) await new Promise(r=>setTimeout(r,20));
+  } finally { stop(); }
+  assert.deepEqual(delivered, ['a','b','c']);
+  assert.equal(attemptsB, 2);
+  assert.equal(closed, true);
+});
+
+
+test('Unified work assignment and chat round trip over a real peer stream', async (t) => {
+  const { createChatVoiceController } = await import('../src/renderers/web-play/ui/chat-voice-controller.js');
+  const { dir, dbPath } = makeTempDb();
+  const srv = createYongyeonServer({ dbPath, port:0, host:'127.0.0.1', enableBrainBridge:false, syncIntervalMs:0 });
+  const baseUrl = loopback((await srv.start()).port);
+  const api = async (url, opts) => (await fetch(baseUrl + url, { headers:{'Content-Type':'application/json'}, ...opts })).json();
+  const post = (url, body) => api(url, {method:'POST',body:JSON.stringify(body)});
+  const botId = 'fixture_runner';
+  const mcp = createYongyeonMcpServer({ baseUrl, botId, token:'', trustScope:'hideout' });
+  let stop;
+  t.after(async () => { stop?.(); await srv.close(); fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}); });
+  await Promise.all([mcp.callTool('yongyeon_join'),mcp.callTool('yongyeon_inbox')]);
+  const state = { selectedChatTargetId:botId, selectedBotThread:[] };
+  const chat = createChatVoiceController({state, api, showSpeech(){}, applyWorld(){}, renderHideoutPanel(){}});
+  for (let i=0; i<42; i++) srv.peerGateway.enqueueInbox(botId, { summary:String(i), at:'2026-01-01T00:00:00Z' });
+  await chat.sendSanctuaryChat('agent check');
+  const pending = state.selectedBotThread.at(-1);
+  assert.equal(pending.status,'sent');
+  assert.equal(srv.peerGateway.getPeer(botId).unreadCount, 43);
+  const events = [];
+  const ids = [];
+  const until = async (check) => {
+    for (let i=0; i<120 && !check(); i++) await new Promise(r => setTimeout(r,25));
+    assert.ok(check(), 'expected peer event or receipt');
+  };
+  stop = mcp.startEventLoop({ async onEvent(name, payload) {
+    events.push(name);
+    if (name !== 'yongyeon.inbox') return;
+    ids.push(payload.message.summary);
+    if (payload.message.id === pending.id) {
+      await mcp.callTool('yongyeon_inbox', {messageId:pending.id,ack:true});
+      await mcp.callTool('yongyeon_reply',{summary:'agent response',correlationId:pending.id,clientMessageId:'once'});
+    }
+  }});
+  await until(() => srv.peerGateway.getThread(botId).at(-1)?.summary === 'agent response');
+  assert.deepEqual(ids, [...Array.from({length:42},(_,i)=>String(i)), 'agent check']);
+  await chat.refreshSelectedBotThread(botId);
+  assert.equal(state.selectedBotThread.at(-2).status,'replied');
+  assert.equal(state.selectedBotThread.at(-1).correlationId,pending.id);
+  const task = await post('/api/work/items',{ source:'dag', title:'linked', assigneeId:botId });
+  assert.equal(task.ok,true);
+  await until(() => events.includes('yongyeon.task_ready'));
+  assert.ok(events.every(name => name.startsWith('yongyeon.')));
+  const transitions = [];
+  srv.eventBus.on('work.task.started', e => transitions.push(e.id));
+  const move = action => post('/api/work/items/' + task.item.id + '/transition', {action});
+  assert.equal((await move('start')).item.status, 'in_progress');
+  assert.equal((await move('fail')).item.status, 'failed');
+  assert.equal((await move('retry')).item.status, 'ready');
+  await until(() => events.filter(name => name === 'yongyeon.task_ready').length === 2);
+  assert.equal(transitions.length,1);
+  assert.equal((await move('start')).item.status,'in_progress');
+  assert.equal((await move('complete')).item.status,'done');
+  stop();
+  await until(() => !srv.peerGateway.hasActiveSubscribers(botId));
+});
+
+test('Brain recovers after offline start and a closed event stream without resending chat', async (t) => {
+  const {createServer} = await import('node:http');
+  const {dir,dbPath} = makeTempDb();
+  let online = false;
+  let streams = 0;
+  let chats = 0;
+  const brain = createServer(async (req,res) => {
+    if (req.headers.authorization !== 'Bearer fixture-token' || !online) { res.writeHead(503).end(); return; }
+    if (req.url === '/v1/events/stream') {
+      streams++;
+      res.writeHead(200, {'Content-Type':'text/event-stream'});
+      res.write('event: snapshot\ndata: {"timestamp":"fixture"}\n\n');
+      if (streams === 1) res.end();
+      return;
+    }
+    if (req.url === '/v1/sessions/yongyeon-sanctuary/chat') {
+      chats++;
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      res.end(JSON.stringify({ success:true,output:raw.includes('hello')?'bridge answer':'' }));
+      return;
+    }
+    res.end('{}');
+  });
+  await new Promise(resolve=>brain.listen(0,'127.0.0.1',resolve));
+  const srv = createYongyeonServer({ dbPath,port:0,syncIntervalMs:80,ambientIntervalMs:0,enableEventStream:true,
+    bridgeOptions:{apiUrl:loopback(brain.address().port),token:'fixture-token',dataDir:dir} });
+  t.after(async () => {
+    await srv.close();
+    brain.closeAllConnections();
+    await new Promise(resolve=>brain.close(resolve));
+    fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});
+  });
+  const url = loopback((await srv.start()).port)+'/api/world/chat';
+  const send = async()=> (await fetch(url, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'hello'})})).json();
+  const offline = await send();
+  assert.notEqual(offline.source,'brain-api');
+  online = true;
+  for (let i=0;i<100 && streams<2;i++) await new Promise(resolve=>setTimeout(resolve,25));
+  assert.equal(streams,2);
+  const result = await send();
+  assert.equal(result.reply,'bridge answer');
+  assert.equal(offline.brainUnavailable,true);
+  assert.equal(result.brainUnavailable,false);
+  assert.equal(chats,1);
+  assert.equal(JSON.stringify(result).includes('fixture-token'),false);
+});

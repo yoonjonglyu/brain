@@ -58,6 +58,7 @@ export function createPeerGateway({
   maxInboxSize = 40,
   fetchImpl = globalThis.fetch,
   webhookTimeoutMs = 4_000,
+  onReceipt = null,
 } = {}) {
   const peers = new Map();
   const subscribers = new Map(); // botId -> Set<fn(eventName, payload)>
@@ -175,7 +176,7 @@ export function createPeerGateway({
         : lifecycleState === 'working';
     let unreadCount = p.inbox.length;
     if (store?.listPeerInbox) {
-      try { unreadCount = store.listPeerInbox(p.botId, maxInboxSize).length; } catch {}
+      try { unreadCount = store.countPeerInbox?.(p.botId) ?? store.listPeerInbox(p.botId, maxInboxSize).length; } catch {}
     }
     const canReceiveRealtime = Boolean(
       hasActiveSubscribers(p.botId) || p.webhookUrl || (p.connectionMode === 'persistent' && activeOnline) || p.connectionMode === 'builtin'
@@ -191,7 +192,6 @@ export function createPeerGateway({
       accentColor: p.accentColor,
       bio: p.bio,
       capabilities: [...p.capabilities],
-      webhookUrl: p.webhookUrl || null,
       webhookConfigured: Boolean(p.webhookUrl),
       lastWebhookStatus: p.lastWebhookStatus || null,
       lastWebhookAt: p.lastWebhookAt || null,
@@ -308,6 +308,7 @@ export function createPeerGateway({
   function removePeer(botId) {
     const clean = String(botId || '').trim();
     const deleted = peers.delete(clean);
+    subscribers.delete(clean);
     if (deleted && store?.deletePeerRecord) {
       try { store.deletePeerRecord(clean); } catch {}
     }
@@ -463,7 +464,17 @@ export function createPeerGateway({
       })
       .finally(() => {
         if (timer) clearTimeout(timer);
+        onReceipt?.(peer.botId);
       });
+  }
+
+  function findClientMessage(botId, clientMessageId) {
+    const peer = peers.get(botId);
+    if (!peer || !clientMessageId) return null;
+    const key = sanitizePublicText(String(clientMessageId), 80);
+    return store?.getPeerMessageByClientId
+      ? store.getPeerMessageByClientId(botId, key)
+      : peer.thread.find(m => m.clientMessageId === key) || null;
   }
 
   function enqueueInbox(botId, msg = {}) {
@@ -529,13 +540,13 @@ export function createPeerGateway({
     return { ok: true, duplicate: false, message: item };
   }
 
-  function pullInbox(botId, { ack = false } = {}) {
+  function pullInbox(botId, { ack = false, replay = false } = {}) {
     const peer = peers.get(String(botId || '').trim());
     if (!peer) return [];
     const nowIso = new Date().toISOString();
     peer.lastSeenAt = Date.now();
     if (store?.listPeerInbox) {
-      const rows = store.listPeerInbox(peer.botId, maxInboxSize);
+      const rows = store.listPeerInbox(peer.botId, replay ? -1 : maxInboxSize);
       for (const r of rows) {
         if (ack) {
           store.updatePeerMessageStatus(r.id, {
@@ -544,17 +555,19 @@ export function createPeerGateway({
             readAt: nowIso,
           });
           r.status = 'read';
+          r.errorReason = null;
           r.deliveredAt = r.deliveredAt || nowIso;
           r.readAt = nowIso;
-        } else if (r.status === 'sent' || r.status === 'awaiting_reply') {
+        } else if (r.status === 'sent' || r.status === 'awaiting_reply' || r.status === 'failed') {
           store.updatePeerMessageStatus(r.id, { status: 'delivered', deliveredAt: nowIso });
           r.status = 'delivered';
+          r.errorReason = null;
           r.deliveredAt = nowIso;
         }
       }
       return rows;
     }
-    const out = peer.inbox.map((m) => ({
+    const out = peer.inbox.map((m) => Object.assign(m, {
       ...m,
       status: ack ? 'read' : 'delivered',
       deliveredAt: m.deliveredAt || nowIso,
@@ -568,23 +581,23 @@ export function createPeerGateway({
     const peer = peers.get(String(botId || '').trim());
     if (!peer) return null;
     const nowIso = new Date().toISOString();
-    if (store?.updatePeerMessageStatus) {
-      return store.updatePeerMessageStatus(msgId, { status: 'read', deliveredAt: nowIso, readAt: nowIso });
-    }
-    const found = peer.inbox.find((m) => m.id === msgId) || peer.thread.find((m) => m.id === msgId);
-    if (found) {
-      found.status = 'read';
-      found.readAt = nowIso;
-    }
-    return found || null;
+    const found = store?.getPeerMessageById
+      ? store.getPeerMessageById(msgId)
+      : peer.inbox.find(m => m.id === msgId) || peer.thread.find(m => m.id === msgId);
+    if (!found || found.botId !== peer.botId || found.direction !== 'inbound_to_peer') return null;
+    if (found.status === 'replied' || found.status === 'read') return found;
+    const receipt = { status: 'read', deliveredAt: found.deliveredAt || nowIso, readAt: nowIso };
+    if (store?.updatePeerMessageStatus) return store.updatePeerMessageStatus(msgId, receipt);
+    peer.inbox = peer.inbox.filter(m => m.id !== msgId);
+    return Object.assign(found, receipt);
   }
 
   function recordReply(botId, { toId = 'user', kind = 'message', summary = '', correlationId = null, clientMessageId = null, hopCount = 0 } = {}) {
     const peer = peers.get(String(botId || '').trim());
     if (!peer) return null;
     const cleanClientId = clientMessageId ? sanitizePublicText(String(clientMessageId), 80) : null;
-    if (cleanClientId && store?.getPeerMessageByClientId) {
-      const existing = store.getPeerMessageByClientId(peer.botId, cleanClientId);
+    if (cleanClientId) {
+      const existing = findClientMessage(peer.botId, cleanClientId);
       if (existing) return { duplicate: true, message: existing };
     }
     const nowIso = new Date().toISOString();
@@ -612,13 +625,14 @@ export function createPeerGateway({
     };
     if (store?.savePeerMessage) {
       store.savePeerMessage(item);
-      if (cleanCorr) store.markPeerRepliesByCorrelation(peer.botId, cleanCorr, nowIso);
+      if (cleanCorr) store.markPeerRepliesByCorrelation(peer.botId, cleanCorr, nowIso, item.toId);
     } else {
       peer.thread.push(item);
       if (peer.thread.length > 80) peer.thread.splice(0, peer.thread.length - 80);
       if (cleanCorr) {
+        peer.inbox = peer.inbox.filter(m => m.fromId !== item.toId || (m.id !== cleanCorr && m.correlationId !== cleanCorr));
         for (const m of peer.thread) {
-          if (m.direction === 'inbound_to_peer' && (m.id === cleanCorr || m.correlationId === cleanCorr)) {
+          if (m.direction === 'inbound_to_peer' && m.fromId === item.toId && (m.id === cleanCorr || m.correlationId === cleanCorr)) {
             m.status = 'replied';
             m.repliedAt = nowIso;
           }
@@ -654,6 +668,7 @@ export function createPeerGateway({
     checkHopLimit,
     isZoneAllowed,
     enqueueInbox,
+    findClientMessage,
     pullInbox,
     markMessageRead,
     recordReply,

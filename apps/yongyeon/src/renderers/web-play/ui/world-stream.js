@@ -19,6 +19,16 @@ export function connectWorldStream({
 }) {
   const es = new EventSource('/api/world/stream');
 
+  es.addEventListener('open', () => {
+    void chatVoice.refreshUnifiedAgents();
+    if (state.selectedChatTargetId) void chatVoice.refreshSelectedBotThread(state.selectedChatTargetId);
+  });
+  es.addEventListener('peer_receipt', (ev) => {
+    const { botId } = JSON.parse(ev.data);
+    if (botId === state.selectedChatTargetId) void chatVoice.refreshSelectedBotThread(botId);
+    void chatVoice.refreshUnifiedAgents();
+  });
+
   es.addEventListener('delta', (ev) => {
     try {
       const data = JSON.parse(ev.data);

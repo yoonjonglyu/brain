@@ -115,6 +115,7 @@ export function createCollabDagService({ store } = {}) {
     requireApproval = false,
   } = {}) {
     const cleanId = id ? String(id).trim().slice(0, 64) : `task_${crypto.randomUUID().slice(0, 8)}`;
+    if (store.getDagTask(cleanId)) throw makeHttpError(409, 'Task ID already exists');
     const cleanDeps = Array.from(new Set((Array.isArray(dependsOn) ? dependsOn : []).map((s) => String(s || '').trim()).filter(Boolean)));
     for (const depId of cleanDeps) {
       if (depId === cleanId) throw makeHttpError(400, `Task '${cleanId}' cannot depend on itself`);
@@ -160,11 +161,10 @@ export function createCollabDagService({ store } = {}) {
     if (task.status === 'blocked' || !areDepsDone(task.dependsOn)) {
       throw makeHttpError(409, `Task '${task.id}' is blocked by unfinished dependencies`);
     }
-    if (task.status === 'done') {
-      throw makeHttpError(409, `Task '${task.id}' is already done`);
-    }
+    if (task.status !== 'ready') throw makeHttpError(409, 'Only ready tasks may start');
+    if (actorId && actorId !== 'user' && task.assigneeId && actorId !== task.assigneeId) throw makeHttpError(409, 'Task already assigned');
     if (task.lockResource) {
-      const conflict = store.listDagTasks(200).find(
+      const conflict = store.listDagTasks(-1).find(
         (other) => other.id !== task.id && other.status === 'in_progress' && other.lockResource === task.lockResource
       );
       if (conflict) {
@@ -181,7 +181,7 @@ export function createCollabDagService({ store } = {}) {
 
   function unblockDownstream(completedTaskId) {
     const unblocked = [];
-    for (const t of store.listDagTasks(200)) {
+    for (const t of store.listDagTasks(-1)) {
       if (t.status !== 'blocked') continue;
       if (!t.dependsOn.includes(completedTaskId)) continue;
       if (areDepsDone(t.dependsOn)) {
@@ -197,6 +197,8 @@ export function createCollabDagService({ store } = {}) {
   function completeTask(taskId, { outputArtifactId = null, forceApprove = false } = {}) {
     const task = getTask(taskId);
     if (!task) throw makeHttpError(404, `Task '${taskId}' not found`);
+    const expected = forceApprove ? 'review' : 'in_progress';
+    if (task.status !== expected) throw makeHttpError(409, 'Expected task status ' + expected);
     if (outputArtifactId) {
       const art = store.getArtifact(String(outputArtifactId));
       if (!art) throw makeHttpError(404, `Output artifact '${outputArtifactId}' not found`);
@@ -223,6 +225,7 @@ export function createCollabDagService({ store } = {}) {
   function failTask(taskId, { reason = 'task_failed' } = {}) {
     const task = getTask(taskId);
     if (!task) throw makeHttpError(404, `Task '${taskId}' not found`);
+    if (!['in_progress', 'review'].includes(task.status)) throw makeHttpError(409, 'Task is not active');
     task.status = 'failed';
     task.failureReason = sanitizePublicText(String(reason || 'task_failed'), 200);
     task.updatedAt = new Date().toISOString();
@@ -233,6 +236,7 @@ export function createCollabDagService({ store } = {}) {
   function retryTask(taskId) {
     const task = getTask(taskId);
     if (!task) throw makeHttpError(404, `Task '${taskId}' not found`);
+    if (task.status !== 'failed') throw makeHttpError(409, 'Only failed tasks may retry');
     task.retryCount = (task.retryCount || 0) + 1;
     task.failureReason = null;
     task.status = areDepsDone(task.dependsOn) ? 'ready' : 'blocked';

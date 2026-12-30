@@ -96,7 +96,9 @@ export function createServerContext({
         unregisterSseClient(res);
         continue;
       }
-      const clientScope = sseClientScopes.get(res) || 'all';
+      // Peer streams share shutdown bookkeeping only. Their bot-scoped subscriptions deliver events.
+      if (!sseClientScopes.has(res)) continue;
+      const clientScope = sseClientScopes.get(res);
       if (targetScope !== 'all' && clientScope !== 'all' && clientScope !== targetScope) {
         continue;
       }
@@ -116,12 +118,24 @@ export function createServerContext({
     store: kernel.store,
     maxMutationsPerMin: peerRateLimitPerMin,
     maxHops: peerMaxHops,
+    onReceipt: (botId) => broadcast('peer_receipt', { botId }),
   });
 
+  let disposed = false;
   const peerRunner = createPeerRunner({
     peerGateway,
-    onStateChange: ({ botId, state, result }) => {
+    onStateChange: ({ botId, state, result, event }) => {
+      if (disposed) return;
       const peer = peerGateway.getPeer(botId);
+      if (peer && result && event?.type === 'inbox' && event.message?.id) {
+        const msg = kernel.store.getPeerMessageById(event.message.id);
+        if (msg?.botId === botId && msg.direction === 'inbound_to_peer') {
+          kernel.store.updatePeerMessageStatus(msg.id, result.ok
+            ? { status: 'delivered', deliveredAt: msg.deliveredAt || new Date().toISOString() }
+            : { status: 'failed', errorReason: 'runner_failed' });
+          broadcast('peer_receipt', { botId });
+        }
+      }
       broadcast('peer_state', { botId, peer });
       if (state === 'working') {
         broadcast('character_react', {
@@ -146,6 +160,16 @@ export function createServerContext({
   const companyService = createCompanyService({ store: kernel.store });
   const collabRooms = createCollabRoomService({ store: kernel.store });
   const collabDag = createCollabDagService({ store: kernel.store });
+  const canNotifyAssignee = (task) => {
+    if (!task?.assigneeId || !peerGateway.hasPeer(task.assigneeId)) return false;
+    return !task.roomId || Boolean(collabRooms.getRoom(task.roomId, { includeMessages: false })?.participants.includes(task.assigneeId));
+  };
+  function notifyReady(task) {
+    if (task?.status !== 'ready' || !canNotifyAssignee(task)) return;
+    const botId = task.assigneeId;
+    peerGateway.emitEvent(botId, 'yongyeon.task_ready', { botId, task });
+    peerRunner.dispatch(botId, { type: 'task_ready', botId, task });
+  }
 
   const getCompanyBotIds = () => {
     const ids = new Set();
@@ -321,6 +345,7 @@ export function createServerContext({
   });
 
   const dispose = () => {
+    disposed = true;
     workToPlayProjector.dispose();
     unsubBusSse();
     unsubKernel();
@@ -333,6 +358,8 @@ export function createServerContext({
     work,
     adapters,
     dispose,
+    notifyReady,
+    canNotifyAssignee,
     // Legacy flat aliases preserved for existing route modules
     kernel,
     bridge,

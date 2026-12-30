@@ -2,7 +2,9 @@
 // Repository for registered_peers, peer_messages, quest_logs, collab_rooms/messages, collab_artifacts/tasks, and visitor_passports.
 
 export function preparePeersCollabStatements(db) {
+  const unread = "bot_id = ? AND direction = 'inbound_to_peer' AND status IN ('sent', 'delivered', 'awaiting_reply', 'failed')";
   return {
+    countPeerInbox: db.prepare(`SELECT COUNT(*) AS total FROM peer_messages WHERE ${unread}`),
     upsertPeer: db.prepare(
       'INSERT INTO registered_peers (bot_id, name, role, adapter, trust_scope, accent_color, bio, capabilities_json, token_hash_hex, registered_at, last_seen_at, webhook_url, connection_mode, lifecycle_state, last_heartbeat_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET name = excluded.name, role = excluded.role, adapter = excluded.adapter, trust_scope = excluded.trust_scope, accent_color = excluded.accent_color, bio = excluded.bio, capabilities_json = excluded.capabilities_json, token_hash_hex = excluded.token_hash_hex, last_seen_at = excluded.last_seen_at, webhook_url = excluded.webhook_url, connection_mode = excluded.connection_mode, lifecycle_state = excluded.lifecycle_state, last_heartbeat_at = excluded.last_heartbeat_at'
     ),
@@ -25,21 +27,22 @@ export function preparePeersCollabStatements(db) {
     ),
     listPeerInbox: db.prepare(
       `SELECT * FROM peer_messages
-       WHERE bot_id = ? AND direction = 'inbound_to_peer' AND status IN ('sent', 'delivered', 'awaiting_reply')
-       ORDER BY created_at ASC LIMIT ?`
+       WHERE ${unread}
+       ORDER BY created_at ASC, rowid ASC LIMIT ?`
     ),
     listPeerThread: db.prepare(
-      `SELECT * FROM peer_messages WHERE bot_id = ? ORDER BY created_at DESC LIMIT ?`
+      `SELECT * FROM peer_messages WHERE bot_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
     ),
     updatePeerMessageStatus: db.prepare(
-      `UPDATE peer_messages SET status = ?, error_reason = COALESCE(?, error_reason),
+      `UPDATE peer_messages SET status = ?, error_reason = ?,
        delivered_at = COALESCE(?, delivered_at), read_at = COALESCE(?, read_at),
        replied_at = COALESCE(?, replied_at), retry_count = COALESCE(?, retry_count)
-       WHERE id = ?`
+       WHERE id = ? AND status NOT IN ('read', 'replied')
+       AND NOT (status = 'delivered' AND ? = 'failed')`
     ),
     markPeerRepliesByCorrelation: db.prepare(
-      `UPDATE peer_messages SET status = 'replied', replied_at = COALESCE(replied_at, ?)
-       WHERE bot_id = ? AND direction = 'inbound_to_peer' AND (id = ? OR correlation_id = ?)`
+      `UPDATE peer_messages SET status = 'replied', error_reason = NULL, replied_at = COALESCE(replied_at, ?)
+       WHERE bot_id = ? AND direction = 'inbound_to_peer' AND from_id = ? AND (id = ? OR correlation_id = ?)`
     ),
     insertQuestLog: db.prepare(
       `INSERT INTO quest_logs (id, quest_id, actor_id, event_type, status, progress, note, artifact_ref, failure_reason, brain_task_ref, created_at)
@@ -295,6 +298,9 @@ export function createPeersCollabRepo(stmts) {
       if (!clientMessageId) return null;
       return mapPeerMessageRow(stmts.getPeerMessageByClientId.get(botId, clientMessageId));
     },
+    countPeerInbox(botId) {
+      return stmts.countPeerInbox.get(botId).total;
+    },
     listPeerInbox(botId, limit = 40) {
       return stmts.listPeerInbox.all(botId, limit).map(mapPeerMessageRow);
     },
@@ -302,12 +308,12 @@ export function createPeersCollabRepo(stmts) {
       return stmts.listPeerThread.all(botId, limit).map(mapPeerMessageRow).reverse();
     },
     updatePeerMessageStatus(id, { status, errorReason = null, deliveredAt = null, readAt = null, repliedAt = null, retryCount = null }) {
-      stmts.updatePeerMessageStatus.run(status, errorReason, deliveredAt, readAt, repliedAt, retryCount, id);
+      stmts.updatePeerMessageStatus.run(status, errorReason, deliveredAt, readAt, repliedAt, retryCount, id, status);
       return getPeerMessageById(id);
     },
-    markPeerRepliesByCorrelation(botId, correlationId, iso = new Date().toISOString()) {
+    markPeerRepliesByCorrelation(botId, correlationId, iso, recipientId) {
       if (!correlationId) return;
-      stmts.markPeerRepliesByCorrelation.run(iso, botId, correlationId, correlationId);
+      stmts.markPeerRepliesByCorrelation.run(iso, botId, recipientId, correlationId, correlationId);
     },
     appendQuestLog(entry) {
       const id = entry.id || `qlog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

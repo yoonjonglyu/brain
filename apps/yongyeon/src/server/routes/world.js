@@ -338,6 +338,7 @@ export function createWorldRouter(ctx) {
       sendJson(res, 200, {
         ok: true,
         source: replyInfo.source,
+        brainUnavailable: Boolean(replyInfo.brainUnavailable),
         reply: replyInfo.reply,
         suggestedAction: replyInfo.suggestedAction || null,
         choreography: replyInfo.choreography || null,

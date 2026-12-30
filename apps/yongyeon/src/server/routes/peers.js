@@ -239,9 +239,15 @@ export function createPeersRouter(ctx) {
       const connectedPeer = peerGateway.getPeer(botId);
       broadcast('peer_state', { botId, peer: connectedPeer });
       sendPeerSse('yongyeon.connected', { ok: true, botId, peer: connectedPeer });
-      const backlog = peerGateway.pullInbox(botId, { ack: false });
+      const backlog = peerGateway.pullInbox(botId, { replay: true });
       for (const msg of backlog) {
         sendPeerSse('yongyeon.inbox', { botId, message: msg, replay: true });
+      }
+      if (backlog.length) broadcast('peer_receipt', { botId });
+      for (const task of ctx.collabDag.listTasks({ status: 'ready', limit: -1 })) {
+        if (task.assigneeId === botId && ctx.canNotifyAssignee(task)) {
+          sendPeerSse('yongyeon.task_ready', { botId, task, replay: true });
+        }
       }
       const pingTimer = setInterval(() => {
         sendPeerSse('yongyeon.heartbeat_ping', { at: new Date().toISOString() });
@@ -273,6 +279,7 @@ export function createPeersRouter(ctx) {
         sendJson(res, 404, { ok: false, error: `Message '${msgId}' not found` });
         return true;
       }
+      broadcast('peer_receipt', { botId });
       sendJson(res, 200, { ok: true, botId, message: updated });
       return true;
     }
@@ -314,6 +321,7 @@ export function createPeersRouter(ctx) {
       if (sub === 'inbox' && method === 'GET') {
         const ack = parsedUrl.searchParams.get('ack') === 'true';
         const messages = peerGateway.pullInbox(botId, { ack });
+        if (messages.length) broadcast('peer_receipt', { botId });
         sendJson(res, 200, { ok: true, botId, peer: peerGateway.getPeer(botId), messages });
         return true;
       }
@@ -424,6 +432,12 @@ export function createPeersRouter(ctx) {
           return true;
         }
         const body = await readJsonBody(req);
+        // Registration may have changed while waiting for the request body.
+        const current = peerGateway.authenticate(botId, req.headers.authorization);
+        if (!current.ok) {
+          sendJson(res, current.status, { ok: false, error: current.error });
+          return true;
+        }
         const hop = peerGateway.checkHopLimit(body?.hopCount);
         if (!hop.ok) {
           sendJson(res, 429, { ok: false, error: hop.error });
@@ -433,6 +447,19 @@ export function createPeersRouter(ctx) {
         const kind = sub === 'reply' ? 'message' : String(body?.kind || 'message');
         const toId = String(body?.toId || (sub === 'reply' ? 'user' : 'aria'));
         const summary = String(body?.summary || '').trim();
+        // Check the durable key before applying any world, runner or recipient effects.
+        const prior = peerGateway.findClientMessage(botId, body?.clientMessageId);
+        if (prior) {
+          if (prior.direction !== 'outbound_from_peer' || prior.toId !== toId || prior.kind !== kind ||
+              prior.summary !== sanitizePublicText(summary, 260) ||
+              prior.correlationId !== (body?.correlationId ? sanitizePublicText(String(body.correlationId), 80) : null)) {
+            sendJson(res, 409, { ok: false, error: 'clientMessageId already used for another message' });
+          } else {
+            sendJson(res, 200, { ok: true, botId, kind, toId, hopCount: prior.hopCount,
+              duplicate: true, message: prior, world: kernel.getViewModel() });
+          }
+          return true;
+        }
         const resCollab = kernel.act({
           type: 'collab_event',
           actorId: botId,
@@ -451,7 +478,7 @@ export function createPeersRouter(ctx) {
           return true;
         }
         if (toId !== botId && peerGateway.hasPeer(toId)) {
-          peerGateway.enqueueInbox(toId, {
+          const enqueued = peerGateway.enqueueInbox(toId, {
             fromId: botId,
             fromName: peer.name,
             kind,
@@ -459,6 +486,7 @@ export function createPeersRouter(ctx) {
             correlationId: body?.correlationId || null,
             hopCount: hop.hopCount + 1,
           });
+          if (enqueued.ok && !enqueued.duplicate) ctx.peerRunner.dispatch(toId, { type: 'inbox', botId: toId, message: enqueued.message });
         }
         const recorded = peerGateway.recordReply(botId, {
           toId,

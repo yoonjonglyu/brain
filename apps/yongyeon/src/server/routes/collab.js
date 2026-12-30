@@ -151,10 +151,7 @@ export function createCollabRouter(ctx) {
       const body = await readJsonBody(req);
       try {
         const task = collabDag.createTask(body || {});
-        if (task.status === 'ready' && task.assigneeId && peerGateway.hasPeer(task.assigneeId)) {
-          peerGateway.emitEvent(task.assigneeId, 'yongyeon.task_ready', { botId: task.assigneeId, task });
-          peerRunner.dispatch(task.assigneeId, { type: 'task_ready', botId: task.assigneeId, task });
-        }
+        ctx.notifyReady(task);
         broadcast('dag_task', { task });
         sendJson(res, 201, { ok: true, task });
       } catch (err) {
@@ -210,7 +207,7 @@ export function createCollabRouter(ctx) {
               lifecycleState: 'idle',
             });
           }
-          work.publishTaskCompleted({
+          if (task.status === 'done') work.publishTaskCompleted({
             taskId: task.id,
             botId: task.assigneeId || null,
             reviewerId: task.reviewerId || null,
@@ -224,17 +221,7 @@ export function createCollabRouter(ctx) {
               assigneeId: nextTask.assigneeId || null,
               title: nextTask.title || '',
             });
-            if (nextTask.assigneeId && peerGateway.hasPeer(nextTask.assigneeId)) {
-              peerGateway.emitEvent(nextTask.assigneeId, 'yongyeon.task_ready', {
-                botId: nextTask.assigneeId,
-                task: nextTask,
-              });
-              peerRunner.dispatch(nextTask.assigneeId, {
-                type: 'task_ready',
-                botId: nextTask.assigneeId,
-                task: nextTask,
-              });
-            }
+            ctx.notifyReady(nextTask);
             broadcast('dag_task', { task: nextTask, unblockedBy: task.id });
           }
           broadcast('dag_task', { task });
@@ -266,10 +253,7 @@ export function createCollabRouter(ctx) {
         }
         if (op === 'retry') {
           const task = collabDag.retryTask(taskId);
-          if (task.status === 'ready' && task.assigneeId && peerGateway.hasPeer(task.assigneeId)) {
-            peerGateway.emitEvent(task.assigneeId, 'yongyeon.task_ready', { botId: task.assigneeId, task });
-            peerRunner.dispatch(task.assigneeId, { type: 'task_ready', botId: task.assigneeId, task });
-          }
+          ctx.notifyReady(task);
           broadcast('dag_task', { task });
           sendJson(res, 200, { ok: true, task });
           return true;

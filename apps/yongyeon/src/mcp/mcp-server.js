@@ -3,6 +3,7 @@
 // Claude Code, Codex) join Yongyeon Hideout, move, emote, inspect inbox, and post typed feedback.
 
 import readline from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const PROTOCOL_VERSION = '2024-11-05';
 const SERVER_INFO = { name: 'yongyeon-hideout-mcp', version: '0.5.0' };
@@ -68,7 +69,8 @@ export const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        ack: { type: 'boolean', description: 'Clear inbox messages after reading' },
+        ack: { type: 'boolean', description: 'Mark this batch read, or only messageId if supplied' },
+        messageId: { type: 'string', description: 'Mark just this addressed message read with ack=true' },
       },
     },
   },
@@ -108,6 +110,8 @@ export const MCP_TOOLS = [
         toId: { type: 'string', description: 'Recipient ID (user, aria, all, or another botId)' },
         summary: { type: 'string', description: 'Sanitized summary (<= 200 chars)' },
         taskRef: { type: 'string', description: 'Optional task/ticket reference' },
+        correlationId: { type: 'string', description: 'Original message ID' },
+        clientMessageId: { type: 'string', description: 'Reuse on retries of the same feedback' },
         gather: { type: 'boolean', description: 'Walk over to recipient zone (hideout scope only)' },
         hopCount: { type: 'number', description: 'Chain hop count for loop protection (<= 3)' },
       },
@@ -229,9 +233,18 @@ export function createYongyeonMcpServer({
     return data;
   }
 
-  async function ensureJoined(args = {}) {
-    if (peerToken) return;
-    if (!autoJoin) throw new Error('Peer token missing; call yongyeon_join first.');
+  let joining;
+  async function ensureJoined(args = {}, explicit = false) {
+    if (peerToken) {
+      if (explicit) return requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/thread?limit=1`, { auth: true });
+      return;
+    }
+    if (!explicit && !autoJoin) throw new Error('Peer token missing; call yongyeon_join first.');
+    if (!joining) joining = register(args).finally(() => { joining = null; });
+    return joining;
+  }
+
+  async function register(args) {
     const requestedScope = args.trustScope === 'hideout' && trustScope === 'hideout' ? 'hideout' : trustScope;
     const joined = await requestJson('/api/world/peers/register', {
       method: 'POST',
@@ -247,26 +260,13 @@ export function createYongyeonMcpServer({
       },
     });
     peerToken = joined.token;
+    return { peer: joined.peer };
   }
 
   async function callTool(toolName, args = {}) {
     switch (toolName) {
       case 'yongyeon_join': {
-        const requestedScope = args.trustScope === 'hideout' && trustScope === 'hideout' ? 'hideout' : trustScope;
-        const joined = await requestJson('/api/world/peers/register', {
-          method: 'POST',
-          body: {
-            botId: cleanBotId,
-            name: args.name || defaultName,
-            role: args.role || role,
-            adapter: 'mcp',
-            connectionMode: args.connectionMode || 'on_demand',
-            trustScope: requestedScope,
-            zoneId: requestedScope === 'hideout' ? args.zoneId : 'courtyard',
-            bio: args.bio,
-          },
-        });
-        peerToken = joined.token;
+        const joined = await ensureJoined(args, true);
         return { ok: true, peer: joined.peer };
       }
       case 'yongyeon_heartbeat': {
@@ -292,7 +292,13 @@ export function createYongyeonMcpServer({
       }
       case 'yongyeon_inbox': {
         await ensureJoined();
-        const qs = args.ack ? '?ack=true' : '';
+        if (args.messageId !== undefined) {
+          const id = String(args.messageId || '').trim();
+          if (!id || args.ack !== true) throw new Error('A messageId requires ack=true and a non-empty ID');
+          const receipt = await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/messages/${encodeURIComponent(id)}/read`, { method: 'POST', auth: true, body: {} });
+          return { ...receipt, messages: [receipt.message] };
+        }
+        const qs = args.ack === true ? '?ack=true' : '';
         return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/inbox${qs}`, { auth: true });
       }
       case 'yongyeon_move': {
@@ -321,6 +327,8 @@ export function createYongyeonMcpServer({
             toId: args.toId,
             summary: args.summary,
             taskRef: args.taskRef,
+            correlationId: args.correlationId,
+            clientMessageId: args.clientMessageId,
             gather: args.gather,
             hopCount: args.hopCount,
           },
@@ -494,55 +502,74 @@ export function createYongyeonMcpServer({
   }
 
   function startEventLoop({ onEvent = null, reconnectMs = 2500, signal = null } = {}) {
-    let stopped = false;
-    let backoff = Math.max(250, Number(reconnectMs) || 2500);
+    const stop = new AbortController();
+    const lifetime = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+    const minimum = Math.max(250, Number(reconnectMs) || 2500);
+    let backoff = minimum;
+    // This cache is local to a single consumer. Durable read receipts remain explicit.
+    const handled = new Set();
 
     async function loop() {
-      while (!stopped && !signal?.aborted) {
+      while (!lifetime.aborted) {
+        let reader;
         try {
           await ensureJoined();
+          lifetime.throwIfAborted();
           const res = await fetchImpl(`${origin}/api/world/peers/${encodeURIComponent(cleanBotId)}/events`, {
             headers: { Authorization: `Bearer ${peerToken}` },
             redirect: 'error',
-            signal: signal || undefined,
+            signal: lifetime,
           });
-          if (!res.ok || !res.body) throw new Error(`SSE HTTP ${res.status}`);
-          backoff = Math.max(250, Number(reconnectMs) || 2500);
-          const reader = res.body.getReader();
+          if (!res.ok || !res.body) {
+            await res.body?.cancel();
+            if (res.status === 401 || res.status === 403) {
+              await onEvent?.('yongyeon.disconnected', { botId: cleanBotId, status: res.status });
+              return;
+            }
+            throw new Error(`SSE HTTP ${res.status}`);
+          }
+          reader = res.body.getReader();
           const decoder = new TextDecoder();
           let buf = '';
-          while (!stopped && !signal?.aborted) {
+          while (!lifetime.aborted) {
             const { value, done } = await reader.read();
             if (done) break;
-            buf += decoder.decode(value, { stream: true });
+            buf = (buf + decoder.decode(value, { stream: true })).replaceAll('\r\n', '\n');
             let sep;
-            while ((sep = buf.indexOf('\n\n')) >= 0) {
-              const block = buf.slice(0, sep);
+            while (!lifetime.aborted && (sep = buf.indexOf('\n\n')) >= 0) {
+              const lines = buf.slice(0, sep).split('\n');
               buf = buf.slice(sep + 2);
-              let evName = 'message';
-              let dataLine = '';
-              for (const line of block.split('\n')) {
-                if (line.startsWith('event:')) evName = line.slice(6).trim();
-                else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+              const name = lines.find(line => line.startsWith('event:'))?.slice(6).trim() || 'message';
+              const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+              if (!data) continue;
+              const parsed = JSON.parse(data);
+              const id = name === 'yongyeon.inbox' ? parsed.message?.id
+                : name === 'yongyeon.task_ready' && parsed.task?.id
+                  ? `task:${parsed.task.id}:${parsed.task.retryCount || 0}` : null;
+              if (id && handled.has(id)) continue;
+              // Await the consumer before advancing. A failed callback must be replayable.
+              await onEvent?.(name, parsed);
+              if (id) {
+                handled.add(id);
+                if (handled.size > 2048) handled.delete(handled.values().next().value);
               }
-              if (dataLine) {
-                try {
-                  const parsed = JSON.parse(dataLine);
-                  onEvent?.(evName, parsed);
-                } catch {}
-              }
+              if (name !== 'yongyeon.connected') backoff = minimum;
             }
           }
         } catch {
-          if (stopped || signal?.aborted) break;
-          await new Promise((r) => setTimeout(r, backoff));
-          backoff = Math.min(30_000, backoff * 2);
+          if (lifetime.aborted) break;
+        } finally {
+          await reader?.cancel().catch(() => {});
         }
+        if (lifetime.aborted) break;
+        // EOF must also back off, otherwise a closing server causes a hot reconnect loop.
+        await delay(backoff, undefined, { signal: lifetime }).catch(() => {});
+        backoff = Math.min(30_000, backoff * 2);
       }
     }
 
     void loop();
-    return () => { stopped = true; };
+    return () => stop.abort();
   }
 
   return { handleRpc, callTool, startStdio, startEventLoop, tools: MCP_TOOLS };

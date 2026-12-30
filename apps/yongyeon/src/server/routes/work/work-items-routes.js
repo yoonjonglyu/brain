@@ -42,6 +42,7 @@ export function createWorkItemsRouter(ctx) {
         sendJson(res, result.statusCode || 400, result);
         return true;
       }
+      if (result.item.source === 'dag') ctx.notifyReady(result.raw);
       broadcast('work_item', { event: 'created', item: result.item });
       sendJson(res, 201, result);
       return true;
@@ -71,6 +72,13 @@ export function createWorkItemsRouter(ctx) {
       if (!result.ok) {
         sendJson(res, result.statusCode || 400, result);
         return true;
+      }
+      if (result.item.source === 'dag') {
+        const task = ctx.collabDag.getTask(result.item.id);
+        ctx.notifyReady(task);
+        for (const next of result.unblockedTasks) ctx.notifyReady(next);
+        if (task.assigneeId) ctx.peerGateway.setPeerState(task.assigneeId, task.status === 'in_progress' ? 'working' : 'idle');
+        broadcast('dag_task', { task });
       }
       broadcast('work_item', { event: 'transition', item: result.item, unblockedTasks: result.unblockedTasks });
       sendJson(res, 200, result);

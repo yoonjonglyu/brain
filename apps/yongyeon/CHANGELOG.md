@@ -8,6 +8,15 @@ link here, without duplicating this history.
 
 ## Unreleased
 
+### Agent messaging and work recovery
+
+- Reconnects replay pending SQLite messages in creation order beyond the first polling page. Unread counts cover the full inbox. The MCP event loop awaits handlers and backs off on disconnect.
+- Direct chat retains its send key after network errors. Conflicting reuse returns HTTP 409. Receipts check the addressed bot and replies match the original sender. Public peer metadata exposes webhook configuration as a flag only.
+- The work board and collaboration routes notify eligible assignees on readiness and retry. Review waits for approval. Stale transitions return HTTP 409.
+- The Brain bridge resumes streaming after a successful periodic sync. Chat identifies local fallback when the enabled bridge is unavailable.
+
+See [agent delivery and recovery](README.md#agent-delivery-and-recovery).
+
 ## [0.2.0] - 2026-12-30
 
 ### 2026-12-30 — Yongyeon v2 Play/Work Domain Separation (Phase 0–2B) & Modular i18n

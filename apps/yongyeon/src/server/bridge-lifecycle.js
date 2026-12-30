@@ -45,16 +45,28 @@ export function createBridgeLifecycle(ctx, {
     }
   };
 
-  const start = async () => {
-    if (enableBrainBridge) {
-      await bridge.syncIntoKernel(kernel).catch(() => {});
-      if (enableEventStream && bridge.mode === 'brain-api') {
+  let syncing = false;
+  let stopped = false;
+  async function refreshBridge() {
+    if (syncing || stopped) return;
+    syncing = true;
+    try {
+      await bridge.syncIntoKernel(kernel);
+      if (!stopped && enableEventStream && bridge.mode === 'brain-api') {
         bridge.startEventStream(handleLiveBrainEvent);
       }
+    } catch {
+      // Keep the existing periodic snapshot retry, never replay chat POSTs.
+    } finally {
+      syncing = false;
+    }
+  }
+
+  const start = async () => {
+    if (enableBrainBridge) {
+      await refreshBridge();
       if (syncIntervalMs > 0) {
-        syncTimer = setInterval(() => {
-          bridge.syncIntoKernel(kernel).catch(() => {});
-        }, syncIntervalMs);
+        syncTimer = setInterval(refreshBridge, syncIntervalMs);
         if (typeof syncTimer.unref === 'function') syncTimer.unref();
       }
     }
@@ -94,6 +106,7 @@ export function createBridgeLifecycle(ctx, {
   };
 
   const stop = () => {
+    stopped = true;
     if (syncTimer) {
       clearInterval(syncTimer);
       syncTimer = null;

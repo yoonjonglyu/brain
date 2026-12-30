@@ -251,6 +251,7 @@ export class BrainBridgeClient {
     const parsed = parseAriaChoreography(local.reply, cleanMsg, () => local);
     return {
       ...local,
+      brainUnavailable: this.enableApi,
       reply: parsed.cleanReply,
       motionClip: parsed.motionClip,
       actions: local.suggestedAction ? [local.suggestedAction] : [],
@@ -306,7 +307,7 @@ export class BrainBridgeClient {
 
   startEventStream(onEvent) {
     if (!this.enableApi || this.mode !== 'brain-api' || typeof onEvent !== 'function') return false;
-    this.stopEventStream();
+    if (this._sseAbort) return true;
     const ac = new AbortController();
     this._sseAbort = ac;
 
@@ -345,7 +346,9 @@ export class BrainBridgeClient {
           }
         }
       } catch {
-        // Gracefully ignore offline / disconnected streams
+        // The next successful snapshot sync will reconnect this stream.
+      } finally {
+        if (this._sseAbort === ac) this._sseAbort = null;
       }
     })();
 
