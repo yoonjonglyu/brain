@@ -23,15 +23,23 @@
 |1. 효과 직전 보호|**S01**|P1|`4c3de6f`|`modules/rsi/promoter.ts`에서 승격 전 worktree clean 여부 및 `changedFiles` 범위 일치성 검증|
 |1. 효과 직전 보호|**B02**|P1|`31e7238`|`core/engine/engine.ts`에서 승인된 호출이 미들웨어로 변경·리디렉션될 경우 `ApprovalMismatchError`로 실행 차단|
 |1. 효과 직전 보호|**R02**|P1|`0486007`|`core/engine/engine.ts`에서 Tier 3+ 변경 도구의 저널 기록 실패 시 `JournalPersistenceError`로 실행 차단|
+|2. 결과와 API 계약|**E01**|P1|`9437ec6`|`core/engine/response-dispatcher.ts`에서 배치 상한 초과 도구 호출을 무음 드롭 대신 명시적 거부로 전환하고 압력 기반 동시성 제한과 분리|
+|2. 결과와 API 계약|**E03**|P1|`a2b76e5`|`types/protocol.ts`·`agent-loop.ts`·`plan-coordinator.ts`·`task-executor.ts`에 `limitReached` 및 비완료 플래그 전파, 오판 `completed` 차단|
+|2. 결과와 API 계약|**E04**|P1|`d61e7ce`|`core/engine/plan-coordinator.ts`에서 검증 태그 엄격 파싱(충돌 태그→`UNVERIFIED`, 점수 0~100 검증) 및 재작업 후 `REWORKED_UNVERIFIED` 상태 분리|
+|2. 결과와 API 계약|**E07**|P1|`b4dac45`|`modules/tasks/task-executor.ts`에서 테스트 외 환경의 러너 부재 시 모의 `Status: OK` 폴백 제거, `RunnerUnavailableError`로 fail-closed|
+|2. 결과와 API 계약|**A02**|P1|`6c421b6`|`job-executor.ts` 승인/거절 경로를 `/approve` + `approved: boolean`으로 통일, `session-routes.ts` 불리언 검증 및 `job-worker.ts` `rejectSyncError` 기록|
+|2. 결과와 API 계약|**A03**|P1|`7c6e903`|`InProcessBrainJobExecutor`·`HttpBrainJobExecutor`·`session-routes.ts` 간 `profile`/`profileId` 및 `model` 오버라이드 전파와 충돌 검증 통일|
+|2. 결과와 API 계약|**A04**|P1|`b81ca79`|`session-routes.ts`·`job-executor.ts`·`job-worker.ts`에 실패/중단/상한 플래그 전파, `failed` 전이 및 `apiCalls: 0` 보존|
+|2. 결과와 API 계약|**M06**|P1|`cd8296b`|`apps/api/src/routes/openai-compat-routes.ts`에서 HITL 인터럽트 발생 시 stateless 임시 세션 삭제 보류 및 만료 시각 기록|
 
 ## 잔여 단계 현황
 
 - **단계 0 (격리)**: **완료 (3/3)** — `A01`, `A07`, `M10`
 - **단계 1 (효과 직전 보호)**: **완료 (13/13)** — `B01`, `B02`, `B03`, `B06`, `B07`, `E02`, `E06`, `R02`, `R09`, `A09`, `S01`, `S02`, `S03`
-- **단계 2 (결과와 API 계약)**: 대기 (8건) — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
-- **단계 3 (영속성과 복구)**: 대기 — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
-- **단계 4 (모델·비용·문맥)**: 대기 — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
-- **단계 5 (운영·구조)**: 대기 — `B04`, `B05`, `B08`, `A06`, `D01`
+- **단계 2 (결과와 API 계약)**: **완료 (8/8)** — `E01`, `E03`, `E04`, `E07`, `A02`, `A03`, `A04`, `M06`
+- **단계 3 (영속성과 복구)**: 대기 (12건) — `R01`, `R03`, `R04`, `R05`, `R06`, `R07`, `R08`, `R10`, `R11`, `E05`, `A05`, `A08`
+- **단계 4 (모델·비용·문맥)**: 대기 (8건) — `M01`, `M02`, `M03`, `M04`, `M05`(`session-routes.ts` 포함), `M07`, `M08`, `M09`
+- **단계 5 (운영·구조)**: 대기 (5건) — `B04`, `B05`, `B08`, `A06`, `D01`
 
 ## 검증 메모
 
