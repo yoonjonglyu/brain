@@ -5,6 +5,7 @@ import { validate } from '../../src/protocol/validator.js';
 import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
 import { inspectDirectoryOverview } from '../../src/agent-tools/file/index.js';
 import responseDispatcher from '../../src/core/engine/response-dispatcher.js';
+import proprioceptionMonitor from '../../src/infra/telemetry/index.js';
 
 async function runTests() {
   console.log('🧪 Starting Parallel Tool Calling & Inspect Directory Tests...\n');
@@ -94,15 +95,26 @@ async function runTests() {
 
   let activeReads = 0;
   let peakReads = 0;
-  await responseDispatcher.handleToolCall({ tool_calls: [
-    { request_id: 'r1', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'a.txt' } },
-    { request_id: 'r2', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'b.txt' } },
-  ] }, '', fixtureContext() as any, async (tc) => {
-    activeReads++; peakReads = Math.max(peakReads, activeReads);
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    activeReads--;
-    return { toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: true, output: 'fixture' } };
-  }, () => false, (s) => s);
+  const origSample = proprioceptionMonitor.sample.bind(proprioceptionMonitor);
+  proprioceptionMonitor.sample = (opts?: any) => ({
+    ...origSample(opts),
+    pressureLevel: 'nominal',
+    recommendedParallelism: 4,
+    preferCompactContext: false,
+  });
+  try {
+    await responseDispatcher.handleToolCall({ tool_calls: [
+      { request_id: 'r1', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'a.txt' } },
+      { request_id: 'r2', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'b.txt' } },
+    ] }, '', fixtureContext() as any, async (tc) => {
+      activeReads++; peakReads = Math.max(peakReads, activeReads);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      activeReads--;
+      return { toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: true, output: 'fixture' } };
+    }, () => false, (s) => s);
+  } finally {
+    proprioceptionMonitor.sample = origSample;
+  }
   assert.strictEqual(peakReads, 2, 'Independent read-only calls must retain parallelism');
 
   // Test 3: inspectDirectoryOverview tool execution
