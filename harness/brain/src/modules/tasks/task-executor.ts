@@ -306,7 +306,16 @@ export async function executeAssistantTask(
     } else if (runOutcomeStatus === 'failed') {
       logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
     }
-    deps.store.saveTask(task);
+    const claimGen =
+      typeof task.metadata?.claimGeneration === 'number' ? task.metadata.claimGeneration : undefined;
+    const persisted =
+      typeof (deps.store as any).saveTaskIfRunning === 'function'
+        ? (deps.store as any).saveTaskIfRunning(task, claimGen)
+        : (deps.store.saveTask(task), true);
+    if (!persisted) {
+      logger.info(`🛑 [Assistant Worker] Task [${task.id}] is no longer running (cancelled, deleted, or superseded); skipping completion update.`);
+      return { cancelled: true };
+    }
     deps.wrapTask(task);
 
     if (!task.cron) {
@@ -336,6 +345,11 @@ export async function executeAssistantTask(
 
     return res;
   } catch (err: any) {
+    const latestOnErr = deps.store.getTask(task.id);
+    if (!latestOnErr || latestOnErr.status === 'cancelled') {
+      logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled or deleted before error recording; preserving terminal state.`);
+      return { cancelled: true, error: err.message };
+    }
     task.error = err.message;
     task.finishedAt = new Date().toISOString();
     task.updatedAt = task.finishedAt;
@@ -363,7 +377,16 @@ export async function executeAssistantTask(
       deps.archiveOldTasks(archiveKeepCount);
     }
 
-    deps.store.saveTask(task);
+    const errClaimGen =
+      typeof task.metadata?.claimGeneration === 'number' ? task.metadata.claimGeneration : undefined;
+    const savedErr =
+      typeof (deps.store as any).saveTaskIfRunning === 'function'
+        ? (deps.store as any).saveTaskIfRunning(task, errClaimGen)
+        : (deps.store.saveTask(task), true);
+    if (!savedErr) {
+      logger.info(`🛑 [Assistant Worker] Task [${task.id}] state changed concurrently during error handling; skipped overwrite.`);
+      return { cancelled: true, error: err.message };
+    }
     const errDeliverTarget = task.deliver || task.metadata?.deliver;
     if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
       const errNotice =
@@ -383,7 +406,9 @@ export async function executeAssistantTask(
         const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo as any, { prune: true });
         if (!task.metadata) task.metadata = {};
         task.metadata.worktree = fin;
-        deps.store.saveTask(task);
+        if (typeof (deps.store as any).patchTaskMetadata === 'function') {
+          (deps.store as any).patchTaskMetadata(task.id, { worktree: fin });
+        }
       } catch (wtFinErr: any) {
         logger.warn(`[Assistant] Worktree finalize warning: ${wtFinErr.message}`);
       }

@@ -258,6 +258,112 @@ export class TaskStore {
     });
   }
 
+  /**
+   * Conditionally saves a running task's terminal/next state only if it still exists in 'running' status
+   * and matches the expected claimGeneration (if provided). Prevents cancelled or deleted tasks from being resurrected (R03/R04).
+   */
+  public saveTaskIfRunning(task: AssistantTask, expectedGeneration?: number): boolean {
+    if (!this.db) return false;
+    const db = this.db;
+    const tx = db.transaction((): boolean => {
+      const existing = db.prepare('SELECT status, metadata FROM tasks WHERE id = ?').get(task.id) as
+        | { status: string; metadata: string }
+        | undefined;
+      if (!existing || existing.status !== 'running') {
+        return false;
+      }
+      if (typeof expectedGeneration === 'number') {
+        let existingGen = 0;
+        try {
+          const parsed = existing.metadata ? JSON.parse(existing.metadata) : {};
+          existingGen = Number(parsed?.claimGeneration ?? 0);
+        } catch {
+          existingGen = 0;
+        }
+        if (existingGen !== expectedGeneration) {
+          return false;
+        }
+      }
+
+      const info = db.prepare(`
+        UPDATE tasks SET
+          title = @title,
+          prompt = @prompt,
+          profile_id = @profile_id,
+          priority = @priority,
+          status = @status,
+          scheduled_at = @scheduled_at,
+          cron = @cron,
+          deliver = @deliver,
+          no_agent = @no_agent,
+          script = @script,
+          failure_streak = @failure_streak,
+          paused_at = @paused_at,
+          paused_reason = @paused_reason,
+          catch_up_policy = @catch_up_policy,
+          updated_at = @updated_at,
+          started_at = @started_at,
+          finished_at = @finished_at,
+          result = @result,
+          error = @error,
+          logs = @logs,
+          metadata = @metadata
+        WHERE id = @id AND status = 'running'
+      `).run({
+        id: task.id,
+        title: task.title,
+        prompt: task.prompt,
+        profile_id: task.profileId,
+        priority: task.priority,
+        status: task.status,
+        scheduled_at: task.scheduledAt,
+        cron: task.cron || null,
+        deliver: task.deliver || null,
+        no_agent: task.noAgent ? 1 : 0,
+        script: task.script || null,
+        failure_streak: task.failureStreak || 0,
+        paused_at: task.pausedAt || null,
+        paused_reason: task.pausedReason || null,
+        catch_up_policy: task.catchUpPolicy || 'run_once',
+        updated_at: task.updatedAt || new Date().toISOString(),
+        started_at: task.startedAt || null,
+        finished_at: task.finishedAt || null,
+        result: typeof task.result === 'object' ? JSON.stringify(task.result) : task.result || null,
+        error: task.error || null,
+        logs: JSON.stringify(task.logs || []),
+        metadata: JSON.stringify(task.metadata || {}),
+      });
+      return info.changes === 1;
+    });
+    return tx();
+  }
+
+  /**
+   * Narrowly merges metadata fields into an existing task row without altering status or recreating deleted rows (R03/R11).
+   */
+  public patchTaskMetadata(id: string, patch: Record<string, any>): boolean {
+    if (!this.db) return false;
+    const db = this.db;
+    const tx = db.transaction((): boolean => {
+      const existing = db.prepare('SELECT metadata FROM tasks WHERE id = ?').get(id) as
+        | { metadata: string }
+        | undefined;
+      if (!existing) return false;
+      let currentMeta: Record<string, any> = {};
+      try {
+        currentMeta = existing.metadata ? JSON.parse(existing.metadata) : {};
+      } catch {
+        currentMeta = {};
+      }
+      const merged = { ...currentMeta, ...patch };
+      const info = db
+        .prepare('UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify(merged), new Date().toISOString(), id);
+      return info.changes === 1;
+    });
+    return tx();
+  }
+
   public getTask(id: string): AssistantTask | null {
     if (!this.db) return null;
     const row = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
