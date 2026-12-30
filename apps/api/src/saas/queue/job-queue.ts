@@ -89,14 +89,31 @@ export class JobQueue extends EventEmitter {
       return job;
     }
 
+    const now = new Date().toISOString();
+    const wasRunning = job.status === 'running';
     job.status = 'cancelled';
-    job.finishedAt = new Date().toISOString();
+    job.finishedAt = now;
+    job.metadata = {
+      ...(job.metadata || {}),
+      cancelRequestedAt: now,
+    };
     job.result = {
       output: `Job cancelled: ${reason}`,
       error: reason,
     };
 
     this.store.saveJob(job);
+
+    // Abort the exact tenant-scoped runtime session when cancelling an active job (R07)
+    if (wasRunning && job.tenantId && job.sessionId) {
+      Promise.all([import('./job-executor.js'), import('ryuis-brain/runtime')])
+        .then(([{ buildScopedRuntimeSessionId }, { runner }]) => {
+          const runtimeSessionId = buildScopedRuntimeSessionId(job.tenantId, job.sessionId);
+          (runner as any)?.abortSession?.(runtimeSessionId, `Job ${job.id} cancelled: ${reason}`);
+        })
+        .catch(() => {});
+    }
+
     this.emitEvent(job.id, 'job:cancelled', { reason });
     return job;
   }

@@ -367,12 +367,24 @@ export class AssistantEngine {
       task.updatedAt = task.finishedAt;
       if (task.metadata) {
         task.metadata.interrupted = false;
+        task.metadata.cancelRequestedAt = task.finishedAt;
         delete task.metadata.interruptId;
+      } else {
+        task.metadata = { cancelRequestedAt: task.finishedAt };
       }
       if (this.activeTaskExecution === id) {
         this.activeTaskExecution = null;
       }
       this.store.saveTask(task);
+
+      // Signal active session runtime to abort in-flight execution immediately (R07)
+      try {
+        import('../../core/session/index.js')
+          .then(({ defaultSessionRuntime }) => {
+            defaultSessionRuntime.abortSession(`assistant-${id}`, `Task cancelled: ${reason}`);
+          })
+          .catch(() => {});
+      } catch {}
 
       try {
         const session = stateManager.loadSession(`assistant-${id}`);
