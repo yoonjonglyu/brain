@@ -33,21 +33,41 @@ export const checkpointMiddleware: ToolMiddleware = {
       const history = (session as any)?.history || [];
       const turnIndex = (session as any)?.turnIndex ?? history.length;
 
-      // Prevent duplicate creation in the same turn: create a shadow snapshot only right before the first mutation in a turn (WeakMap avoids polluting session serialization)
+      // Prevent duplicate creation in the same turn: mark turn ONLY after snapshot succeeds
       const lastTurn = session && typeof session === 'object' ? lastCheckpointTurns.get(session) : undefined;
       if (lastTurn !== turnIndex) {
-        if (session && typeof session === 'object') {
-          lastCheckpointTurns.set(session, turnIndex);
-        }
-        await checkpointManager.createCheckpoint(
+        const created = await checkpointManager.createCheckpoint(
           cwd,
           sessionId,
           turnIndex,
           `Pre-mutation snapshot before ${key}`
         );
+        if (created) {
+          if (session && typeof session === 'object') {
+            lastCheckpointTurns.set(session, turnIndex);
+          }
+        } else {
+          logger.warn(`[CheckpointMiddleware] Pre-mutation checkpoint returned null before ${key}; will retry on next mutation.`);
+          if ((session as any)?.context?.requireCheckpoint === true) {
+            return {
+              status: 'interrupt',
+              interruptId: `cp_fail_${Date.now()}`,
+              payload: { reason: 'checkpoint_failed', tool: key, cwd },
+              output: `Pre-mutation shadow checkpoint failed before ${key}; mutation blocked because requireCheckpoint is enabled.`,
+            };
+          }
+        }
       }
     } catch (err: any) {
       logger.warn(`[CheckpointMiddleware] Failed to create pre-mutation checkpoint: ${err.message}`);
+      if ((session as any)?.context?.requireCheckpoint === true) {
+        return {
+          status: 'interrupt',
+          interruptId: `cp_err_${Date.now()}`,
+          payload: { reason: 'checkpoint_error', tool: key, error: err?.message || String(err) },
+          output: `Pre-mutation shadow checkpoint errored before ${key}: ${err?.message || String(err)}`,
+        };
+      }
     }
 
     return null;
