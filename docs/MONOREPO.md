@@ -27,6 +27,12 @@ Use Node 22.12+ and pnpm at the repository root. Run `pnpm install --frozen-lock
 - User data, config and credentials stay in existing locations. Normal uninstall preserves them. Explicit purge does not remove source checkouts or sibling plugin packages. Do not put a source checkout inside the configured Brain home.
 - A pre-migration RSI proposal must be re-proposed against the new paths. RSI remains restricted to the harness and cannot modify sibling plugins or workspace metadata.
 
+## Build and runtime package boundary
+
+Gateway, Unified API, Cockpit and Yongyeon retain independent source workspace manifests. Production artifacts under `harness/brain/dist/bundled-apps/` are internal files of the single published `ryuis-brain` package, not independently installed packages. Do not copy their source `package.json` into the bundle: a nested package scope prevents Node from resolving the enclosing package's own `ryuis-brain/runtime` export. No manual self-link or junction should be required.
+
+The post-build step rejects missing app entrypoints and nested manifests and checks resolution to the same compiled runtime. Run `pnpm run build` and `pnpm run test:smoke`: these verify relocated package resolution without workspace links, real Gateway/API/Cockpit imports, Yongyeon CLI inspection and ten official plugin installations. Live Control remains a separate workspace app (not a staged npm companion). Official plugins retain their own manifests and receive a local SDK copy at installation.
+
 ## Release
 
 Harness releases use the existing tags and npm workflow. Check `npm pack --workspace=ryuis-brain --dry-run` before release. Plugin packages can be tested and packed independently (e.g. `npm pack --workspace=@ryuislabs/brain-plugin-sdk --dry-run`); no plugin is published automatically by a harness tag. The manual Plugin release workflow defaults to packing only; explicit publish selection is required. The example is private. Docker builds from the workspace root and runs the harness binary.

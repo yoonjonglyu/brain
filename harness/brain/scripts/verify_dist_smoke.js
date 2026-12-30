@@ -6,6 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
+import { createRequire } from 'node:module';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -68,6 +69,30 @@ const BUILT_WEB_ASSETS = [
   'doll-view.js',
 ];
 
+// These entries must resolve the single published package, without a workspace junction.
+const BUNDLED_APP_ENTRIES = [
+  'dist/bundled-apps/api/dist/server.js',
+  'dist/bundled-apps/gateway/dist/daemon.js',
+  'dist/bundled-apps/cockpit/src/server.js',
+  'dist/bundled-apps/yongyeon/src/cli.js',
+];
+
+function assertSinglePackageScope(root, entries) {
+  const expected = fs.realpathSync(path.join(root, 'dist/src/runtime.js'));
+  for (const rel of entries) {
+    const entry = path.join(root, rel);
+    let dir = path.dirname(entry);
+    while (dir !== root) {
+      assert.ok(!fs.existsSync(path.join(dir, 'package.json')), 'Unexpected nested package scope: ' + dir);
+      const parent = path.dirname(dir);
+      assert.notStrictEqual(parent, dir, 'Entry outside package root');
+      dir = parent;
+    }
+    assert.strictEqual(fs.realpathSync(createRequire(entry).resolve('ryuis-brain/runtime')), expected,
+      'Wrong core runtime for ' + rel);
+  }
+}
+
 function main() {
   console.log('🧪 [Dist Smoke] Verifying compiled dist/ bundle & production CLI...\n');
 
@@ -125,6 +150,63 @@ function main() {
       NODE_ENV: 'production',
     };
     delete smokeEnv.BRAIN_TEST_RUN;
+    const tmpWorkspace = path.join(tmpRoot, 'workspace');
+    smokeEnv.BRAIN_WORKSPACE = tmpWorkspace;
+    smokeEnv.WORKSPACE_ROOT = tmpWorkspace;
+    fs.mkdirSync(tmpWorkspace, { recursive: true });
+
+    // Prove self-reference resolution in a relocated package with NO node_modules,
+    // and on the real compiled distribution (which also rejects nested manifests).
+    assertSinglePackageScope(PROJECT_ROOT, BUNDLED_APP_ENTRIES);
+    const isolatedRoot = path.join(tmpRoot, 'relocated-package');
+    for (const rel of ['package.json', 'dist/src/runtime.js', ...BUNDLED_APP_ENTRIES]) {
+      const dest = path.join(isolatedRoot, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(path.join(PROJECT_ROOT, rel), dest);
+    }
+    assertSinglePackageScope(isolatedRoot, BUNDLED_APP_ENTRIES);
+    console.log('  OK: all four bundled apps resolve the same runtime without workspace links');
+
+    // Import real ESM modules without calling their entrypoint or opening listeners.
+    const importProbe = [
+      "import assert from 'node:assert/strict';",
+      "import { pathToFileURL } from 'node:url';",
+      "const [gateway, api, cockpit] = await Promise.all(process.argv.slice(1).map(p => import(pathToFileURL(p).href)));",
+      "assert.equal(typeof gateway.main, 'function');",
+      "assert.equal(typeof api.BrainApiServer, 'function');",
+      "assert.equal(typeof cockpit.createCockpitServer, 'function');",
+      "process.exit(0);",
+    ].join('\n');
+    const importRes = spawnSync(process.execPath, [
+      '--input-type=module', '-e', importProbe,
+      ...BUNDLED_APP_ENTRIES.slice(1, 2).concat(BUNDLED_APP_ENTRIES[0], BUNDLED_APP_ENTRIES[2]).map(rel => path.join(PROJECT_ROOT, rel)),
+    ], { cwd: tmpRoot, env: smokeEnv, encoding: 'utf8', timeout: 60000 });
+    assert.strictEqual(importRes.status, 0, 'Bundled app import failed: ' + (importRes.error || importRes.stderr || importRes.stdout));
+    console.log('  OK: production Gateway, API and Cockpit module imports');
+
+    // Official plugins deliberately keep independent package scopes: their installer
+    // must copy the SDK into each plugin so it can load outside the monorepo.
+    const pluginProbe = [
+      "import assert from 'node:assert/strict';",
+      "import path from 'node:path';",
+      "import { pathToFileURL } from 'node:url';",
+      "const [catalogFile, source, dest] = process.argv.slice(1);",
+      "const { OFFICIAL_PLUGIN_CATALOG, installBundledPlugin } = await import(pathToFileURL(catalogFile).href);",
+      "for (const entry of OFFICIAL_PLUGIN_CATALOG) {",
+      "  const result = installBundledPlugin(entry.name, { targetRoot: dest, bundledRoot: source });",
+      "  assert.equal(result.success, true, JSON.stringify(result));",
+      "  const mod = await import(pathToFileURL(path.join(result.installDir, 'index.js')).href);",
+      "  assert.ok(mod.default, 'Missing plugin export: ' + entry.name);",
+      "}",
+      "console.log('Verified ' + OFFICIAL_PLUGIN_CATALOG.length + ' installed official plugins');",
+    ].join('\n');
+    const pluginRes = spawnSync(process.execPath, [
+      '--input-type=module', '-e', pluginProbe,
+      path.join(PROJECT_ROOT, 'dist/src/plugins/catalog.js'),
+      path.join(PROJECT_ROOT, 'dist/bundled-plugins'), path.join(tmpRoot, 'plugins'),
+    ], { cwd: tmpRoot, env: smokeEnv, encoding: 'utf8', timeout: 60000 });
+    assert.strictEqual(pluginRes.status, 0, 'Bundled plugin import failed: ' + (pluginRes.error || pluginRes.stderr || pluginRes.stdout));
+    console.log('  OK: ' + String(pluginRes.stdout).trim());
 
     const verRes = spawnSync(process.execPath, [path.join(PROJECT_ROOT, 'bin', 'brain.js'), '--version'], {
       cwd: PROJECT_ROOT,

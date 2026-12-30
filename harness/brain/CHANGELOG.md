@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Single-package companion app resolution**: Keep workspace manifests in source but omit them from production-staged Gateway, Unified API, Cockpit and Yongyeon so internal imports resolve the enclosing `ryuis-brain/runtime` export without manual self-links. Fail the build on missing entries or nested manifests; verify relocated package resolution, real app imports, Yongyeon CLI and ten official plugin installs in production smoke tests.
+
 ## [2.2.0] - 2026-12-30
 
 ### Added

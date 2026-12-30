@@ -41,6 +41,15 @@ Brain은 하나의 게이트웨이 런타임을 사용한다. 독립 데몬, Win
 
 기존 빌드 경로를 참조하는 서비스는 조용히 재시작하지 않고 등록 갱신을 안내한다. 업데이트 중 권한이 필요한 경우 백그라운드 자동 권한 상승을 하지 않으며, 재시작 실패를 명시적으로 보고한다.
 
+
+`brain update apply --restart-gateway`는 실행 중인 게이트웨이의 재시작을 요청한다. 정지 상태이면 재시작 단계를 건너뛰므로 업데이트 완료 후 명시적으로 시작해야 한다. 패키지 업데이트와 재시작 결과는 별도로 확인한다.
+
+### 번들 런타임 모듈 해석
+
+Gateway·Unified API·Cockpit·용연의 소스 워크스페이스 매니페스트는 유지하되 npm 배포 시에는 단일 `ryuis-brain` 패키지 내부 파일로 스테이징한다. 번들 앱 내부에 별도 `package.json`을 복사하지 않아 부모 패키지의 `ryuis-brain/runtime`을 별도 설치나 junction 없이 참조할 수 있다.
+
+번들 앱에서 `ERR_MODULE_NOT_FOUND` 오류가 발생하면 수정된 소스 체크아웃에서 `pnpm run build` 및 `pnpm run test:smoke`를 실행하거나 수정된 npm 릴리스를 설치한다. 수동 junction을 영구 해결책으로 사용하지 않는다. 검증 후 기존 모드로 시작 또는 재시작하고 `brain gateway status`에서 IPC 응답을 확인한다. 빌드 자체는 실행 중인 프로세스를 재시작하지 않는다.
+
 ## 제거
 
 `brain uninstall --dry-run`으로 확인 후 `brain uninstall`을 실행한다. 서비스/로그인 작업을 중지·등록 해제하고 기본적으로 데이터를 보존한다. 실패 시 데이터 삭제를 진행하지 않는다. 전역 CLI 자체는 안내에 따라 `npm uninstall -g ryuis-brain`으로 제거한다. `--purge-data`를 명시한 경우에만 Brain 홈을 삭제하며 소스 체크아웃, 다른 플러그인 및 별도로 지정된 데이터 경로는 자동 삭제하지 않는다.

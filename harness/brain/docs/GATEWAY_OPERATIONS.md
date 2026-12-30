@@ -42,7 +42,13 @@ Run `sudo brain gateway startup` from the account that owns the Brain home. It g
 3. If previously registered as an Interactive Task, run `brain gateway startup` again. If previously registered with NSSM, run `brain gateway startup --service` from an elevated terminal. For systemd, run `sudo brain gateway startup`.
 4. Check `brain gateway status`, including IPC readiness and the correct process, before resuming work. Legacy services pointing at old compiled files are not silently restarted; refresh the registration first.
 
-`brain update apply --restart-gateway` requests restart without elevating in the background. If the service has an obsolete registration or lacks privileges, restart is reported as failed rather than claimed successful. Re-register from the correct terminal.
+`brain update apply --restart-gateway` requests a restart of a currently running gateway without elevating in the background. If the gateway is stopped, the restart step is skipped; start it explicitly after updating. If registration is obsolete or privileges are lacking, inspect the restart step independently of the package update result. Re-register from the correct terminal and verify IPC readiness.
+
+### Bundled runtime resolution
+
+Gateway, Unified API, Cockpit and Yongyeon share the published `ryuis-brain` package scope. Source workspace manifests are retained, but the staged companions omit them, so Gateway and API can resolve the enclosing `ryuis-brain/runtime` export.
+
+For `ERR_MODULE_NOT_FOUND` referencing `ryuis-brain` from a bundled app, rebuild a corrected source checkout using `pnpm run build` and `pnpm run test:smoke`, or install a corrected registry release. Do not use a manual junction as a permanent fix. Start or restart the existing gateway mode and check `brain gateway status` for IPC readiness. Rebuilding artifacts alone does not restart a running process.
 
 ## Uninstall and Docker
 

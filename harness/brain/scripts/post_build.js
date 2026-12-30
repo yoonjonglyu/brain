@@ -1,6 +1,7 @@
 // scripts/post_build.js
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'node:module';
 
 const PKG_ROOT = path.resolve(import.meta.dirname, '..');
 const WORKSPACE_APPS = path.resolve(PKG_ROOT, '../../apps');
@@ -27,6 +28,9 @@ function copyFilteredDir(srcDir, dstDir, filterFile = () => true) {
   let count = 0;
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === 'tests' || entry.name.startsWith('.')) continue;
+    if (entry.name === 'package.json') {
+      throw new Error(`Unexpected nested package scope in bundled app: ${path.join(srcDir, entry.name)}`);
+    }
     const sPath = path.join(srcDir, entry.name);
     const dPath = path.join(dstDir, entry.name);
     if (entry.isDirectory()) {
@@ -46,13 +50,19 @@ function stageBundledApp({ label, srcRel, dstRel, checkFile, legacyPaths = [], m
   }
   const srcRoot = path.join(WORKSPACE_APPS, srcRel);
   const dstRoot = path.join(PKG_ROOT, dstRel);
-  if (!fs.existsSync(path.join(srcRoot, checkFile))) return;
+  if (!fs.existsSync(path.join(srcRoot, checkFile))) {
+    throw new Error(`Missing ${label} build entry: ${path.join(srcRoot, checkFile)}`);
+  }
 
   if (fs.existsSync(dstRoot)) fs.rmSync(dstRoot, { recursive: true, force: true });
   fs.mkdirSync(dstRoot, { recursive: true });
 
   let total = 0;
   for (const meta of metaFiles) {
+    // Companion apps are parts of ryuis-brain, not separately installed npm packages.
+    // Retaining their workspace package.json creates a new Node package scope and
+    // prevents the parent package's self-reference (ryuis-brain/runtime).
+    if (meta === 'package.json') throw new Error(`Nested package manifest is not allowed: ${label}`);
     const s = path.join(srcRoot, meta);
     if (fs.existsSync(s)) {
       const d = path.join(dstRoot, meta);
@@ -87,7 +97,7 @@ const BUNDLED_APPS = [
     dstRel: 'dist/bundled-apps/cockpit',
     checkFile: 'public/index.html',
     legacyPaths: ['dist/src/server/web'],
-    metaFiles: ['package.json', 'README.md', 'src/server.js'],
+    metaFiles: ['README.md', 'src/server.js'],
     subdirs: [{ dir: 'public', filter: (name) => !/\.(ts|map)$/i.test(name) }],
   },
   {
@@ -96,7 +106,7 @@ const BUNDLED_APPS = [
     dstRel: 'dist/bundled-apps/api',
     checkFile: 'dist/server.js',
     legacyPaths: ['dist/src/server'],
-    metaFiles: ['package.json', 'README.md'],
+    metaFiles: ['README.md'],
     subdirs: [{ dir: 'dist', filter: (name) => !name.endsWith('.map') }],
   },
   {
@@ -105,7 +115,7 @@ const BUNDLED_APPS = [
     dstRel: 'dist/bundled-apps/gateway',
     checkFile: 'dist/daemon.js',
     legacyPaths: ['dist/src/gateway', 'dist/src/gateway.js'],
-    metaFiles: ['package.json', 'README.md'],
+    metaFiles: ['README.md'],
     subdirs: [{ dir: 'dist', filter: (name) => !name.endsWith('.map') }],
   },
   {
@@ -113,7 +123,7 @@ const BUNDLED_APPS = [
     srcRel: 'yongyeon',
     dstRel: 'dist/bundled-apps/yongyeon',
     checkFile: 'src/cli.js',
-    metaFiles: ['package.json', 'README.md'],
+    metaFiles: ['README.md'],
     subdirs: [
       { dir: 'src' },
       { dir: 'scripts', flat: true, filter: (name) => /\.(py|mjs|js)$/i.test(name) },
@@ -123,6 +133,10 @@ const BUNDLED_APPS = [
 
 for (const appSpec of BUNDLED_APPS) {
   stageBundledApp(appSpec);
+  const entry = path.join(PKG_ROOT, appSpec.dstRel, appSpec.checkFile);
+  const expected = fs.realpathSync(path.join(PKG_ROOT, 'dist/src/runtime.js'));
+  const actual = fs.realpathSync(createRequire(entry).resolve('ryuis-brain/runtime'));
+  if (actual !== expected) throw new Error(`Bundled ${appSpec.label} resolved the wrong Brain runtime: ${actual}`);
 }
 
 // 3. Stage official runtime-only plugin assets in dist for installed npm consumers.
