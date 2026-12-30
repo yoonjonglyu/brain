@@ -228,6 +228,40 @@ export class RsiPromotionEngine {
       rsiOverlayManager.canPromoteAsOverlay(proposal.changedFiles) &&
       (options.useOverlayForTier2 === true || (options.useOverlayForTier2 !== false && isPackageRepo));
 
+    // S01: Verify worktree cleanliness and changed-file parity against verified proposal before promotion
+    const expectedFiles = new Set(
+      (proposal.changedFiles || []).map((f) => String(f || '').replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean)
+    );
+    if (proposal.worktreePath && fs.existsSync(proposal.worktreePath)) {
+      const wtStatus = await runGitInDir(['status', '--porcelain'], proposal.worktreePath);
+      if (wtStatus.code !== 0 || wtStatus.stdout.trim().length > 0) {
+        return {
+          success: false,
+          code: 'ERR_RSI_WORKTREE_DRIFT',
+          message: `Verified worktree '${proposal.worktreePath}' has uncommitted modifications after gate verification; re-verify before promoting.`,
+          proposal,
+        };
+      }
+      if (proposal.baseCommit && proposal.branchName) {
+        const namesRes = await runGitInDir(['diff', '--name-only', `${proposal.baseCommit}...${proposal.branchName}`], repoRoot);
+        if (namesRes.code === 0) {
+          const actualFiles = namesRes.stdout
+            .split(/\r?\n/)
+            .map((f) => f.trim().replace(/\\/g, '/').replace(/^\.\//, ''))
+            .filter(Boolean);
+          const unexpected = actualFiles.filter((f) => !expectedFiles.has(f));
+          if (unexpected.length > 0) {
+            return {
+              success: false,
+              code: 'ERR_RSI_ARTIFACT_MISMATCH',
+              message: `Branch '${proposal.branchName}' contains unverified file(s) not present during gate verification: ${unexpected.join(', ')}.`,
+              proposal,
+            };
+          }
+        }
+      }
+    }
+
     if (shouldUseOverlay && proposal.worktreePath) {
       const overlayRes = await rsiOverlayManager.applyTier2Overlay({
         worktreePath: proposal.worktreePath,
