@@ -107,15 +107,14 @@ export class AssistantEngine {
     const proxy = new Proxy(task, {
       set(target, prop, value, receiver) {
         const prev = Reflect.get(target, prop, receiver);
-        const res = Reflect.set(target, prop, value, receiver);
-        if (prev !== value) {
-          try {
-            self.store.saveTask(target);
-          } catch (err: any) {
-            logger.debug(`[Assistant] Auto-save task failed for ${target.id}:`, err);
-          }
+        if (prev === value) return true;
+        try {
+          const fresh = self.store.saveViewField(target.id, target, prop as keyof AssistantTask, value);
+          if (fresh) Object.assign(target, fresh);
+        } catch (err: any) {
+          logger.debug(`[Assistant] Auto-save task failed for ${target.id}:`, err);
         }
-        return res;
+        return true;
       },
     });
     this._taskCache.set(task.id, { target: task, proxy });
@@ -357,26 +356,20 @@ export class AssistantEngine {
     return this._wrapTask(row);
   }
 
-  cancelTask(id: string, reason: string = 'User cancelled'): AssistantTask | null {
-    const task = this.getTask(id);
-    if (!task) return null;
-    if (task.status === 'running' || task.status === 'pending' || task.status === 'paused') {
-      task.status = 'cancelled';
-      task.error = reason;
-      task.finishedAt = new Date().toISOString();
-      task.updatedAt = task.finishedAt;
-      if (task.metadata) {
-        task.metadata.interrupted = false;
-        task.metadata.cancelRequestedAt = task.finishedAt;
-        delete task.metadata.interruptId;
-      } else {
-        task.metadata = { cancelRequestedAt: task.finishedAt };
-      }
-      if (this.activeTaskExecution === id) {
-        this.activeTaskExecution = null;
-      }
-      this.store.saveTask(task);
+  prepareTaskForManualRun(id: string, allowUncertain = false): AssistantTask | null {
+    const task = this.store.prepareManualTaskRun(id, allowUncertain);
+    return task ? this._wrapTask(task) : null;
+  }
 
+  cancelTask(id: string, reason: string = 'User cancelled'): AssistantTask | null {
+    const previous = this.store.getTask(id);
+    if (!previous) return null;
+    const task = this.store.cancelCurrentTask(id, reason);
+    if (!task) return null;
+    if (task.status === 'cancelled' && task.metadata?.cancelRequestedAt &&
+        task.metadata.cancelRequestedAt !== previous.metadata?.cancelRequestedAt) {
+      // Do not clear activeTaskExecution while the original run is still unwinding.
+      this._wrapTask(task);
       // Signal active session runtime to abort in-flight execution immediately (R07)
       try {
         import('../../core/session/index.js')
@@ -404,10 +397,12 @@ export class AssistantEngine {
 
   deleteTask(id: string): AssistantTask | null {
     this._taskCache.delete(id);
-    if (this.activeTaskExecution === id) {
-      this.activeTaskExecution = null;
-    }
     const deleted = this.store.deleteTask(id);
+    if (deleted?.status === 'running') {
+      void import('../../core/session/index.js').then(({ defaultSessionRuntime }) => {
+        defaultSessionRuntime.abortSession(`assistant-${id}`, 'Task deleted');
+      }).catch(() => {});
+    }
     if (deleted) {
       logger.info(`[Assistant] Task [${id}] deleted permanently.`);
     }
@@ -491,6 +486,8 @@ export class AssistantEngine {
       }
     }
 
+    // Recover claims that expire after startup, not only at process launch.
+    this._recoverOrphanedTasks();
     const nowIso = new Date().toISOString();
     const nextTask = this.store.claimNextDueTask(nowIso, process.pid);
     if (!nextTask) return;
@@ -534,7 +531,21 @@ export class AssistantEngine {
     return BriefingManager.getBriefings(this.store, limit);
   }
 
-  syncHitlDecision(taskId: string, approved: boolean, resumeResult: any, feedback: string = ''): AssistantTask | null {
+  canResumeHitl(taskId: string, interruptId: string): boolean | null {
+    const task = this.store.getTask(taskId);
+    return task ? task.status === 'pending' && task.metadata?.interrupted === true &&
+      Boolean(interruptId) && task.metadata?.interruptId === interruptId && !task.metadata.hitlResumeClaim : null;
+  }
+
+  claimHitlResume(taskId: string, interruptId: string): string | null | false {
+    return this.store.claimHitlResume(taskId, interruptId);
+  }
+
+  renewHitlResumeClaim(taskId: string, token: string): boolean {
+    return this.store.renewHitlResumeClaim(taskId, token);
+  }
+
+  syncHitlDecision(taskId: string, approved: boolean, resumeResult: any, feedback: string = '', expectedInterruptId?: string, claimToken?: string): AssistantTask | null {
     return syncAssistantHitlDecision(
       {
         store: this.store,
@@ -544,7 +555,9 @@ export class AssistantEngine {
       taskId,
       approved,
       resumeResult,
-      feedback
+      feedback,
+      expectedInterruptId,
+      claimToken
     );
   }
 

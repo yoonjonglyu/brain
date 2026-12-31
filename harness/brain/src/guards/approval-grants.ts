@@ -133,6 +133,7 @@ export class ApprovalGrantManager {
   }
 
   public getMode(session?: any): ApprovalMode {
+    if (String(session?.sessionId || '').startsWith('saas_')) return 'manual';
     const sessionMode = session?.context?.approvalMode;
     if (sessionMode === 'manual' || sessionMode === 'auto' || sessionMode === 'turbo') {
       return sessionMode;
@@ -142,6 +143,7 @@ export class ApprovalGrantManager {
   }
 
   public setMode(mode: ApprovalMode, session?: any, persistGlobal: boolean = true): ApprovalMode {
+    if (String(session?.sessionId || '').startsWith('saas_')) return 'manual';
     if (session && typeof session === 'object') {
       if (!session.context) session.context = {};
       session.context.approvalMode = mode;
@@ -249,6 +251,12 @@ export class ApprovalGrantManager {
     }
 
     const ctx = session?.context;
+    if (String(session?.sessionId || '').startsWith('saas_')) {
+      if (!ctx?.tenantId) return {authorized: false, blocked: true, reason: 'tenant_owner_unbound'};
+      const {exactSig} = this.normalizeGrantSignature(tc, session);
+      const scoped = Array.isArray(ctx.saasApprovedGrants) ? ctx.saasApprovedGrants : [];
+      return scoped.includes(exactSig) ? {authorized: true, reason: 'tenant_session_exact_grant'} : {authorized: false};
+    }
     if (ctx?.unattendedDoll === true && !isDollToolAllowed(session, tc)) {
       return { authorized: false, blocked: true, reason: 'doll_tool_not_allowed' };
     }
@@ -332,6 +340,12 @@ export class ApprovalGrantManager {
     }
 
     const { exactSig, patternSig } = this.normalizeGrantSignature(tc, session);
+    if (String(session?.sessionId || '').startsWith('saas_')) {
+      if (!session.context?.tenantId || effectiveScope !== 'session') return;
+      const existing = Array.isArray(session.context.saasApprovedGrants) ? session.context.saasApprovedGrants : [];
+      session.context.saasApprovedGrants = Array.from(new Set([...existing, exactSig])).slice(-100);
+      return;
+    }
     const toGrant = [exactSig];
     if (patternSig !== exactSig) {
       toGrant.push(patternSig);

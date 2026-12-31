@@ -89,7 +89,7 @@ export const taskHandler: SlashCommandHandler = {
       };
     }
 
-    if (sub === 'run' || sub === 'trigger' || sub === 'retry') {
+    if (sub === 'run' || sub === 'trigger' || sub === 'retry' || sub === 'retry-confirmed') {
       const targetId = args[1];
       if (!targetId) {
         return {
@@ -110,15 +110,26 @@ export const taskHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      task.status = 'pending';
-      task.error = null;
-      task.scheduledAt = new Date().toISOString();
-      if (task.metadata?.interrupted) {
-        delete task.metadata.interrupted;
-        delete task.metadata.interruptId;
+      if (task.metadata?.interrupted || task.metadata?.hitlResumeClaim) {
+        return {
+          output: 'Task is awaiting an exact HITL decision. Resume or reject that approval instead of rerunning the original task.',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
       }
-      assistant.store.saveTask(task);
-      const execRes = await assistant.executeTask(task);
+      if (task.metadata?.recoveryRequiresReview && sub !== 'retry-confirmed') {
+        return {
+          output: `Previous execution outcome is uncertain. Verify the external outcome first; only then use /task retry-confirmed ${task.id} to start a new execution.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const ready = assistant.prepareTaskForManualRun(task.id, sub === 'retry-confirmed');
+      if (!ready) {
+        return {
+          output: 'Task cannot be run in its current state (running, cancelled, awaiting approval, or changed concurrently).',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const execRes = await assistant.executeTask(ready);
       return {
         output: `${t('cmd.task.runDone', { id: task.id, title: task.title, status: task.status.toUpperCase() })}\n\n${execRes?.output || task.error || '(No output)'}`,
         stats: execRes?.stats || { apiCalls: 0, tokens: 0 },

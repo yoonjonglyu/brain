@@ -120,10 +120,11 @@ async function run() {
     const afterRecover = engine.store.getTask(hybridTask.id)!;
     assert.strictEqual(
       afterRecover.status,
-      'pending',
-      'Crashed recurring cron must recover to pending instead of dying in failed state'
+      'paused',
+      'Crashed recurring cron must pause rather than automatically replay uncertain effects'
     );
     assert.strictEqual(afterRecover.failureStreak, 1);
+    assert.equal(afterRecover.metadata.executionOutcome, 'uncertain');
     console.log('  ✅ 4. Hybrid script execution & Crash Recovery keeping cronjobs alive verified');
 
     // 5. Exception Path Delivery Alert & Table-Driven Slack/Discord Dispatch

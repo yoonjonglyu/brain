@@ -270,14 +270,17 @@ export class BrainEngine {
       };
     } else {
       // Claim the persisted interrupt before recording grants or invoking the tool.
+      getActiveAbortSignal(session)?.throwIfAborted();
       stateManager.claimInterruptForExecution(session, interruptId);
-      const effectiveScope =
+      let effectiveScope =
         scope ||
         (/^(?:always|항상|영구)$/i.test(String(feedback || '').trim())
           ? 'always'
           : /^(?:session|세션|이번\s*세션)$/i.test(String(feedback || '').trim())
             ? 'session'
             : 'once');
+      if (String(session?.sessionId || '').startsWith('saas_') && effectiveScope === 'always') effectiveScope = 'once';
+      getActiveAbortSignal(session)?.throwIfAborted();
       toolExecutionJournal.markApprovalDecision(toolCallId, true, effectiveScope, feedback || 'Approved by user');
       auditLogger.log({
         platform: String((session?.context as any)?.platform || 'cli'),
@@ -298,7 +301,7 @@ export class BrainEngine {
         feedback: feedback || 'Approved by user',
       });
 
-      approvalGrantManager.recordApproval(session, toolCall, feedback, scope);
+      approvalGrantManager.recordApproval(session, toolCall, feedback, effectiveScope);
 
       logger.info(`[Engine] Resuming execution with approved tool call: ${toolCall.skill}.${toolCall.skillName}`);
       if (onProgress) {
@@ -588,6 +591,13 @@ export class BrainEngine {
       // ── Profile Skill Authorization Check ────────────────────────────────
       const allowedSkills = session?.context?.skills;
       const fullToolKey = `${toolCall.skill}.${toolCall.skillName}`;
+      if (String(session?.sessionId || '').startsWith('saas_') &&
+          (!session?.context?.tenantId || String(toolCall.skill).toLowerCase() === 'memory')) {
+        const error = 'Shared local memory tools are not available in SaaS tenant sessions.';
+        toolExecutionJournal.recordAttempt({toolCallId: requestId, sessionId, iteration, skill: toolCall.skill, skillName: toolCall.skillName, args, riskTier: 4, actorId});
+        toolExecutionJournal.markOutcome(requestId, {status:'blocked', policyDecision:'tenant_memory_boundary', error, summary:error});
+        return {toolResult:{request_id:requestId, skill:toolCall.skill, skillName:toolCall.skillName, success:false, output:error, summary:error, error, errorType:'TenantScopeError', tokens_used:0, execution_ms:Date.now()-startTime}};
+      }
       const toolModuleMeta = (skillRegistry as any)[toolCall.skill];
       const isDynamicExtension = Boolean(
         toolModuleMeta?.isDynamic ||
@@ -700,6 +710,7 @@ export class BrainEngine {
       let result: any;
       const activeSignal: AbortSignal | undefined = getActiveAbortSignal(session);
       try {
+        activeSignal?.throwIfAborted();
         const desktopHooks = getEngineDesktopHooks();
         result = await runWithActiveAbortSignal(activeSignal, () =>
           toolCall.skill === 'system' && desktopHooks.isDesktopTool(toolCall.skillName)

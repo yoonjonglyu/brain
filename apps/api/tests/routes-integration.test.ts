@@ -63,7 +63,7 @@ function makeMockRes() {
     },
     end(chunk?: string | Buffer) {
       if (chunk) body += chunk.toString();
-      this.writableEnded = true; this.emit('finish');
+      this.writableEnded = true; res.emit('finish');
     },
     write(chunk: string|Buffer) { body += chunk.toString(); return true; },
     getStatus: () => status,

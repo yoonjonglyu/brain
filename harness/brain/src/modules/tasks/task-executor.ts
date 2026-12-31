@@ -10,6 +10,7 @@ import { getRunnerFacade } from '../../kernel/contracts/runner.js';
 import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage, type DeliveryAttachment } from './delivery.js';
 import pathGuard from '../../guards/path-guard.js';
+import { defaultSessionRuntime } from '../../core/session/index.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask, BriefingItem, TaskStatus } from './types.js';
 import type { EngineResult, Session, ConversationHistoryItem } from 'types';
@@ -56,12 +57,34 @@ export async function executeAssistantTask(
       claimed.metadata?.ownerId !== task.metadata?.ownerId)) return;
   task = claimed; // fresh detached DB row, never an auto-saving proxy
   deps.setActiveTaskExecution(task.id);
+  const generation = Number(task.metadata?.claimGeneration ?? 0);
+  const ownerId = String(task.metadata?.ownerId || '');
+  const leaseMs = Math.max(60_000, Number(task.metadata?.leaseDurationMs) || 15 * 60_000);
+  const leaseAbort = new AbortController();
+  const checkLease = () => {
+    if (leaseAbort.signal.aborted) return false;
+    try {
+      if (deps.store.renewTaskLease(task.id, generation, ownerId, leaseMs)) return true;
+    } catch (error) {
+      logger.warn('[Assistant] Lease renewal failed; stopping task execution', error as any);
+    }
+    leaseAbort.abort(new Error('Task execution lease lost'));
+    defaultSessionRuntime.abortSession(`assistant-${task.id}`, 'Task execution lease lost');
+    return false;
+  };
+  // Renew during long model/tool calls and stop the real session on ownership loss.
+  const heartbeat = setInterval(checkLease, Math.min(5_000, Math.floor(leaseMs / 3)));
+  heartbeat.unref?.();
+  try {
+  if (!checkLease()) return { cancelled: true };
+
 
   logger.info(`⚡ [Assistant Worker] Executing task [${task.id}]: "${task.title}"`);
 
   const sessionId = `assistant-${task.id}`;
   const session = stateManager.loadSession(sessionId);
   if (!session.context) session.context = {};
+  (session.context as any).assistantTaskId = task.id;
   if (task.metadata?.requireHitl !== true) {
     session.context.unattended = true;
     if (task.cron) session.context.unattendedCron = true;
@@ -142,13 +165,28 @@ export async function executeAssistantTask(
     }
   }
 
+  const finishDelivery = async (target: string, key: string, output: string, attachments?: DeliveryAttachment[]) => {
+    let state: 'delivered' | 'failed' | 'uncertain';
+    let error: string | null = null;
+    try {
+      const dispatched = await deps.dispatchDelivery(target, task, output, attachments);
+      state = dispatched === true ? 'delivered' : 'uncertain';
+      if (!dispatched) error = 'Delivery was not confirmed; do not retry automatically';
+    } catch (err: any) {
+      state = 'uncertain';
+      error = err?.message || String(err);
+    }
+    deps.store.finishTaskDelivery(task.id, key, generation, state, error);
+  };
+
   const runInScope = async (): Promise<any> => {
   try {
+    if (!checkLease()) return { cancelled: true };
     let res: EngineResult;
     let handledByRunner = false;
     const isNoAgent = Boolean(task.noAgent || task.metadata?.no_agent);
     if (isNoAgent) {
-      const scriptRes = await executeScriptTask(task);
+      const scriptRes = await executeScriptTask(task, leaseAbort.signal);
       res = {
         output: scriptRes.output,
         stats: { apiCalls: 0, tokens: scriptRes.stats?.tokens ?? 0 },
@@ -157,7 +195,7 @@ export async function executeAssistantTask(
     } else {
       let executionPrompt = basePrompt;
       if (task.script || task.metadata?.script) {
-        const preScriptRes = await executeScriptTask(task);
+        const preScriptRes = await executeScriptTask(task, leaseAbort.signal);
         if (preScriptRes?.output) {
           executionPrompt =
             `${basePrompt}\n\n` +
@@ -167,6 +205,7 @@ export async function executeAssistantTask(
         }
       }
 
+      if (!checkLease()) return { cancelled: true };
       const activeRunner = deps.getRunner();
       const prevHistory = isStatelessCron ? [] : (session.history || []).slice(-3);
       if (activeRunner && typeof activeRunner.run === 'function') {
@@ -196,6 +235,7 @@ export async function executeAssistantTask(
       }
     }
 
+    if (!checkLease()) return { cancelled: true };
     const latestInDb = deps.store.getTask(task.id);
     if (!latestInDb || latestInDb.status === 'cancelled' || (task.status as TaskStatus) === 'cancelled') {
       logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled or deleted during execution; skipping completion update.`);
@@ -245,6 +285,9 @@ export async function executeAssistantTask(
     let shouldAlert = true;
 
     if (isExecutionFailure) {
+      delete task.metadata.interrupted;
+      delete task.metadata.interruptId;
+      delete task.metadata.interruptPayload;
       task.status = 'failed';
       const flagReason = res.isAborted
         ? 'Execution aborted'
@@ -291,7 +334,7 @@ export async function executeAssistantTask(
         ? 'pending'
         : 'completed';
 
-    if (task.cron && task.status !== 'paused' && !res.interrupted) {
+    if (task.cron && task.status !== 'paused' && (!res.interrupted || isExecutionFailure)) {
       try {
         const nextRun = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone);
         task.status = 'pending';
@@ -312,7 +355,7 @@ export async function executeAssistantTask(
     }
     const deliverTarget = task.deliver || task.metadata?.deliver;
     const deliveryIdempotencyKey = deliverTarget
-      ? `${task.id}:${task.metadata?.occurrenceKey || task.finishedAt || 'run'}:${deliverTarget}`
+      ? `${task.metadata?.occurrenceKey || task.id}:${res.interrupted ? 'interrupt:' + (res.interruptId || 'missing') : 'outcome'}:${deliverTarget}`
       : undefined;
     if (deliverTarget && shouldAlert) {
       if (!task.metadata) task.metadata = {};
@@ -325,20 +368,19 @@ export async function executeAssistantTask(
     const claimGen =
       typeof task.metadata?.claimGeneration === 'number' ? task.metadata.claimGeneration : undefined;
     const persisted =
-      typeof (deps.store as any).saveTaskIfRunning === 'function'
-        ? (deps.store as any).saveTaskIfRunning(task, claimGen)
-        : (deps.store.saveTask(task), true);
+      deps.store.saveTaskIfRunning(task, claimGen);
     if (!persisted) {
       logger.info(`🛑 [Assistant Worker] Task [${task.id}] is no longer running (cancelled, deleted, or superseded); skipping completion update.`);
       return { cancelled: true };
     }
+    clearInterval(heartbeat);
     deps.wrapTask(task);
 
     if (!task.cron) {
       deps.archiveOldTasks(archiveKeepCount);
     }
 
-    if (!res.interrupted) {
+    if (!res.interrupted || isExecutionFailure) {
       deps.recordBriefing({
         taskId: task.id,
         title: task.title,
@@ -348,42 +390,20 @@ export async function executeAssistantTask(
       });
     }
 
-    if (deliverTarget && shouldAlert) {
+    if (deliverTarget && shouldAlert && deliveryIdempotencyKey &&
+        deps.store.beginTaskDelivery(task.id, deliveryIdempotencyKey, generation)) {
       let deliverMsg = res.output;
       if (task.status === 'paused') {
-        deliverMsg = `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak || circuitBreakerLimit} consecutive failures.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`;
-      } else if (res.interrupted) {
+        deliverMsg = `[Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak || circuitBreakerLimit} consecutive failures.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`;
+      } else if (res.interrupted && !isExecutionFailure) {
         deliverMsg = formatHitlRequestMessage(task.title, res.interruptId || '', (res as any).interruptPayload);
       }
-      let delivered = false;
-      let deliveryError: string | null = null;
-      try {
-        const dispatchRes = await deps.dispatchDelivery(deliverTarget, task, deliverMsg, (res as any).attachments);
-        delivered = dispatchRes !== false;
-        if (!delivered) {
-          deliveryError = `Delivery target "${deliverTarget}" returned false`;
-        }
-      } catch (delErr: any) {
-        delivered = false;
-        deliveryError = delErr?.message || String(delErr);
-        logger.warn(`[Assistant Worker] Delivery failed for task [${task.id}] -> ${deliverTarget}: ${deliveryError}`);
-      }
-      const deliveryPatch = {
-        deliveryStatus: delivered ? 'delivered' : 'failed',
-        deliveryTarget: String(deliverTarget),
-        deliveryIdempotencyKey,
-        deliveryError,
-        deliveryUpdatedAt: new Date().toISOString(),
-      };
-      if (!task.metadata) task.metadata = {};
-      Object.assign(task.metadata, deliveryPatch);
-      if (typeof (deps.store as any).patchTaskMetadata === 'function') {
-        (deps.store as any).patchTaskMetadata(task.id, deliveryPatch);
-      }
+      await finishDelivery(deliverTarget, deliveryIdempotencyKey, deliverMsg, (res as any).attachments);
     }
 
     return res;
   } catch (err: any) {
+    if (!checkLease()) return { cancelled: true, error: err?.message };
     const latestOnErr = deps.store.getTask(task.id);
     if (!latestOnErr || latestOnErr.status === 'cancelled') {
       logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled or deleted before error recording; preserving terminal state.`);
@@ -418,7 +438,7 @@ export async function executeAssistantTask(
 
     const errDeliverTarget = task.deliver || task.metadata?.deliver;
     const errDeliveryKey = errDeliverTarget
-      ? `${task.id}:err:${task.finishedAt}:${errDeliverTarget}`
+      ? `${task.metadata?.occurrenceKey || task.id}:outcome:${errDeliverTarget}`
       : undefined;
     if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
       if (!task.metadata) task.metadata = {};
@@ -431,44 +451,19 @@ export async function executeAssistantTask(
     const errClaimGen =
       typeof task.metadata?.claimGeneration === 'number' ? task.metadata.claimGeneration : undefined;
     const savedErr =
-      typeof (deps.store as any).saveTaskIfRunning === 'function'
-        ? (deps.store as any).saveTaskIfRunning(task, errClaimGen)
-        : (deps.store.saveTask(task), true);
+      deps.store.saveTaskIfRunning(task, errClaimGen);
     if (!savedErr) {
       logger.info(`🛑 [Assistant Worker] Task [${task.id}] state changed concurrently during error handling; skipped overwrite.`);
       return { cancelled: true, error: err.message };
     }
+    clearInterval(heartbeat);
     deps.wrapTask(task);
-    if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
-      const errNotice =
-        task.status === 'paused'
-          ? `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak} consecutive exceptions.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`
-          : `❌ [Cron/Task Failed] "${task.title}": ${err.message}`;
-      let delivered = false;
-      let deliveryError: string | null = null;
-      try {
-        const dispatchRes = await deps.dispatchDelivery(errDeliverTarget, task, errNotice);
-        delivered = dispatchRes !== false;
-        if (!delivered) {
-          deliveryError = `Error delivery target "${errDeliverTarget}" returned false`;
-        }
-      } catch (delErr: any) {
-        delivered = false;
-        deliveryError = delErr?.message || String(delErr);
-        logger.debug(`[Assistant Worker] Error notification dispatch skipped: ${deliveryError}`);
-      }
-      const deliveryPatch = {
-        deliveryStatus: delivered ? 'delivered' : 'failed',
-        deliveryTarget: String(errDeliverTarget),
-        deliveryIdempotencyKey: errDeliveryKey,
-        deliveryError,
-        deliveryUpdatedAt: new Date().toISOString(),
-      };
-      if (!task.metadata) task.metadata = {};
-      Object.assign(task.metadata, deliveryPatch);
-      if (typeof (deps.store as any).patchTaskMetadata === 'function') {
-        (deps.store as any).patchTaskMetadata(task.id, deliveryPatch);
-      }
+    if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert && errDeliveryKey &&
+        deps.store.beginTaskDelivery(task.id, errDeliveryKey, generation)) {
+      const errNotice = task.status === 'paused'
+        ? `[Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak || circuitBreakerLimit} consecutive exceptions.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`
+        : `[Cron/Task Failed] "${task.title}": ${err.message}`;
+      await finishDelivery(errDeliverTarget, errDeliveryKey, errNotice);
     }
     logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
     return { error: err.message };
@@ -479,9 +474,7 @@ export async function executeAssistantTask(
         const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo as any, { prune: true });
         if (!task.metadata) task.metadata = {};
         task.metadata.worktree = fin;
-        if (typeof (deps.store as any).patchTaskMetadata === 'function') {
-          (deps.store as any).patchTaskMetadata(task.id, { worktree: fin });
-        }
+        deps.store.patchTaskMetadata(task.id, { worktree: fin }, generation);
       } catch (wtFinErr: any) {
         logger.warn(`[Assistant] Worktree finalize warning: ${wtFinErr.message}`);
       }
@@ -519,17 +512,20 @@ export async function executeAssistantTask(
         }
         contextMutated = true;
       }
-      if (contextMutated) {
+      if (contextMutated && Number(deps.store.getTask(task.id)?.metadata?.claimGeneration ?? -1) === generation) {
         stateManager.saveSession(session);
       }
     }
-    deps.setActiveTaskExecution(null);
   }
   };
 
-  return worktreeInfo
+  return await (worktreeInfo
     ? pathGuard.runWithWorkspaceRoot(worktreeInfo.path, runInScope)
-    : runInScope();
+    : runInScope());
+  } finally {
+    clearInterval(heartbeat);
+    deps.setActiveTaskExecution(null);
+  }
 }
 
 export function syncAssistantHitlDecision(
@@ -537,68 +533,63 @@ export function syncAssistantHitlDecision(
   taskId: string,
   approved: boolean,
   resumeResult: Partial<EngineResult> & { interruptPayload?: any } | null | undefined,
-  feedback: string = ''
+  feedback: string = '',
+  expectedInterruptId?: string,
+  claimToken?: string
 ): AssistantTask | null {
   const task = deps.store.getTask(taskId);
-  if (!task) return null;
-
+  if (!task || task.status !== 'pending' || task.metadata?.interrupted !== true ||
+      !expectedInterruptId || !claimToken || task.metadata?.interruptId !== expectedInterruptId ||
+      (task.metadata.hitlResumeClaim?.token || undefined) !== claimToken) return null;
+  const generation = Number(task.metadata?.claimGeneration ?? 0);
   const now = new Date().toISOString();
-  if (!task.metadata) task.metadata = {};
-  if (resumeResult?.interrupted) {
+  const failed = !resumeResult || !!(resumeResult.error || resumeResult.isAborted ||
+    resumeResult.isLoopBreaker || resumeResult.limitReached || resumeResult.isSafetyRefusal);
+  const interrupted = !failed && !!resumeResult?.interrupted && !!resumeResult.interruptId;
+  task.metadata = { ...task.metadata };
+  if (interrupted) {
     task.metadata.interrupted = true;
-    if (resumeResult?.interruptId) {
-      task.metadata.interruptId = resumeResult.interruptId;
-      task.metadata.interruptPayload = resumeResult.interruptPayload;
-    }
+    task.metadata.interruptId = resumeResult!.interruptId;
+    task.metadata.interruptPayload = resumeResult!.interruptPayload;
   } else {
     delete task.metadata.interrupted;
     delete task.metadata.interruptId;
     delete task.metadata.interruptPayload;
   }
-
-  if (approved) {
-    task.result = resumeResult?.output || task.result;
-    task.failureStreak = 0;
-    task.error = null;
-    task.finishedAt = now;
-    if (resumeResult?.interrupted) {
-      task.status = 'pending';
-    } else if (task.cron) {
-      task.status = 'pending';
-      try {
-        task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
-      } catch (cronErr: any) {
-        logger.debug(`[Assistant] getNextCronOccurrence failed for cron '${task.cron}':`, cronErr);
-      }
-    } else {
-      task.status = 'completed';
-    }
-
-    if (!resumeResult?.interrupted) {
-      deps.recordBriefing({
-        taskId: task.id,
-        title: task.title,
-        status: 'completed',
-        summary: typeof task.result === 'string' ? task.result.substring(0, 300) : '',
-        tokens: resumeResult?.stats?.tokens || 0,
-      });
-    }
-  } else {
-    task.error = feedback || 'Task cancelled due to HITL approval rejection.';
-    task.finishedAt = now;
+  task.result = resumeResult?.output || task.result;
+  task.updatedAt = now;
+  task.finishedAt = now;
+  const outcome: TaskStatus = failed ? 'failed' : interrupted ? 'pending' : approved ? 'completed' : 'cancelled';
+  if (failed) {
+    task.error = resumeResult?.error ? String(resumeResult.error) : 'HITL resume did not complete successfully';
+    task.failureStreak = (task.failureStreak || 0) + 1;
+    task.metadata.executionOutcome = 'uncertain';
+    task.metadata.recoveryRequiresReview = true;
+    task.status = task.cron ? 'paused' : 'failed';
     if (task.cron) {
-      task.status = 'pending';
+      task.pausedAt = now;
+      task.pausedReason = 'HITL resume outcome uncertain; review required';
+    }
+  } else if (interrupted) {
+    task.status = 'pending';
+  } else {
+    task.failureStreak = approved ? 0 : task.failureStreak;
+    task.error = approved ? null : feedback || 'Task cancelled due to HITL approval rejection.';
+    task.status = approved ? 'completed' : 'cancelled';
+    if (task.cron) {
       try {
         task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
-      } catch (cronErr: any) {
-        logger.debug(`[Assistant] getNextCronOccurrence rejection fallback failed:`, cronErr);
+        task.status = 'pending';
+      } catch (err: any) {
+        logger.debug('[Assistant] HITL cron reschedule failed:', err);
       }
-    } else {
-      task.status = 'cancelled';
     }
   }
-
-  task.updatedAt = now;
-  deps.store.saveTask(task);
+  if (!deps.store.saveTaskIfAwaitingHitl(task, expectedInterruptId, generation, claimToken)) return null;
+  if (!interrupted) deps.recordBriefing({
+    taskId: task.id, title: task.title, status: outcome,
+    summary: typeof task.result === 'string' ? task.result.substring(0,300) : '',
+    tokens: resumeResult?.stats?.tokens || 0,
+  });
   return deps.wrapTask(task);
 }

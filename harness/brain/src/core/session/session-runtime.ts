@@ -54,7 +54,8 @@ export class SessionRuntime {
     return aborted;
   }
 
-  public async withSessionLock<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+  public async withSessionLock<T>(session: Session, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
     const key = session?.sessionId || (session as any)?.id || 'default';
     const held = this._heldSessionLocks.getStore();
     if (held && held.has(key)) {
@@ -77,9 +78,14 @@ export class SessionRuntime {
     this._localControllers.set(key, abortController);
     this._abortHooks?.register(key, abortController, parentSessionIds);
     setActiveAbortSignal(session, abortController.signal);
+    const abortTurn = () => abortController.abort(signal?.reason ?? new Error('Turn cancelled'));
+    signal?.addEventListener('abort', abortTurn, { once: true });
     try {
+      if (signal?.aborted) abortTurn();
+      abortController.signal.throwIfAborted();
       return await this._heldSessionLocks.run(nextHeld, fn);
     } finally {
+      signal?.removeEventListener('abort', abortTurn);
       this._abortHooks?.unregister(key, abortController);
       if (this._localControllers.get(key) === abortController) {
         this._localControllers.delete(key);

@@ -15,6 +15,32 @@ import { profileMemory } from 'ryuis-brain/runtime';
 import { modelManager } from 'ryuis-brain/runtime';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { normalizeInboundImages } from '../middleware/vision-input.js';
+import { SAAS_BINDING_HEADER, parseTrustedSaasBinding, bindSaasRuntimeContext } from '../middleware/saas-session-binding.js';
+
+/** Attach cancellation to this request, never abort another active session turn. */
+function requestAbort(req: http.IncomingMessage, res: http.ServerResponse) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(new Error('Client request cancelled'));
+  const close = () => { if (!res.writableEnded) abort(); };
+  req.once?.('aborted', abort);
+  res.once?.('close', close);
+  if (req.aborted || res.destroyed) abort();
+  return { signal: controller.signal, dispose: () => {
+    req.removeListener?.('aborted', abort);
+    res.removeListener?.('close', close);
+  }};
+}
+
+function bindExecutionOwner(req: http.IncomingMessage, res: http.ServerResponse, parsedUrl: url.UrlWithParsedQuery, sessionId: string) {
+  const reserved = sessionId.startsWith('saas_');
+  if (!reserved && !req.headers?.[SAAS_BINDING_HEADER]) return { ok: true, binding: null };
+  const binding = reserved ? parseTrustedSaasBinding(req, parsedUrl, sessionId) : null;
+  if (!binding) {
+    sendJson(res, 403, { success: false, error: 'Invalid or missing trusted SaaS session binding' });
+    return { ok: false, binding: null };
+  }
+  return { ok: true, binding };
+}
 
 const BROADCAST_PROFILE = 'character-aria-broadcast';
 const isBroadcastSession = (id: string): boolean => /^aria-live-studio-r\d+$/i.test(id);
@@ -37,7 +63,8 @@ function bindBroadcastProfile(session: any): boolean {
 function buildCompanionState(session: any) {
   const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
   const prof = orchestrator.getProfile(profileId) || session?.profile;
-  const rec = profileMemory.load(profileId);
+  const isolated = String(session?.sessionId || '').startsWith('saas_');
+  const rec = isolated ? {relational: undefined, currentScene: ''} : profileMemory.load(profileId);
   const affinity = rec.relational?.affinity ?? 0;
   const tier = rec.relational?.tier || calculateRelationshipTier(affinity);
   return { profileId, name: prof?.name || profileId,
@@ -148,7 +175,13 @@ export async function handleSessionRoutes(
     const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
     const message = rawMsg.trim() ? rawMsg : (normalizedImages.length > 0 ? 'Analyze the attached image(s).' : '');
 
+    const owner = bindExecutionOwner(req, res, parsedUrl, sessionId);
+    if (!owner.ok) return true;
     const session = stateManager.loadSession(sessionId);
+    if (owner.binding && !bindSaasRuntimeContext(session, owner.binding)) {
+      sendJson(res, 403, { success: false, error: 'SaaS session ownership mismatch' });
+      return true;
+    }
     if (broadcastOnly && (!bindBroadcastProfile(session) || session.interrupted)) {
       sendJson(res, 409, { success: false, error: 'Broadcast profile unavailable or prior session interrupted; reset the studio' });
       return true;
@@ -160,8 +193,8 @@ export async function handleSessionRoutes(
     const trimmed = message.trim();
 
     // Dedicated slash command handling (/skills, /tasks, /goal, /status, /model, /harness2, etc.)
-    if (broadcastOnly && trimmed.startsWith('/')) {
-      sendJson(res, 403, { success: false, error: 'Commands are not permitted in broadcast sessions' });
+    if ((broadcastOnly || owner.binding) && trimmed.startsWith('/')) {
+      sendJson(res, 403, { success: false, error: 'Commands are not permitted in isolated sessions' });
       return true;
     }
     if (trimmed.startsWith('/')) {
@@ -207,10 +240,11 @@ export async function handleSessionRoutes(
     const WINDOW_SIZE = resolveHistoryLimit(session.profile);
     const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
+    const cancellation = requestAbort(req, res);
     try {
       const result = await withExplicitModelOverride(
         canOverrideModel,
-        () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory)),
+        () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory, null, cancellation.signal)),
         canOverrideModel ? overrideModel : null
       );
 
@@ -234,6 +268,7 @@ export async function handleSessionRoutes(
         companionState: buildCompanionState(session),
       });
     } finally {
+      cancellation.dispose();
       delete session.context._pendingVisionImages;
       if (canOverrideModel) {
         session.context.model = prevModel;
@@ -256,7 +291,13 @@ export async function handleSessionRoutes(
     const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
     const message = rawMsg.trim() ? rawMsg : (normalizedImages.length > 0 ? 'Analyze the attached image(s).' : '');
 
+    const owner = bindExecutionOwner(req, res, parsedUrl, sessionId);
+    if (!owner.ok) return true;
     const session = stateManager.loadSession(sessionId);
+    if (owner.binding && !bindSaasRuntimeContext(session, owner.binding)) {
+      sendJson(res, 403, { success: false, error: 'SaaS session ownership mismatch' });
+      return true;
+    }
     if (!session.context) session.context = {};
     if (!session.context.channel && !/^(telegram|slack|discord)-/i.test(sessionId)) {
       session.context.channel = 'web';
@@ -285,11 +326,15 @@ export async function handleSessionRoutes(
 
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
-    const prevMgrActive = modelManager.getActiveModelId();
     const overrideProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
     const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
 
+    const cancellation = requestAbort(req, res);
     try {
+      if (owner.binding && trimmed.startsWith('/')) {
+        sendEvent('error', {success: false, error: 'Commands are not permitted in isolated sessions'});
+        return true;
+      }
       if (trimmed.startsWith('/')) {
         const cmdRes = await withLocale(resolveSessionLocale(session, body.locale), () => runner.handleSlashCommand(session, trimmed));
         if (cmdRes) {
@@ -311,7 +356,6 @@ export async function handleSessionRoutes(
         orchestrator.switchProfile(session, overrideProfile);
       }
       if (overrideModel && modelManager.models.has(overrideModel)) {
-        modelManager.setActiveModel(overrideModel);
         session.context.model = overrideModel;
         session.context.activeModel = overrideModel;
       }
@@ -321,13 +365,20 @@ export async function handleSessionRoutes(
 
       const WINDOW_SIZE = resolveHistoryLimit(session.profile);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
-      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory, (evt: any) => {
+      const canOverride = Boolean(overrideModel && modelManager.models.has(overrideModel));
+      const result = await withExplicitModelOverride(canOverride, () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory, (evt: any) => {
         sendEvent('progress', evt);
-      })));
-
+      }, cancellation.signal)), canOverride ? overrideModel : null);
+      const errorMessage = result.error instanceof Error ? result.error.message : result.error ? String(result.error) : undefined;
+      const hasFailure = Boolean(errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal);
       sendEvent('done', {
-        success: true,
+        success: !hasFailure,
         output: result.output,
+        ...(errorMessage ? {error: errorMessage} : {}),
+        ...(result.isAborted ? {isAborted: true} : {}),
+        ...(result.isLoopBreaker ? {isLoopBreaker: true} : {}),
+        ...(result.limitReached ? {limitReached: true} : {}),
+        ...(result.isSafetyRefusal ? {isSafetyRefusal: true} : {}),
         ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
         interrupted: !!result.interrupted,
         interruptId: result.interruptId || null,
@@ -338,11 +389,11 @@ export async function handleSessionRoutes(
     } catch (err: any) {
       sendEvent('error', { success: false, error: err?.message || 'Stream execution failed' });
     } finally {
+      cancellation.dispose();
       delete session.context._pendingVisionImages;
       if (overrideModel && modelManager.models.has(overrideModel)) {
         session.context.model = prevModel;
         session.context.activeModel = prevActiveModel;
-        modelManager.setActiveModel(prevMgrActive);
       }
       if (!res.writableEnded) res.end();
     }
@@ -364,9 +415,22 @@ export async function handleSessionRoutes(
       return true;
     }
 
+    const owner = bindExecutionOwner(req, res, parsedUrl, sessionId);
+    if (!owner.ok) return true;
     const session = stateManager.loadSession(sessionId);
+    if (owner.binding && !bindSaasRuntimeContext(session, owner.binding)) {
+      sendJson(res, 403, { success: false, error: 'SaaS session ownership mismatch' });
+      return true;
+    }
+    if (owner.binding && scope !== undefined && scope !== 'once' && scope !== 'session') {
+      sendJson(res, 400, {success: false, error: 'SaaS approvals support once or session scope only'}); return true;
+    }
     const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;
-    const result = await withLocale(resolveSessionLocale(session, body.locale), () => runner.resume(session, interruptId, approved, feedback, validScope));
+    const cancellation = requestAbort(req, res);
+    let result;
+    try {
+      result = await withLocale(resolveSessionLocale(session, body.locale), () => runner.resume(session, interruptId, approved, feedback, validScope, cancellation.signal));
+    } finally { cancellation.dispose(); }
 
     const errorMessage = result.error instanceof Error ? result.error.message : result.error ? String(result.error) : undefined;
     const hasFailure = Boolean(

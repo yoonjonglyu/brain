@@ -21,7 +21,7 @@ export interface ScriptExecutionResult {
   error?: string;
 }
 
-export async function executeScriptTask(task: AssistantTask): Promise<ScriptExecutionResult> {
+export async function executeScriptTask(task: AssistantTask, signal?: AbortSignal): Promise<ScriptExecutionResult> {
   const scriptCmd = String(task.script || task.metadata?.script || task.prompt || '').trim();
   if (!scriptCmd) {
     return {
@@ -82,6 +82,7 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
       {
         cwd: resolvedCwd,
         timeout: scriptTimeoutMs,
+        signal,
         env: envSanitizer.sanitize(),
         windowsHide: true,
       },

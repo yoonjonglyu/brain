@@ -192,6 +192,7 @@ export class PromptBook {
     });
 
     // 1. Select active skills (based on Context Router's activeSkills, or strict Doll allowlist when in Doll Sandbox)
+    const isolatedSaas = String(options.session?.sessionId || '').startsWith('saas_');
     const showPullCatalog = plan.tier > 0 || plan.includePullCatalog === true;
     const isDollSandbox =
       options.session?.context?.unattendedDoll === true &&
@@ -279,6 +280,7 @@ export class PromptBook {
     if (!options.schemaDensity && (options.iteration || 0) > 0 && schemaDensity === 'full') {
       schemaDensity = 'params';
     }
+    if (isolatedSaas) availableSkills = availableSkills.filter(s => String(s.name).toLowerCase() !== 'memory');
     const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode, schemaDensity);
 
     // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true; cap to 2 turns mid-loop)
@@ -317,7 +319,7 @@ export class PromptBook {
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const queryText = plainUserText || originQuestion;
     let longTermMemoryXml = '';
-    if (plan.includeLtm !== false && forcePushLtm) {
+    if (!isolatedSaas && plan.includeLtm !== false && forcePushLtm) {
       const tierLtmCap = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
       const maxLtmChars = typeof options.maxLtmChars === 'number' ? Math.min(tierLtmCap, options.maxLtmChars) : tierLtmCap;
       const ltmOpts = isChatAdvisor && !options.forcePushMemory
@@ -404,7 +406,7 @@ export class PromptBook {
       ? options.session.context.tenantId.trim()
       : '';
     const lessonOwnerScope = lessonTenantId ? `tenant:${lessonTenantId}` : undefined;
-    const domainLessonsXml = shouldInjectDomainLessons
+    const domainLessonsXml = shouldInjectDomainLessons && (!isolatedSaas || Boolean(lessonOwnerScope))
       ? renderDomainGuidanceXml(
           domainLibrary.getGuidanceSnapshot(
             targetDomain,
@@ -416,7 +418,7 @@ export class PromptBook {
 
     // 4.7 Build immutable character/profile constraints and static scenario for <system>;
     // runtime-mutable dynamicScene goes to <user_request> (<current_scene>) so <system> stays 100% byte-stable
-    const dynamicScene = isChar ? profileMemory.getCurrentScene(roleName) : '';
+    const dynamicScene = isChar && !isolatedSaas ? profileMemory.getCurrentScene(roleName) : '';
     const staticScenario = role.character?.scenario || '';
     const characterScenario = staticScenario ? `    <scenario>${escapeXml(staticScenario)}</scenario>` : '';
     const currentSceneXml = dynamicScene ? `  <current_scene>${escapeXml(dynamicScene)}</current_scene>` : '';
@@ -450,7 +452,7 @@ export class PromptBook {
     const basePresenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence || policyAutoRecall ? 550 : 250);
     const presenceBudget = rawCrossChannel && rawCrossChannel.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
     // Retained across stateless mid-loop iterations (touchRecall only on iteration 0 to avoid double-counting)
-    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true))
+    const profileContextXml = (!isolatedSaas && forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true))
       ? renderProfileContextXml(
           profileMemory.getMicroHeaderSnapshot(roleName, presenceBudget, routingInput || queryText, {
             readScopes: profile?.memoryPolicy?.readScopes,
@@ -467,7 +469,7 @@ export class PromptBook {
 
     // 4.9 Expose pull-first memory catalog (chronicle stays pull-on-demand via memory.recallChronicleAsync, no per-turn SQLite probe)
     let memoryCatalogXml = '';
-    if (canExposePullCatalog && (options.iteration || 0) === 0) {
+    if (!isolatedSaas && canExposePullCatalog && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
       const roleSkillSet = new Set(Array.isArray(role.skills) ? role.skills : []);
@@ -498,7 +500,7 @@ export class PromptBook {
       : '';
 
     let dollIdentityXml = '';
-    const identityProvider = !isPersona ? getIdentityProvider() : null;
+    const identityProvider = !isPersona && !isolatedSaas ? getIdentityProvider() : null;
     if (identityProvider) {
       try {
         dollIdentityXml = identityProvider({

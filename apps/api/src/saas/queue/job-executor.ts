@@ -1,32 +1,11 @@
 // apps/agent-backend/src/queue/job-executor.ts
 // Pluggable job execution adapter decoupling @ryuis-brain/agent-backend from harness/brain internals
 
-import crypto from 'crypto';
+import { buildScopedRuntimeSessionId, createSaasBindingHeader, SAAS_BINDING_HEADER, bindSaasRuntimeContext } from '../../middleware/saas-session-binding.js';
+export { buildScopedRuntimeSessionId } from '../../middleware/saas-session-binding.js';
 import { resolveServerToken } from '../../middleware/auth.js';
 import { modelManager, orchestrator, runner, stateManager, withExplicitModelOverride } from 'ryuis-brain/runtime';
 import type { AgentJob } from '../types.js';
-
-/**
- * Derives an isolated, collision-resistant runtime session key scoped to (tenantId, logicalSessionId).
- * Prevents cross-tenant session collisions when different tenants supply the same logical sessionId.
- */
-export function buildScopedRuntimeSessionId(tenantId: string, logicalSessionId: string): string {
-  const cleanTenant = String(tenantId || '').trim();
-  const cleanSession = String(logicalSessionId || '').trim();
-  if (!cleanTenant) {
-    throw new Error('SaaS job requires a non-empty tenantId for runtime session isolation');
-  }
-  if (!cleanSession) {
-    throw new Error('SaaS job requires a non-empty sessionId for runtime session isolation');
-  }
-  const digest = crypto
-    .createHash('sha256')
-    .update(`${cleanTenant}\0${cleanSession}`)
-    .digest('hex')
-    .slice(0, 24);
-  const safeTenant = cleanTenant.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || 'tenant';
-  return `saas_${safeTenant}_${digest}`;
-}
 
 export interface JobResumeOptions {
   interruptId: string;
@@ -72,6 +51,7 @@ export interface JobExecutor {
     options?: {
       resume?: JobResumeOptions;
       onProgress?: (event: any) => void;
+      signal?: AbortSignal;
     }
   ): Promise<JobExecutionOutcome>;
 }
@@ -89,17 +69,14 @@ export interface HttpBrainJobExecutorOptions {
 export class InProcessBrainJobExecutor implements JobExecutor {
   public async execute(
     job: AgentJob,
-    options: { resume?: JobResumeOptions; onProgress?: (event: any) => void } = {}
+    options: { resume?: JobResumeOptions; onProgress?: (event: any) => void; signal?: AbortSignal } = {}
   ): Promise<JobExecutionOutcome> {
+    options.signal?.throwIfAborted();
     const runtimeSessionId = buildScopedRuntimeSessionId(job.tenantId, job.sessionId);
     const session = stateManager.loadSession(runtimeSessionId);
-    if (!session.context) session.context = {};
-    if (session.context.tenantId && session.context.tenantId !== job.tenantId) {
-      throw new Error(`Runtime session ownership mismatch for tenant ${job.tenantId}`);
+    if (!bindSaasRuntimeContext(session, {tenantId: job.tenantId, logicalSessionId: job.sessionId, jobId: job.id, claimGeneration: Number(job.metadata?.claimGeneration) || 1})) {
+      throw new Error('Runtime session ownership mismatch');
     }
-    session.context.tenantId = job.tenantId;
-    session.context.logicalSessionId = job.sessionId;
-    if (!session.context.channel) session.context.channel = 'api';
 
     if (options.resume) {
       const result = await runner.resume(
@@ -107,7 +84,8 @@ export class InProcessBrainJobExecutor implements JobExecutor {
         options.resume.interruptId,
         options.resume.approved,
         options.resume.feedback || '',
-        options.resume.scope
+        options.resume.scope,
+        options.signal
       );
       return {
         output: String(result?.output || ''),
@@ -142,7 +120,7 @@ export class InProcessBrainJobExecutor implements JobExecutor {
     try {
       const result = await withExplicitModelOverride(
         canOverrideModel,
-        () => runner.run(session, job.prompt, prevHistory, options.onProgress),
+        () => runner.run(session, job.prompt, prevHistory, options.onProgress, options.signal),
         canOverrideModel ? overrideModel : null
       );
       return {
@@ -179,26 +157,33 @@ export class HttpBrainJobExecutor implements JobExecutor {
     this.fetchFn = options.fetchFn || globalThis.fetch;
   }
 
-  private buildHeaders(): Record<string, string> {
+  private buildHeaders(job: AgentJob): Record<string, string> {
     const tok = this.token ?? resolveServerToken();
+    if (!tok) throw new Error('SaaS HTTP execution requires an internal service token');
     return {
       'Content-Type': 'application/json',
-      ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+      Authorization: `Bearer ${tok}`,
+      [SAAS_BINDING_HEADER]: createSaasBindingHeader({
+        tenantId: job.tenantId, logicalSessionId: job.sessionId,
+        jobId: job.id, claimGeneration: Number(job.metadata?.claimGeneration) || 1,
+      }),
     };
   }
 
   public async execute(
     job: AgentJob,
-    options: { resume?: JobResumeOptions; onProgress?: (event: any) => void } = {}
+    options: { resume?: JobResumeOptions; onProgress?: (event: any) => void; signal?: AbortSignal } = {}
   ): Promise<JobExecutionOutcome> {
     const runtimeSessionId = buildScopedRuntimeSessionId(job.tenantId, job.sessionId);
     const encodedSession = encodeURIComponent(runtimeSessionId);
+    options.signal?.throwIfAborted();
 
     if (options.resume) {
       const approved = Boolean(options.resume.approved);
       const resp = await this.fetchFn(`${this.apiUrl}/v1/sessions/${encodedSession}/approve`, {
         method: 'POST',
-        headers: this.buildHeaders(),
+        headers: this.buildHeaders(job),
+        signal: options.signal,
         body: JSON.stringify({
           interruptId: options.resume.interruptId,
           approved,
@@ -224,7 +209,8 @@ export class HttpBrainJobExecutor implements JobExecutor {
 
     const resp = await this.fetchFn(`${this.apiUrl}/v1/sessions/${encodedSession}/chat`, {
       method: 'POST',
-      headers: this.buildHeaders(),
+      headers: this.buildHeaders(job),
+        signal: options.signal,
       body: JSON.stringify({
         message: job.prompt,
         ...(typeof job.profileId === 'string' && job.profileId.trim()

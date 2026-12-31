@@ -105,3 +105,7 @@
 ## 구현 후 전체 검증
 
 [2026-12-31 후속 회귀 검증 및 수정](08-regression-validation.md): 기존 107/111에서 111/111 하네스 스위트 통과, 타입 검사·빌드·API·Gateway·Cockpit·Live Control·플러그인·용연 및 운영 번들 스모크 검증 통과. 실배포와 실행 중 게이트웨이 재시작은 별도 작업이다.
+
+## 독립 재검사 및 후속 패치
+
+[09 잔여 반례](09-post-remediation-review.md) · [10 후속 패치 및 집중 검증](10-remediation-recheck.md). 전체 회귀 및 독립 검토는 별도 단계에서 확인한다.

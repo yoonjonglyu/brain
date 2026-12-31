@@ -198,6 +198,21 @@ async function runTests() {
   const taskListCmd = await runner.handleSlashCommand(testSession, '/task list');
   assert(taskListCmd !== null && taskListCmd.output.includes('24/7 Assistant Task Queue'));
 
+  const fixtureTask = assistant.getTask(createdTaskId)!;
+  fixtureTask.metadata = { ...fixtureTask.metadata, interrupted: true, interruptId: 'cli-int-fixture' };
+  const blockedRun = await runner.handleSlashCommand(testSession, `/task retry ${createdTaskId}`);
+  assert(blockedRun?.output.includes('awaiting an exact HITL decision'));
+  assert.equal(assistant.store.getTask(createdTaskId)?.metadata.interruptId,'cli-int-fixture');
+  fixtureTask.metadata = { ...fixtureTask.metadata, interrupted: false, recoveryRequiresReview: true };
+  const blockedUncertain = await runner.handleSlashCommand(testSession, `/task retry ${createdTaskId}`);
+  assert(blockedUncertain?.output.includes('retry-confirmed'));
+  const prevAssistantRunner = assistant.runner;
+  assistant.runner = { run: async () => ({output:'synthetic confirmed retry',stats:{apiCalls:0,tokens:0}}) };
+  try {
+    const confirmed = await runner.handleSlashCommand(testSession, `/task retry-confirmed ${createdTaskId}`);
+    assert(confirmed?.output.includes('synthetic confirmed retry'));
+    assert.equal(assistant.store.getTask(createdTaskId)?.status,'completed');
+  } finally { assistant.runner = prevAssistantRunner; }
   await runner.handleSlashCommand(testSession, `/task delete ${createdTaskId}`);
   await runner.handleSlashCommand(testSession, '/cron remove Daily Architect Briefing');
   console.log('  ✅ /cron and /task slash commands (add, status, list, delete, remove) verified.');
@@ -231,11 +246,13 @@ async function runTests() {
   assert.strictEqual(runCallCount, 1, 'Interrupted task must NOT be re-executed by _pollAndExecute while awaiting HITL');
 
   // Now simulate HITL approval via syncHitlDecision
+  const claimToken = engine.claimHitlResume(hitlTask.id, 'int-test-999');
+  assert.equal(typeof claimToken, 'string');
   const synced = engine.syncHitlDecision(hitlTask.id, true, {
     output: 'Migration completed safely.',
     interrupted: false,
     stats: { tokens: 25, apiCalls: 1 },
-  });
+  }, '', 'int-test-999', claimToken as string);
   assert(synced !== null);
   assert.strictEqual(synced!.status, 'completed');
   assert.strictEqual(synced!.metadata.interrupted, undefined);

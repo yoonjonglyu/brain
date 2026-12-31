@@ -270,8 +270,10 @@ async function run() {
       },
     });
     workerPool.stop();
-    await (workerPool as any).executeJob(raceJob);
-    assert.strictEqual(jobQueue.getJob(raceJob.id)?.status, 'cancelled');
+    const raceClaim = jobQueue.claimNextQueuedJob('fixture-worker');
+    assert.strictEqual(raceClaim?.id, raceJob.id);
+    await (workerPool as any).executeJob(raceClaim);
+    assert.strictEqual(jobQueue.getJob(raceJob.id)?.status, 'uncertain');
     assert.strictEqual(tenantStore.getTenant(customTenant.tenantId)!.quotas.usedTokens, quotaBefore);
 
     const hitlJob = jobQueue.enqueueJob({
@@ -293,6 +295,8 @@ async function run() {
     assert.strictEqual(await workerPool.rejectJob(hitlJob.id, 'int_wrong_xyz', 'bad id'), false);
     assert.strictEqual(await workerPool.approveJob(hitlJob.id, 'int_expected_abc'), true);
     assert.strictEqual(jobQueue.getJob(hitlJob.id)?.status, 'queued');
+    assert.strictEqual(jobQueue.getJob(hitlJob.id)?.metadata?.approvalIntent?.interruptId, 'int_expected_abc');
+    assert.strictEqual(await workerPool.rejectJob(hitlJob.id, 'int_expected_abc', 'late reject'), false);
     console.log('   ✅ JobWorkerPool Cancel Race, HITL & Timer Hygiene passed');
   } finally {
     await server.stopAsync();

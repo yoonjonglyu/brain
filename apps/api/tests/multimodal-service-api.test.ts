@@ -58,7 +58,7 @@ function makeMockRes() {
       status = code;
       for (const [k, v] of Object.entries(hdrs)) headers[k.toLowerCase()] = String(v);
     },
-    end(chunk?: string | Buffer) { if (chunk) body += chunk.toString(); this.writableEnded = true; this.emit('finish'); },
+    end(chunk?: string | Buffer) { if (chunk) body += chunk.toString(); this.writableEnded = true; res.emit('finish'); },
     write(chunk: string|Buffer) { body += chunk.toString(); return true; },
     getStatus: () => status,
     getHeaders: () => headers,

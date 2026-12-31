@@ -415,9 +415,9 @@ export class AgentWebSocketGateway {
       if (!canAccessJob(msg.jobId)) return;
       const success = await this.workerPool.rejectJob(msg.jobId, msg.interruptId, msg.reason);
       conn.send({
-        event: 'job:cancelled',
+        event: 'job:resumed',
         jobId: msg.jobId,
-        data: { rejected: success },
+        data: { rejected: success, queued: success },
         timestamp: new Date().toISOString(),
       });
       return;
@@ -427,9 +427,9 @@ export class AgentWebSocketGateway {
       if (!canAccessJob(msg.jobId)) return;
       const cancelled = this.queue.cancelJob(msg.jobId);
       conn.send({
-        event: 'job:cancelled',
+        event: cancelled?.status === 'uncertain' ? 'job:failed' : cancelled?.status === 'cancelled' ? 'job:cancelled' : 'error',
         jobId: msg.jobId,
-        data: { job: cancelled },
+        data: { job: cancelled, status: cancelled?.status, uncertain: cancelled?.status === 'uncertain' },
         timestamp: new Date().toISOString(),
       });
       return;

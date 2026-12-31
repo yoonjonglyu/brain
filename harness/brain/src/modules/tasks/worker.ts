@@ -6,7 +6,6 @@ import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import dataManager from '../../infra/data-manager.js';
 import { getRunnerFacade } from '../../kernel/contracts/runner.js';
-import { getNextCronOccurrence } from '../../infra/cron-utils.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask } from './types.js';
 
@@ -89,15 +88,18 @@ export class TaskWorker {
     let recoveredCount = 0;
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
+    store.recoverTaskDeliveries(nowMs);
+    recoveredCount += store.recoverHitlResumeClaims(nowMs);
     const allTasks = store.listTasks({ status: 'running' });
     for (const task of allTasks) {
       const ownerPid = Number(task.metadata?.workerPid);
       const leaseExpiresAtMs = task.metadata?.leaseExpiresAt ? Date.parse(String(task.metadata.leaseExpiresAt)) : NaN;
       const isLeaseExpired = Number.isFinite(leaseExpiresAtMs) && nowMs > leaseExpiresAtMs;
-      if (!isLeaseExpired && ownerPid && ownerPid !== process.pid && TaskWorker.isProcessAlive(ownerPid)) {
+      if (!isLeaseExpired && ownerPid && TaskWorker.isProcessAlive(ownerPid)) {
         continue;
       }
 
+      const observed = structuredClone(task);
       if (!task.metadata) task.metadata = {};
       // Bump generation so any late completion from the previous owner is fenced out by saveTaskIfRunning
       task.metadata.claimGeneration = (Number(task.metadata.claimGeneration) || 0) + 1;
@@ -107,46 +109,24 @@ export class TaskWorker {
       task.metadata.recoveryReason = isLeaseExpired ? 'lease_expired' : 'worker_unavailable';
       task.metadata.recoveredAt = now;
 
-      if (task.cron) {
-        task.failureStreak = (task.failureStreak || 0) + 1;
-        task.error = isLeaseExpired
-          ? 'Interrupted due to expired worker lease (Crash Recovery)'
-          : 'Interrupted due to abnormal server/process termination (Crash Recovery)';
-        task.updatedAt = now;
-        if (task.failureStreak >= cbLimit) {
-          task.status = 'paused';
-          task.pausedAt = now;
-          task.pausedReason = `Auto-paused after ${task.failureStreak} accumulated crashes`;
-        } else {
-          task.status = 'pending';
-          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'run_once';
-          if (policy === 'run_once') {
-            task.scheduledAt = now;
-          } else {
-            try {
-              task.scheduledAt = getNextCronOccurrence(
-                task.cron,
-                new Date(),
-                task.metadata?.timezone
-              ).toISOString();
-            } catch {
-              task.scheduledAt = now;
-            }
-          }
-        }
-        store.saveTask(task);
-        recoveredCount++;
-        continue;
-      }
-
-      task.status = 'failed';
+      task.metadata.executionOutcome = 'uncertain';
+      task.metadata.recoveryRequiresReview = true;
       task.error = isLeaseExpired
-        ? 'Interrupted due to expired worker lease (Crash Recovery)'
-        : 'Interrupted due to abnormal server/process termination (Crash Recovery)';
+        ? 'Interrupted due to expired worker lease; execution outcome unknown (Crash Recovery)'
+        : 'Interrupted due to abnormal server/process termination; execution outcome unknown (Crash Recovery)';
       task.finishedAt = now;
       task.updatedAt = now;
-      store.saveTask(task);
-      recoveredCount++;
+      task.failureStreak = (task.failureStreak || 0) + 1;
+      if (task.cron) {
+        // Do not replay an occurrence whose external effects cannot be established.
+        // Explicit review/resume is required, even below the ordinary error circuit limit.
+        task.status = 'paused';
+        task.pausedAt = now;
+        task.pausedReason = `Execution outcome unknown; review before resuming (crash ${task.failureStreak}/${cbLimit})`;
+      } else {
+        task.status = 'failed';
+      }
+      if (store.recoverTaskIfUnchanged(task, observed)) recoveredCount++;
     }
     if (recoveredCount > 0) {
       logger.warn(

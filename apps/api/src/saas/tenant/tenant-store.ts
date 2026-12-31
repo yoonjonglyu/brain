@@ -138,17 +138,17 @@ export class TenantStore {
   }
 
   public updateTenantQuotas(tenantId: string, usedTokensDelta: number): Tenant | null {
-    const tenant = this.getTenant(tenantId);
-    if (!tenant) return null;
-
-    tenant.quotas.usedTokens += usedTokensDelta;
-    tenant.updatedAt = new Date().toISOString();
-
-    this.db.prepare(`
-      UPDATE tenants SET quotas = ?, updated_at = ? WHERE tenant_id = ?
-    `).run(JSON.stringify(tenant.quotas), tenant.updatedAt, tenantId);
-
-    return tenant;
+    if (!Number.isFinite(usedTokensDelta) || usedTokensDelta < 0) throw new Error('Invalid token quota delta');
+    return this.db.transaction(() => {
+      const tenant = this.getTenant(tenantId);
+      if (!tenant) return null;
+      tenant.quotas.usedTokens += usedTokensDelta;
+      tenant.updatedAt = new Date().toISOString();
+      this.db.prepare(`
+        UPDATE tenants SET quotas = ?, updated_at = ? WHERE tenant_id = ?
+      `).run(JSON.stringify(tenant.quotas), tenant.updatedAt, tenantId);
+      return tenant;
+    }).immediate();
   }
 
   public createApiKey(options: {

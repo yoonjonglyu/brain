@@ -25,9 +25,10 @@ export class CronScheduler {
    */
   rescheduleMissedCrons(): void {
     const now = new Date();
-    const cronTasks = this.context.getTasks().filter((t) => t.cron !== null);
+    const cronTasks = this.context.store.listCronJobs();
     for (const task of cronTasks) {
-      if (task.status === 'pending') {
+      if (task.status === 'pending' && !task.metadata?.interrupted && !task.metadata?.hitlResumeClaim) {
+        const previous = structuredClone(task);
         const scheduledTime = new Date(task.scheduledAt);
         // When scheduled time is more than 10 minutes in the past (missed due to sleep or downtime)
         if (scheduledTime.getTime() < now.getTime() - 10 * 60 * 1000) {
@@ -36,12 +37,14 @@ export class CronScheduler {
             const nextRun = getNextCronOccurrence(task.cron!, now, task.metadata?.timezone);
             task.scheduledAt = nextRun.toISOString();
             task.updatedAt = now.toISOString();
-            this.context.store.saveTask(task);
+            if (!this.context.store.saveTaskIfIdle(task, previous)) continue;
+            this.context.wrapTask(task);
             logger.info(`[CronScheduler] Missed cron [${task.id}] advanced to next cycle per catchUpPolicy=skip: ${task.scheduledAt}`);
           } else if (policy === 'run_once') {
             task.scheduledAt = now.toISOString();
             task.updatedAt = now.toISOString();
-            this.context.store.saveTask(task);
+            if (!this.context.store.saveTaskIfIdle(task, previous)) continue;
+            this.context.wrapTask(task);
             logger.info(`[CronScheduler] Missed cron [${task.id}] queued for catch-up run per catchUpPolicy=run_once.`);
           }
         }
@@ -81,6 +84,11 @@ export class CronScheduler {
     // Update existing cronjob if one with the same name already exists (prevent duplicate registration)
     const existing = this.context.store.findActiveCronByName(effectiveName);
     if (existing) {
+      const previous = structuredClone(existing);
+      if (existing.status === 'running' || existing.metadata?.interrupted ||
+          existing.metadata?.hitlResumeClaim || existing.metadata?.recoveryRequiresReview) {
+        throw new Error('Cron job has an active or uncertain execution; review its outcome before replacing the schedule');
+      }
       existing.title = effectiveName;
       existing.prompt = prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`);
       existing.profileId = profileId;
@@ -107,7 +115,7 @@ export class CronScheduler {
         workspaceRoot,
       };
       existing.updatedAt = new Date().toISOString();
-      this.context.store.saveTask(existing);
+      if (!this.context.store.saveTaskIfIdle(existing, previous)) throw new Error('Cron job changed concurrently; retry scheduling');
       logger.info(`[CronScheduler] Existing cronjob [${existing.id}] updated with new schedule '${schedule}' (${resolvedTz}).`);
       return this.context.wrapTask(existing);
     }
@@ -154,7 +162,8 @@ export class CronScheduler {
    */
   updateCronJob(idOrName: string, patch: UpdateCronOptions = {}): AssistantTask | null {
     const task = this._findCronJob(idOrName);
-    if (!task) return null;
+    if (!task || task.status === 'running' || task.metadata?.interrupted || task.metadata?.hitlResumeClaim) return null;
+    const previous = structuredClone(task);
 
     if (patch.prompt !== undefined) {
       validateLifecycleSafety(patch.prompt, `cron prompt "${task.title}"`);
@@ -206,7 +215,8 @@ export class CronScheduler {
     }
 
     task.updatedAt = new Date().toISOString();
-    this.context.store.saveTask(task);
+    if (!this.context.store.saveTaskIfIdle(task, previous)) return null;
+    this.context.wrapTask(task);
     logger.info(`[CronScheduler] Cronjob [${task.id}] updated (profile: ${task.profileId}, schedule: ${task.cron}, deliver: ${task.deliver || 'local'}).`);
     return task;
   }
@@ -225,12 +235,14 @@ export class CronScheduler {
    */
   pauseCronJob(idOrName: string, reason?: string): AssistantTask | null {
     const task = this._findCronJob(idOrName);
-    if (!task) return null;
+    if (!task || task.status === 'running' || task.metadata?.interrupted || task.metadata?.hitlResumeClaim) return null;
+    const previous = structuredClone(task);
     task.status = 'paused';
     task.pausedAt = new Date().toISOString();
     task.pausedReason = reason || 'Paused by user or system';
     task.updatedAt = new Date().toISOString();
-    this.context.store.saveTask(task);
+    if (!this.context.store.saveTaskIfIdle(task, previous)) return null;
+    this.context.wrapTask(task);
     logger.info(`[CronScheduler] Cronjob [${task.id}] paused: ${task.pausedReason}`);
     return task;
   }
@@ -240,7 +252,12 @@ export class CronScheduler {
    */
   resumeCronJob(idOrName: string): AssistantTask | null {
     const task = this._findCronJob(idOrName);
-    if (!task) return null;
+    if (!task || task.status === 'running' || task.metadata?.interrupted || task.metadata?.hitlResumeClaim) return null;
+    const previous = structuredClone(task);
+    if (task.metadata?.recoveryRequiresReview) {
+      task.metadata.reviewAcknowledgedAt = new Date().toISOString();
+      delete task.metadata.recoveryRequiresReview;
+    }
     task.status = 'pending';
     task.failureStreak = 0;
     task.pausedAt = null;
@@ -249,7 +266,8 @@ export class CronScheduler {
     if (task.cron) {
       task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
     }
-    this.context.store.saveTask(task);
+    if (!this.context.store.saveTaskIfIdle(task, previous)) return null;
+    this.context.wrapTask(task);
     logger.info(`[CronScheduler] Cronjob [${task.id}] resumed. Next scheduled run: ${task.scheduledAt}`);
     return task;
   }
@@ -261,10 +279,15 @@ export class CronScheduler {
     const task = this._findCronJob(idOrName);
     if (!task) throw new Error(`Cronjob '${idOrName}' not found`);
 
+    if (task.status === 'running' || task.metadata?.interrupted ||
+        task.metadata?.hitlResumeClaim || task.metadata?.recoveryRequiresReview) {
+      throw new Error('Cron job has an active or uncertain execution; review/resume before manually triggering');
+    }
+    const previous = structuredClone(task);
     // Pull schedule forward to run immediately
     task.scheduledAt = new Date().toISOString();
     task.status = 'pending';
-    this.context.store.saveTask(task);
+    if (!this.context.store.saveTaskIfIdle(task, previous)) throw new Error('Cron job changed concurrently; retry triggering');
     return await this.context.executeTask(task);
   }
 }

@@ -58,8 +58,8 @@ export class BrainRunner {
   /**
    * Serializes concurrent run()/resume() calls on the same session (delegated to SessionRuntime).
    */
-  private _withSessionLock<T>(session: Session, fn: () => Promise<T>): Promise<T> {
-    return defaultSessionRuntime.withSessionLock(session, fn);
+  private _withSessionLock<T>(session: Session, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return defaultSessionRuntime.withSessionLock(session, fn, signal);
   }
   /**
    * Initializes the lifecycle of all modular systems comprising the harness.
@@ -219,10 +219,16 @@ export class BrainRunner {
     session: Session,
     userInput: string,
     history: ConversationHistoryItem[] = [],
-    onProgress: ProgressCallback | null = null
+    onProgress: ProgressCallback | null = null,
+    signal?: AbortSignal
   ): Promise<EngineResult> {
     ensureCompositionBootstrapped();
     return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
+      const isolatedSaas = String(session?.sessionId || '').startsWith('saas_');
+      if (isolatedSaas && (!session.context?.tenantId || userInput.trimStart().startsWith('/'))) {
+        const error = new Error('SaaS owner binding is required; local slash commands are not permitted.');
+        return {output: error.message, error, isSafetyRefusal: true, stats: {apiCalls: 0, tokens: 0}};
+      }
       // 0. Pre-check user input guardrails
       const inputCheck: any = outputInterceptor.interceptInput(userInput);
       if (!inputCheck.isValid) {
@@ -276,7 +282,7 @@ export class BrainRunner {
       }
 
       // 4. Phase A Pre-Turn Adaptive Memory Recall & Cross-Channel Continuity Projection
-      const turnRecall = session.context?.unattendedDoll === true ? null : await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
+      const turnRecall = isolatedSaas || session.context?.unattendedDoll === true ? null : await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
       if (!session.context) session.context = {};
       if (turnRecall) {
         setTurnMemoryContext(session, turnRecall.atoms, turnRecall.crossChannelEvents);
@@ -320,7 +326,7 @@ export class BrainRunner {
       } finally {
         clearTurnMemoryContext(session);
       }
-    }));
+    }), signal);
   }
 
   /**
@@ -331,15 +337,47 @@ export class BrainRunner {
     interruptId: string,
     approved: boolean,
     feedback: string = '',
-    scope?: 'once' | 'session' | 'always'
+    scope?: 'once' | 'session' | 'always',
+    signal?: AbortSignal
   ): Promise<EngineResult> {
     return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
+      let taskClaim: {assistant: any; taskId: string; token: string} | undefined;
+      let claimHeartbeat: ReturnType<typeof setInterval> | undefined;
+      let claimLost = false;
+      const renewClaim = () => {
+        if (!taskClaim || claimLost) return !claimLost;
+        try { if (taskClaim.assistant.renewHitlResumeClaim(taskClaim.taskId, taskClaim.token)) return true; } catch {}
+        claimLost = true;
+        defaultSessionRuntime.abortSession(session.sessionId, 'Assistant HITL execution claim lost');
+        return false;
+      };
+      const syncClaim = (result: EngineResult) => {
+        if (!taskClaim || claimLost) return;
+        try { taskClaim.assistant.syncHitlDecision(taskClaim.taskId, approved, result, feedback, interruptId, taskClaim.token); }
+        catch (err: any) { logger.warn('[Runner] Assistant HITL outcome sync failed:', err?.message); }
+      };
       try {
+        if (String(session?.sessionId || '').startsWith('assistant-')) {
+          const { default: assistant } = await import('../../modules/tasks/assistant.js');
+          const taskId = String(session.sessionId).replace(/^assistant-/, '');
+          const token = assistant.claimHitlResume(taskId, interruptId);
+          if (token === false || (token === null && (session.context?.assistantTaskId || String(session.sessionId).startsWith('assistant-task-')))) throw new Error('Task is no longer awaiting this approval; execution blocked');
+          if (typeof token === 'string') {
+            taskClaim = {assistant, taskId, token};
+            if (!renewClaim()) throw new Error('Assistant HITL claim lost before execution');
+            claimHeartbeat = setInterval(renewClaim, 5000);
+            claimHeartbeat.unref?.();
+          }
+        }
+        if (String(session?.sessionId || '').startsWith('saas_') && !session.context?.tenantId) {
+          throw new Error('SaaS owner binding is required');
+        }
         const originalInput =
           session.interrupted?.state?.originalUserInput ||
           feedback ||
           (approved ? '[HITL Approved]' : '[HITL Rejected]');
         const result = await engine.resume(session, interruptId, approved, feedback, null, scope);
+        if (!renewClaim()) throw new Error('Assistant HITL claim lost; external outcome may be uncertain');
         if (!session.history) session.history = [];
         if (session.context) {
           delete session.context._turnMemoryRecall;
@@ -367,32 +405,20 @@ export class BrainRunner {
         }
         stateManager.saveSession(session);
 
-        // Sync task queue and cron schedule if this is a background assistant task (assistant-task-*) session
-        const sessId = session?.sessionId || (session as any)?.id || '';
-        if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
-          try {
-            const { default: assistant } = await import('../../modules/tasks/assistant.js');
-            const taskId = sessId.replace(/^assistant-/, '');
-            if (typeof assistant.syncHitlDecision === 'function') {
-              assistant.syncHitlDecision(taskId, approved, result, feedback);
-            }
-          } catch (syncErr: any) {
-            logger.warn(`[Runner] Failed to sync HITL decision to Assistant: ${syncErr.message}`);
-          }
-        }
+        // Only the holder of the durable HITL admission token can complete this task.
+        syncClaim(result);
 
         return result;
       } catch (error: any) {
         // Interrupted turns are accumulated only on completion, including a failed resume.
-        if (error?.partialStats) {
-          return this._handleExecutionError(session, error);
-        }
-        logger.error(`[Runner] Resume failed: ${error.message}`, { error } as any);
-        return {
-          output: `❌ Resume Error: ${error.message}`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
+        const failure: EngineResult = error?.partialStats
+          ? this._handleExecutionError(session, error)
+          : { output: `❌ Resume Error: ${error?.message || String(error)}`, error: error instanceof Error ? error : new Error(String(error)), stats: { apiCalls: 0, tokens: 0 } };
+        logger.error(`[Runner] Resume failed: ${error?.message || String(error)}`, { error } as any);
+        syncClaim(failure);
+        return failure;
       } finally {
+        if (claimHeartbeat) clearInterval(claimHeartbeat);
         if (session?.context) {
           delete session.context._turnMemoryRecall;
           delete session.context._turnCrossChannelLines;
@@ -401,7 +427,7 @@ export class BrainRunner {
           delete session.context._lastApprovedToolSig;
         }
       }
-    }));
+    }), signal);
   }
 
   /**
@@ -505,6 +531,10 @@ export class BrainRunner {
           });
         }
       }
+
+      // SaaS lessons above are scoped. Legacy profile/LTM/chronicle/event listeners are
+      // local-global and must not ingest tenant content until they have an owner partition.
+      if (String(session?.sessionId || '').startsWith('saas_')) return;
 
       // 2. Publish turn:completed event via Kernel EventBus (decoupled modules subscribe to this)
       if (session && !isTestSession && !result.interrupted) {

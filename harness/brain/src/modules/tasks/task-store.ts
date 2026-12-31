@@ -12,6 +12,8 @@ import logger from '../../infra/log/index.js';
 import { ensureDir } from '../../infra/fs-utils.js';
 import type { AssistantTask, BriefingItem, TaskPriority, TaskStatus } from './types.js';
 
+const TASK_PROCESS_INSTANCE_ID = crypto.randomUUID();
+
 export class TaskStore {
   private db: Database.Database | null = null;
   private dbPath: string;
@@ -84,6 +86,17 @@ export class TaskStore {
 
       CREATE INDEX IF NOT EXISTS idx_briefings_timestamp
         ON briefings (timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS task_deliveries (
+        delivery_key TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        occurrence_key TEXT NOT NULL,
+        claim_generation INTEGER NOT NULL,
+        owner_pid INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        error TEXT
+      );
 
       CREATE TABLE IF NOT EXISTS sensor_cooldowns (
         hash_key TEXT PRIMARY KEY,
@@ -265,104 +278,269 @@ export class TaskStore {
    */
   public saveTaskIfRunning(task: AssistantTask, expectedGeneration?: number): boolean {
     if (!this.db) return false;
-    const db = this.db;
-    const tx = db.transaction((): boolean => {
-      const existing = db.prepare('SELECT status, metadata FROM tasks WHERE id = ?').get(task.id) as
-        | { status: string; metadata: string }
-        | undefined;
-      if (!existing || existing.status !== 'running') {
-        return false;
-      }
-      if (typeof expectedGeneration === 'number') {
-        let existingGen = 0;
-        try {
-          const parsed = existing.metadata ? JSON.parse(existing.metadata) : {};
-          existingGen = Number(parsed?.claimGeneration ?? 0);
-        } catch {
-          existingGen = 0;
-        }
-        if (existingGen !== expectedGeneration) {
-          return false;
-        }
-      }
-
-      const info = db.prepare(`
-        UPDATE tasks SET
-          title = @title,
-          prompt = @prompt,
-          profile_id = @profile_id,
-          priority = @priority,
-          status = @status,
-          scheduled_at = @scheduled_at,
-          cron = @cron,
-          deliver = @deliver,
-          no_agent = @no_agent,
-          script = @script,
-          failure_streak = @failure_streak,
-          paused_at = @paused_at,
-          paused_reason = @paused_reason,
-          catch_up_policy = @catch_up_policy,
-          updated_at = @updated_at,
-          started_at = @started_at,
-          finished_at = @finished_at,
-          result = @result,
-          error = @error,
-          logs = @logs,
-          metadata = @metadata
-        WHERE id = @id AND status = 'running'
-      `).run({
-        id: task.id,
-        title: task.title,
-        prompt: task.prompt,
-        profile_id: task.profileId,
-        priority: task.priority,
-        status: task.status,
-        scheduled_at: task.scheduledAt,
-        cron: task.cron || null,
-        deliver: task.deliver || null,
-        no_agent: task.noAgent ? 1 : 0,
-        script: task.script || null,
-        failure_streak: task.failureStreak || 0,
-        paused_at: task.pausedAt || null,
-        paused_reason: task.pausedReason || null,
-        catch_up_policy: task.catchUpPolicy || 'run_once',
-        updated_at: task.updatedAt || new Date().toISOString(),
-        started_at: task.startedAt || null,
-        finished_at: task.finishedAt || null,
-        result: typeof task.result === 'object' ? JSON.stringify(task.result) : task.result || null,
-        error: task.error || null,
-        logs: JSON.stringify(task.logs || []),
-        metadata: JSON.stringify(task.metadata || {}),
-      });
-      return info.changes === 1;
+    const tx = this.db.transaction(() => {
+      const current = this.getTask(task.id);
+      if (!current || current.status !== 'running' ||
+          Number(current.metadata?.claimGeneration ?? 0) !== (expectedGeneration ?? 0) ||
+          current.metadata?.ownerId !== task.metadata?.ownerId ||
+          (current.metadata?.leaseExpiresAt && Date.parse(current.metadata.leaseExpiresAt) <= Date.now())) return false;
+      // Preserve the latest heartbeat fields, not the detached worker's stale snapshot.
+      task.metadata = { ...task.metadata, heartbeatAt: current.metadata?.heartbeatAt,
+        leaseExpiresAt: current.metadata?.leaseExpiresAt };
+      this.saveTask(task);
+      this.registerTaskDelivery(task);
+      return true;
     });
-    return tx();
+    return tx.immediate();
   }
 
-  /**
-   * Narrowly merges metadata fields into an existing task row without altering status or recreating deleted rows (R03/R11).
-   */
-  public patchTaskMetadata(id: string, patch: Record<string, any>): boolean {
+  /** Recover only the same observed claim, never a renewed lease or terminal state. */
+  public recoverTaskIfUnchanged(task: AssistantTask, observed: AssistantTask): boolean {
     if (!this.db) return false;
-    const db = this.db;
-    const tx = db.transaction((): boolean => {
-      const existing = db.prepare('SELECT metadata FROM tasks WHERE id = ?').get(id) as
-        | { metadata: string }
-        | undefined;
-      if (!existing) return false;
-      let currentMeta: Record<string, any> = {};
-      try {
-        currentMeta = existing.metadata ? JSON.parse(existing.metadata) : {};
-      } catch {
-        currentMeta = {};
+    return this.db.transaction(() => {
+      const current = this.getTask(task.id);
+      if (!current || current.status !== 'running' ||
+          Number(current.metadata?.claimGeneration ?? 0) !== Number(observed.metadata?.claimGeneration ?? 0) ||
+          current.metadata?.ownerId !== observed.metadata?.ownerId ||
+          current.metadata?.leaseExpiresAt !== observed.metadata?.leaseExpiresAt ||
+          current.metadata?.heartbeatAt !== observed.metadata?.heartbeatAt) return false;
+      this.saveTask(task);
+      return true;
+    }).immediate();
+  }
+
+  /** User explicitly chooses a fresh execution, never bypassing pending approval or cancellation. */
+  public prepareManualTaskRun(id: string, allowUncertain = false): AssistantTask | null {
+    if (!this.db) return null;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      if (!task || task.status === 'running' || task.status === 'cancelled' ||
+          task.metadata?.interrupted || task.metadata?.hitlResumeClaim ||
+          (task.metadata?.recoveryRequiresReview && !allowUncertain)) return null;
+      if (task.metadata?.recoveryRequiresReview) {
+        task.metadata.reviewAcknowledgedAt = new Date().toISOString();
+        delete task.metadata.recoveryRequiresReview;
       }
-      const merged = { ...currentMeta, ...patch };
-      const info = db
-        .prepare('UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(merged), new Date().toISOString(), id);
-      return info.changes === 1;
-    });
-    return tx();
+      task.status = 'pending';
+      task.error = null;
+      const now = new Date().toISOString();
+      task.updatedAt = now;
+      task.scheduledAt = now;
+      this.saveTask(task);
+      return task;
+    }).immediate();
+  }
+
+  /** Auto-save legacy view field without overwriting a newer task snapshot or recreating deleted rows. */
+  public saveViewField(id: string, previous: AssistantTask, key: keyof AssistantTask, value: any): AssistantTask | null {
+    if (!this.db || key === 'id') return null;
+    return this.db.transaction(() => {
+      const current = this.getTask(id);
+      if (!current || current.status !== previous.status ||
+          Number(current.metadata?.claimGeneration ?? 0) !== Number(previous.metadata?.claimGeneration ?? 0) ||
+          current.metadata?.ownerId !== previous.metadata?.ownerId ||
+          JSON.stringify(current[key]) !== JSON.stringify(previous[key]) ||
+          current.metadata?.hitlResumeClaim?.token !== previous.metadata?.hitlResumeClaim?.token) return current;
+      (current as any)[key] = value;
+      this.saveTask(current);
+      return current;
+    }).immediate();
+  }
+
+  /** Scheduler/operator edits cannot steal a running or HITL-owned claim. */
+  public saveTaskIfIdle(task: AssistantTask, previous: AssistantTask): boolean {
+    if (!this.db) return false;
+    return this.db.transaction(() => {
+      const current = this.getTask(task.id);
+      if (!current || current.status !== previous.status || current.status === 'cancelled' ||
+          current.status === 'running' || current.metadata?.interrupted || current.metadata?.hitlResumeClaim ||
+          Number(current.metadata?.claimGeneration ?? 0) !== Number(previous.metadata?.claimGeneration ?? 0) ||
+          current.updatedAt !== previous.updatedAt || current.scheduledAt !== previous.scheduledAt ||
+          JSON.stringify(current) !== JSON.stringify(previous)) return false;
+      this.saveTask(task);
+      return true;
+    }).immediate();
+  }
+
+  /** Exact interrupted decision; no completion can modify unrelated or cancelled work. */
+  public saveTaskIfAwaitingHitl(task: AssistantTask, expectedInterruptId: string, expectedGeneration: number, claimToken?: string): boolean {
+    if (!this.db || !expectedInterruptId || !claimToken) return false;
+    return this.db.transaction(() => {
+      const current = this.getTask(task.id);
+      if (!current || current.status !== 'pending' || current.metadata?.interrupted !== true ||
+          current.metadata?.interruptId !== expectedInterruptId ||
+          Number(current.metadata?.claimGeneration ?? 0) !== expectedGeneration ||
+          (current.metadata?.hitlResumeClaim?.token || undefined) !== claimToken ||
+          Date.parse(current.metadata.hitlResumeClaim.expiresAt) <= Date.now()) return false;
+      for (const key of ['deliveryStatus', 'deliveryTarget', 'deliveryIdempotencyKey', 'deliveryError', 'deliveryUpdatedAt']) {
+        if (key in current.metadata) task.metadata[key] = current.metadata[key];
+      }
+      delete task.metadata.hitlResumeClaim;
+      this.saveTask(task);
+      return true;
+    }).immediate();
+  }
+
+  /** One durable admission to actually resume the exact interrupt. */
+  public claimHitlResume(id: string, interruptId: string): string | null | false {
+    if (!this.db) return false;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      if (!task) return null;
+      if (task.status !== 'pending' || task.metadata?.interrupted !== true ||
+          !interruptId || task.metadata.interruptId !== interruptId || task.metadata.hitlResumeClaim) return false;
+      const token = crypto.randomUUID();
+      task.metadata.hitlResumeClaim = { token, interruptId, ownerPid: process.pid,
+        ownerInstanceId: TASK_PROCESS_INSTANCE_ID, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+      this.saveTask(task);
+      return token;
+    }).immediate();
+  }
+
+  public renewHitlResumeClaim(id: string, token: string): boolean {
+    if (!this.db) return false;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      const claim = task?.metadata?.hitlResumeClaim;
+      if (!task || task.status !== 'pending' || task.metadata.interrupted !== true ||
+          claim?.token !== token || claim.ownerInstanceId !== TASK_PROCESS_INSTANCE_ID ||
+          Date.parse(claim.expiresAt) <= Date.now()) return false;
+      claim.expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+      this.saveTask(task);
+      return true;
+    }).immediate();
+  }
+
+  public recoverHitlResumeClaims(now = Date.now()): number {
+    if (!this.db) return 0;
+    return this.db.transaction(() => {
+      const tasks = this.listTasks({status:'pending'}).filter(t => t.metadata?.hitlResumeClaim);
+      let count = 0;
+      for (const task of tasks) {
+        const claim = task.metadata.hitlResumeClaim;
+        let alive = false;
+        try { process.kill(Number(claim.ownerPid), 0); alive = true; } catch (err: any) { alive = err?.code === 'EPERM'; }
+        if (alive && Date.parse(claim.expiresAt) > now) continue;
+        task.metadata.lastInterruptedResumeClaim = claim;
+        delete task.metadata.hitlResumeClaim;
+        delete task.metadata.interrupted;
+        delete task.metadata.interruptId;
+        delete task.metadata.interruptPayload;
+        task.metadata.executionOutcome = 'uncertain';
+        task.metadata.recoveryRequiresReview = true;
+        task.metadata.claimGeneration = (Number(task.metadata.claimGeneration)||0)+1;
+        task.error = 'HITL resume interrupted; outcome uncertain, review required';
+        task.status = task.cron ? 'paused' : 'failed';
+        task.finishedAt = task.updatedAt = new Date(now).toISOString();
+        if (task.cron) { task.pausedAt = task.updatedAt; task.pausedReason = task.error; }
+        this.saveTask(task);
+        count++;
+      }
+      return count;
+    }).immediate();
+  }
+
+  /** Cancel only a current nonterminal row, atomically fencing completion. */
+  public cancelCurrentTask(id: string, reason: string): AssistantTask | null {
+    if (!this.db) return null;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      if (!task || !['running', 'pending', 'paused'].includes(task.status)) return task;
+      const now = new Date().toISOString();
+      task.status = 'cancelled';
+      task.error = reason;
+      task.finishedAt = now;
+      task.updatedAt = now;
+      task.metadata = { ...task.metadata, interrupted: false, cancelRequestedAt: now,
+        claimGeneration: (Number(task.metadata?.claimGeneration) || 0) + 1 };
+      delete task.metadata.interruptId;
+      delete task.metadata.interruptPayload;
+      delete task.metadata.hitlResumeClaim;
+      this.saveTask(task);
+      return task;
+    }).immediate();
+  }
+
+  public patchTaskMetadata(id: string, patch: Record<string, any>, expectedGeneration: number): boolean {
+    if (!this.db) return false;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      if (!task || task.status === 'cancelled' ||
+          Number(task.metadata?.claimGeneration ?? 0) !== expectedGeneration) return false;
+      this.db!.prepare('UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?')
+        .run(JSON.stringify({ ...task.metadata, ...patch }), new Date().toISOString(), id);
+      return true;
+    }).immediate();
+  }
+
+  /** Register occurrence delivery in the same SQLite transaction as confirmed task outcome. */
+  private registerTaskDelivery(task: AssistantTask): void {
+    const m = task.metadata;
+    if (!this.db || m?.deliveryStatus !== 'pending' || !m.deliveryIdempotencyKey) return;
+    this.db.prepare(`INSERT OR IGNORE INTO task_deliveries
+      (delivery_key, task_id, occurrence_key, claim_generation, owner_pid, state, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'pending', ?)`)
+      .run(m.deliveryIdempotencyKey, task.id, m.occurrenceKey || task.id,
+        Number(m.claimGeneration ?? 0), process.pid, new Date().toISOString());
+  }
+
+  public beginTaskDelivery(id: string, key: string, generation: number): boolean {
+    if (!this.db) return false;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      if (!task || task.status === 'cancelled' || task.metadata?.deliveryIdempotencyKey !== key ||
+          Number(task.metadata?.claimGeneration ?? 0) !== generation) return false;
+      const now = new Date().toISOString();
+      const changed = this.db!.prepare(`UPDATE task_deliveries SET state = 'sending', updated_at = ?
+        WHERE task_id = ? AND delivery_key = ? AND claim_generation = ? AND state = 'pending'`)
+        .run(now, id, key, generation).changes;
+      if (changed !== 1) return false;
+      this.patchTaskMetadata(id, { deliveryStatus: 'sending', deliveryUpdatedAt: now }, generation);
+      return true;
+    }).immediate();
+  }
+
+  public finishTaskDelivery(id: string, key: string, generation: number,
+    state: 'delivered' | 'failed' | 'uncertain', error: string | null): boolean {
+    if (!this.db) return false;
+    return this.db.transaction(() => {
+      const now = new Date().toISOString();
+      const changed = this.db!.prepare(`UPDATE task_deliveries SET state = ?, updated_at = ?, error = ?
+        WHERE task_id = ? AND delivery_key = ? AND claim_generation = ? AND state = 'sending'`)
+        .run(state, now, error, id, key, generation).changes;
+      if (changed !== 1) return false;
+      const task = this.getTask(id);
+      if (task?.metadata?.deliveryIdempotencyKey === key) this.patchTaskMetadata(id, {
+        deliveryStatus: state, deliveryError: error, deliveryUpdatedAt: now,
+      }, generation);
+      return true;
+    }).immediate();
+  }
+
+  /** Abandoned sends cannot be safely replayed: terminalize as uncertain (or unsent if no send began). */
+  public recoverTaskDeliveries(now = Date.now()): number {
+    if (!this.db) return 0;
+    return this.db.transaction(() => {
+      const rows = this.db!.prepare("SELECT * FROM task_deliveries WHERE state IN ('pending','sending')").all() as any[];
+      let count = 0;
+      for (const row of rows) {
+        let alive = false;
+        try { process.kill(Number(row.owner_pid), 0); alive = true; } catch (err: any) { alive = err?.code === 'EPERM'; }
+        if (alive && now - Date.parse(row.updated_at) < 15 * 60_000) continue;
+        const state = row.state === 'sending' ? 'uncertain' : 'failed';
+        const reason = state === 'uncertain' ? 'Delivery interrupted; external outcome unknown; do not retry automatically' : 'Delivery interrupted before send';
+        const ts = new Date(now).toISOString();
+        const changed = this.db!.prepare('UPDATE task_deliveries SET state=?,updated_at=?,error=? WHERE delivery_key=? AND state=?')
+          .run(state, ts, reason, row.delivery_key, row.state).changes;
+        if (!changed) continue;
+        count++;
+        const task = this.getTask(row.task_id);
+        if (task?.metadata?.deliveryIdempotencyKey === row.delivery_key) this.patchTaskMetadata(row.task_id, {
+          deliveryStatus: state, deliveryError: reason, deliveryUpdatedAt: ts,
+        }, row.claim_generation);
+      }
+      return count;
+    }).immediate();
   }
 
   public getTask(id: string): AssistantTask | null {
@@ -481,6 +659,9 @@ export class TaskStore {
 
       if (!candidate) return null;
       meta.workerPid = workerPid;
+      meta.workerInstanceId = TASK_PROCESS_INSTANCE_ID;
+      // A previous occurrence's delivery must not be overwritten by this claim.
+      for (const key of ['deliveryStatus','deliveryTarget','deliveryIdempotencyKey','deliveryError','deliveryUpdatedAt']) delete meta[key];
       meta.heartbeatAt = nowIso;
       meta.claimGeneration = (Number(meta.claimGeneration) || 0) + 1;
       meta.ownerId = crypto.randomUUID();
@@ -503,13 +684,13 @@ export class TaskStore {
       return updatedRow ? this._rowToTask(updatedRow) : null;
     });
 
-    return claimTx();
+    return claimTx.immediate();
   }
 
   /**
    * Renews leaseExpiresAt and heartbeatAt for an actively running task matching expected claimGeneration (R04).
    */
-  public renewTaskLease(id: string, claimGeneration: number, leaseMs = 15 * 60 * 1000): boolean {
+  public renewTaskLease(id: string, claimGeneration: number, ownerId: string, leaseMs = 15 * 60 * 1000): boolean {
     if (!this.db) return false;
     const db = this.db;
     const tx = db.transaction((): boolean => {
@@ -523,7 +704,9 @@ export class TaskStore {
       } catch {
         meta = {};
       }
-      if (Number(meta.claimGeneration ?? 0) !== claimGeneration) return false;
+      if (Number(meta.claimGeneration ?? 0) !== claimGeneration || meta.ownerId !== ownerId ||
+          meta.workerInstanceId !== TASK_PROCESS_INSTANCE_ID ||
+          !meta.leaseExpiresAt || Date.parse(meta.leaseExpiresAt) <= Date.now()) return false;
       const now = Date.now();
       meta.heartbeatAt = new Date(now).toISOString();
       meta.leaseExpiresAt = new Date(now + Math.max(60_000, leaseMs)).toISOString();
@@ -532,7 +715,7 @@ export class TaskStore {
         .run(JSON.stringify(meta), meta.heartbeatAt, id);
       return info.changes === 1;
     });
-    return tx();
+    return tx.immediate();
   }
 
   public listCronJobs(): AssistantTask[] {

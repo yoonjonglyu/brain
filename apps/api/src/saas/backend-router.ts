@@ -11,6 +11,7 @@ import { AgentTracer } from './telemetry/tracer.js';
 import { sendJson, parseJsonBody as parseHttpJsonBody, resolveCorsOrigin } from '../middleware/http-utils.js';
 import { normalizeInboundImages } from '../middleware/vision-input.js';
 import type { JobEvent, JobStatus, TenantContext } from './types.js';
+import { isTerminalJobStatus } from './queue/job-store.js';
 
 export class AgentBackendRouter {
   private static instance: AgentBackendRouter | null = null;
@@ -98,6 +99,7 @@ export class AgentBackendRouter {
       const queuedJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'queued' });
       const runningJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'running' });
       const awaitingJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'awaiting_approval' });
+      const uncertainJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'uncertain' });
 
       this.sendJson(res, 200, {
         success: true,
@@ -113,6 +115,7 @@ export class AgentBackendRouter {
           queued: queuedJobs.length,
           running: runningJobs.length,
           awaitingApproval: awaitingJobs.length,
+          uncertain: uncertainJobs.length,
         },
       });
       return true;
@@ -194,7 +197,7 @@ export class AgentBackendRouter {
       res.writeHead(200, sseHeaders);
       res.write(`data: ${JSON.stringify({ type: 'snapshot', job })}\n\n`);
 
-      if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+      if (isTerminalJobStatus(job.status)) {
         res.write(`data: ${JSON.stringify({ type: 'done', status: job.status, result: job.result })}\n\n`);
         res.end();
         return true;
@@ -203,7 +206,7 @@ export class AgentBackendRouter {
       const unsubscribe = this.jobQueue.subscribe(jobId, (event: JobEvent) => {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
         if (event.type === 'job:completed' || event.type === 'job:failed' || event.type === 'job:cancelled') {
-          res.write(`data: ${JSON.stringify({ type: 'done', status: event.type })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: 'done', status: event.payload?.status || event.type.replace('job:', '') })}\n\n`);
           res.end();
           unsubscribe();
         }
@@ -248,7 +251,9 @@ export class AgentBackendRouter {
       }
       const body = await this.parseJsonBody(req);
       const job = this.jobQueue.cancelJob(jobId, body.reason || 'User requested cancellation');
-      this.sendJson(res, 200, { success: true, job });
+      const accepted = job?.status === 'cancelled' || (job?.status === 'uncertain' && Boolean(job.metadata?.cancelRequestedAt));
+      this.sendJson(res, accepted ? 200 : 409, { success: accepted, job,
+        ...(job?.status === 'uncertain' ? { uncertain: true } : {}) });
       return true;
     }
 
@@ -266,13 +271,17 @@ export class AgentBackendRouter {
         return true;
       }
       const body = await this.parseJsonBody(req);
-      const interruptId = body.interruptId || 'default';
+      const interruptId = typeof body.interruptId === 'string' ? body.interruptId : '';
+      if (!interruptId) { this.sendJson(res, 400, { error: 'interruptId is required' }); return true; }
+      if (body.scope !== undefined && body.scope !== 'once' && body.scope !== 'session') {
+        this.sendJson(res, 400, {error: 'SaaS approvals support once or session scope only'}); return true;
+      }
       const approved = await this.workerPool.approveJob(jobId, interruptId, body.scope, body.feedback);
       if (!approved) {
         this.sendJson(res, 400, { error: `Could not approve job [${jobId}]. Job is not awaiting approval.` });
         return true;
       }
-      this.sendJson(res, 200, { success: true, message: 'Action approved. Job resumed.' });
+      this.sendJson(res, 200, { success: true, message: 'Approval recorded. Job resume queued.' });
       return true;
     }
 
@@ -290,13 +299,14 @@ export class AgentBackendRouter {
         return true;
       }
       const body = await this.parseJsonBody(req);
-      const interruptId = body.interruptId || 'default';
+      const interruptId = typeof body.interruptId === 'string' ? body.interruptId : '';
+      if (!interruptId) { this.sendJson(res, 400, { error: 'interruptId is required' }); return true; }
       const rejected = await this.workerPool.rejectJob(jobId, interruptId, body.reason);
       if (!rejected) {
         this.sendJson(res, 400, { error: `Could not reject job [${jobId}]. Job is not awaiting approval.` });
         return true;
       }
-      this.sendJson(res, 200, { success: true, message: 'Action rejected. Job cancelled.' });
+      this.sendJson(res, 200, { success: true, message: 'Rejection recorded. Job synchronization queued.' });
       return true;
     }
 

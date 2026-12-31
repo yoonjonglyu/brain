@@ -57,6 +57,7 @@ export class PreTurnMemoryRouter {
     userInput: string,
     opts: PrepareTurnOptions = {}
   ): Promise<PreTurnRecallBundle | null> {
+    if (String(session?.sessionId || '').startsWith('saas_')) return null;
     const cleanInput = (userInput || '').trim();
     if (!cleanInput || cleanInput.startsWith('/')) return null;
 

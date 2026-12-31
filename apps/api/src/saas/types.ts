@@ -51,7 +51,8 @@ export type JobStatus =
   | 'awaiting_approval'
   | 'completed'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'uncertain';
 
 export interface JobProgress {
   iteration: number;
@@ -102,6 +103,7 @@ export interface AgentJob {
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  revision?: number;
   metadata?: Record<string, any>;
 }
 
