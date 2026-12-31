@@ -219,6 +219,16 @@ export async function main(): Promise<void> {
               }
             }
 
+            const failed = Boolean(resumeResult.error || resumeResult.isAborted || resumeResult.limitReached ||
+              resumeResult.isSafetyRefusal || resumeResult.isLoopBreaker);
+            if (resumeResult.assistantDeliveryStatus) {
+              // The task outbox owns this message even if its acknowledgement was lost.
+              return { success: !failed && resumeResult.assistantDeliveryStatus === 'delivered',
+                interrupted: !!resumeResult.interrupted, interruptId: resumeResult.interruptId,
+                delivery: resumeResult.assistantDeliveryStatus };
+            }
+            if (failed) throw new Error(resumeResult.error?.message || 'Resume did not complete successfully');
+
             // Send new approval buttons if another Tier 4 HITL interrupt occurs during resumed execution
             if (approved && resumeResult.interrupted && resumeResult.interruptId) {
               const nextHitlMsg = buildHitlPromptMessage(

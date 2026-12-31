@@ -122,16 +122,24 @@ export const taskHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const ready = assistant.prepareTaskForManualRun(task.id, sub === 'retry-confirmed');
+      const ready = assistant.store.claimManualTaskRun(task, sub === 'retry-confirmed');
       if (!ready) {
         return {
           output: 'Task cannot be run in its current state (running, cancelled, awaiting approval, or changed concurrently).',
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const execRes = await assistant.executeTask(ready);
+      const execRes = await assistant.executeTask(ready, true);
+      const latest = assistant.store.getTask(task.id);
+      if (!execRes || execRes.cancelled || !latest || latest.status === 'running' ||
+          latest.metadata.claimGeneration !== ready.metadata.claimGeneration) {
+        return {
+          output: 'Manual execution was not confirmed. Current status: ' + (latest?.status || 'deleted'),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
       return {
-        output: `${t('cmd.task.runDone', { id: task.id, title: task.title, status: task.status.toUpperCase() })}\n\n${execRes?.output || task.error || '(No output)'}`,
+        output: `${t('cmd.task.runDone', { id: task.id, title: task.title, status: latest.status.toUpperCase() })}\n\n${execRes?.output || latest.error || '(No output)'}`,
         stats: execRes?.stats || { apiCalls: 0, tokens: 0 },
       };
     }

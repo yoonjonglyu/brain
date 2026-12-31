@@ -220,10 +220,12 @@ export class BrainRunner {
     userInput: string,
     history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    checkOwnership?: () => boolean
   ): Promise<EngineResult> {
     ensureCompositionBootstrapped();
     return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
+      if (checkOwnership && !checkOwnership()) throw new Error('Task lease lost while waiting for session');
       const isolatedSaas = String(session?.sessionId || '').startsWith('saas_');
       if (isolatedSaas && (!session.context?.tenantId || userInput.trimStart().startsWith('/'))) {
         const error = new Error('SaaS owner binding is required; local slash commands are not permitted.');
@@ -344,17 +346,24 @@ export class BrainRunner {
       let taskClaim: {assistant: any; taskId: string; token: string} | undefined;
       let claimHeartbeat: ReturnType<typeof setInterval> | undefined;
       let claimLost = false;
+      let unregister: (() => void) | undefined;
+      const abortTurn = defaultSessionRuntime.captureTurnAbort(session);
       const renewClaim = () => {
         if (!taskClaim || claimLost) return !claimLost;
         try { if (taskClaim.assistant.renewHitlResumeClaim(taskClaim.taskId, taskClaim.token)) return true; } catch {}
         claimLost = true;
-        defaultSessionRuntime.abortSession(session.sessionId, 'Assistant HITL execution claim lost');
+        abortTurn('Assistant HITL execution claim lost');
         return false;
       };
+      let attemptedSync = false;
       const syncClaim = (result: EngineResult) => {
-        if (!taskClaim || claimLost) return;
-        try { taskClaim.assistant.syncHitlDecision(taskClaim.taskId, approved, result, feedback, interruptId, taskClaim.token); }
-        catch (err: any) { logger.warn('[Runner] Assistant HITL outcome sync failed:', err?.message); }
+        if (!taskClaim) return;
+        attemptedSync = true;
+        if (claimHeartbeat) clearInterval(claimHeartbeat);
+        const saved = !claimLost && taskClaim.assistant.syncHitlDecision(
+          taskClaim.taskId, approved, result, feedback, interruptId, taskClaim.token);
+        if (!saved) throw new Error('Assistant HITL outcome not committed. Check cancellation and execution state before retrying.');
+        return saved;
       };
       try {
         if (String(session?.sessionId || '').startsWith('assistant-')) {
@@ -364,6 +373,7 @@ export class BrainRunner {
           if (token === false || (token === null && (session.context?.assistantTaskId || String(session.sessionId).startsWith('assistant-task-')))) throw new Error('Task is no longer awaiting this approval; execution blocked');
           if (typeof token === 'string') {
             taskClaim = {assistant, taskId, token};
+            unregister = assistant.watchHitlCancellation(taskId, token, abortTurn);
             if (!renewClaim()) throw new Error('Assistant HITL claim lost before execution');
             claimHeartbeat = setInterval(renewClaim, 5000);
             claimHeartbeat.unref?.();
@@ -378,6 +388,7 @@ export class BrainRunner {
           (approved ? '[HITL Approved]' : '[HITL Rejected]');
         const result = await engine.resume(session, interruptId, approved, feedback, null, scope);
         if (!renewClaim()) throw new Error('Assistant HITL claim lost; external outcome may be uncertain');
+        const saved = syncClaim(result);
         if (!session.history) session.history = [];
         if (session.context) {
           delete session.context._turnMemoryRecall;
@@ -405,8 +416,7 @@ export class BrainRunner {
         }
         stateManager.saveSession(session);
 
-        // Only the holder of the durable HITL admission token can complete this task.
-        syncClaim(result);
+        if (saved) await taskClaim!.assistant.deliverHitlOutcome(saved, result);
 
         return result;
       } catch (error: any) {
@@ -415,10 +425,18 @@ export class BrainRunner {
           ? this._handleExecutionError(session, error)
           : { output: `❌ Resume Error: ${error?.message || String(error)}`, error: error instanceof Error ? error : new Error(String(error)), stats: { apiCalls: 0, tokens: 0 } };
         logger.error(`[Runner] Resume failed: ${error?.message || String(error)}`, { error } as any);
-        syncClaim(failure);
+        if (taskClaim && !attemptedSync && !claimLost) {
+          try {
+            const saved = syncClaim(failure);
+            if (saved) await taskClaim.assistant.deliverHitlOutcome(saved, failure);
+          } catch (syncError) {
+            logger.warn('[Runner] HITL outcome not confirmed', syncError as any);
+          }
+        }
         return failure;
       } finally {
         if (claimHeartbeat) clearInterval(claimHeartbeat);
+        unregister?.();
         if (session?.context) {
           delete session.context._turnMemoryRecall;
           delete session.context._turnCrossChannelLines;

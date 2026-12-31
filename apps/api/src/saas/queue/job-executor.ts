@@ -33,6 +33,33 @@ export interface JobExecutionOutcome {
   };
 }
 
+/** The upstream may already have committed effects. Never infer success from an empty response. */
+export class RemoteOutcomeUnknown extends Error {}
+
+async function readRemoteOutcome(request: () => Promise<Response>): Promise<any> {
+  try {
+    const response = await request();
+    const data = await response.json() as any;
+    if (!response.ok) {
+      throw new Error(data?.error || 'Upstream HTTP ' + response.status);
+    }
+    const flags = ['isAborted', 'isLoopBreaker', 'limitReached', 'isSafetyRefusal'];
+    const failed = Boolean(data?.error || flags.some(k => data?.[k] === true));
+    if (typeof data?.success !== 'boolean' || typeof data.output !== 'string' ||
+        typeof data.interrupted !== 'boolean' ||
+        flags.some(k => data[k] !== undefined && typeof data[k] !== 'boolean') ||
+        (data.error != null && typeof data.error !== 'string') ||
+        (data.interrupted && (!data.success || typeof data.interruptId !== 'string' || !data.interruptId.trim())) ||
+        (!data.interrupted && data.interruptId != null) ||
+        data.success !== !failed) {
+      throw new Error('Malformed or inconsistent upstream outcome');
+    }
+    return data;
+  } catch (error) {
+    throw new RemoteOutcomeUnknown(error instanceof Error ? error.message : String(error));
+  }
+}
+
 function extractOutcomeFlags(source: any): Pick<JobExecutionOutcome, 'error' | 'isAborted' | 'isLoopBreaker' | 'limitReached' | 'isSafetyRefusal'> {
   const errRaw = source?.error;
   const error = errRaw instanceof Error ? errRaw.message : errRaw ? String(errRaw) : undefined;
@@ -160,12 +187,14 @@ export class HttpBrainJobExecutor implements JobExecutor {
   private buildHeaders(job: AgentJob): Record<string, string> {
     const tok = this.token ?? resolveServerToken();
     if (!tok) throw new Error('SaaS HTTP execution requires an internal service token');
+    const generation = job.metadata?.claimGeneration;
+    if (!Number.isSafeInteger(generation) || generation < 1) throw new Error('SaaS HTTP execution requires a claim generation');
     return {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${tok}`,
       [SAAS_BINDING_HEADER]: createSaasBindingHeader({
         tenantId: job.tenantId, logicalSessionId: job.sessionId,
-        jobId: job.id, claimGeneration: Number(job.metadata?.claimGeneration) || 1,
+        jobId: job.id, claimGeneration: generation,
       }),
     };
   }
@@ -178,56 +207,21 @@ export class HttpBrainJobExecutor implements JobExecutor {
     const encodedSession = encodeURIComponent(runtimeSessionId);
     options.signal?.throwIfAborted();
 
-    if (options.resume) {
-      const approved = Boolean(options.resume.approved);
-      const resp = await this.fetchFn(`${this.apiUrl}/v1/sessions/${encodedSession}/approve`, {
-        method: 'POST',
-        headers: this.buildHeaders(job),
-        signal: options.signal,
-        body: JSON.stringify({
-          interruptId: options.resume.interruptId,
-          approved,
-          feedback: options.resume.feedback || '',
-          reason: options.resume.feedback || '',
-          scope: options.resume.scope,
+    const headers = this.buildHeaders(job);
+    const resume = options.resume;
+    const data = await readRemoteOutcome(() => this.fetchFn(
+      this.apiUrl + '/v1/sessions/' + encodedSession + (resume ? '/approve' : '/chat'), {
+        method: 'POST', headers, signal: options.signal, redirect: 'error',
+        body: JSON.stringify(resume ? {
+          interruptId: resume.interruptId, approved: resume.approved,
+          feedback: resume.feedback || '', reason: resume.feedback || '', scope: resume.scope,
+        } : {
+          message: job.prompt,
+          ...(job.profileId?.trim() ? { profile: job.profileId.trim(), profileId: job.profileId.trim() } : {}),
+          ...(typeof job.metadata?.model === 'string' && job.metadata.model.trim() ? { model: job.metadata.model.trim() } : {}),
+          ...(Array.isArray(job.metadata?.images) && job.metadata.images.length ? { images: job.metadata.images } : {}),
         }),
-      });
-      const data: any = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data?.error || `Upstream Brain ${approved ? 'approve' : 'reject'} failed (HTTP ${resp.status})`);
-      }
-      return {
-        output: String(data?.output || data?.response || ''),
-        interrupted: Boolean(data?.interrupted),
-        interruptId: data?.interruptId || null,
-        interruptPayload: data?.interruptPayload || data?.interrupt || null,
-        ...extractOutcomeFlags(data),
-        attachments: Array.isArray(data?.attachments) ? data.attachments : undefined,
-        stats: data?.stats || undefined,
-      };
-    }
-
-    const resp = await this.fetchFn(`${this.apiUrl}/v1/sessions/${encodedSession}/chat`, {
-      method: 'POST',
-      headers: this.buildHeaders(job),
-        signal: options.signal,
-      body: JSON.stringify({
-        message: job.prompt,
-        ...(typeof job.profileId === 'string' && job.profileId.trim()
-          ? { profile: job.profileId.trim(), profileId: job.profileId.trim() }
-          : {}),
-        ...(typeof job.metadata?.model === 'string' && job.metadata.model.trim()
-          ? { model: job.metadata.model.trim() }
-          : {}),
-        ...(Array.isArray(job.metadata?.images) && job.metadata.images.length > 0
-          ? { images: job.metadata.images }
-          : {}),
-      }),
-    });
-    const data: any = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data?.error || `Upstream Brain chat failed (HTTP ${resp.status})`);
-    }
+      }));
     return {
       output: String(data?.output || data?.response || ''),
       interrupted: Boolean(data?.interrupted),

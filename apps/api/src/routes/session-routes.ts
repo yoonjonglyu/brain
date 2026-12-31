@@ -15,6 +15,7 @@ import { profileMemory } from 'ryuis-brain/runtime';
 import { modelManager } from 'ryuis-brain/runtime';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { normalizeInboundImages } from '../middleware/vision-input.js';
+import { reserveSaasTurn } from '../middleware/saas-turn-receipts.js';
 import { SAAS_BINDING_HEADER, parseTrustedSaasBinding, bindSaasRuntimeContext } from '../middleware/saas-session-binding.js';
 
 /** Attach cancellation to this request, never abort another active session turn. */
@@ -226,6 +227,11 @@ export async function handleSessionRoutes(
     const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
     const canOverrideModel = Boolean(overrideModel && modelManager.models.has(overrideModel));
 
+    const receipt = owner.binding ? reserveSaasTurn(owner.binding, sessionId, 'chat', body) : undefined;
+    if (receipt === null || (receipt && 'replay' in receipt)) {
+      sendJson(res, receipt ? 200 : 409, receipt?.replay ?? { success: false, error: 'Remote turn conflict or unknown outcome' });
+      return true;
+    }
     if (overrideProfile && prevProfile !== overrideProfile) {
       orchestrator.switchProfile(session, overrideProfile);
     }
@@ -252,7 +258,7 @@ export async function handleSessionRoutes(
       const hasFailure = Boolean(
         errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal
       );
-      sendJson(res, 200, {
+      const outcome = {
         success: !hasFailure,
         output: result.output,
         ...(errorMessage ? { error: errorMessage } : {}),
@@ -266,7 +272,8 @@ export async function handleSessionRoutes(
         interruptPayload: result.interruptPayload || null,
         stats: result.stats || {},
         companionState: buildCompanionState(session),
-      });
+      };
+      sendJson(res, 200, receipt ? receipt.settle(outcome) : outcome);
     } finally {
       cancellation.dispose();
       delete session.context._pendingVisionImages;
@@ -352,6 +359,12 @@ export async function handleSessionRoutes(
         }
       }
 
+      const receipt = owner.binding ? reserveSaasTurn(owner.binding, sessionId, 'stream', body) : undefined;
+      if (receipt === null || (receipt && 'replay' in receipt)) {
+        if (receipt) sendEvent('done', receipt.replay);
+        else sendEvent('error', { success: false, error: 'Remote turn conflict or unknown outcome' });
+        return true;
+      }
       if (overrideProfile && session.profile?.profileId !== overrideProfile) {
         orchestrator.switchProfile(session, overrideProfile);
       }
@@ -371,7 +384,7 @@ export async function handleSessionRoutes(
       }, cancellation.signal)), canOverride ? overrideModel : null);
       const errorMessage = result.error instanceof Error ? result.error.message : result.error ? String(result.error) : undefined;
       const hasFailure = Boolean(errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal);
-      sendEvent('done', {
+      const outcome = {
         success: !hasFailure,
         output: result.output,
         ...(errorMessage ? {error: errorMessage} : {}),
@@ -385,7 +398,8 @@ export async function handleSessionRoutes(
         interruptPayload: result.interruptPayload || null,
         stats: result.stats || {},
         companionState: buildCompanionState(session),
-      });
+      };
+      sendEvent('done', receipt ? receipt.settle(outcome) : outcome);
     } catch (err: any) {
       sendEvent('error', { success: false, error: err?.message || 'Stream execution failed' });
     } finally {
@@ -425,6 +439,11 @@ export async function handleSessionRoutes(
     if (owner.binding && scope !== undefined && scope !== 'once' && scope !== 'session') {
       sendJson(res, 400, {success: false, error: 'SaaS approvals support once or session scope only'}); return true;
     }
+    const receipt = owner.binding ? reserveSaasTurn(owner.binding, sessionId, 'approve', body) : undefined;
+    if (receipt === null || (receipt && 'replay' in receipt)) {
+      sendJson(res, receipt ? 200 : 409, receipt?.replay ?? { success: false, error: 'Remote turn conflict or unknown outcome' });
+      return true;
+    }
     const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;
     const cancellation = requestAbort(req, res);
     let result;
@@ -436,7 +455,7 @@ export async function handleSessionRoutes(
     const hasFailure = Boolean(
       errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal
     );
-    sendJson(res, 200, {
+    const outcome = {
       success: !hasFailure,
       output: result.output,
       ...(errorMessage ? { error: errorMessage } : {}),
@@ -450,7 +469,8 @@ export async function handleSessionRoutes(
       interruptPayload: result.interruptPayload || null,
       stats: result.stats || {},
       companionState: buildCompanionState(session),
-    });
+    };
+    sendJson(res, 200, receipt ? receipt.settle(outcome) : outcome);
     return true;
   }
 

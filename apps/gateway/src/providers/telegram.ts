@@ -15,6 +15,8 @@ import { buildHitlPromptMessage, normalizeAllowedIds,
 
 export interface TelegramOptions {
   botToken?: string;
+  /** Do not retry ambiguous transport failures when a durable outbox owns delivery. */
+  singleAttempt?: boolean;
   chatId?: string | number;
   allowedChatIds?: (string | number)[] | string;
   [key: string]: any;
@@ -59,6 +61,7 @@ export class TelegramBotProvider implements GatewayProvider {
   public allowedChatIds: Set<string>;
   public baseUrl: string;
   public bot: any = null;
+  private readonly singleAttempt: boolean;
   private _deadEditMessageIds: Set<string> = new Set<string>();
   public onMessage?: (text: string, msg: any) => Promise<any>;
   public onCommand?: (command: string, msg: any) => Promise<any>;
@@ -72,6 +75,7 @@ export class TelegramBotProvider implements GatewayProvider {
       throw new Error('Telegram chatId is required');
     }
 
+    this.singleAttempt = options.singleAttempt === true;
     this.botToken = options.botToken;
     this.chatId = options.chatId;
     this.allowedChatIds = normalizeAllowedIds(options.allowedChatIds, options.chatId);
@@ -212,7 +216,7 @@ export class TelegramBotProvider implements GatewayProvider {
     delete payload._plainFallbackText;
     delete payload.rawText;
 
-    const maxAttempts = 3;
+    const maxAttempts = this.singleAttempt ? 1 : 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const res = await fetch(`${this.baseUrl}/sendMessage`, {

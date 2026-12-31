@@ -62,6 +62,22 @@ async function run() {
     assert.ok(formatted.includes('<pre><code>const x = 1 &lt; 2;</code></pre>'));
     console.log('  ✅ 2. Telegram ChatId whitelist & safe HTML formatter verified');
 
+    // Outbox sends must not retry an accepted request after losing the response.
+    {
+      const savedFetch = globalThis.fetch;
+      const provider = new TelegramBotProvider({ botToken: 'fixture', chatId: 'fixture', singleAttempt: true });
+      let accepted = 0;
+      try {
+        globalThis.fetch = async () => { accepted++; throw new Error('fetch failed: ECONNRESET'); };
+        await assert.rejects(provider.sendMessage('fixture'), /ECONNRESET/);
+        assert.equal(accepted, 1);
+        await assert.rejects(provider.sendHitlKeyboard('fixture', 'fixture'), /ECONNRESET/);
+        assert.equal(accepted, 2);
+      } finally {
+        globalThis.fetch = savedFetch;
+      }
+    }
+
     // 3. Telegram editMessageText stops retrying dead MESSAGE_ID_INVALID messages
     {
       const provider = new TelegramBotProvider({ botToken: 'test-token', chatId: '123' });

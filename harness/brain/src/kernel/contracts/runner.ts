@@ -2,7 +2,7 @@
 // Pure Layer-0 contract breaking upward modules/* -> core/engine/runner.ts cycles.
 
 export interface RunnerFacade {
-  run(session: any, userInput: string, history?: any[], onProgress?: any): Promise<any>;
+  run(session: any, userInput: string, history?: any[], onProgress?: any, signal?: AbortSignal, checkOwnership?: () => boolean): Promise<any>;
 }
 
 let _runnerFacade: RunnerFacade | null = null;

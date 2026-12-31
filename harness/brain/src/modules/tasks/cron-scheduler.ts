@@ -13,7 +13,7 @@ export interface CronSchedulerContext {
   getTasks: () => AssistantTask[];
   enqueueTask: (opts: EnqueueTaskOptions) => AssistantTask;
   cancelTask: (id: string, reason?: string) => AssistantTask | null;
-  executeTask: (task: AssistantTask) => Promise<any>;
+  executeTask: (task: AssistantTask, alreadyClaimed: boolean) => Promise<any>;
   wrapTask: (task: AssistantTask) => AssistantTask;
 }
 
@@ -283,11 +283,8 @@ export class CronScheduler {
         task.metadata?.hitlResumeClaim || task.metadata?.recoveryRequiresReview) {
       throw new Error('Cron job has an active or uncertain execution; review/resume before manually triggering');
     }
-    const previous = structuredClone(task);
-    // Pull schedule forward to run immediately
-    task.scheduledAt = new Date().toISOString();
-    task.status = 'pending';
-    if (!this.context.store.saveTaskIfIdle(task, previous)) throw new Error('Cron job changed concurrently; retry triggering');
-    return await this.context.executeTask(task);
+    const claimed = this.context.store.claimManualTaskRun(task);
+    if (!claimed) throw new Error('Cron claim lost or dependencies not satisfied');
+    return await this.context.executeTask(claimed, true);
   }
 }

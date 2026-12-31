@@ -54,6 +54,15 @@ export class SessionRuntime {
     return aborted;
   }
 
+  /** Capture the controller of this turn only. A late callback cannot abort its successor. */
+  public captureTurnAbort(session: Session): (reason: string) => void {
+    const controller = this._localControllers.get(session.sessionId);
+    const signal = getActiveAbortSignal(session);
+    return reason => {
+      if (controller && controller.signal === signal && !signal.aborted) controller.abort(new Error(reason));
+    };
+  }
+
   public async withSessionLock<T>(session: Session, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     signal?.throwIfAborted();
     const key = session?.sessionId || (session as any)?.id || 'default';

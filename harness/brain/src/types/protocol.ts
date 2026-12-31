@@ -20,6 +20,8 @@ export interface EngineMediaAttachment {
 }
 
 export interface EngineResult {
+  /** An assistant delivery owner has already handled this HITL phase. */
+  assistantDeliveryStatus?: 'delivered' | 'uncertain';
   output: string;
   stats: ExecutionStats;
   history?: any[];

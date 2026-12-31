@@ -15,7 +15,7 @@ import { CronScheduler } from './cron-scheduler.js';
 import { TaskWorker } from './worker.js';
 import { BriefingManager } from './briefing.js';
 import { formatHitlRequestMessage, dispatchDelivery, type DeliveryAttachment } from './delivery.js';
-import { executeAssistantTask, syncAssistantHitlDecision } from './task-executor.js';
+import { abortTaskExecution, executeAssistantTask, syncAssistantHitlDecision } from './task-executor.js';
 
 import type {
   TaskPriority,
@@ -186,7 +186,7 @@ export class AssistantEngine {
       getTasks: () => this.tasks,
       enqueueTask: (opts) => this.enqueueTask(opts),
       cancelTask: (id, reason) => this.cancelTask(id, reason),
-      executeTask: (task) => this.executeTask(task),
+      executeTask: (task, claimed) => this.executeTask(task, claimed),
       wrapTask: (task) => this._wrapTask(task),
     });
   }
@@ -252,29 +252,7 @@ export class AssistantEngine {
 
     const resolvedTitle = (title || '').trim() || (cron ? `[Cron] ${cron}` : 'Autonomous Task');
 
-    if (cron) {
-      const existingCron = this.store.findActiveCronByName(resolvedTitle);
-      if (existingCron) {
-        existingCron.title = resolvedTitle;
-        existingCron.prompt = prompt || existingCron.prompt;
-        existingCron.profileId = profileId;
-        existingCron.priority = priority;
-        existingCron.cron = cron;
-        existingCron.scheduledAt = scheduledAt ? new Date(scheduledAt).toISOString() : existingCron.scheduledAt;
-        existingCron.deliver = deliver || metadata?.deliver || existingCron.deliver || null;
-        existingCron.noAgent = noAgent || metadata?.no_agent || false;
-        existingCron.script = script || metadata?.script || null;
-        existingCron.catchUpPolicy = catchUpPolicy || metadata?.catchUpPolicy || 'run_once';
-        existingCron.status = 'pending';
-        existingCron.failureStreak = 0;
-        existingCron.pausedAt = null;
-        existingCron.pausedReason = null;
-        existingCron.metadata = { ...existingCron.metadata, ...metadata };
-        existingCron.updatedAt = new Date().toISOString();
-        this.store.saveTask(existingCron);
-        return this._wrapTask(existingCron);
-      }
-    } else {
+    if (!cron) {
       const existingPending = this.store.findPendingOneOffTask(resolvedTitle, prompt || '');
       if (existingPending) {
         logger.info(`[Assistant] Duplicate task suppressed: "${resolvedTitle}" is already in queue [${existingPending.id}].`);
@@ -309,8 +287,9 @@ export class AssistantEngine {
       metadata,
     };
 
+    if (cron) return this._wrapTask(this.store.registerCron(rawTask));
+    this.store.saveTask(rawTask);
     const task = this._wrapTask(rawTask);
-    this.store.saveTask(task);
     logger.info(`[Assistant] Task [${id}] enqueued: "${task.title}" (Priority: ${priority}, Cron: ${cron || 'none'}, Deliver: ${task.deliver || 'local'})`);
     return task;
   }
@@ -361,29 +340,35 @@ export class AssistantEngine {
     return task ? this._wrapTask(task) : null;
   }
 
+  private readonly hitlCancellations = new Map<string, (reason: string) => void>();
+
+  watchHitlCancellation(id: string, token: string, abort: (reason: string) => void): () => void {
+    const key = id + ':' + token;
+    this.hitlCancellations.set(key, abort);
+    return () => { this.hitlCancellations.delete(key); };
+  }
+
+  private abortOwner(task: AssistantTask, reason: string): void {
+    abortTaskExecution(task, reason);
+    const token = task.metadata?.hitlResumeClaim?.token;
+    if (token) this.hitlCancellations.get(task.id + ':' + token)?.(reason);
+  }
+
   cancelTask(id: string, reason: string = 'User cancelled'): AssistantTask | null {
-    const previous = this.store.getTask(id);
-    if (!previous) return null;
-    const task = this.store.cancelCurrentTask(id, reason);
-    if (!task) return null;
+    const transition = this.store.cancelWithOwner(id, reason);
+    if (!transition) return null;
+    const { previous, task } = transition;
     if (task.status === 'cancelled' && task.metadata?.cancelRequestedAt &&
         task.metadata.cancelRequestedAt !== previous.metadata?.cancelRequestedAt) {
       // Do not clear activeTaskExecution while the original run is still unwinding.
       this._wrapTask(task);
-      // Signal active session runtime to abort in-flight execution immediately (R07)
-      try {
-        import('../../core/session/index.js')
-          .then(({ defaultSessionRuntime }) => {
-            defaultSessionRuntime.abortSession(`assistant-${id}`, `Task cancelled: ${reason}`);
-          })
-          .catch(() => {});
-      } catch {}
+      this.abortOwner(previous, reason);
 
       try {
         const session = stateManager.loadSession(`assistant-${id}`);
-        if (session && session.interrupted) {
-          session.interrupted = null;
-          stateManager.saveSession(session);
+        if (session.interrupted && session.interrupted.interruptId === previous.metadata.interruptId &&
+            session.interrupted.executionPhase !== 'executing') {
+          stateManager.clearInterruptIfCurrent(session, previous.metadata.interruptId);
         }
       } catch (err: any) {
         logger.debug(`[Assistant] Clean interrupted session failed for assistant-${id}:`, err);
@@ -398,11 +383,7 @@ export class AssistantEngine {
   deleteTask(id: string): AssistantTask | null {
     this._taskCache.delete(id);
     const deleted = this.store.deleteTask(id);
-    if (deleted?.status === 'running') {
-      void import('../../core/session/index.js').then(({ defaultSessionRuntime }) => {
-        defaultSessionRuntime.abortSession(`assistant-${id}`, 'Task deleted');
-      }).catch(() => {});
-    }
+    if (deleted) this.abortOwner(deleted, 'Task deleted');
     if (deleted) {
       logger.info(`[Assistant] Task [${id}] deleted permanently.`);
     }
@@ -503,7 +484,9 @@ export class AssistantEngine {
       {
         store: this.store,
         getRunner: () => this.runner,
-        setActiveTaskExecution: (id) => { this.activeTaskExecution = id; },
+        setActiveTaskExecution: (id) => {
+          if (id || this.activeTaskExecution === task.id) this.activeTaskExecution = id;
+        },
         wrapTask: (t) => this._wrapTask(t),
         archiveOldTasks: (keepCount) => this._archiveOldTasks(keepCount),
         recordBriefing: (entry) => this.recordBriefing(entry),
@@ -520,7 +503,32 @@ export class AssistantEngine {
     resultText: string,
     attachments?: DeliveryAttachment[]
   ): Promise<boolean> {
-    return dispatchDelivery(target, task, resultText, attachments);
+    const key = task.metadata?.deliveryIdempotencyKey;
+    const generation = Number(task.metadata?.claimGeneration || 0);
+    return dispatchDelivery(target, task, resultText, attachments, key
+      ? (part, status) => this.store.recordDeliveryPart(key, generation, part, status)
+      : undefined);
+  }
+
+  /** Own the resumed phase from durable reservation through acknowledgement. */
+  async deliverHitlOutcome(task: AssistantTask, result: import('types').EngineResult): Promise<void> {
+    const { deliveryTarget: target, deliveryIdempotencyKey: key, claimGeneration: generation = 0 } = task.metadata;
+    if (!target || !key) return;
+    // Never let the gateway independently resend an uncertain or already claimed phase.
+    if (target !== 'local') result.assistantDeliveryStatus = 'uncertain';
+    if (!this.store.beginTaskDelivery(task.id, key, generation)) return;
+    const text = task.metadata.interrupted
+      ? formatHitlRequestMessage(task.title, task.metadata.interruptId, task.metadata.interruptPayload)
+      : result.output || task.error || 'Task finished';
+    let delivered = false;
+    try {
+      delivered = await this.dispatchDelivery(target, task, text, result.attachments) === true;
+    } catch (err: any) {
+      logger.warn('[Assistant] HITL delivery unconfirmed', err?.message);
+    }
+    const saved = this.store.finishTaskDelivery(task.id, key, generation, delivered ? 'delivered' : 'uncertain',
+      delivered ? null : 'HITL delivery not confirmed. Do not resend automatically.');
+    if (target !== 'local' && delivered && saved) result.assistantDeliveryStatus = 'delivered';
   }
 
   recordBriefing({ taskId, title, status, summary, tokens = 0 }: { taskId: string; title: string; status: TaskStatus; summary: string; tokens?: number }): BriefingItem {

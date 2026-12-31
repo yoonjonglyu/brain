@@ -103,35 +103,8 @@ export interface DeliveryAttachment {
   caption?: string;
 }
 
-const TRANSIENT_NETWORK_ERR_RE = /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR_|network/i;
-
-/**
- * Retries transient network errors (e.g., immediately after OS wake-from-sleep) without delaying tests or non-transient 4xx errors.
- */
-async function sendWithTransientRetry<T>(fn: () => Promise<T>): Promise<T> {
-  if (isTestEnvironment()) {
-    return fn();
-  }
-  const backoffsMs = [2000, 4000];
-  let lastErr: any;
-  for (let attempt = 0; attempt <= backoffsMs.length; attempt++) {
-    try {
-      return await fn();
-    } catch (err: any) {
-      lastErr = err;
-      const errText = `${err?.code || ''} ${err?.message || err}`;
-      if (attempt < backoffsMs.length && TRANSIENT_NETWORK_ERR_RE.test(errText)) {
-        const delay = backoffsMs[attempt];
-        logger.warn(`[Delivery] Transient network error (${err?.message || err}); retrying in ${delay}ms...`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastErr;
-}
-
+// Providers without idempotency cannot distinguish a lost acknowledgement from
+// a lost request. Every dispatch makes at most one attempt per message.
 /**
  * Multi-channel briefing and result dispatch (Telegram, Webhook, Local)
  */
@@ -139,7 +112,8 @@ export async function dispatchDelivery(
   target: string,
   task: AssistantTask,
   resultText: string,
-  attachments?: DeliveryAttachment[]
+  attachments?: DeliveryAttachment[],
+  recordPart?: (index: number, state: 'uncertain' | 'delivered') => void
 ): Promise<boolean> {
   logger.info(`[Delivery] Dispatching delivery to '${target}' for task [${task.id}]`);
   try {
@@ -219,30 +193,25 @@ export async function dispatchDelivery(
 
       if (botToken && targetId) {
         const ProviderCtor = await loadGatewayProviderCtor(spec.prefix);
-        const provider = new ProviderCtor({ botToken, [spec.targetOptionKey === 'chat_id' ? 'chatId' : 'channelId']: targetId });
+        const provider = new ProviderCtor({ botToken, singleAttempt: true, [spec.targetOptionKey === 'chat_id' ? 'chatId' : 'channelId']: targetId });
 
-        if (task.metadata?.interrupted && task.metadata?.interruptId) {
-          await sendWithTransientRetry(() =>
-            provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, targetId)
-          );
-        } else {
-          await sendWithTransientRetry(() =>
-            provider.sendMessage(deliveryMessage, { [spec.targetOptionKey]: targetId })
-          );
-          if (Array.isArray(attachments) && typeof provider.sendPhoto === 'function') {
-            for (const att of attachments) {
-              if (att?.type === 'photo' && (att.base64 || att.filePath)) {
-                await provider.sendPhoto(
-                  att.base64
-                    ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
-                    : att.filePath,
-                  att.caption || '',
-                  { [spec.targetOptionKey]: targetId }
-                ).catch((photoErr: any) => {
-                  logger.warn(`[Delivery] Photo attachment failed for ${spec.prefix}:${targetId}: ${photoErr.message}`);
-                });
-              }
-            }
+        const interrupt = task.metadata?.interrupted && task.metadata?.interruptId;
+        recordPart?.(0, 'uncertain');
+        const ack = interrupt
+          ? await provider.sendHitlKeyboard(interrupt, deliveryMessage, targetId)
+          : await provider.sendMessage(deliveryMessage, { [spec.targetOptionKey]: targetId });
+        if (!ack || ack.ok === false || ack.success === false) return false;
+        recordPart?.(0, 'delivered');
+        if (!interrupt) {
+          for (const [index, att] of (attachments || []).entries()) {
+            recordPart?.(index + 1, 'uncertain');
+            if (att.type !== 'photo' || !provider.sendPhoto || !(att.base64 || att.filePath)) return false;
+            const photo = await provider.sendPhoto(
+              att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+              att.caption || '', { [spec.targetOptionKey]: targetId }
+            );
+            if (!photo || photo.ok === false || photo.success === false) return false;
+            recordPart?.(index + 1, 'delivered');
           }
         }
         logger.info(`[Delivery] Delivered report to ${spec.label} ${targetId}`);

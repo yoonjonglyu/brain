@@ -98,6 +98,13 @@ export class TaskStore {
         error TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS task_delivery_parts (
+        delivery_key TEXT NOT NULL,
+        part INTEGER NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('uncertain','delivered')),
+        PRIMARY KEY (delivery_key, part)
+      );
+
       CREATE TABLE IF NOT EXISTS sensor_cooldowns (
         hash_key TEXT PRIMARY KEY,
         expires_at TEXT NOT NULL
@@ -309,6 +316,46 @@ export class TaskStore {
     }).immediate();
   }
 
+  /** Serialize name lookup and insertion, including direct enqueue and races on first registration. */
+  public registerCron(task: AssistantTask): AssistantTask {
+    if (!this.db || !task.cron) throw new Error('Cron storage unavailable');
+    return this.db.transaction(() => {
+      const existing = this.findActiveCronByName(task.title);
+      if (!existing) {
+        this.saveTask(task);
+        return task;
+      }
+      if (existing.metadata.recoveryRequiresReview) throw new Error('Cron outcome requires review');
+      const replacement = {
+        ...existing, ...task, id: existing.id, createdAt: existing.createdAt,
+        metadata: { ...existing.metadata, ...task.metadata, cronName: task.title },
+      };
+      if (!this.saveTaskIfIdle(replacement, existing)) throw new Error('Cron is active or awaiting approval');
+      return replacement;
+    }).immediate();
+  }
+
+  /** Bind a manual request to the observed row and acquire the lease before publishing any change. */
+  public claimManualTaskRun(observed: AssistantTask, confirmed = false): AssistantTask | null {
+    if (!this.db) return null;
+    const blocked = new Error('Manual claim blocked by dependencies');
+    try {
+      return this.db.transaction(() => {
+        const current = this.getTask(observed.id);
+        if (!current || current.status !== observed.status || current.scheduledAt !== observed.scheduledAt ||
+            current.updatedAt !== observed.updatedAt ||
+            current.metadata.claimGeneration !== observed.metadata.claimGeneration ||
+            !this.prepareManualTaskRun(current.id, confirmed)) return null;
+        const claimed = this.claimNextDueTask(new Date().toISOString(), process.pid, current.id);
+        if (!claimed) throw blocked; // Roll back review acknowledgement and schedule together.
+        return claimed;
+      }).immediate();
+    } catch (err) {
+      if (err === blocked) return null;
+      throw err;
+    }
+  }
+
   /** User explicitly chooses a fresh execution, never bypassing pending approval or cancellation. */
   public prepareManualTaskRun(id: string, allowUncertain = false): AssistantTask | null {
     if (!this.db) return null;
@@ -372,11 +419,9 @@ export class TaskStore {
           Number(current.metadata?.claimGeneration ?? 0) !== expectedGeneration ||
           (current.metadata?.hitlResumeClaim?.token || undefined) !== claimToken ||
           Date.parse(current.metadata.hitlResumeClaim.expiresAt) <= Date.now()) return false;
-      for (const key of ['deliveryStatus', 'deliveryTarget', 'deliveryIdempotencyKey', 'deliveryError', 'deliveryUpdatedAt']) {
-        if (key in current.metadata) task.metadata[key] = current.metadata[key];
-      }
       delete task.metadata.hitlResumeClaim;
       this.saveTask(task);
+      this.registerTaskDelivery(task);
       return true;
     }).immediate();
   }
@@ -440,6 +485,16 @@ export class TaskStore {
     }).immediate();
   }
 
+  public cancelWithOwner(id: string, reason: string) {
+    if (!this.db) return null;
+    return this.db.transaction(() => {
+      const previous = this.getTask(id);
+      if (!previous) return null;
+      const task = this.cancelCurrentTask(id, reason);
+      return task ? { previous, task } : null;
+    }).immediate();
+  }
+
   /** Cancel only a current nonterminal row, atomically fencing completion. */
   public cancelCurrentTask(id: string, reason: string): AssistantTask | null {
     if (!this.db) return null;
@@ -465,7 +520,9 @@ export class TaskStore {
     if (!this.db) return false;
     return this.db.transaction(() => {
       const task = this.getTask(id);
-      if (!task || task.status === 'cancelled' ||
+      if (!task || (task.status === 'cancelled' &&
+          (!task.metadata.deliveryAfterRejection || task.metadata.cancelRequestedAt ||
+           Object.keys(patch).some(key => !['deliveryStatus','deliveryUpdatedAt','deliveryError'].includes(key)))) ||
           Number(task.metadata?.claimGeneration ?? 0) !== expectedGeneration) return false;
       this.db!.prepare('UPDATE tasks SET metadata = ?, updated_at = ? WHERE id = ?')
         .run(JSON.stringify({ ...task.metadata, ...patch }), new Date().toISOString(), id);
@@ -488,7 +545,9 @@ export class TaskStore {
     if (!this.db) return false;
     return this.db.transaction(() => {
       const task = this.getTask(id);
-      if (!task || task.status === 'cancelled' || task.metadata?.deliveryIdempotencyKey !== key ||
+      if (!task || (task.status === 'cancelled' &&
+          (!task.metadata.deliveryAfterRejection || task.metadata.cancelRequestedAt)) ||
+          task.metadata?.deliveryIdempotencyKey !== key ||
           Number(task.metadata?.claimGeneration ?? 0) !== generation) return false;
       const now = new Date().toISOString();
       const changed = this.db!.prepare(`UPDATE task_deliveries SET state = 'sending', updated_at = ?
@@ -498,6 +557,24 @@ export class TaskStore {
       this.patchTaskMetadata(id, { deliveryStatus: 'sending', deliveryUpdatedAt: now }, generation);
       return true;
     }).immediate();
+  }
+
+  /** Part 0 is the message. Reserve before I/O so a crash cannot imply acceptance. */
+  public recordDeliveryPart(key: string, generation: number, part: number, state: 'uncertain' | 'delivered'): void {
+    const changed = this.db?.prepare(`
+      INSERT INTO task_delivery_parts(delivery_key,part,state)
+      SELECT delivery_key,?,? FROM task_deliveries
+      WHERE delivery_key=? AND claim_generation=? AND state='sending'
+      ON CONFLICT(delivery_key,part) DO UPDATE SET state=excluded.state
+      WHERE task_delivery_parts.state='uncertain' AND excluded.state='delivered'
+    `).run(part, state, key, generation).changes;
+    if (changed !== 1) throw new Error('Delivery part no longer owned');
+  }
+
+  public deliveryParts(key: string): string[] {
+    if (!this.db) return [];
+    return this.db.prepare('SELECT state FROM task_delivery_parts WHERE delivery_key=? ORDER BY part')
+      .pluck().all(key) as string[];
   }
 
   public finishTaskDelivery(id: string, key: string, generation: number,
@@ -603,7 +680,7 @@ export class TaskStore {
   /**
    * Atomically claims 1 highest-priority executable task inside a SQLite transaction to prevent duplicate execution across multi-process workers.
    */
-  public claimNextDueTask(nowIso: string, workerPid: number, manualTaskId: string | null = null): AssistantTask | null {
+  public claimNextDueTask(nowIso: string, workerPid: number, manualTaskId: string | null = null, expected?: AssistantTask): AssistantTask | null {
     if (!this.db) return null;
     const db = this.db;
     const claimTx = db.transaction((): AssistantTask | null => {
@@ -613,6 +690,8 @@ export class TaskStore {
           AND (scheduled_at <= ? OR id = ?)
           AND (? IS NULL OR id = ?)
           AND COALESCE(json_extract(metadata, '$.interrupted'), 0) = 0
+          AND COALESCE(json_extract(metadata, '$.recoveryRequiresReview'), 0) = 0
+          AND json_extract(metadata, '$.hitlResumeClaim') IS NULL
         ORDER BY
           CASE priority
             WHEN 'critical' THEN 4
@@ -658,6 +737,8 @@ export class TaskStore {
       }
 
       if (!candidate) return null;
+      if (expected && (candidate.id !== expected.id || candidate.scheduled_at !== expected.scheduledAt ||
+          meta.claimGeneration !== expected.metadata?.claimGeneration)) return null;
       meta.workerPid = workerPid;
       meta.workerInstanceId = TASK_PROCESS_INSTANCE_ID;
       // A previous occurrence's delivery must not be overwritten by this claim.
@@ -730,10 +811,12 @@ export class TaskStore {
 
   public deleteTask(id: string): AssistantTask | null {
     if (!this.db) return null;
-    const task = this.getTask(id);
-    if (!task) return null;
-    this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
-    return task;
+    return this.db.transaction(() => {
+      const task = this.getTask(id);
+      if (!task) return null;
+      this.db!.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      return task;
+    }).immediate();
   }
 
   public clearTasks(statuses: TaskStatus[] = ['completed', 'cancelled', 'failed']): number {

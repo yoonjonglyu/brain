@@ -429,12 +429,13 @@ async function run() {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ output: 'ok', interrupted: false }),
+        json: async () => ({ success: true, output: 'ok', interrupted: false }),
       } as any;
     }) as any,
   });
   const baseJob = {
     id: 'job_iso_1',
+    metadata: { claimGeneration: 1 },
     profileId: 'developer',
     prompt: 'hello',
     status: 'queued' as const,
@@ -445,6 +446,8 @@ async function run() {
     startedAt: null,
     finishedAt: null,
   };
+  await assert.rejects(httpExec.execute({ ...baseJob, metadata: {}, tenantId: 'tenant_alpha', sessionId: 'shared-session' }), /generation/);
+  assert.equal(capturedUrls.length, 0);
   await httpExec.execute({ ...baseJob, tenantId: 'tenant_alpha', sessionId: 'shared-session' });
   await httpExec.execute({ ...baseJob, id: 'job_iso_2', tenantId: 'tenant_beta', sessionId: 'shared-session' });
   assert.strictEqual(capturedUrls.length, 2);

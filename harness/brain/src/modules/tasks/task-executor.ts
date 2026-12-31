@@ -10,13 +10,13 @@ import { getRunnerFacade } from '../../kernel/contracts/runner.js';
 import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage, type DeliveryAttachment } from './delivery.js';
 import pathGuard from '../../guards/path-guard.js';
-import { defaultSessionRuntime } from '../../core/session/index.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask, BriefingItem, TaskStatus } from './types.js';
 import type { EngineResult, Session, ConversationHistoryItem } from 'types';
 
 export interface TaskRunnerLike {
-  run: (session: Session, input: string, history?: ConversationHistoryItem[]) => Promise<EngineResult>;
+  run: (session: Session, input: string, history?: ConversationHistoryItem[], onProgress?: null,
+    signal?: AbortSignal, checkOwnership?: () => boolean) => Promise<EngineResult>;
 }
 
 export interface TaskExecutorDeps {
@@ -40,6 +40,14 @@ export interface TaskExecutorDeps {
   ) => Promise<boolean>;
 }
 
+// An owner UUID identifies one run. A session can also contain an unrelated active turn.
+const taskControllers = new Map<string, AbortController>();
+
+export function abortTaskExecution(task: AssistantTask, reason: string): void {
+  const owner = task.metadata?.ownerId;
+  if (task.status === 'running' && owner) taskControllers.get(owner)?.abort(new Error(reason));
+}
+
 export async function executeAssistantTask(
   deps: TaskExecutorDeps,
   task: AssistantTask,
@@ -51,16 +59,18 @@ export async function executeAssistantTask(
   // would invalidate our own claim, or resurrect a concurrently deleted task.
   const claimed = alreadyClaimed
     ? deps.store.getTask(task.id)
-    : deps.store.claimNextDueTask(new Date().toISOString(), process.pid, task.id);
+    : deps.store.claimNextDueTask(new Date().toISOString(), process.pid, task.id, task);
   if (!claimed || claimed.status !== 'running') return;
   if (alreadyClaimed && (claimed.metadata?.claimGeneration !== task.metadata?.claimGeneration ||
       claimed.metadata?.ownerId !== task.metadata?.ownerId)) return;
   task = claimed; // fresh detached DB row, never an auto-saving proxy
-  deps.setActiveTaskExecution(task.id);
   const generation = Number(task.metadata?.claimGeneration ?? 0);
   const ownerId = String(task.metadata?.ownerId || '');
   const leaseMs = Math.max(60_000, Number(task.metadata?.leaseDurationMs) || 15 * 60_000);
   const leaseAbort = new AbortController();
+  if (!ownerId || taskControllers.has(ownerId)) return { cancelled: true };
+  taskControllers.set(ownerId, leaseAbort);
+  deps.setActiveTaskExecution(task.id);
   const checkLease = () => {
     if (leaseAbort.signal.aborted) return false;
     try {
@@ -69,7 +79,6 @@ export async function executeAssistantTask(
       logger.warn('[Assistant] Lease renewal failed; stopping task execution', error as any);
     }
     leaseAbort.abort(new Error('Task execution lease lost'));
-    defaultSessionRuntime.abortSession(`assistant-${task.id}`, 'Task execution lease lost');
     return false;
   };
   // Renew during long model/tool calls and stop the real session on ownership loss.
@@ -209,12 +218,12 @@ export async function executeAssistantTask(
       const activeRunner = deps.getRunner();
       const prevHistory = isStatelessCron ? [] : (session.history || []).slice(-3);
       if (activeRunner && typeof activeRunner.run === 'function') {
-        res = await activeRunner.run(session, executionPrompt, prevHistory);
+        res = await activeRunner.run(session, executionPrompt, prevHistory, null, leaseAbort.signal, checkLease);
         handledByRunner = true;
       } else {
         const fallbackRunner = getRunnerFacade();
         if (fallbackRunner && typeof fallbackRunner.run === 'function') {
-          res = await fallbackRunner.run(session, executionPrompt, prevHistory);
+          res = await fallbackRunner.run(session, executionPrompt, prevHistory, null, leaseAbort.signal, checkLease);
           handledByRunner = true;
         } else if (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
           logger.warn('[Assistant] RunnerFacade unavailable in test mode, using simulated execution.');
@@ -524,6 +533,7 @@ export async function executeAssistantTask(
     : runInScope());
   } finally {
     clearInterval(heartbeat);
+    taskControllers.delete(ownerId);
     deps.setActiveTaskExecution(null);
   }
 }
@@ -584,6 +594,16 @@ export function syncAssistantHitlDecision(
         logger.debug('[Assistant] HITL cron reschedule failed:', err);
       }
     }
+  }
+  const target = task.deliver || task.metadata.deliver;
+  if (target) {
+    const phase = interrupted ? 'interrupt:' + task.metadata.interruptId : 'outcome';
+    task.metadata.deliveryIdempotencyKey = (task.metadata.occurrenceKey || task.id) + ':' + phase + ':' + target;
+    task.metadata.deliveryTarget = String(target);
+    task.metadata.deliveryAfterRejection = outcome === 'cancelled';
+    task.metadata.deliveryStatus = 'pending';
+    task.metadata.deliveryUpdatedAt = now;
+    delete task.metadata.deliveryError;
   }
   if (!deps.store.saveTaskIfAwaitingHitl(task, expectedInterruptId, generation, claimToken)) return null;
   if (!interrupted) deps.recordBriefing({

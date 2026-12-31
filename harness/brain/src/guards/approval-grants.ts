@@ -2,6 +2,7 @@
 // Smart HITL Authorization: Persistent & Session-Scoped Approval Grants + Unattended Task Support
 
 import path from 'path';
+import { createHash } from 'node:crypto';
 import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
@@ -189,6 +190,15 @@ export class ApprovalGrantManager {
     const skillName = String(tc?.skillName || '').trim();
     const args = tc?.args || {};
     const toolSig = `${skill}.${skillName}`;
+
+    if (String(session?.sessionId || '').startsWith('saas_')) {
+      // Never reuse a path-only grant, folded shell text or a legacy session signature.
+      const workspace = path.resolve(session.context?.workspaceRoot || pathGuard.getWorkspaceRoot() || '.');
+      const payload = JSON.stringify([session.context?.tenantId, session.sessionId, workspace,
+        tc.skill, tc.skillName, tc.args]);
+      const exactSig = 'saas-v2:' + createHash('sha256').update(payload).digest('hex');
+      return { exactSig, patternSig: exactSig, toolSig };
+    }
 
     if (skill === 'shell' && skillName === 'executeCommandAsync') {
       const rawCmd = String(args.command || args.cmd || '').trim().replace(/\s+/g, ' ');
@@ -384,6 +394,12 @@ export class ApprovalGrantManager {
   public revokeGrant(target: string, session?: any): { removed: string | null } {
     const clean = String(target || '').trim();
     if (!clean) return { removed: null };
+    if (String(session?.sessionId || '').startsWith('saas_')) {
+      const grants: string[] = session.context?.saasApprovedGrants || [];
+      if (!grants.includes(clean)) return { removed: null };
+      session.context.saasApprovedGrants = grants.filter(g => g !== clean);
+      return { removed: clean };
+    }
     this._ensureLoaded();
 
     const list = Array.from(this._grants);
@@ -411,6 +427,11 @@ export class ApprovalGrantManager {
   }
 
   public clearGrants(session?: any): number {
+    if (String(session?.sessionId || '').startsWith('saas_')) {
+      const count = session.context?.saasApprovedGrants?.length || 0;
+      if (session.context) session.context.saasApprovedGrants = [];
+      return count;
+    }
     this._ensureLoaded();
     const count = this._grants.size;
     this._grants.clear();

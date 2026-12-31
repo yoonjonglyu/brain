@@ -135,25 +135,27 @@ export class JobStore {
   public mutateClaim(
     claim: AgentJob,
     fn: (latest: AgentJob) => AgentJob | null,
-    nowMs = Date.now()
+    nowMs?: number
   ): AgentJob | null {
     return this.mutate(claim.id, current => {
+      // BEGIN IMMEDIATE may have waited longer than the remaining lease.
+      const now = nowMs ?? Date.now();
       if (current.status !== 'running' || current.metadata?.claimedBy !== claim.metadata?.claimedBy ||
           !current.metadata?.claimedBy || current.metadata?.claimGeneration !== claim.metadata?.claimGeneration ||
           !current.metadata?.claimGeneration ||
-          !(Date.parse(current.metadata?.leaseExpiresAt || '') > nowMs)) return null;
+          !(Date.parse(current.metadata?.leaseExpiresAt || '') > now)) return null;
       return fn(current);
     });
   }
 
-  public renewClaim(claim: AgentJob, leaseMs: number, nowMs = Date.now()): boolean {
+  public renewClaim(claim: AgentJob, leaseMs: number, nowMs?: number): boolean {
     return Boolean(this.mutateClaim(claim, current => ({
-      ...current, metadata: { ...current.metadata, leaseExpiresAt: new Date(nowMs + leaseMs).toISOString() },
+      ...current, metadata: { ...current.metadata, leaseExpiresAt: new Date((nowMs ?? Date.now()) + leaseMs).toISOString() },
     }), nowMs));
   }
 
   /** Lease claim; same-session jobs cannot run while a prior turn is active, awaiting approval, or uncertain. */
-  public claimNextQueuedJob(workerId: string, leaseMs = 60_000, nowMs = Date.now()): AgentJob | null {
+  public claimNextQueuedJob(workerId: string, leaseMs = 60_000, clockMs?: number): AgentJob | null {
     return this.db.transaction(() => {
       const candidate = this.db.prepare(`
         SELECT j.* FROM agent_jobs j
@@ -176,6 +178,7 @@ export class JobStore {
       `).get();
       if (!candidate) return null;
       const current = this._mapRowToJob(candidate);
+      const nowMs = clockMs ?? Date.now();
       const now = new Date(nowMs).toISOString();
       const meta = { ...current.metadata };
       const generation = (Number(meta.claimGeneration) || 0) + 1;
@@ -204,7 +207,7 @@ export class JobStore {
   /** Approval and rejection are durable intent transitions before the executor is contacted. */
   public decideApproval(id: string, interruptId: string, decision: Omit<JobResumeOptions, 'interruptId'>): AgentJob | null {
     if (typeof decision.approved !== 'boolean' ||
-        (decision.scope !== undefined && !['once', 'session', 'always'].includes(decision.scope))) return null;
+        (decision.scope !== undefined && !['once', 'session'].includes(decision.scope))) return null;
     return this.mutate(id, current => {
       if (current.status !== 'awaiting_approval' || !current.interrupt ||
           interruptId !== current.interrupt.interruptId) return null;

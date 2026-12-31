@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { JobQueue } from './job-queue.js';
 import { TenantStore } from '../tenant/tenant-store.js';
-import { InProcessBrainJobExecutor, type JobExecutor, type JobResumeOptions } from './job-executor.js';
+import { InProcessBrainJobExecutor, RemoteOutcomeUnknown, type JobExecutor, type JobResumeOptions } from './job-executor.js';
 import type { AgentJob, JobEvent } from '../types.js';
 import type { ApprovalIntent } from './job-store.js';
 
@@ -165,6 +165,9 @@ export class JobWorkerPool {
         : result.limitReached ? 'Execution reached maximum iteration limit'
         : result.isSafetyRefusal ? 'Execution refused by safety policy' : undefined);
 
+      if (result.interrupted && !result.interruptId?.trim()) {
+        throw new RemoteOutcomeUnknown('Missing approval interrupt identity');
+      }
       const rejected = resume?.approved === false;
       if (rejected && (failureReason || result.interrupted)) {
         const saved = mutate(latest => ({
@@ -181,7 +184,7 @@ export class JobWorkerPool {
       if (result.interrupted && !failureReason && !rejected) {
         const saved = mutate(latest => ({
           ...latest, status: 'awaiting_approval',
-          interrupt: { interruptId: result.interruptId || 'interrupt_pending', payload: result.interruptPayload || {},
+          interrupt: { interruptId: result.interruptId!, payload: result.interruptPayload || {},
             output: result.output, requiresConfirmation: true, timestamp: finishedAt },
           metadata: settleIntent(latest, 'interrupted'),
         }));
@@ -215,7 +218,7 @@ export class JobWorkerPool {
       const finishedAt = new Date().toISOString();
       const error = err?.message || String(err);
       // An exception during the effectful resume leaves its delivery/execution unconfirmed.
-      const status = resume ? 'uncertain' : 'failed';
+      const status = resume || err instanceof RemoteOutcomeUnknown ? 'uncertain' : 'failed';
       const saved = mutate(latest => ({
         ...latest, status, finishedAt, result: { output: '', error },
         metadata: { ...settleIntent(latest, status), ...(status === 'uncertain' ? { executionOutcome: 'uncertain' } : {}) },

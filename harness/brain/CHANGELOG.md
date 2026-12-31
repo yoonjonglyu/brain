@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Persist authenticated SaaS turn receipts and reject stale or conflicting requests. Keep ambiguous HTTP outcomes under review and check queue leases after acquiring the SQLite write lock.
+- Bind SaaS approvals to the full tool arguments and workspace. Limit cancellation to the owning execution, reject lost approval transitions and claim manual retries and cron updates atomically.
+- Track each approval prompt, final result and message attachment separately. Prevent automatic retries after unconfirmed delivery. See the [ten regression cases and upgrade considerations](../../docs/harness-audit-2026-12-31/12-independent-remediation.md).
+
 - **Post-audit adversarial fencing**: Validate trusted HTTP SaaS tenant bindings, isolate tenant learning and approval grants, fence queue/task transitions by revision and execution lease, claim HITL admission durably, propagate exact-turn cancellation and failure signals, and keep ambiguous deliveries/executions uncertain rather than replaying blindly. Guard manual retries and cron recovery against stale state. See [follow-up verification](../../docs/harness-audit-2026-12-31/10-remediation-recheck.md).
 
 - **Post-remediation regression fixes (2026-12-31)**: Restore project progress lookup by project ID or goal, move scoped model selection below the engine/model layers, preserve stale-alias cleanup, atomically claim and execute detached task rows so cron notifications and cancellation fences work, serialize oversized tool batches as typed harness feedback, normalize nullable abort signals, clean up HTTP direct client-disconnect listeners, and type the Gateway cleanup-result contract and correct the Cockpit same-origin test fixture path. See [regression validation](../../docs/harness-audit-2026-12-31/08-regression-validation.md).
