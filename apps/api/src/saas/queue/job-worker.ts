@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { JobQueue } from './job-queue.js';
 import { TenantStore } from '../tenant/tenant-store.js';
-import { InProcessBrainJobExecutor, RemoteOutcomeUnknown, type JobExecutor, type JobResumeOptions } from './job-executor.js';
+import { InProcessBrainJobExecutor, RemoteOutcomeUnknown, RemoteRejectedBeforeExecution, type JobExecutor, type JobResumeOptions } from './job-executor.js';
 import type { AgentJob, JobEvent } from '../types.js';
 import type { ApprovalIntent } from './job-store.js';
 
@@ -217,6 +217,19 @@ export class JobWorkerPool {
       if (controller.signal.aborted) return;
       const finishedAt = new Date().toISOString();
       const error = err?.message || String(err);
+      if (resume && err instanceof RemoteRejectedBeforeExecution && err.pendingInterruptId === resume.interruptId) {
+        // The remote receipt confirms that this generation did not enter the
+        // runner and that the prior interrupt still owns the next decision.
+        const saved = mutate(latest => latest.interrupt?.interruptId === resume.interruptId ? ({
+          ...latest, status: 'awaiting_approval', finishedAt: null,
+          result: { output: '', error }, progress: { ...latest.progress, phase: 'approval_pre_execution_rejected', lastUpdate: finishedAt },
+          metadata: { ...settleIntent(latest, 'pre_execution_rejected'), approvalPreExecutionError: error },
+        }) : null);
+        if (saved) {
+          emit('job:approval_required', { jobId: claim.id, interrupt: saved.interrupt, error });
+          return;
+        }
+      }
       // An exception during the effectful resume leaves its delivery/execution unconfirmed.
       const status = resume || err instanceof RemoteOutcomeUnknown ? 'uncertain' : 'failed';
       const saved = mutate(latest => ({

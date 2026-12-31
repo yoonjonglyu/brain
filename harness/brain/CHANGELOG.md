@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **SaaS remote turn outcomes**: Distinguish verified pre-execution refusal from uncertain execution using a durable, identity-bound receipt; rejected resumes retain the pending interrupt.
+- **Canonical SaaS fingerprints**: Recursively sort JSON object keys for new approval grants and remote turn receipts, retaining exact legacy hash compatibility without widening authorization.
+- **Remote receipt storage**: Reuse path-scoped SQLite connections, migrate fingerprint versions, and record creation/settlement times without unsafe receipt pruning.
+
 - Persist authenticated SaaS turn receipts and reject stale or conflicting requests. Keep ambiguous HTTP outcomes under review and check queue leases after acquiring the SQLite write lock.
 - Bind SaaS approvals to the full tool arguments and workspace. Limit cancellation to the owning execution, reject lost approval transitions and claim manual retries and cron updates atomically.
 - Track each approval prompt, final result and message attachment separately. Prevent automatic retries after unconfirmed delivery. See the [ten regression cases and upgrade considerations](../../docs/harness-audit-2026-12-31/12-independent-remediation.md).

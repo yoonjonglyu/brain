@@ -3,6 +3,7 @@
 
 import path from 'path';
 import { createHash } from 'node:crypto';
+import { canonicalJson } from '../infra/canonical-json.js';
 import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
@@ -192,11 +193,11 @@ export class ApprovalGrantManager {
     const toolSig = `${skill}.${skillName}`;
 
     if (String(session?.sessionId || '').startsWith('saas_')) {
-      // Never reuse a path-only grant, folded shell text or a legacy session signature.
+      // Never reuse a path-only grant, folded shell text or unscoped local grants.
       const workspace = path.resolve(session.context?.workspaceRoot || pathGuard.getWorkspaceRoot() || '.');
-      const payload = JSON.stringify([session.context?.tenantId, session.sessionId, workspace,
+      const payload = canonicalJson([session.context?.tenantId, session.sessionId, workspace,
         tc.skill, tc.skillName, tc.args]);
-      const exactSig = 'saas-v2:' + createHash('sha256').update(payload).digest('hex');
+      const exactSig = 'saas-v3:' + createHash('sha256').update(payload).digest('hex');
       return { exactSig, patternSig: exactSig, toolSig };
     }
 
@@ -265,7 +266,14 @@ export class ApprovalGrantManager {
       if (!ctx?.tenantId) return {authorized: false, blocked: true, reason: 'tenant_owner_unbound'};
       const {exactSig} = this.normalizeGrantSignature(tc, session);
       const scoped = Array.isArray(ctx.saasApprovedGrants) ? ctx.saasApprovedGrants : [];
-      return scoped.includes(exactSig) ? {authorized: true, reason: 'tenant_session_exact_grant'} : {authorized: false};
+      // Existing v2 grants prove only the exact old JSON ordering. Do not
+      // broaden historical authorization or migrate a hash without its inputs.
+      const workspace = path.resolve(ctx.workspaceRoot || pathGuard.getWorkspaceRoot() || '.');
+      const legacy = 'saas-v2:' + createHash('sha256').update(JSON.stringify([
+        ctx.tenantId, session.sessionId, workspace, tc.skill, tc.skillName, tc.args
+      ])).digest('hex');
+      return scoped.includes(exactSig) || scoped.includes(legacy)
+        ? {authorized: true, reason: 'tenant_session_exact_grant'} : {authorized: false};
     }
     if (ctx?.unattendedDoll === true && !isDollToolAllowed(session, tc)) {
       return { authorized: false, blocked: true, reason: 'doll_tool_not_allowed' };

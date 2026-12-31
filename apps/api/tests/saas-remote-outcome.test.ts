@@ -26,6 +26,7 @@ async function fault(mode: string) {
   let accepted = 0, billed = 0;
   const executor = new HttpBrainJobExecutor({ token: 'fixture', fetchFn: async () => {
     accepted++;
+    if (mode === 'unmarked-400') return new Response(JSON.stringify({success:false,error:'bad request'}), {status:400});
     if (mode === 'disconnect') throw Error('connection lost after acceptance');
     const body = mode === 'negative' ? { ...normal, success: false } :
       mode === 'contradiction' ? { ...normal, error: 'failure' } :
@@ -48,6 +49,39 @@ async function fault(mode: string) {
     pool.stop();
     store.close();
   }
+}
+
+async function definitiveRefusal(resume: boolean, spoof = false) {
+  const store = new JobStore(path.join(root, 'definitive-'+resume+'-'+spoof));
+  const queue = new JobQueue(store);
+  const job = queue.enqueueJob(fixture);
+  if (resume) {
+    const seed = queue.claimNextQueuedJob('seed')!;
+    assert(queue.mutateClaim(seed, j => ({ ...j, status: 'awaiting_approval', interrupt: {
+      interruptId: 'exact', requiresConfirmation: true, timestamp: new Date().toISOString(), payload: {},
+    } })));
+    assert(queue.decideApproval(job.id, 'exact', { approved: true }));
+  }
+  let calls=0,billed=0;
+  const executor = new HttpBrainJobExecutor({ token:'fixture',fetchFn: async (target,init) => {
+    calls++;
+    const bound=JSON.parse(Buffer.from(new Headers(init?.headers).get('x-brain-saas-binding')!,'base64url').toString());
+    const sessionId=decodeURIComponent(new URL(String(target)).pathname.split('/')[3]);
+    const marker={success:false,acceptance:'rejected_before_execution',protocolVersion:1,jobId:bound.jobId,sessionId,
+      claimGeneration:bound.claimGeneration+(spoof?1:0),operation:resume?'approve':'chat',httpStatus:400,error:'refused',
+      ...(resume?{pendingInterruptId:'exact'}:{})};
+    return new Response(JSON.stringify(marker),{status:400});
+  }});
+  const pool=new JobWorkerPool(queue,{updateTenantQuotas:()=>billed++} as any,1,executor);
+  try {
+    pool.triggerProcessing();
+    const end=Date.now()+3000;
+    while (queue.getJob(job.id)?.status === 'running' && Date.now()<end) await new Promise(r=>setTimeout(r,10));
+    const outcome=queue.getJob(job.id)!;
+    assert.equal(outcome.status,spoof?'uncertain':resume?'awaiting_approval':'failed');
+    if(resume&&!spoof){ assert.equal(outcome.interrupt?.interruptId,'exact');assert.equal(outcome.metadata?.approvalIntent?.phase,'settled'); }
+    assert.equal(calls,1);assert.equal(billed,0);
+  } finally {pool.stop();store.close();}
 }
 
 async function lockedLease(renew: boolean) {
@@ -89,7 +123,10 @@ async function lockedLease(renew: boolean) {
   }
 }
 try {
-  for (const mode of ['truncated', 'resume', 'reject', 'negative', 'contradiction', 'disconnect', 'missing-id']) await fault(mode);
+  for (const mode of ['truncated', 'resume', 'reject', 'negative', 'contradiction', 'disconnect', 'missing-id', 'unmarked-400']) await fault(mode);
+  await definitiveRefusal(false);
+  await definitiveRefusal(true);
+  await definitiveRefusal(false,true);
   await lockedLease(false);
   await lockedLease(true);
   console.log('PASS HTTP ambiguity and write-lock expiry for renew and finish');

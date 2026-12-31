@@ -4,7 +4,7 @@ import {EventEmitter} from 'node:events';
 import {parse} from 'node:url';
 import {runner} from 'ryuis-brain/runtime';
 import {handleSessionRoutes} from '../src/routes/session-routes.js';
-import {HttpBrainJobExecutor, buildScopedRuntimeSessionId} from '../src/saas/queue/job-executor.js';
+import {HttpBrainJobExecutor, buildScopedRuntimeSessionId, RemoteRejectedBeforeExecution, RemoteOutcomeUnknown} from '../src/saas/queue/job-executor.js';
 import {SAAS_BINDING_HEADER, createSaasBindingHeader} from '../src/middleware/saas-session-binding.js';
 
 process.env.BRAIN_SERVER_TOKEN='fixture-only-server-token';
@@ -98,4 +98,16 @@ try{
   for(let i=0;i<2;i++) assert.match((await route(target+'/stream',stream)).raw,/event: done/);
   assert.equal(starts,2,'only one chat and one stream invocation');
   console.log('PASS durable duplicate, in-flight, incompatible body, stale and exact approval handling');
+  const refused={...base,tenantId:'tenant_alpha',id:'preaccept-refused',prompt:'/forbidden'};
+  await assert.rejects(executor.execute(refused),RemoteRejectedBeforeExecution);
+  await assert.rejects(executor.execute(refused),RemoteRejectedBeforeExecution);
+  // A different request sharing that key cannot obtain a false refusal or execute.
+  await assert.rejects(executor.execute({...refused,prompt:'changed'}),RemoteOutcomeUnknown);
+  const chain={...base,tenantId:'tenant_alpha',id:'preaccept-approval'};
+  await executor.execute(chain);
+  await assert.rejects(executor.execute({...chain,metadata:{claimGeneration:2}},{resume:{interruptId:'i1',approved:true,scope:'always'}}),
+    err=>err instanceof RemoteRejectedBeforeExecution&&err.pendingInterruptId==='i1');
+  assert.equal((await executor.execute({...chain,metadata:{claimGeneration:3}},{resume:{interruptId:'i1',approved:true,scope:'once'}})).output,'done');
+  assert.equal(resumes,2,'only the accepted approval generation entered runner');
+  console.log('PASS authenticated definitive rejection and exact pending approval continuation');
 }finally{runner.run=original;runner.resume=originalResume;}

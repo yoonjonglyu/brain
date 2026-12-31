@@ -1,5 +1,7 @@
 # Brain 하네스 감사 보고서
 
+**운영 후속 개선** — [13. SaaS 영수증·승인·SQLite](13-operational-followup.md): 확정 사전 거절, canonical JSON, DB 캐시 및 타임스탬프.
+
 **후속 상태** · [독립 리뷰의 P1 7건과 P2 3건](11-independent-codex-review.md)에 대한 수정과 검증 결과는 [12. 후속 조치와 회귀 검증](12-independent-remediation.md)에 기록했다. 아래 최초 감사 집계는 당시 기준이다.
 
 **2026-12-31 · 로컬 main · `da426dc` · 문서 전용** · [조치 이력 (Remediation Log)](REMEDIATION_LOG.md)

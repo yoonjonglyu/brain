@@ -401,3 +401,5 @@ export type {
   AudioTranscriptionOptions,
   VideoAnalysisResult,
 };
+
+export { canonicalJson } from './infra/canonical-json.js';

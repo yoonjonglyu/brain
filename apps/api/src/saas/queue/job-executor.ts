@@ -35,11 +35,24 @@ export interface JobExecutionOutcome {
 
 /** The upstream may already have committed effects. Never infer success from an empty response. */
 export class RemoteOutcomeUnknown extends Error {}
+export class RemoteRejectedBeforeExecution extends Error {
+  constructor(message: string, public readonly pendingInterruptId?: string) { super(message); }
+}
+type RemoteExpectation = {jobId: string; sessionId: string; claimGeneration: number; operation: 'chat' | 'approve'; interruptId?: string};
 
-async function readRemoteOutcome(request: () => Promise<Response>): Promise<any> {
+async function readRemoteOutcome(request: () => Promise<Response>, expected: RemoteExpectation): Promise<any> {
   try {
     const response = await request();
     const data = await response.json() as any;
+    if (!response.ok && [400, 401, 403, 404].includes(response.status) &&
+        data?.success === false && data.acceptance === 'rejected_before_execution' && data.protocolVersion === 1 &&
+        data.httpStatus === response.status && typeof data.error === 'string' &&
+        data.jobId === expected.jobId && data.sessionId === expected.sessionId &&
+        data.claimGeneration === expected.claimGeneration && data.operation === expected.operation &&
+        (expected.operation === 'approve' ? typeof expected.interruptId === 'string' && expected.interruptId.length > 0 &&
+          data.pendingInterruptId === expected.interruptId : data.pendingInterruptId === undefined)) {
+      throw new RemoteRejectedBeforeExecution(data.error, data.pendingInterruptId);
+    }
     if (!response.ok) {
       throw new Error(data?.error || 'Upstream HTTP ' + response.status);
     }
@@ -56,6 +69,7 @@ async function readRemoteOutcome(request: () => Promise<Response>): Promise<any>
     }
     return data;
   } catch (error) {
+    if (error instanceof RemoteRejectedBeforeExecution) throw error;
     throw new RemoteOutcomeUnknown(error instanceof Error ? error.message : String(error));
   }
 }
@@ -221,7 +235,8 @@ export class HttpBrainJobExecutor implements JobExecutor {
           ...(typeof job.metadata?.model === 'string' && job.metadata.model.trim() ? { model: job.metadata.model.trim() } : {}),
           ...(Array.isArray(job.metadata?.images) && job.metadata.images.length ? { images: job.metadata.images } : {}),
         }),
-      }));
+      }), {jobId: job.id, sessionId: runtimeSessionId, claimGeneration: job.metadata!.claimGeneration,
+        operation: resume ? 'approve' : 'chat', interruptId: resume?.interruptId});
     return {
       output: String(data?.output || data?.response || ''),
       interrupted: Boolean(data?.interrupted),

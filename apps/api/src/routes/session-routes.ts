@@ -15,8 +15,8 @@ import { profileMemory } from 'ryuis-brain/runtime';
 import { modelManager } from 'ryuis-brain/runtime';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { normalizeInboundImages } from '../middleware/vision-input.js';
-import { reserveSaasTurn } from '../middleware/saas-turn-receipts.js';
-import { SAAS_BINDING_HEADER, parseTrustedSaasBinding, bindSaasRuntimeContext } from '../middleware/saas-session-binding.js';
+import { reserveSaasTurn, rejectSaasTurnBeforeExecution, receiptHttpStatus, type PreExecutionRejection } from '../middleware/saas-turn-receipts.js';
+import { SAAS_BINDING_HEADER, parseTrustedSaasBinding, bindSaasRuntimeContext, type SaasSessionBinding } from '../middleware/saas-session-binding.js';
 
 /** Attach cancellation to this request, never abort another active session turn. */
 function requestAbort(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -43,6 +43,12 @@ function bindExecutionOwner(req: http.IncomingMessage, res: http.ServerResponse,
   return { ok: true, binding };
 }
 
+function sendPreExecutionRejection(res: http.ServerResponse, binding: SaasSessionBinding | null, sessionId: string,
+  op: 'chat' | 'stream' | 'approve', body: Record<string, unknown>, status: PreExecutionRejection['httpStatus'], error: string) {
+  if (!binding) { sendJson(res, status, { success: false, error }); return; }
+  const outcome = rejectSaasTurnBeforeExecution(binding, sessionId, op, body, status, error);
+  sendJson(res, outcome.status, outcome.body);
+}
 const BROADCAST_PROFILE = 'character-aria-broadcast';
 const isBroadcastSession = (id: string): boolean => /^aria-live-studio-r\d+$/i.test(id);
 
@@ -180,7 +186,7 @@ export async function handleSessionRoutes(
     if (!owner.ok) return true;
     const session = stateManager.loadSession(sessionId);
     if (owner.binding && !bindSaasRuntimeContext(session, owner.binding)) {
-      sendJson(res, 403, { success: false, error: 'SaaS session ownership mismatch' });
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'chat', body, 403, 'SaaS session ownership mismatch');
       return true;
     }
     if (broadcastOnly && (!bindBroadcastProfile(session) || session.interrupted)) {
@@ -192,10 +198,14 @@ export async function handleSessionRoutes(
       session.context.channel = 'web';
     }
     const trimmed = message.trim();
+    if (owner.binding && !trimmed) {
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'chat', body, 400, 'Message cannot be empty.');
+      return true;
+    }
 
     // Dedicated slash command handling (/skills, /tasks, /goal, /status, /model, /harness2, etc.)
     if ((broadcastOnly || owner.binding) && trimmed.startsWith('/')) {
-      sendJson(res, 403, { success: false, error: 'Commands are not permitted in isolated sessions' });
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'chat', body, 403, 'Commands are not permitted in isolated sessions');
       return true;
     }
     if (trimmed.startsWith('/')) {
@@ -220,7 +230,7 @@ export async function handleSessionRoutes(
     const rawProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
     const rawProfileId = typeof body.profileId === 'string' && body.profileId.trim() ? body.profileId.trim() : '';
     if (rawProfile && rawProfileId && rawProfile !== rawProfileId) {
-      sendJson(res, 400, { success: false, error: 'Conflicting "profile" and "profileId" fields' });
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'chat', body, 400, 'Conflicting "profile" and "profileId" fields');
       return true;
     }
     const overrideProfile = !broadcastOnly ? rawProfile || rawProfileId : '';
@@ -229,7 +239,7 @@ export async function handleSessionRoutes(
 
     const receipt = owner.binding ? reserveSaasTurn(owner.binding, sessionId, 'chat', body) : undefined;
     if (receipt === null || (receipt && 'replay' in receipt)) {
-      sendJson(res, receipt ? 200 : 409, receipt?.replay ?? { success: false, error: 'Remote turn conflict or unknown outcome' });
+      sendJson(res, receipt ? receiptHttpStatus(receipt.replay) : 409, receipt?.replay ?? { success: false, error: 'Remote turn conflict or unknown outcome' });
       return true;
     }
     if (overrideProfile && prevProfile !== overrideProfile) {
@@ -302,7 +312,7 @@ export async function handleSessionRoutes(
     if (!owner.ok) return true;
     const session = stateManager.loadSession(sessionId);
     if (owner.binding && !bindSaasRuntimeContext(session, owner.binding)) {
-      sendJson(res, 403, { success: false, error: 'SaaS session ownership mismatch' });
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'stream', body, 403, 'SaaS session ownership mismatch');
       return true;
     }
     if (!session.context) session.context = {};
@@ -310,6 +320,12 @@ export async function handleSessionRoutes(
       session.context.channel = 'web';
     }
 
+    if (owner.binding && (!message.trim() || message.trim().startsWith('/'))) {
+      const empty = !message.trim();
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'stream', body, empty ? 400 : 403,
+        empty ? 'Message cannot be empty.' : 'Commands are not permitted in isolated sessions');
+      return true;
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -424,24 +440,23 @@ export async function handleSessionRoutes(
     }
     const body = await parseJsonBody(req);
     const { interruptId, approved, feedback, scope } = body;
-    if (typeof approved !== 'boolean') {
-      sendJson(res, 400, { success: false, error: 'Field "approved" must be a boolean' });
-      return true;
-    }
-
     const owner = bindExecutionOwner(req, res, parsedUrl, sessionId);
     if (!owner.ok) return true;
+    if (typeof approved !== 'boolean') {
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'approve', body, 400, 'Field "approved" must be a boolean');
+      return true;
+    }
     const session = stateManager.loadSession(sessionId);
     if (owner.binding && !bindSaasRuntimeContext(session, owner.binding)) {
-      sendJson(res, 403, { success: false, error: 'SaaS session ownership mismatch' });
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'approve', body, 403, 'SaaS session ownership mismatch');
       return true;
     }
     if (owner.binding && scope !== undefined && scope !== 'once' && scope !== 'session') {
-      sendJson(res, 400, {success: false, error: 'SaaS approvals support once or session scope only'}); return true;
+      sendPreExecutionRejection(res, owner.binding, sessionId, 'approve', body, 400, 'SaaS approvals support once or session scope only'); return true;
     }
     const receipt = owner.binding ? reserveSaasTurn(owner.binding, sessionId, 'approve', body) : undefined;
     if (receipt === null || (receipt && 'replay' in receipt)) {
-      sendJson(res, receipt ? 200 : 409, receipt?.replay ?? { success: false, error: 'Remote turn conflict or unknown outcome' });
+      sendJson(res, receipt ? receiptHttpStatus(receipt.replay) : 409, receipt?.replay ?? { success: false, error: 'Remote turn conflict or unknown outcome' });
       return true;
     }
     const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;
