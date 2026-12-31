@@ -10,7 +10,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "pnpm --filter ryuis-brain run build:core && pnpm --filter @ryuis-brain/api run build && pnpm --filter @ryuis-brain/gateway run build && node harness/brain/scripts/post_build.js",
+    "build": "node harness/brain/scripts/build_workspace.js",
     "typecheck": "pnpm --filter ryuis-brain run typecheck",
     "lint": "pnpm --filter ryuis-brain run lint",
     "audit:i18n": "node scripts/audit-i18n.mjs --strict",

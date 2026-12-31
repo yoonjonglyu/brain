@@ -35,3 +35,6 @@ created_at 및 settled_at을 추가했다. 과거 행의 실제 시점은 알 �
 - Harness 및 API TypeScript typecheck·production compile 통과.
 - i18n strict audit 통과.
 - 배포 환경 운영 DB, 원격 서비스 및 실제 장애 재현은 아직 검증하지 않음. GitHub CI 결과는 별도 확인한다.
+## CI 후속: 깨끗한 소스 설치와 번들 빌드 순서
+
+GitHub Actions 52920669429에서 pnpm install의 prepare lifecycle이 아직 빌드하지 않은 API dist/server.js를 요구해 실패했다. 코어 준비와 전체 패키징을 분리했다. install prepare는 코어 진입점과 타입이 필요할 때만 컴파일하고 skill.json을 동기화한다. 전체 build/prepack은 코어 → API → Gateway → 번들 staging 순서로 실행하고 누락된 앱을 그대로 실패 처리한다. CI의 frozen lockfile과 검증 범위는 완화하지 않았다.

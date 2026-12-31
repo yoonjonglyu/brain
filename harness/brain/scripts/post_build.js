@@ -22,6 +22,8 @@ if (fs.existsSync(distTools) && fs.existsSync(srcTools)) {
   console.log('✅ [Build] Successfully synced all skill.json manifests to dist.');
 }
 
+if (process.argv.includes('--core-only')) process.exit(0);
+
 // 2. Shared helper for staging companion apps into dist/bundled-apps/<name>
 function copyFilteredDir(srcDir, dstDir, filterFile = () => true) {
   fs.mkdirSync(dstDir, { recursive: true });

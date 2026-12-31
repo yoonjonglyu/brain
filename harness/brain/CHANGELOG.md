@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Clean workspace build**: Keep install-time core preparation independent of application compilation; full builds and prepack compile core, API and Gateway before staging all runtime assets.
 - **SaaS remote turn outcomes**: Distinguish verified pre-execution refusal from uncertain execution using a durable, identity-bound receipt; rejected resumes retain the pending interrupt.
 - **Canonical SaaS fingerprints**: Recursively sort JSON object keys for new approval grants and remote turn receipts, retaining exact legacy hash compatibility without widening authorization.
 - **Remote receipt storage**: Reuse path-scoped SQLite connections, migrate fingerprint versions, and record creation/settlement times without unsafe receipt pruning.
