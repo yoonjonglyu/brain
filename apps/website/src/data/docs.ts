@@ -49,7 +49,7 @@ export const DOC_PAGES: DocPage[] = [
         heading: { ko: '1. 전역 설치', en: '1. Install globally' },
         code: {
           label: 'npm (macOS / Linux / Windows)',
-          content: `npm install -g ryuis-brain@2.2.0\nbrain init\nbrain doctor\nbrain`,
+          content: `npm install -g ryuis-brain@2.2.1\nbrain init\nbrain doctor\nbrain`,
         },
         callout: {
           variant: 'water',

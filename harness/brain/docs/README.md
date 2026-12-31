@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.2.0)
+# Brain System Architecture Documentation (v2.2.1)
 
 > [Getting Started](../../../docs/GETTING_STARTED.md) | [Workspace Docs Hub](../../../docs/README.md) | [Official Website](https://archive.ryuislabs.com/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
@@ -169,7 +169,11 @@ Historical implementation roadmaps kept for design traceability:
 
 See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.
 
-### Current release v2.2.0 / 현재 릴리스
+### Current release v2.2.1 / 현재 릴리스
+
+See [v2.2.1 changelog](../CHANGELOG.md#221---2026-12-31) for execution, recovery, model and packaging hardening.
+
+### v2.2.0 verified baseline / 검증 기준선
 
 - **Cognitive Methodology Kernel v1, Standalone Apps, Modular i18n & Yongyeon v0.2.0**: Dynamic Key-Value Cognitive Methodology Kernel (`CompletionGate` + bio-reflexes), Tier 2 Memory Diet (retired `CacheManager`), extracted standalone apps (`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`, `apps/yongyeon` **v0.2.0** with `Play`/`Work` domain separation and 4-Shell UI), modular pure-JSON i18n across all 5 surfaces with CI `audit:i18n` ratchet, **110** core + **27** app + **124** Yongyeon tests, and **30/30** Golden Eval.
 

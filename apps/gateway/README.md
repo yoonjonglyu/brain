@@ -1,6 +1,6 @@
 # @ryuis-brain/gateway
 
-Standalone 24/7 Messenger & IPC Gateway Daemon for Brain (`v2.2.0`). Consumes `ryuis-brain/runtime` in-process (zero HTTP overhead) and handles:
+Standalone 24/7 Messenger & IPC Gateway Daemon for Brain (`v2.2.1`). Consumes `ryuis-brain/runtime` in-process (zero HTTP overhead) and handles:
 
 - **Telegram** (Bot API polling, safe HTML formatting, WebP SD stickers, HITL inline keyboards)
 - **Slack** (Socket Mode, Block Kit Doll cards, emoji reactions, thread isolation)

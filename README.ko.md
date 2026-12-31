@@ -12,7 +12,7 @@
     <a href="README.md">English</a> ·
     <strong>한국어</strong> ·
     <a href="https://www.npmjs.com/package/ryuis-brain">npm</a> ·
-    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.2.0">v2.2.0 릴리스</a> ·
+    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.2.1">v2.2.1 릴리스</a> ·
     <a href="docs/GETTING_STARTED.ko.md">시작 가이드</a> ·
     <a href="harness/brain/docs/CORE_RULES.md">코어룰</a> ·
     <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">아키텍처 아틀라스</a> ·
@@ -61,7 +61,7 @@
 **Node.js 22.12+** 및 npm 환경이 필요합니다. 용연 VRM/TTS·Python 샌드박스 등 선택 기능은 **Python 3.9+**, `pillow`, `edge-tts`, `uv`를 사용하며 모든 최소 버전 기준은 [`harness/brain/config/runtime-deps.json`](harness/brain/config/runtime-deps.json)에서 단일 관리됩니다.
 
 ```sh
-npm install -g ryuis-brain@2.2.0
+npm install -g ryuis-brain@2.2.1
 brain init        # 한/영 인터랙티브 마법사 (모델 프로바이더, 승인 모드, 게이트웨이, STT, 경로 설정)
 brain doctor      # 필수/선택 런타임, API 키, 게이트웨이 상태 점검
 brain             # 인터랙티브 터미널 REPL 시작
@@ -69,7 +69,9 @@ brain             # 인터랙티브 터미널 REPL 시작
 
 Windows PowerShell의 `AllSigned` / `Restricted` 실행 정책 환경에서는 `brain` 대신 **`brain.cmd`**를 사용하세요.
 
-> **참고:** Brain v2.2.0에는 동적 Key-Value **Core Cognitive Methodology Kernel v1**(`CompletionGate` + 생체 반사 폐루프), 2단계 기억 다이어트(`CacheManager` 폐기), 독립 조합형 워크스페이스 앱 분리(`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`), 워크스페이스 전역 모듈형 i18n(Phase 0–4 + CI `audit:i18n` 래칫), **용연 v0.2.0**(`Play`/`Work` 도메인 분리 + 4-Shell UI + 5종 CC BY 컴패니언)이 포함되며, v2.1.x 기반(Invariant #6, 통각, 고유수용감각, `/receipt`, `/identity`, 이그레스 가드, 무결성 락파일, 문맥 인식 셸 정책, 판단 중심 스킬 + `AGENTS.md` 브릿지, 30시나리오 `--baseline` Golden Eval)을 계승합니다. 상세 내역은 [릴리스 변경 이력](harness/brain/CHANGELOG.md), 예정된 실전 검증 장치는 [Live Scenario Harness 명세](harness/brain/docs/LIVE_SCENARIO_HARNESS.md)를 참고하세요.
+> **v2.2.1:** 승인·실행 격리, 영속 복구, 모델·배포 안정성을 보강했습니다. [변경 이력](harness/brain/CHANGELOG.md#221---2026-12-31) 참조.
+>
+> **v2.2.0 기준선:** Brain v2.2.0에는 동적 Key-Value **Core Cognitive Methodology Kernel v1**(`CompletionGate` + 생체 반사 폐루프), 2단계 기억 다이어트(`CacheManager` 폐기), 독립 조합형 워크스페이스 앱 분리(`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`), 워크스페이스 전역 모듈형 i18n(Phase 0–4 + CI `audit:i18n` 래칫), **용연 v0.2.0**(`Play`/`Work` 도메인 분리 + 4-Shell UI + 5종 CC BY 컴패니언)이 포함되며, v2.1.x 기반(Invariant #6, 통각, 고유수용감각, `/receipt`, `/identity`, 이그레스 가드, 무결성 락파일, 문맥 인식 셸 정책, 판단 중심 스킬 + `AGENTS.md` 브릿지, 30시나리오 `--baseline` Golden Eval)을 계승합니다. 상세 내역은 [릴리스 변경 이력](harness/brain/CHANGELOG.md), 예정된 실전 검증 장치는 [Live Scenario Harness 명세](harness/brain/docs/LIVE_SCENARIO_HARNESS.md)를 참고하세요.
 
 ## 핵심 문서 가이드
 

@@ -1,6 +1,6 @@
 {
   "name": "@ryuis-brain/api",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "type": "module",
   "description": "Unified composable REST API, OpenAI-compat, WebSocket & multi-tenant SaaS backend for Brain — supports presets, separate port mounts, and dynamic extra endpoints.",

@@ -17,7 +17,7 @@ export const ReleaseHighlightsSection: React.FC<ReleaseHighlightsSectionProps> =
         <div className="site-section-head">
           <span className="site-eyebrow">
             <Tag variant="earth">{SITE_VERSION}</Tag>
-            <span>{locale === 'ko' ? '이번 릴리스의 핵심 변화' : "What's New in This Release"}</span>
+            <span>{locale === 'ko' ? '이번 릴리스의 핵심 변화' : "Release & Verified Baseline"}</span>
           </span>
           <h2 className="site-section-title">
             {locale === 'ko'
@@ -26,8 +26,8 @@ export const ReleaseHighlightsSection: React.FC<ReleaseHighlightsSectionProps> =
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? 'Brain v2.2.0은 동적 Key-Value 인지 방법론 커널 v1, 2단계 기억 다이어트, 독립 앱 분리, 모듈형 i18n(CI 래칫), 용연 v0.2.0 Play/Work 도메인 분리를 실측 검증된 기준선으로 묶었습니다.'
-              : 'Brain v2.2.0 consolidates the dynamic Key-Value Cognitive Methodology Kernel v1, Tier 2 Memory Diet, extracted standalone apps, modular i18n with CI ratchets, and Yongyeon v0.2.0 Play/Work separation.'}
+              ? 'Brain v2.2.1은 승인·실행 격리, 복구, 모델 안정성 및 번들 설치를 보강했습니다. 아래 지표와 기능은 v2.2.0 검증 기준선을 유지합니다.'
+              : 'Brain v2.2.1 hardens approval and execution isolation, recovery, model reliability, and bundled installation. The metrics and features below retain the verified v2.2.0 baseline.'}
           </p>
         </div>
 

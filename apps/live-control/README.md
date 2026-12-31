@@ -6,7 +6,7 @@ Standalone real-time multimodal audio + camera/screen Live Control service extra
 
 | Route | Method | Description |
 | :--- | :--- | :--- |
-| `/v1/health` | `GET` | Health status (`{ status: 'healthy', service: 'live-control', version: '2.2.0' }`) |
+| `/v1/health` | `GET` | Health status (`{ status: 'healthy', service: 'live-control', version: '2.2.1' }`) |
 | `/v1/live/sessions` | `GET` / `POST` | List or start bidirectional Gemini Live streaming sessions |
 | `/v1/live/sessions/:id/stream` | `GET` | SSE event stream (`ready`, `audio`, `text`, `transcript`, `interrupted`, `turnComplete`, `closed`) |
 | `/v1/live/sessions/:id/media` | `POST` | Push PCM audio chunk, JPEG video frame, or text/barge-in turn |

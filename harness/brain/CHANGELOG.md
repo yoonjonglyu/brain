@@ -9,7 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-31
+
 ### Fixed
+
+- **Execution and authorization**: Enforce middleware decisions and batch limits, verify approved arguments and paths at dispatch, fail closed on unavailable runners, worktree isolation failures and lost mutating-tool journals, and preserve limit/non-completion signals.
+- **Durable recovery**: Fence stale session writes and task ownership, persist leases, occurrences, delivery status and approval resumes, claim jobs atomically, cancel exact active turns, and validate checkpoint, WAL and RSI recovery outcomes.
+- **Model and context reliability**: Isolate model overrides, enforce retry deadlines and abortable backoff, prevent retries after emitted output, handle SSE termination and UTF-8, reserve in-flight budgets, enforce context-window limits, and retain recoverable compaction revisions.
+- **Isolation and integration security**: Scope tenant sessions and lessons, preserve MCP approval tiers, reject silent sandbox fallback, roll back plugin/skill installs, scrub secrets, restrict cockpit auth to same-origin API calls, and reject stale/unknown live-control inputs.
+- **Gateway and Yongyeon stability**: Flush debounced state before shutdown, handle cleanup failures and prevent duplicate CLI execution; harden peer messaging and work recovery.
+
+
 
 - **Clean workspace build**: Keep install-time core preparation independent of application compilation; full builds and prepack compile core, API and Gateway before staging all runtime assets.
 - **SaaS remote turn outcomes**: Distinguish verified pre-execution refusal from uncertain execution using a durable, identity-bound receipt; rejected resumes retain the pending interrupt.

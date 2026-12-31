@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.2.0)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.2.1)
 
 > [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [전체 문서 허브](../../../docs/README.md) | [공식 웹사이트](https://archive.ryuislabs.com/brain/) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
 
@@ -169,7 +169,11 @@
 
 도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.
 
-### Current release v2.2.0 / 현재 릴리스
+### Current release v2.2.1 / 현재 릴리스
+
+See [v2.2.1 changelog](../CHANGELOG.md#221---2026-12-31) for execution, recovery, model and packaging hardening.
+
+### v2.2.0 verified baseline / 검증 기준선
 
 - **인지 방법론 커널 v1 · 독립 앱 분리 · 모듈형 i18n · 용연 v0.2.0**: 동적 Key-Value 인지 방법론 커널(`CompletionGate` + 생체 반사 폐루프), 2단계 기억 다이어트(`CacheManager` 폐기), 독립 워크스페이스 앱 분리(`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`, `apps/yongyeon` **v0.2.0** `Play`/`Work` 도메인 분리 및 4-Shell UI), 5개 표면 Pure JSON 모듈형 i18n 및 CI `audit:i18n` 래칫, 코어 **110** + 앱 **27** + 용연 **124** 테스트, Golden Eval **30/30**.
 
