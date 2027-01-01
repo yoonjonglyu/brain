@@ -173,12 +173,12 @@ The Web Cockpit Gemini Live protocol is optional and is not a generic realtime p
 
 별도 설정 파일을 늘리지 않고 기존 `AppConfigSchema`(`src/infra/config/schema.ts`), `harness-config.ts`, `~/.brain/config/settings.json`, `.env` 체계 안에 단일 공용 음성 설정(`voice.tts.*`, `voice.stt.*`, `voice.channels.*`, `voice.safety.*`)을 통합했습니다.
 
-- **단일 TTS/STT 공유 구조**: `voice.tts.provider` / `voice.tts.voice` (또는 `BRAIN_TTS_*`)를 한 번 설정하면 **용연 3D 신사, Telegram, Slack, Discord, Desktop** 등 모든 채널이 동일한 TTS 백엔드를 공유합니다. 기존 `YONGYEON_TTS_*` 변수는 용연 전용 오버라이드·하위 호환용으로만 동작합니다.
+- **공유 설정과 채널 차이**. Gateway는 `voice.tts.*` 설정으로 오디오 파일을 합성한다. 용연은 사용자가 선택한 음성을 우선하며 `YONGYEON_TTS_*` 설정과 `BRAIN_TTS_*` 설정을 지원한다. Cockpit은 사용자가 켜면 브라우저의 로컬 음성만 사용한다. 지원하는 제공자·음색과 설정 우선순위는 채널마다 다르다. [발화 검증 기록](VOICE_STABILIZATION_2027-01-01.md)을 참고한다.
 - **우선순위**: 런타임 오버라이드 → `~/.brain/config/settings.json` (`self-registry` / `/config`) → `.env` (`BRAIN_TTS_*` / `BRAIN_STT_*`) → `harness-config.ts` 기본값
 - **채널별 응답 정책 (`voice.channels.*`)**:
   - `desktop`: 로컬 OS 스피커(`allowLocalSpeak`) 및 마이크 STT
   - `telegram` / `slack` / `discord`: 인바운드 음성 메모 STT(`inboundStt`)와 아웃바운드 음성 답장 정책(`outboundVoiceReply`: `disabled | on-request | mirror-voice`)을 채널별로 제어 (`telegram.blockLocalSpeakerFallback: true`로 원격 메신저 세션의 로컬 PC 스피커 오출력 차단). Telegram은 `sendVoice`(OGG/OPUS) 및 `sendAudio`(WAV/MP3/M4A 자동 라우팅) 아웃바운드 파이프라인(`GatewayManager.sendVoiceToPlatform` + `synthesizeAudioFileAsync`)을 지원합니다.
-  - `webCockpit`: Gemini Live WebSocket (`/v1/live/*`, 16kHz PCM 입력 / 24kHz PCM 출력, `ptt` / `vad`)
+  - `webCockpit`은 활성 채팅의 정상 최종 응답만 로컬에서 읽는다. `/v1/live/*`와 Gemini Live WebSocket은 독립 `apps/live-control` 서비스에서 제공한다.
   - `yongyeon`: 공용 `voice.tts.*` 백엔드를 사용하는 신사 음성 출력·립싱크·독백 토글
 - **안전 원칙 (`voice.safety`)**: `explicitOptInOnly: true`, `allowSilentCloudFallback: false` (API 키 존재만으로 외부 클라우드 TTS/STT 자동 전송 금지; 활성화 시 Tier 4 HITL 승인 필요), 킬스위치 및 Barge-in 키워드(`["stop", "cancel", "멈춰"]`).
 - **모델 레지스트리 v2 연계 (`models.json` `schemaVersion: 2`)**: `features.{stt, tts, embedding, imageGen, video, realtime}` 슬롯과 `kind`/`modalities` 메타데이터로 비채팅 모델을 분리 관리합니다. 원격 오픈 카탈로그(`models.dev/api.json`) 조회는 기본 활성화되어 있으며 오프라인 시 내장 시드(`BUILTIN_SEED_RULES`)로 자동 폴백됩니다(상세 내용은 [MODELS.md](MODELS.md#10-model-taxonomy-v2-4-tier-multi-modal-vendor-sync--feature-slots-srcmodelstaxonomyts) 참고).
