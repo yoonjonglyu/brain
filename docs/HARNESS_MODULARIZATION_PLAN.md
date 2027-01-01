@@ -1,5 +1,7 @@
 # Brain Harness Modularization Audit & Roadmap
 
+> **Historical snapshot:** 2026-12-29 완료 단계의 설계/측정 기록. 현재 명령 구조는 [Command registry](../harness/brain/docs/COMMAND_REGISTRY.md), 아키텍처는 [Core architecture](../harness/brain/docs/CORE_ARCHITECTURE.md)를 참고한다. 기존 문서 링크를 위해 원래 경로를 유지한다.
+
 - **기준일**: `2026-12-29`
 - **대상**: `harness/brain/src/` (`.ts` / `.js` 전체)
 - **연계 규율**: [`harness/brain/docs/CORE_RULES.md`](../harness/brain/docs/CORE_RULES.md) · [`harness/brain/docs/CORE_ARCHITECTURE.md`](../harness/brain/docs/CORE_ARCHITECTURE.md) · [`docs/YONGYEON_MODULARIZATION_PLAN.md`](./YONGYEON_MODULARIZATION_PLAN.md)

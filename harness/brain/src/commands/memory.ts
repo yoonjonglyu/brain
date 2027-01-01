@@ -146,9 +146,12 @@ async function executeChronicleSubcommand(args: string[], ctx: CommandContext): 
 
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
+  descriptionKo: "장기 메모리·정책·기록 및 도메인 교훈 관리",
+  menu: {"description": "Inspect memory atoms and rules", "args": {"description": "Memory subcommand", "required": false}},
   aliases: ['memories'],
   description: 'Unified memory command: LTM, MemoryAtoms (/memory atoms), policy, timeline, probe, snapshot, domains/guidance/reflect, ingest, and chronicle',
   category: 'memory',
+  usage: '[atoms|policy|timeline|probe|snapshot|domains|guidance|reflect|ingest|chronicle]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
     const activeProfileId = ctx?.session?.profile?.profileId || 'developer';
@@ -472,8 +475,10 @@ export const memoryHandler: SlashCommandHandler = {
 
 export const rememberHandler: SlashCommandHandler = {
   name: 'remember',
+  descriptionKo: "사용자 규칙 및 장기 지식 등록",
   description: 'Register persistent user rules and knowledge across sessions (/remember <content>)',
   category: 'memory',
+  usage: '<content>',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const text = args.join(' ').trim();
     if (!text) {
@@ -492,8 +497,10 @@ export const rememberHandler: SlashCommandHandler = {
 
 export const forgetHandler: SlashCommandHandler = {
   name: 'forget',
+  descriptionKo: "일치하는 기억 제거",
   description: 'Delete matching persistent memories (/forget <keyword>)',
   category: 'memory',
+  usage: '<keyword>',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const keyword = args.join(' ').trim();
     if (!keyword) {
@@ -520,6 +527,7 @@ export const forgetHandler: SlashCommandHandler = {
 
 export const chronicleHandler: SlashCommandHandler = {
   name: 'chronicle',
+  descriptionKo: "에이전트 기록 조회 및 작성",
   description: 'Alias for /memory chronicle (view or record autobiographical agent chronicle)',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {

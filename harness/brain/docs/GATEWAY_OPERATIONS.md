@@ -73,3 +73,7 @@ Docker Compose runs the web server and gateway as separate containers from the s
 ### Windows desktop bridge verification
 
 The hermetic suite verifies the bridge JSON-RPC readiness handshake, startup timeout, restart, and worker teardown using an isolated synthetic process. CI does not verify physical desktop interaction or the PowerShell/Win32 bridge in an interactive Windows session. For a manual read-only bridge smoke test, set `BRAIN_TEST_LIVE_DESKTOP=1` in a verified interactive Windows session and run `pnpm exec tsx scripts/run_all_tests.ts --filter=desktop-computer-use` from `harness/brain`. The live check reads screen geometry only; it is never enabled by default in CI.
+
+## Command menus and Action Deck (unreleased development branch)
+
+/help reflects registered commands; Telegram and Discord menus resync on registry changes. Slack retains the configured slash entrypoint. /deck exposes bound action buttons; registration and approval stay local. See [command registry](COMMAND_REGISTRY.md) and [Action Deck architecture](ACTION_DECK_ARCHITECTURE.md).

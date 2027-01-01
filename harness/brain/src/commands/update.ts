@@ -123,11 +123,26 @@ function formatApplyResult(res: ApplyUpdateResult): string {
   return lines.join('\n');
 }
 
+function buildUpdateHelpText(): string {
+  return `${t('cmd.update.helpHeader')}\n` +
+          `${t('cmd.update.helpStatus')}\n` +
+          `${t('cmd.update.helpPlan')}\n` +
+          `${t('cmd.update.helpCheck')}\n` +
+          `${t('cmd.update.helpSync')}\n` +
+          `${t('cmd.update.helpSyncDesc')}\n` +
+          `${t('cmd.update.helpApply')}\n` +
+          t('cmd.update.helpApplyDesc');
+}
+
 export const updateHandler: SlashCommandHandler = {
+  renderHelp: buildUpdateHelpText,
   name: 'update',
+  descriptionKo: "업데이트 확인·업그레이드 및 설정 동기화",
+  menu: {"description": "Check runtime updates", "args": {"description": "Update subcommand", "required": false}},
   aliases: ['upgrade'],
   description: 'Check updates, inspect stale gateway plan, upgrade runtime (apply), or merge ~/.brain configs only (sync) (/update [status|plan|check|apply|sync])',
   category: 'system',
+  usage: '[status|plan|check|apply|sync]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const flags: Record<string, any> = (ctx as any).flags || {};
     const rawTokens = (ctx.rawInput || '').trim().split(/\s+/).filter(Boolean);
@@ -147,15 +162,7 @@ export const updateHandler: SlashCommandHandler = {
 
     if (sub === 'help' || hasOpt('help', 'h')) {
       return {
-        output:
-          `${t('cmd.update.helpHeader')}\n` +
-          `${t('cmd.update.helpStatus')}\n` +
-          `${t('cmd.update.helpPlan')}\n` +
-          `${t('cmd.update.helpCheck')}\n` +
-          `${t('cmd.update.helpSync')}\n` +
-          `${t('cmd.update.helpSyncDesc')}\n` +
-          `${t('cmd.update.helpApply')}\n` +
-          t('cmd.update.helpApplyDesc'),
+        output: buildUpdateHelpText(),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

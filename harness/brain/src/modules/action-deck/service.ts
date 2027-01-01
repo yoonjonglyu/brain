@@ -121,6 +121,13 @@ function isLocalTrustedTransport(transport: DeckTransport): boolean {
   return transport === 'cli' || transport === 'local-api';
 }
 
+function invocationFingerprint(action: DeckActionDefinition, revision: number, input: Record<string, unknown>): string {
+  return computeCanonicalSha256({
+    actionId: action.id, revision, handlerId: action.handlerId, handlerVersion: action.handlerVersion,
+    workspaceId: action.workspaceId || null, accessPolicyId: action.accessPolicyId, input,
+  });
+}
+
 export class DeckUncertainOutcomeError extends Error {
   constructor(message: string) {
     super(message);
@@ -270,6 +277,44 @@ export class ActionDeckService {
       id: binding.id || `bind_${crypto.randomBytes(6).toString('hex')}`,
     });
     return { ok: true, data: created };
+  }
+
+  /** Local CLI/API binding ingress. Canonicalize and validate before persistence. */
+  public bindActor(principal: DeckPrincipal, input: {
+    actorId: string;
+    transport: DeckTransport;
+    allowedRole: DeckRole;
+    profileId?: string;
+    actionId?: string;
+    channelId?: string;
+    threadId?: string;
+    installationId?: string;
+  }): DeckOperationResult<DeckBinding> {
+    const auth = this.requireAdminPrincipal(principal);
+    if (!auth.ok) return auth;
+    const actorId = String(input.actorId || '').trim();
+    if (!actorId || !['telegram', 'slack', 'discord', 'cockpit', 'yongyeon'].includes(input.transport)
+      || !['viewer', 'operator', 'admin'].includes(input.allowedRole)) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: 'A remote actor, transport and valid role are required.' };
+    }
+    const action = input.actionId ? this.store.getActionByIdOrSlug(input.actionId) : null;
+    if (input.actionId && !action) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: 'Binding target does not exist.' };
+    }
+    try {
+      const bound = this.addBinding(principal, {
+        actorId, transport: input.transport, allowedRole: input.allowedRole,
+        profileId: input.profileId?.trim() || 'default',
+        ...(action ? { actionId: action.id } : {}),
+        ...(input.channelId?.trim() ? { channelId: input.channelId.trim() } : {}),
+        ...(input.threadId?.trim() ? { threadId: input.threadId.trim() } : {}),
+        ...(input.installationId?.trim() ? { installationId: input.installationId.trim() } : {}),
+      });
+      if (bound.ok) this.safeAudit(principal, 'bind', 'allow', `Bound ${bound.data.transport} actor ${bound.data.actorId} (${bound.data.id})`);
+      return bound;
+    } catch (error) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: scrubSecretsFromText(error instanceof Error ? error.message : String(error)) };
+    }
   }
 
   public registerAction(
@@ -451,7 +496,7 @@ export class ActionDeckService {
       state: options?.state,
     });
 
-    if (auth.role === 'owner' || auth.role === 'admin') {
+    if (isLocalTrustedTransport(principal.transport) && (auth.role === 'owner' || auth.role === 'admin')) {
       return { ok: true, data: all };
     }
 
@@ -469,7 +514,9 @@ export class ActionDeckService {
     const visible = all.filter((action) => {
       if (action.state !== 'enabled') return false;
       if (!hasWildcardBinding && !allowedActionIds.has(action.id)) return false;
-      if (auth.role === 'viewer') {
+      const scoped = this.resolveEffectiveRole(principal, action.id);
+      if (!scoped.ok) return false;
+      if (scoped.role === 'viewer') {
         const handler = this.handlers.get(action.handlerId);
         return handler?.descriptor.category === 'builtin.read';
       }
@@ -496,10 +543,11 @@ export class ActionDeckService {
     if (!auth.ok) return auth;
     const records = this.store.listInvocations({
       actionId: filter?.actionId,
-      actorId: auth.role === 'owner' || auth.role === 'admin' ? undefined : principal.actorId,
+      actorId: isLocalTrustedTransport(principal.transport) && (auth.role === 'owner' || auth.role === 'admin') ? undefined : principal.actorId,
       limit: filter?.limit,
     });
-    return { ok: true, data: records };
+    return { ok: true, data: isLocalTrustedTransport(principal.transport) ? records : records.filter(record =>
+      record.transport === principal.transport && this.resolveEffectiveRole(principal, record.actionId).ok) };
   }
 
   public getInvocation(principal: DeckPrincipal, invocationId: string): DeckOperationResult<DeckInvocationRecord> {
@@ -509,7 +557,8 @@ export class ActionDeckService {
     if (!rec) {
       return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
     }
-    if (auth.role !== 'owner' && auth.role !== 'admin' && rec.actorId !== principal.actorId) {
+    if ((!isLocalTrustedTransport(principal.transport) && (rec.actorId !== principal.actorId || rec.transport !== principal.transport || !this.resolveEffectiveRole(principal, rec.actionId).ok)) ||
+        (auth.role !== 'owner' && auth.role !== 'admin' && rec.actorId !== principal.actorId)) {
       return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to inspect this invocation.' };
     }
     return { ok: true, data: rec };
@@ -540,6 +589,9 @@ export class ActionDeckService {
       };
     }
 
+    if (handler.descriptor.version !== preAction.handlerVersion) {
+      return { ok: false, errorCode: 'REVISION_CONFLICT', message: 'Registered handler version changed; update the action and re-enable it.' };
+    }
     if (handler.descriptor.executionKind !== preAction.executionKind) {
       return {
         ok: false,
@@ -572,23 +624,18 @@ export class ActionDeckService {
     }
 
     const invocationId = request.invocationId || `inv_${crypto.randomBytes(8).toString('hex')}`;
-    const requestFingerprint = computeCanonicalSha256({
-      actionId: preAction.id,
-      revision: request.revision ?? preAction.revision,
-      handlerId: preAction.handlerId,
-      handlerVersion: preAction.handlerVersion,
-      workspaceId: preAction.workspaceId || null,
-      accessPolicyId: preAction.accessPolicyId,
-      input: mergedInput,
-    });
-
+    const requestFingerprint = invocationFingerprint(preAction, request.revision ?? preAction.revision, mergedInput);
     const requiresApproval = preAction.approvalMode === 'always_confirm' || handler.descriptor.riskTier >= 4;
+    // Pending rows do not persist the runtime override body. Never approve a different input.
+    if (requiresApproval && computeCanonicalSha256(mergedInput) !== computeCanonicalSha256(preAction.input)) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Approval-required actions must use their registered input. Update the action definition before invoking.' };
+    }
 
     // Atomic DB reservation, idempotency check, revision/state revalidation, and resource lock claim
     const reserved = this.store.reserveAndClaimInvocation({
       invocationId,
       actionIdOrSlug: preAction.id,
-      expectedRevision: request.revision,
+      expectedRevision: request.revision ?? preAction.revision,
       ownerId: preAction.ownerId,
       actorId: principal.actorId,
       transport: principal.transport,
@@ -753,6 +800,19 @@ export class ActionDeckService {
       return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Only owner or admin can approve pending invocations.' };
     }
 
+    if (!isLocalTrustedTransport(principal.transport)) {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Approval is available through the local CLI/API only.' };
+    }
+    const pending = this.store.getInvocation(invocationId);
+    if (pending?.status === 'awaiting_approval') {
+      const action = this.store.getActionByIdOrSlug(pending.actionId);
+      const installed = action ? this.handlers.get(action.handlerId) : undefined;
+      if (action && installed && (installed.descriptor.version !== action.handlerVersion ||
+          installed.descriptor.executionKind !== action.executionKind ||
+          invocationFingerprint(action, pending.actionRevision, { ...action.input }) !== pending.requestFingerprint)) {
+        return { ok: false, errorCode: 'REVISION_CONFLICT', message: 'Pending input or handler version changed; reject and re-invoke a reviewed action.' };
+      }
+    }
     const claimed = this.store.claimAwaitingApproval(invocationId);
     if (!claimed.ok) {
       this.safeAudit(principal, `approve:${invocationId}`, 'deny', `${claimed.errorCode}: ${claimed.message}`);
@@ -937,6 +997,9 @@ export class ActionDeckService {
     if (!handler) {
       return { ok: false, errorCode: 'HANDLER_NOT_FOUND', message: `Handler '${action.handlerId}' is not installed.` };
     }
+    if (handler.descriptor.version !== action.handlerVersion || handler.descriptor.executionKind !== action.executionKind) {
+      return { ok: false, errorCode: 'REVISION_CONFLICT', message: 'Registered handler changed; update the action and re-enable it.' };
+    }
     if (auth.role === 'viewer' && handler.descriptor.category !== 'builtin.read') {
       return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Viewers may only issue tickets for builtin.read actions.' };
     }
@@ -1078,7 +1141,7 @@ export class ActionDeckService {
 
     let existingAction: DeckActionDefinition | undefined;
     if (request.targetActionId) {
-      existingAction = this.store.getActionByIdOrSlug(request.targetActionId);
+      existingAction = this.store.getActionByIdOrSlug(request.targetActionId) ?? undefined;
       if (!existingAction) {
         return {
           ok: false,

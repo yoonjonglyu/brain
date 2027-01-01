@@ -7,9 +7,11 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const councilHandler: SlashCommandHandler = {
   name: 'council',
+  descriptionKo: "다중 프로필 협업 및 토론",
   aliases: ['roundtable', 'collab'],
   description: 'Run multi-profile engineering handoff or character roundtable (/council [--profiles=a,b,c] [--rounds=1..3] [--wt] <topic>)',
   category: 'task',
+  usage: '[--profiles=a,b] [--rounds=N] [--wt] <topic>',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     let profiles: string[] | undefined =
       typeof ctx.flags?.profiles === 'string' && ctx.flags.profiles.trim()

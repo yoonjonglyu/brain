@@ -17,6 +17,18 @@ export async function executeSlashCommand(
   session: Session,
   input: string
 ): Promise<EngineResult | null> {
+  ensureCompositionBootstrapped();
+  const rawMatch = input.trim().match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
+  const rawHandler = rawMatch ? kernelCommandRegistry.get(rawMatch[1]) : undefined;
+  if (rawHandler?.parseArguments && rawMatch) {
+    return withLocale(resolveSessionLocale(session), async () => {
+      let parsed: ReturnType<NonNullable<typeof rawHandler.parseArguments>>;
+      try { parsed = rawHandler.parseArguments!(rawMatch[2] || ''); }
+      catch (error) { return { output: `❌ [INVALID_INPUT] ${error instanceof Error ? error.message : String(error)}`, stats: { apiCalls: 0, tokens: 0 } }; }
+      const result = await rawHandler.execute(parsed.args, { runner, session, rawInput: input, flags: parsed.flags });
+      return result ? result as EngineResult : null;
+    });
+  }
   const parsedCmd = FlagParser.parse(input);
   const cmd = (parsedCmd.command || (parsedCmd.args[0] && parsedCmd.args[0].startsWith('/') ? parsedCmd.args[0] : '')).toLowerCase();
   const args = parsedCmd.args.length > 0 && parsedCmd.args[0].toLowerCase() === cmd
@@ -25,9 +37,6 @@ export async function executeSlashCommand(
   const flags = parsedCmd.flags;
 
   const cleanCmdName = cmd.startsWith('/') ? cmd.slice(1) : cmd;
-  if (kernelCommandRegistry.size === 0) {
-    ensureCompositionBootstrapped();
-  }
   const registered = kernelCommandRegistry.get(cleanCmdName);
   if (registered) {
     const res = await withLocale(resolveSessionLocale(session), () => registered.execute(args, {

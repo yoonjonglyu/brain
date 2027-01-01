@@ -16,9 +16,12 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const pluginHandler: SlashCommandHandler = {
   name: 'plugin',
+  descriptionKo: "공식 플러그인 탐색·설치·런타임 관리",
+  menu: {"description": "Explore and manage plugins", "args": {"description": "Plugin subcommand", "required": false}},
   aliases: ['plugins'],
   description: 'Manage, install official, and scaffold runtime plugins (/plugin [list|catalog|install|uninstall|create|load|reload|unload])',
   category: 'plugin',
+  usage: '[list|catalog|install|uninstall|create|load|reload|unload]',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
     const pluginsRoot = path.join(PATHS.userHome, 'plugins');

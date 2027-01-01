@@ -12,9 +12,12 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const skillsHandler: SlashCommandHandler = {
   name: 'skills',
+  descriptionKo: "스킬 탐색·작성·검증 및 설치",
+  menu: {"description": "Explore, validate and install skills", "args": {"description": "Skills subcommand", "required": false}},
   aliases: ['skill-install', 'skill-uninstall'],
   description: 'Explore, create, validate, show, diff, and install/uninstall skills (/skills [show|create|validate|install|uninstall|list-modified])',
   category: 'tools',
+  usage: '[show|create|validate|install|uninstall|list-modified]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
     const session = ctx.session;

@@ -2,6 +2,7 @@
 // Gateway Sender Role-Based Access Control (Admin / Operator / Viewer)
 
 import { normalizeAllowedIds, type GatewayPlatform } from '../kernel/contracts/gateway.js';
+import { kernelCommandRegistry } from '../kernel/command-registry.js';
 import { RBAC_ADMIN_ONLY_COMMANDS as ADMIN_ONLY_COMMANDS } from '../kernel/constants.js';
 
 export type GatewayRole = 'admin' | 'operator' | 'viewer';
@@ -63,8 +64,10 @@ export function canExecuteTier(role: GatewayRole, tier: number): boolean {
 
 export function canRunSlashCommand(role: GatewayRole, cmdInput: string): boolean {
   if (role === 'admin') return true;
-  const cmdName = String(cmdInput || '').trim().split(/\s+/)[0].toLowerCase();
-  if (ADMIN_ONLY_COMMANDS.has(cmdName)) {
+  const rawName = String(cmdInput || '').trim().split(/\s+/)[0].toLowerCase().replace(/@[a-z0-9_]+$/i, '');
+  const registered = rawName.startsWith('/') ? kernelCommandRegistry.get(rawName.slice(1)) : undefined;
+  const cmdName = registered ? '/' + registered.name.toLowerCase() : rawName;
+  if (ADMIN_ONLY_COMMANDS.has(rawName) || ADMIN_ONLY_COMMANDS.has(cmdName)) {
     return false;
   }
   if (role === 'viewer') {

@@ -7,9 +7,12 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const budgetHandler: SlashCommandHandler = {
   name: 'budget',
+  descriptionKo: "USD 토큰 예산 및 비용 관리",
+  menu: {"description": "Inspect token budget and costs", "args": {"description": "Optional subcommand", "required": false}},
   aliases: ['cost', 'usage'],
   description: 'View token cost ledger and configure daily/monthly USD budget caps (/budget [status|limit|set <daily|monthly> <usd|off>|action <warn|downgrade|pause>])',
   category: 'system',
+  usage: '[status]',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 

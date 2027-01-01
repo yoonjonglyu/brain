@@ -7,9 +7,12 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const approveHandler: SlashCommandHandler = {
   name: 'approve',
+  descriptionKo: "HITL 승인 모드 및 권한 관리",
+  menu: {"description": "Manage HITL approval modes and grants", "args": {"description": "Approval subcommand", "required": false}},
   aliases: ['reject'],
   description: 'Approve/reject Tier 4 HITL actions or manage approval mode & grants (/approve [once|session|always|mode <manual|auto|turbo>|list|clear|revoke <id>] | /reject [reason])',
   category: 'task',
+  usage: '[once|session|always|mode|list|clear|revoke]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
     const session = ctx.session;
@@ -117,9 +120,11 @@ export const approveHandler: SlashCommandHandler = {
 
 export const yoloHandler: SlashCommandHandler = {
   name: 'yolo',
+  descriptionKo: "자동 승인 정책 제어",
   aliases: ['turbo'],
   description: 'Toggle Turbo/YOLO auto-approval mode (Hardline Blocklist still enforced) (/yolo [on|off])',
   category: 'task',
+  usage: '[on|off]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const sub = (args[0] || '').toLowerCase();

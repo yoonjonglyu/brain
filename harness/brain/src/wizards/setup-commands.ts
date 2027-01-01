@@ -11,8 +11,10 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const setupHandler: SlashCommandHandler = {
   name: 'setup',
+  descriptionKo: "모델·키·게이트웨이 빠른 설정",
   description: 'Quick setup wizard (one-click configuration for models, pipeline, API keys, and profiles)',
   category: 'system',
+  usage: '[choice]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const step = args[0];
     const session = ctx.session;
@@ -325,8 +327,10 @@ export const setupHandler: SlashCommandHandler = {
 
 export const voiceHandler: SlashCommandHandler = {
   name: 'voice',
+  descriptionKo: "음성 설정 및 상태 확인",
   description: 'Inspect and configure voice TTS/STT and per-channel policies (/voice [tts|stt|telegram|slack|discord|set])',
   category: 'system',
+  usage: '[tts|stt|telegram|slack|discord|set]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     return setupHandler.execute(['10', ...args], ctx);
   },
@@ -334,9 +338,11 @@ export const voiceHandler: SlashCommandHandler = {
 
 export const envHandler: SlashCommandHandler = {
   name: 'env',
+  descriptionKo: "환경 변수 확인 및 설정",
   aliases: ['dotenv'],
   description: 'Inspect, configure, and onboard .env environment variables (/env [list|set|unset|init|path])',
   category: 'system',
+  usage: '[list|set|unset|init|path]',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
 

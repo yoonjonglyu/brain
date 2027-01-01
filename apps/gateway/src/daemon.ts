@@ -680,6 +680,7 @@ export async function main(): Promise<void> {
           // Dedicated Multi-Platform /deck ingress (Telegram, Slack, Discord — explicit DeckPrincipal + opaque tickets)
           if (isDeckSlashCommand(cmdInput)) {
             const prov: any = gateway.getProvider(platform);
+            if (!prov) return 'Action Deck provider unavailable.';
             if (prov) {
               return await handleGatewayDeckCommand(platform, cmdInput, msg, {
                 resolveRole: (id, p) => resolveSenderRole(id, p),

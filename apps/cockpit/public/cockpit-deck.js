@@ -27,12 +27,14 @@
     return { status: res.status, data };
   }
 
-  function showDeckNotice(msg, isError) {
+  let lastNotice;
+  function showDeckNotice(key, isError, params = {}) {
+    lastNotice = { key, isError, params };
     const banner = document.getElementById('deck-status-banner');
     if (banner) {
       banner.style.display = 'block';
       banner.className = `bento-card ${isError ? 'deck-banner-err' : 'deck-banner-ok'}`;
-      banner.textContent = msg;
+      banner.textContent = t(key, params);
     }
   }
 
@@ -56,7 +58,7 @@
     });
 
     if (visible.length === 0) {
-      grid.innerHTML = `<div class="bento-card empty-hint">No Action Deck tiles yet. Register one below to run deterministic zero-LLM actions.</div>`;
+      grid.innerHTML = `<div class="bento-card empty-hint">${esc(q ? t('deckNoMatch') : t('deckEmpty'))}</div>`;
       return;
     }
 
@@ -77,15 +79,15 @@
             </div>
             <div class="inline-controls" style="flex-wrap: wrap; gap: 6px;">
               <button type="button" class="btn-pill btn-xs" data-deck-op="run" data-id="${esc(a.id)}" data-rev="${esc(a.revision)}" ${isEnabled ? '' : 'disabled'}>
-                ▶ Run
+                ▶ ${esc(t('deckRun'))}
               </button>
               ${
                 !isRevoked
                   ? `<button type="button" class="btn-pill btn-xs" data-deck-op="toggle" data-id="${esc(a.id)}" data-next="${isEnabled ? 'disabled' : 'enabled'}">
-                      ${isEnabled ? '⏸ Disable' : '✅ Enable'}
+                      ${isEnabled ? '⏸ ' + esc(t('deckDisable')) : '✅ ' + esc(t('deckEnable'))}
                     </button>
                     <button type="button" class="btn-pill btn-xs" data-deck-op="revoke" data-id="${esc(a.id)}">
-                      🚫 Revoke
+                      🚫 ${esc(t('deckRevoke'))}
                     </button>`
                   : ''
               }
@@ -100,7 +102,7 @@
     const el = document.getElementById('deck-history-list');
     if (!el) return;
     if (cachedInvocations.length === 0) {
-      el.innerHTML = `<div class="empty-hint">No invocations recorded yet.</div>`;
+      el.innerHTML = `<div class="empty-hint">${esc(t('deckHistoryEmpty'))}</div>`;
       return;
     }
 
@@ -119,17 +121,17 @@
         let controls = '';
         if (inv.status === 'awaiting_approval') {
           controls = `
-            <button type="button" class="btn-pill btn-xs" data-deck-inv="approve" data-inv-id="${esc(inv.invocationId)}">✅ Approve</button>
-            <button type="button" class="btn-pill btn-xs" data-deck-inv="reject" data-inv-id="${esc(inv.invocationId)}">🚫 Reject</button>
+            <button type="button" class="btn-pill btn-xs" data-deck-inv="approve" data-inv-id="${esc(inv.invocationId)}">✅ ${esc(t('deckApprove'))}</button>
+            <button type="button" class="btn-pill btn-xs" data-deck-inv="reject" data-inv-id="${esc(inv.invocationId)}">🚫 ${esc(t('deckReject'))}</button>
           `;
         } else if (inv.status === 'executing') {
           controls = `
-            <button type="button" class="btn-pill btn-xs" data-deck-inv="cancel" data-inv-id="${esc(inv.invocationId)}">🛑 Cancel</button>
+            <button type="button" class="btn-pill btn-xs" data-deck-inv="cancel" data-inv-id="${esc(inv.invocationId)}">🛑 ${esc(t('deckCancel'))}</button>
           `;
         } else if (inv.status === 'uncertain') {
           controls = `
-            <button type="button" class="btn-pill btn-xs" data-deck-inv="reconcile" data-status="succeeded" data-inv-id="${esc(inv.invocationId)}">Mark Succeeded</button>
-            <button type="button" class="btn-pill btn-xs" data-deck-inv="reconcile" data-status="failed" data-inv-id="${esc(inv.invocationId)}">Mark Failed</button>
+            <button type="button" class="btn-pill btn-xs" data-deck-inv="reconcile" data-status="succeeded" data-inv-id="${esc(inv.invocationId)}">${esc(t('deckMarkSucceeded'))}</button>
+            <button type="button" class="btn-pill btn-xs" data-deck-inv="reconcile" data-status="failed" data-inv-id="${esc(inv.invocationId)}">${esc(t('deckMarkFailed'))}</button>
           `;
         }
         return `
@@ -153,7 +155,7 @@
     sel.innerHTML = cachedHandlers
       .map(
         (h) =>
-          `<option value="${esc(h.id)}">${esc(h.id)} (${esc(h.category)}, tier ${esc(h.riskTier)})</option>`
+          `<option value="${esc(h.id)}">${esc(h.id)} (${esc(h.category)}, ${esc(t('deckTier', { tier: h.riskTier }))})</option>`
       )
       .join('');
     if (prev) sel.value = prev;
@@ -173,7 +175,7 @@
       renderDeckTiles();
       renderDeckHistory();
     } catch (err) {
-      showDeckNotice(`Failed to load Action Deck: ${err?.message || err}`, true);
+      showDeckNotice('deckLoadFailed', true, { message: err?.message || err });
     }
   }
 
@@ -189,10 +191,10 @@
         body: JSON.stringify({ revision: Number.isFinite(rev) ? rev : undefined }),
       });
       if (!res.data?.ok) {
-        showDeckNotice(`❌ [${res.data?.errorCode || res.status}] ${res.data?.message || 'Invoke failed'}`, true);
+        showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckInvokeFailed') });
       } else {
         const inv = res.data.invocation;
-        showDeckNotice(`🎛️ ${inv.actionSlug}@r${inv.actionRevision} → ${inv.status}: ${inv.summary || ''}`, inv.status === 'failed');
+        showDeckNotice('deckOutcome', inv.status === 'failed', { slug: inv.actionSlug, revision: inv.actionRevision, status: inv.status, summary: inv.summary || '' });
       }
       await refreshDeck();
       return;
@@ -205,21 +207,21 @@
         body: JSON.stringify({ state: next }),
       });
       if (!res.data?.ok) {
-        showDeckNotice(`❌ [${res.data?.errorCode || res.status}] ${res.data?.message || 'Update failed'}`, true);
+        showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckUpdateFailed') });
       } else {
-        showDeckNotice(`✅ Updated '${res.data.action.slug}' → ${res.data.action.state}`, false);
+        showDeckNotice('deckUpdated', false, { slug: res.data.action.slug, state: res.data.action.state });
       }
       await refreshDeck();
       return;
     }
 
     if (op === 'revoke') {
-      if (!window.confirm('Permanently revoke this Action Deck action? Its ID/slug cannot be reused.')) return;
+      if (!window.confirm(t('deckConfirmRevoke'))) return;
       const res = await deckFetch(`/v1/deck/actions/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.data?.ok) {
-        showDeckNotice(`❌ [${res.data?.errorCode || res.status}] ${res.data?.message || 'Revoke failed'}`, true);
+        showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckRevokeFailed') });
       } else {
-        showDeckNotice(`🚫 Revoked '${res.data.action.slug}'.`, false);
+        showDeckNotice('deckRevoked', false, { slug: res.data.action.slug });
       }
       await refreshDeck();
     }
@@ -239,15 +241,21 @@
       body: JSON.stringify(body),
     });
     if (!res.data?.ok) {
-      showDeckNotice(`❌ [${res.data?.errorCode || res.status}] ${res.data?.message || 'Operation failed'}`, true);
+      showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckOperationFailed') });
     } else {
       const inv = res.data.invocation;
-      showDeckNotice(`✅ Invocation ${inv.invocationId} → ${inv.status}`, false);
+      showDeckNotice('deckInvocation', false, { id: inv.invocationId, status: inv.status });
     }
     await refreshDeck();
   }
 
   function initBindings() {
+    window.BrainI18n?.onLocaleChange(() => {
+      renderHandlerSelect();
+      renderDeckTiles();
+      renderDeckHistory();
+      if (lastNotice) showDeckNotice(lastNotice.key, lastNotice.isError, lastNotice.params);
+    });
     document.getElementById('btn-deck-refresh')?.addEventListener('click', () => {
       void refreshDeck();
     });
@@ -271,7 +279,7 @@
         try {
           input = JSON.parse(rawInput);
         } catch {
-          showDeckNotice('❌ Input must be valid JSON.', true);
+          showDeckNotice('deckInvalidJson', true);
           return;
         }
       }
@@ -288,10 +296,10 @@
         }),
       });
       if (!res.data?.ok) {
-        showDeckNotice(`❌ [${res.data?.errorCode || res.status}] ${res.data?.message || 'Registration failed'}`, true);
+        showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckRegistrationFailed') });
         return;
       }
-      showDeckNotice(`✅ Registered '${res.data.action.slug}' (${res.data.action.state}).`, false);
+      showDeckNotice('deckRegistered', false, { slug: res.data.action.slug, state: res.data.action.state });
       e.target.reset();
       await refreshDeck();
     });

@@ -76,7 +76,8 @@ The architecture and technical specifications across all subsystems are organize
 | **[`I18N.md`](./I18N.md)** · **[Modular Spec](../../../docs/I18N_ARCHITECTURE.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference, React-ready pure-JSON catalog plan & `audit:i18n` |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend (Unified in `apps/api`)** | Reference spec for multi-tenant SaaS subsystem unified inside [`apps/api`](../../../apps/api/README.md) (`bk_live_...`, `agent_jobs.db`, tracing, RFC 6455 WS) |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | Multi-channel ingress daemon, SSE/WebSocket normalization, Telegram bot integration |
-| **[Action Deck architecture draft](./ACTION_DECK_ARCHITECTURE.md)** | **Design proposal (not implemented)** | Registered zero-LLM direct actions, optional AI-assisted authoring and explicit model automation, revision and shared policy boundary |
+| **[Action Deck architecture](./ACTION_DECK_ARCHITECTURE.md)** | **Implemented, unreleased (Phases 1–5)** | Direct actions, optional AI-assisted authoring and explicit model automation, revision and shared policy boundary |
+| **[Command registry](./COMMAND_REGISTRY.md)** | **Active · source of truth** | Dynamic help, command registration, provider menus and typed Action Deck dispatch |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 background worker, persistent task queue (`tasks.db`), autonomous briefing ledger |
 | **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **Voice & Live Control** | Phase 1 local voice/kill-switch tool & skill and Phase 2 Gemini Live real-time desktop control prototype |
 

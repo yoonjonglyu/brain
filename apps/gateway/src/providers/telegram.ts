@@ -8,6 +8,7 @@ import dns from 'dns';
 import fs from 'fs';
 import path from 'path';
 import TelegramBot from 'node-telegram-bot-api';
+import { getTelegramBotCommands, watchCommandMenu } from './command-menu.js';
 import { buildHitlPromptMessage, normalizeAllowedIds,
   splitMessageChunks,
   type GatewayProvider,
@@ -62,6 +63,7 @@ export class TelegramBotProvider implements GatewayProvider {
   public baseUrl: string;
   public bot: any = null;
   private readonly singleAttempt: boolean;
+  private stopCommandMenuWatch?: () => void;
   private _deadEditMessageIds: Set<string> = new Set<string>();
   public onMessage?: (text: string, msg: any) => Promise<any>;
   public onCommand?: (command: string, msg: any) => Promise<any>;
@@ -124,36 +126,24 @@ export class TelegramBotProvider implements GatewayProvider {
     }
 
     if (process.env.NODE_ENV !== 'test' && process.env.BRAIN_TEST_RUN !== '1') {
-      const botCommands = [
-        { command: 'help', description: 'Show all commands (/help model, /help doll)' },
-        { command: 'deck', description: 'Open zero-LLM Action Deck buttons' },
-        { command: 'doll', description: 'Doll identity & autonomy (/doll help)' },
-        { command: 'status', description: 'Active session, model & pipeline status' },
-        { command: 'profile', description: 'Switch or manage agent profiles' },
-        { command: 'model', description: 'List, switch & check AI model health' },
-        { command: 'plan', description: 'Run 3-stage Plan-Work-Verify pipeline' },
-        { command: 'tasks', description: 'Inspect 24/7 background tasks' },
-        { command: 'cron', description: 'Manage scheduled cron jobs' },
-        { command: 'desktop', description: 'Desktop snapshot & remote control' },
-        { command: 'memory', description: 'Inspect memory atoms & rules' },
-        { command: 'skills', description: 'Explore, validate & install skills' },
-        { command: 'plugin', description: 'Explore & install official plugins' },
-        { command: 'approve', description: 'Manage HITL approval modes & grants' },
-        { command: 'budget', description: 'Inspect USD token budget & cost' },
-        { command: 'doctor', description: 'Run runtime diagnostics (/doctor --fix)' },
-        { command: 'update', description: 'Check updates & stale gateway plan' },
-        { command: 'backup', description: 'Create & verify single .tar.gz backups' },
-        { command: 'compact', description: 'Compact conversation history' },
-        { command: 'clear', description: 'Clear active session context' },
-        { command: 'rsi', description: 'Inspect self-diagnostics & RSI proposals' },
-      ];
-      fetch(`${this.baseUrl}/setMyCommands`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ commands: botCommands }),
-        signal: AbortSignal.timeout(8000),
-      }).catch(() => {});
+      this.stopCommandMenuWatch?.();
+      this.stopCommandMenuWatch = watchCommandMenu(getTelegramBotCommands, menu => this.syncBotCommands(menu));
     }
+  }
+
+  /** Publish the current Telegram-visible registry snapshot. */
+  async syncBotCommands(commands = getTelegramBotCommands()): Promise<any> {
+    const res = await fetch(`${this.baseUrl}/setMyCommands`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commands }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await res.json();
+    if (!res.ok || data?.ok === false) {
+      throw new Error(data?.description || `HTTP ${res.status}`);
+    }
+    return data;
   }
 
   setMessageHandler(handler: (text: string, msg: any) => Promise<any>): void {
@@ -669,6 +659,8 @@ export class TelegramBotProvider implements GatewayProvider {
   }
 
   async stop(): Promise<void> {
+    this.stopCommandMenuWatch?.();
+    this.stopCommandMenuWatch = undefined;
     if (!this.bot) {
       throw new Error('Telegram bot is not initialized. Call initialize() first.');
     }

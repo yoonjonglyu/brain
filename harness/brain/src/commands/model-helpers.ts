@@ -100,8 +100,10 @@ export function formatModelHelpText(): string {
 
 export const keyHandler: SlashCommandHandler = {
   name: 'key',
+  descriptionKo: "공급자 API 키 상태 확인 및 등록",
   description: 'View API key status and register keys (/key [provider|no] [apiKey])',
   category: 'model',
+  usage: '[provider|number] [apiKey]',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const provider = args[0];
     const keyVal = args[1];

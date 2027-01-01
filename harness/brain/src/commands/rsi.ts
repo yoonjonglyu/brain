@@ -111,10 +111,14 @@ function buildRsiHelpText(): string {
 }
 
 export const rsiHandler: SlashCommandHandler = {
+  renderHelp: buildRsiHelpText,
   name: 'rsi',
+  descriptionKo: "자체 진단 및 RSI 제안 확인",
+  menu: {"description": "Inspect self-diagnostics and RSI proposals", "args": {"description": "RSI subcommand", "required": false}},
   aliases: [],
   description: 'Inspect self-diagnostics, boundaries, diagnoses, and RSI proposals (/rsi [status|diagnoses|list|show|promote|reject|reconcile|boundary|help])',
   category: 'tools',
+  usage: '[status|diagnoses|list|show|promote|reject|reconcile|boundary|help]',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const rawSub = (args[0] || 'status').trim();
     // Normalize numeric shorthand without recursively calling the required-context handler.

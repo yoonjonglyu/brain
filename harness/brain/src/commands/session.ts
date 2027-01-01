@@ -17,9 +17,12 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const profileHandler: SlashCommandHandler = {
   name: 'profile',
+  descriptionKo: "프로필 및 페르소나 관리",
+  menu: {"description": "Switch or manage agent profiles", "args": {"description": "Profile name or subcommand", "required": false}},
   aliases: ['switch'],
   description: 'View, switch, create, clone, or delete agent profiles (/profile [list|show <id>|create <id> <name> | <instruction> [--base <developer|chat|persona>]|clone <src> <newId>|delete <id>|<id>])',
   category: 'session',
+  usage: '[list|show|create|forge|clone|export|delete|<id>]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     let target = args[0];
@@ -262,6 +265,8 @@ export const profileHandler: SlashCommandHandler = {
 
 export const statusHandler: SlashCommandHandler = {
   name: 'status',
+  descriptionKo: "현재 세션·모델·파이프라인 상태 확인",
+  menu: {"description": "Active session, model and pipeline status"},
   description: 'Display current session state, 3-stage pipeline, active model, and memory summary',
   category: 'session',
   async execute(_args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
@@ -338,9 +343,12 @@ export const statusHandler: SlashCommandHandler = {
 
 export const planHandler: SlashCommandHandler = {
   name: 'plan',
+  descriptionKo: "3단계 계획·실행·검증 파이프라인 제어",
+  menu: {"description": "Run or configure Plan-Work-Verify", "args": {"description": "Task objective or mode", "required": false}},
   aliases: ['planner'],
   description: 'Autonomous planning mode guide & persistent toggle (/plan [on|off|<objective>])',
   category: 'session',
+  usage: '[on|off|<objective>]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const sub = (args[0] || '').toLowerCase();
@@ -368,8 +376,10 @@ export const planHandler: SlashCommandHandler = {
 
 export const sceneHandler: SlashCommandHandler = {
   name: 'scene',
+  descriptionKo: "캐릭터의 현재 장면 설정",
   description: 'View or update the dynamic scene state of the current profile (/scene <description>)',
   category: 'session',
+  usage: '<description>',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const activeProfileId = session.profile?.profileId || session.context?.role || 'developer';
@@ -391,9 +401,11 @@ export const sceneHandler: SlashCommandHandler = {
 
 export const rewindHandler: SlashCommandHandler = {
   name: 'rewind',
+  descriptionKo: "세션 및 파일 체크포인트 복원",
   aliases: ['undo', 'rollback'],
   description: 'Rollback filesystem and session to a previous conversation turn (/rewind [list|<turn>|<id>])',
   category: 'session',
+  usage: '[list|diff|<turn>|<id>]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     let target = args[0];
@@ -475,8 +487,10 @@ export const rewindHandler: SlashCommandHandler = {
 
 export const sessionHandler: SlashCommandHandler = {
   name: 'session',
+  descriptionKo: "세션 조회 및 전환",
   description: 'Manage and switch sessions (/session [list|<sessionId>|delete <id>])',
   category: 'session',
+  usage: '[list|delete <id>|<sessionId>]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const action = args[0];
 

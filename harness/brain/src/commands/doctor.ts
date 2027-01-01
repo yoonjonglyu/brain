@@ -30,9 +30,12 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const doctorHandler: SlashCommandHandler = {
   name: 'doctor',
+  descriptionKo: "실행 환경·의존성 및 저장소 진단",
+  menu: {"description": "Run runtime diagnostics", "args": {"description": "Optional flags", "required": false}},
   aliases: ['diagnostics'],
   description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status (/doctor [--fix|--lock-integrity|--verify-integrity])',
   category: 'system',
+  usage: '[--fix|--lock-integrity|--verify-integrity]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const flags: Record<string, any> = (ctx as any)?.flags || {};
     const rawTokens = String(ctx?.rawInput || '').trim().split(/\s+/).filter(Boolean);

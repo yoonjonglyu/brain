@@ -6,6 +6,8 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const compactCommand: SlashCommandHandler = {
   name: 'compact',
+  descriptionKo: "이전 대화 압축 및 토큰 절약",
+  menu: {"description": "Compact conversation history", "args": {"description": "Optional turns or instruction", "required": false}},
   description: 'Explicit context compaction and sliding window budget optimization (/compact [keepTurns] [focusInstruction])',
   usage: '[keepTurns] [focusInstruction]',
   category: 'session',

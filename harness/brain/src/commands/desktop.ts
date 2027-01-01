@@ -14,22 +14,8 @@ import {
 } from '../infra/telemetry/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
-export const desktopHandler: SlashCommandHandler = {
-  name: 'desktop',
-  aliases: ['cu', 'remote'],
-  description: 'Remote Desktop, Host Resources & Computer Use control (/desktop [status|resources|snap|windows|focus|stop|resume|allow|hotkey|type|help])',
-  usage: '[status|resources|snap|windows|focus|allow|hotkey|type|stop|resume|help]',
-  category: 'system',
-  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const owner = `session:${ctx.session?.sessionId || "desktop-cli"}`;
-    const sub = (args[0] || 'status').toLowerCase();
-    const rest = args.slice(1).join(' ').trim();
-    const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
-
-    if (sub === 'help' || sub === '-h' || sub === '--help') {
-      return {
-        handled: true,
-        output: [
+function buildDesktopHelpText(): string {
+  return [
           t('cmd.desktop.helpHeader'),
           t('cmd.desktop.helpIntro'),
           '',
@@ -46,7 +32,28 @@ export const desktopHandler: SlashCommandHandler = {
           '',
           'Web Cockpit: Mission Control card (#ov-resources-card) · Remote Desktop strip (#desk-resource-strip)',
           'HTTP API: `GET /v1/dashboard/resources[?fresh=1]` · `GET /v1/desktop/resources[?fresh=1]`',
-        ].join('\n'),
+        ].join('\n');
+}
+
+export const desktopHandler: SlashCommandHandler = {
+  renderHelp: buildDesktopHelpText,
+  name: 'desktop',
+  descriptionKo: "원격 데스크톱·시스템 자원 및 컴퓨터 제어",
+  menu: {"description": "Desktop snapshot and remote control", "args": {"description": "Subcommand, e.g. snap", "required": false}},
+  aliases: ['cu', 'remote'],
+  description: 'Remote Desktop, Host Resources & Computer Use control (/desktop [status|resources|snap|windows|focus|stop|resume|allow|hotkey|type|help])',
+  usage: '[status|resources|snap|windows|focus|allow|hotkey|type|stop|resume|help]',
+  category: 'system',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const owner = `session:${ctx.session?.sessionId || "desktop-cli"}`;
+    const sub = (args[0] || 'status').toLowerCase();
+    const rest = args.slice(1).join(' ').trim();
+    const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
+
+    if (sub === 'help' || sub === '-h' || sub === '--help') {
+      return {
+        handled: true,
+        output: buildDesktopHelpText(),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

@@ -384,57 +384,16 @@ brain/
 
 ## ⌨️ Interactive CLI & Slash Commands
 
-| Domain | Command | Arguments | Description |
-| :--- | :--- | :--- | :--- |
-| **System** | `/help` | `[command]` | Display categorized command menu or inspect detailed help for a specific command (e.g. `/help doll`) |
-| | `/setup` | `[1..8 \| gateway]` | Interactive guided wizard for keys, models, profiles, and gateways (`/setup 8`) |
-| | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | Inspect USD token cost ledger & set budget caps (aliases: `/cost`, `/usage`) |
-| | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | Inspect or switch virtual execution sandbox & run isolated probe commands |
-| | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
-| | `/doctor` | `[--fix \| --lock-integrity \| --verify-integrity]` | Run core/optional runtime (`config/runtime-deps.json`), SQLite, telemetry, API & SHA-256 integrity lockfile diagnostics |
-| | `/receipt` | `[last \| session [n] \| call <id> \| --json]` | Inspect verifiable execution receipts, boundary decisions, touched files & retry chains (alias: `/receipts`) |
-| | `/identity` | `[issue \| list [--all] \| bind <id> \| unbind \| revoke <id>]` | Manage scoped, short-lived, individually revocable Agent Identities (alias: `/id`) |
-| | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
-| | `/backup` | `[create \| list \| verify \| storage \| clean]` | Single `.tar.gz` backups (`.env` excluded), SHA-256/SQLite verification & cleanup (`restore`/`reset`/`uninstall` CLI-only) |
-| | `/desktop` | `[status \| resources \| snap \| windows \| focus \| allow \| stop \| resume \| help]` | Remote Desktop Cockpit, Host Resource Monitor (CPU/RAM/Disk/GPU/Top 5), Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |
-| | `/clear` | — | Clear active session history and reset working memory |
-| | `/exit` | — | Gracefully terminate session and persist state |
-| **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
-| | `/pwd` | — | Print current workspace directory |
-| | `/workspace` | `[path]` | Inspect or switch workspace root |
-| | `/status` | — | Inspect session context, active profile, token budget, Live Token Meter, Nociception fatigue state, and Proprioception host telemetry |
-| | `/locale` | `[en\|ko\|auto\|response en\|ko\|auto]` | Set the session interface language or separate response preference ([guide](docs/I18N.md)) |
-| | `/compact` | `[keepTurns] [focus]` | Manually compact conversation history while preserving focus constraints & key anchors |
-| | `/scene` | `<description>` | View or override the dynamic scene state of the active persona |
-| | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
-| | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
-| **Dolls Identity** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel \| density]` | Manage mounted single-harness Doll (`Aria`), drives, evolution & SD sticker reaction density |
-| **Models & Config** | `/model` | `[list \| help \| routing \| auto \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | Inspect, switch, dynamically auto-route models, register custom models, manage vendor endpoints, and sync live vendor catalogs |
-| | `/preset` | `[id \| index]` | Apply pre-configured model routing presets (`planner`, `fast`, `pro`) |
-| | `/key` | `<provider> <key>` | Configure API key for Google, OpenAI, OpenRouter, NVIDIA |
-| | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | Manage `.env` environment variables and run onboarding wizard |
-| | `/config` | `[list \| get \| set \| key \| endpoint]` | Inspect or update runtime and `.env` settings |
-| **Tasks & 24/7 Secretary** | `/tasks` | `[list \| clear]` | Inspect or clear 24/7 autonomous secretary queue |
-| | `/task` | `<title> \| <prompt> [--wt]` | Enqueue a background task (optional isolated git worktree) |
-| | `/worktree` | `[list \| diff \| merge \| prune]` | Inspect diffs, merge, or clean isolated task worktrees (alias `/wt`) |
-| | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <topic>` | Multi-profile collaboration handoff (`architect→developer→reviewer`) or roundtable |
-| | `/briefing` | `[limit]` | Review the latest executive task briefing ledger |
-| | `/cron` | `[list \| pause \| resume \| delete]` | Manage recurring scheduled background jobs |
-| | `/rsi` | `[status \| list \| show <no\|id> [--full] \| promote \| reject \| reconcile \| boundary \| help]` | Inspect RSI boundary, manage isolated patch proposals & reconcile updates |
-| | `/goal` | `<objective>` (alias `/project`) | Decompose a high-level goal into actionable milestones |
-| | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
-| | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
-| | `/yolo` | `[on \| off]` (alias `/turbo`) | Toggle Turbo auto-approval mode (Hardline Blocklist enforced; destructive deletes/downloads still confirmed) |
-| **Memory & Knowledge** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot \| domains \| guidance \| reflect]` (alias `/memories`) | Inspect LTM, structured `MemoryAtoms`, `memoryPolicy`, cross-channel timeline, proactive check-ins, backups & `DomainLibrary` lessons |
-| | `/remember` | `<text>` | Store permanent project constraint or user preference |
-| | `/forget` | `<id>` | Delete a stored memory record |
-| | `/ingest` | `[status \| scan \| <file\|url>]` | Absorb files, URLs, or `~/.brain/inbox/` into `MemoryAtoms` & `DomainLibrary` |
-| | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
-| **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
-| | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` ([guide](docs/MCP.md)) |
-| | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | Inspect system logs and gateway RBAC/HITL audit trail (`audit.db`) |
-| | `/skill-install` | `<path \| package>` | Dynamically install and verify a SKILL.md package |
-| | `/skill-uninstall` | `<id>` | Safely remove an installed skill package |
+The live registry is the command reference. Run brain help or /help to list currently registered commands and `brain help <command>` or `/help <command>` for details. Plugin registration and removal update the catalog; the README contains examples rather than a static exhaustive list.
+
+~~~bash
+brain help
+brain help model
+brain help deck
+brain deck handlers
+~~~
+
+Action Deck is in the **unreleased development branch**: deterministic direct actions, explicit model/agent automation, local registration and Telegram/Slack/Discord buttons. See [command registry](docs/COMMAND_REGISTRY.md) and [Action Deck](docs/ACTION_DECK_ARCHITECTURE.md). The previous reference table is [archived](docs/archive/CLI_COMMAND_CATALOG_2027-01-02.md).
 
 ---
 

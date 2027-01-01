@@ -13,16 +13,24 @@ export class CommandRegistry extends Registry<SlashCommandHandler> {
     this._backing = backing ?? null;
   }
 
-  override register(item: SlashCommandHandler, overwrite = false): this {
-    if (this._backing) {
-      this._backing.register(item, overwrite);
-      return this;
-    }
-    return super.register(item, overwrite);
+  override subscribe(listener: () => void): () => void {
+    return this._backing ? this._backing.subscribe(listener) : super.subscribe(listener);
   }
 
-  override unregister(name: string): boolean {
-    return this._backing ? this._backing.unregister(name) : super.unregister(name);
+  override register(item: SlashCommandHandler, overwrite = false, ownerId?: string): this {
+    if (this._backing) {
+      this._backing.register(item, overwrite, ownerId);
+      return this;
+    }
+    return super.register(item, overwrite, ownerId);
+  }
+
+  override unregister(name: string, expectedOwnerId?: string): boolean {
+    return this._backing ? this._backing.unregister(name, expectedOwnerId) : super.unregister(name, expectedOwnerId);
+  }
+
+  override getOwner(nameOrAlias: string): string | undefined {
+    return this._backing ? this._backing.getOwner(nameOrAlias) : super.getOwner(nameOrAlias);
   }
 
   override get(nameOrAlias: string): SlashCommandHandler | undefined {
@@ -46,48 +54,46 @@ export class CommandRegistry extends Registry<SlashCommandHandler> {
     return this._backing ? this._backing.size : super.size;
   }
 
-  generateHelpText(): string {
-    const categories: Record<string, SlashCommandHandler[]> = {
-      system: [],
-      model: [],
-      task: [],
-      memory: [],
-      session: [],
-      tools: [],
-      plugin: [],
-    };
+  describeCommand(nameOrAlias: string): string | undefined {
+    const command = this.get(nameOrAlias.replace(/^\/+/, ''));
+    if (!command) return undefined;
+    if (command.renderHelp) return command.renderHelp();
+    const aliases = command.aliases?.length
+      ? ` (${cliLabel('aliases', '별칭')}: ${command.aliases.map(a => `/${a}`).join(', ')})` : '';
+    return [
+      `=== 📘 ${cliLabel('Command', '명령')}: /${command.name}${aliases} ===`,
+      `• ${cliLabel('Category', '분류')}: ${command.category}`,
+      ...(command.usage ? [`• ${cliLabel('Usage', '사용법')}: /${command.name} ${command.usage}`] : []),
+      `• ${cliLabel('Description', '설명')}: ${cliLabel(command.description, command.descriptionKo || command.description)}`,
+      ...(command.examples || []).map(example => `  /${command.name} ${example}`),
+    ].join('\n');
+  }
 
-    for (const cmd of this.list()) {
-      const cat = cmd.category || 'system';
-      if (!categories[cat]) categories[cat] = [];
-      categories[cat].push(cmd);
-    }
-
-    const lines: string[] = [cliLabel('=== Brain Agent Commands ===\n', '=== Brain 에이전트 명령 ===\n')];
-
-    const catLabels: Record<string, string> = {
-      system: cliLabel('⚙️ System & Environment', '⚙️ 시스템 및 환경'),
-      model: cliLabel('🧠 Model & Presets', '🧠 모델 및 프리셋'),
-      task: cliLabel('📋 Tasks & Automation', '📋 작업 및 자동화'),
-      memory: cliLabel('💾 Memory & Chronicle', '💾 메모리 및 기록'),
-      session: cliLabel('📂 Workspace & Session', '📂 작업 영역 및 세션'),
-      tools: cliLabel('🛠️ Skills & Ecosystem', '🛠️ 스킬 및 생태계'),
-      plugin: cliLabel('🔌 Plugins', '🔌 플러그인'),
-    };
-
-    for (const [cat, label] of Object.entries(catLabels)) {
-      const list = categories[cat];
-      if (list && list.length > 0) {
-        lines.push(`${label}:`);
-        for (const item of list) {
-          const aliasText = item.aliases && item.aliases.length > 0 ? ` (${item.aliases.map((a) => `/${a}`).join(', ')})` : '';
-          const usageText = item.usage ? ` ${item.usage}` : '';
-          lines.push(`  • /${item.name}${aliasText}${usageText} - ${item.description}`);
-        }
-        lines.push('');
+  generateHelpText(prefix = '/'): string {
+    const groups = [
+      { categories: ['system'], label: cliLabel('[1. ⚙️ Quick Setup & Modes (Recommended)]', '[1. ⚙️ 빠른 설정 및 모드 (권장)]') },
+      { categories: ['model', 'tools', 'plugin'], label: cliLabel('[2. 🛠️ Advanced Developer Settings (Custom)]', '[2. 🛠️ 고급 개발자 설정 (사용자 지정)]') },
+      { categories: ['session', 'memory'], label: cliLabel('[3. Session & Memory Management]', '[3. 세션 및 메모리 관리]') },
+      { categories: ['task'], label: cliLabel('[4. 24/7 Autonomous Assistant & Advanced Controls]', '[4. 24/7 자율 비서 및 고급 제어]') },
+    ];
+    const commands = this.list();
+    const known = new Set(groups.flatMap(group => group.categories));
+    const extras = [...new Set(commands.map(command => command.category))].filter(category => !known.has(category));
+    for (const category of extras) groups.push({ categories: [category], label: `[${category}]` });
+    const lines: string[] = [];
+    for (const group of groups) {
+      const entries = commands.filter(command => group.categories.includes(command.category));
+      if (!entries.length) continue;
+      lines.push(group.label);
+      for (const command of entries) {
+        const alias = command.aliases?.length ? ` (${command.aliases.map(a => `${prefix}${a}`).join(', ')})` : '';
+        const usage = command.usage ? ` ${command.usage}` : '';
+        lines.push(`  • ${prefix}${command.name}${usage}${alias} - ${cliLabel(command.description, command.descriptionKo || command.description)}`);
+        for (const example of command.examples || []) lines.push(`    ${prefix}${command.name} ${example}`);
       }
+      lines.push('');
     }
-
+    lines.push(cliLabel(`💡 Tip: Run ${prefix}help <command> for detailed usage.`, `💡 자세한 사용법은 ${prefix}help <command>에서 확인하세요.`));
     return lines.join('\n').trim();
   }
 }

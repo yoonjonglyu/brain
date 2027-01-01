@@ -29,9 +29,11 @@ function splitCsv(raw?: string): string[] | null {
 
 export const identityHandler: SlashCommandHandler = {
   name: 'identity',
+  descriptionKo: "권한 범위가 지정된 단기 에이전트 신원 관리",
   aliases: ['id'],
   description: 'Manage scoped short-lived Agent Identities (/identity issue|list|bind|unbind|revoke)',
   category: 'system',
+  usage: '[issue|list|bind|unbind|revoke]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawTokens = String(ctx?.rawInput || '').trim().split(/\s+/).filter(Boolean);
     const tokens = args.length > 0 ? args : rawTokens.slice(1);

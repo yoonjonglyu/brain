@@ -12,10 +12,23 @@ export class Registry<T extends RegistryItem> {
   private _items = new Map<string, T>();
   private _aliasMap = new Map<string, string>();
   private _owners = new Map<string, string>();
+  private _listeners = new Set<() => void>();
   public readonly namespace: string;
 
   constructor(namespace: string) {
     this.namespace = namespace;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this._listeners.add(listener);
+    return () => { this._listeners.delete(listener); };
+  }
+
+  private notifyChanged(): void {
+    for (const listener of [...this._listeners]) {
+      // Observers are presentation consumers, never part of the registration transaction.
+      try { listener(); } catch {}
+    }
   }
 
   register(item: T, overwrite = false, ownerId?: string): this {
@@ -68,6 +81,7 @@ export class Registry<T extends RegistryItem> {
       this._aliasMap.set(aliasKey, key);
     }
 
+    this.notifyChanged();
     return this;
   }
 
@@ -91,6 +105,7 @@ export class Registry<T extends RegistryItem> {
         }
       }
     }
+    this.notifyChanged();
     return true;
   }
 
@@ -121,9 +136,11 @@ export class Registry<T extends RegistryItem> {
   }
 
   clear(): void {
+    const changed = this._items.size > 0;
     this._items.clear();
     this._aliasMap.clear();
     this._owners.clear();
+    if (changed) this.notifyChanged();
   }
 
   get size(): number {

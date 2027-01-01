@@ -10,6 +10,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const workspaceCommand: SlashCommandHandler = {
   name: 'workspace',
+  descriptionKo: "작업 영역 확인 및 전환",
   aliases: ['cd', 'pwd'],
   description: 'Inspect or change workspace working directory (/cd <dir>, /pwd, /workspace <dir|reset|default <dir>>)',
   usage: '[dirPath | reset | default <dirPath>]',

@@ -10,36 +10,13 @@ import { buildHitlPromptMessage, createRuntimeWebSocket,
   type GatewayProvider,
 } from './types.js';
 
-export interface DiscordSlashCommandSpec {
-  name: string;
-  description: string;
-  options?: Array<{
-    type: number;
-    name: string;
-    description: string;
-    required?: boolean;
-  }>;
-}
+import { getDiscordSlashCommands, watchCommandMenu, type DiscordSlashCommandSpec } from './command-menu.js';
 
-export const DEFAULT_DISCORD_SLASH_COMMANDS: DiscordSlashCommandSpec[] = [
-  { name: 'help', description: 'Show all Brain commands', options: [{ type: 3, name: 'args', description: 'Optional topic (e.g. doll, model)', required: false }] },
-  { name: 'doll', description: 'Doll identity, density, channel & autonomy', options: [{ type: 3, name: 'args', description: 'Subcommand (status, density, channel, heartbeat)', required: false }] },
-  { name: 'status', description: 'Active session, model & pipeline status' },
-  { name: 'profile', description: 'Switch or manage agent profiles', options: [{ type: 3, name: 'args', description: 'Profile name or subcommand', required: false }] },
-  { name: 'model', description: 'List, switch & check AI model health', options: [{ type: 3, name: 'args', description: 'Model name or subcommand', required: false }] },
-  { name: 'plan', description: 'Run 3-stage Plan-Work-Verify pipeline', options: [{ type: 3, name: 'args', description: 'Task objective', required: true }] },
-  { name: 'tasks', description: 'Inspect 24/7 background tasks', options: [{ type: 3, name: 'args', description: 'Task subcommand', required: false }] },
-  { name: 'cron', description: 'Manage scheduled cron jobs', options: [{ type: 3, name: 'args', description: 'Cron subcommand', required: false }] },
-  { name: 'desktop', description: 'Desktop snapshot & remote control', options: [{ type: 3, name: 'args', description: 'Subcommand (e.g. snap)', required: false }] },
-  { name: 'memory', description: 'Inspect memory atoms & rules', options: [{ type: 3, name: 'args', description: 'Memory subcommand', required: false }] },
-  { name: 'skills', description: 'Explore, validate & install skills', options: [{ type: 3, name: 'args', description: 'Skills subcommand', required: false }] },
-  { name: 'plugin', description: 'Explore & install official plugins', options: [{ type: 3, name: 'args', description: 'catalog | install <name|all> | list', required: false }] },
-  { name: 'approve', description: 'Manage HITL approval modes & grants', options: [{ type: 3, name: 'args', description: 'Approval subcommand', required: false }] },
-  { name: 'budget', description: 'Inspect USD token budget & cost' },
-  { name: 'doctor', description: 'Run runtime diagnostics', options: [{ type: 3, name: 'args', description: 'Optional flags (e.g. --fix)', required: false }] },
-  { name: 'compact', description: 'Compact conversation history' },
-  { name: 'clear', description: 'Clear active session context' },
-];
+export type { DiscordSlashCommandSpec } from './command-menu.js';
+export { getDiscordSlashCommands } from './command-menu.js';
+
+/** @deprecated Snapshot for existing callers; syncSlashCommands() reads the live registry. */
+export const DEFAULT_DISCORD_SLASH_COMMANDS: DiscordSlashCommandSpec[] = getDiscordSlashCommands();
 
 export interface DiscordOptions {
   botToken?: string;
@@ -81,6 +58,7 @@ export class DiscordBotProvider implements GatewayProvider {
   private _reconnectTimer: NodeJS.Timeout | null = null;
   private _lastSeq: number | null = null;
   private _stopping: boolean = false;
+  private stopCommandMenuWatch?: () => void;
   private _runHandler?: (text: string, msg: any) => Promise<any>;
   private _commandHandler?: (cmdText: string, msg: any) => Promise<any>;
 
@@ -296,9 +274,9 @@ export class DiscordBotProvider implements GatewayProvider {
         process.env.NODE_ENV !== 'test' &&
         process.env.BRAIN_TEST_RUN !== '1'
       ) {
-        void this.syncSlashCommands().catch((err: any) => {
-          console.warn(`[Discord] Slash command sync warning: ${err?.message || err}`);
-        });
+        // READY may repeat during reconnect. Keep one watcher rather than racing registrations.
+        this.stopCommandMenuWatch ??= watchCommandMenu(getDiscordSlashCommands, menu => this.syncSlashCommands(menu),
+          () => console.warn('[Discord] Slash command menu sync failed.'));
       }
       return;
     }
@@ -410,7 +388,7 @@ export class DiscordBotProvider implements GatewayProvider {
   }
 
   async syncSlashCommands(
-    commands: DiscordSlashCommandSpec[] = DEFAULT_DISCORD_SLASH_COMMANDS,
+    commands: DiscordSlashCommandSpec[] = getDiscordSlashCommands(),
     opts: { applicationId?: string; guildId?: string } = {}
   ): Promise<any> {
     let appId = opts.applicationId || this.applicationId || this.botUserId;
@@ -902,6 +880,8 @@ export class DiscordBotProvider implements GatewayProvider {
 
   async stop(): Promise<void> {
     this._stopping = true;
+    this.stopCommandMenuWatch?.();
+    this.stopCommandMenuWatch = undefined;
     this._clearHeartbeat();
     if (this._reconnectTimer) {
       clearTimeout(this._reconnectTimer);

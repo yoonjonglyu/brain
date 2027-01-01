@@ -71,6 +71,7 @@ export const BUILTIN_ENDPOINT_NAMES = [
   'desktop',
   'dashboard',
   'rsi',
+  'deck',
   'dolls',
   'saas',
 ] as const;
@@ -88,6 +89,7 @@ export const ENDPOINT_PRESETS: Record<string, string[]> = {
     'desktop',
     'dashboard',
     'rsi',
+    'deck',
     'dolls',
   ],
   yongyeon: ['system', 'sessions', 'dashboard', 'dolls'],
@@ -99,10 +101,10 @@ export const ENDPOINT_PRESETS: Record<string, string[]> = {
 /**
  * Resolve a preset / comma-separated list (with optional `-name` exclusions) into ordered unique group names.
  * Examples:
- * - 'local' -> all 10 local groups (no saas)
+ * - 'local' -> all 11 local groups (no saas)
  * - 'local,-desktop' -> local without desktop
  * - 'yongyeon,saas' -> union of yongyeon preset and saas
- * - 'all,-rsi' -> all 11 built-in groups except rsi
+ * - 'all,-rsi' -> all 12 built-in groups except rsi
  */
 export function resolveEndpointSelection(
   spec?: string | string[],

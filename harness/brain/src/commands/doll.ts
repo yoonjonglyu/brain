@@ -45,11 +45,15 @@ export function buildDollHelpText(): string {
 }
 
 export const dollHandler: SlashCommandHandler = {
+  renderHelp: buildDollHelpText,
   name: 'doll',
+  descriptionKo: "Doll 정체성·자율성·상태 관리",
+  menu: {"description": "Doll identity and autonomy", "args": {"description": "Subcommand, e.g. status", "required": false}},
   aliases: ['dolls'],
   description:
     'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density])',
   category: 'session',
+  usage: '[help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density]',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 

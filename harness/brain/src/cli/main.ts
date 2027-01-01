@@ -73,6 +73,10 @@ export const main = async (): Promise<void> => {
     // Help flag
     if (subCmd === '-h' || subCmd === '--help' || subCmd === 'help') {
       withLocale(configuredLocale(), () => {
+        if (args[1]) {
+          console.log(commandRegistry.describeCommand(args[1]) ?? `Unknown command: ${args[1]}`);
+          return;
+        }
         console.log(`
 ${t('cli.help.header', { version: PACKAGE_VERSION })}
 
@@ -86,11 +90,6 @@ ${t('cli.help.sectionMgmt')}
   brain init                   ${t('cli.help.init')}
   brain wizard [list|init|gateway] ${t('cli.help.wizard')}
   brain env [list|set|unset]   ${t('cli.help.env')}
-  brain setup                  ${t('cli.help.setup')}
-  brain doctor [--fix|--verify-integrity] ${t('cli.help.doctor')}
-  brain update [check|apply|sync] ${t('cli.help.update')}
-  brain backup [create|list|verify] ${t('cli.help.backup')}
-  brain desktop [status|resources|windows|focus|stop|resume|help] ${t('cli.help.desktop')}
   brain serve [port]           ${t('cli.help.serve')}
   brain api [flags]            ${t('cli.help.api')}
   brain cockpit                ${t('cli.help.cockpit')}
@@ -99,16 +98,7 @@ ${t('cli.help.sectionMgmt')}
   brain gateway <cmd>          ${t('cli.help.gateway')}
 
 ${t('cli.help.sectionSub')}
-  brain model [list|add|use|sync|endpoint] ${t('cli.help.model')}
-  brain profile [list|<name>]  ${t('cli.help.profile')}
-  brain status                 ${t('cli.help.status')}
-  brain receipt [last|session|call] ${t('cli.help.receipt')}
-  brain identity [list|issue|revoke] ${t('cli.help.identity')}
-  brain mcp [catalog|install|list] ${t('cli.help.mcp')}
-  brain plugin [catalog|install|list] ${t('cli.help.plugin')}
-  brain tasks                  ${t('cli.help.tasks')}
-  brain cron [list|add|pause]  ${t('cli.help.cron')}
-  brain memory [atoms|policy|timeline|ingest|chronicle|...] ${t('cli.help.memory')}
+${commandRegistry.generateHelpText('brain ')}
 `);
       });
       process.exit(0);
@@ -278,7 +268,10 @@ ${t('cli.help.sectionSub')}
     // 4. One-shot CLI mapped to slash commands (model, config, status, tasks, profile, etc.)
     const session = await runner.initialize();
     const quotedArgs = args.map((a) => (/\s/.test(a) && !/^["'].*["']$/.test(a) ? JSON.stringify(a) : a));
-    const slashInput = subCmd.startsWith('/') ? quotedArgs.join(' ') : `/${quotedArgs.join(' ')}`;
+    const selected = commandRegistry.get(subCmd.replace(/^\/+/, ''));
+    const slashInput = selected?.serializeArguments
+      ? `/${subCmd.replace(/^\/+/, '')} ${selected.serializeArguments(args.slice(1))}`
+      : subCmd.startsWith('/') ? quotedArgs.join(' ') : `/${quotedArgs.join(' ')}`;
     const result = await runner.handleSlashCommand(session, slashInput);
     if (result && result.output) {
       console.log(result.output);

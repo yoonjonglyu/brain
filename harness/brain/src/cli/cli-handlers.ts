@@ -25,16 +25,9 @@ export interface CommandDefinition {
  * Dynamically synchronized with CommandRegistry (Single Source of Truth).
  */
 export class CommandHandler {
-  public commands: Record<string, CommandDefinition> = {};
-
-  constructor() {
-    this._initCommands();
-  }
-
-  /**
-   * Dynamically build the command map from CommandRegistry
-   */
-  private _initCommands(): void {
+  /** Snapshot the live registry on access, including plugin additions/removals. */
+  public get commands(): Record<string, CommandDefinition> {
+    const commands: Record<string, CommandDefinition> = Object.create(null);
     const registryCommands = commandRegistry.list();
     for (const cmd of registryCommands) {
       const def: CommandDefinition = {
@@ -42,16 +35,17 @@ export class CommandHandler {
         handler: (args: string[], ctx: CommandContext) => this._delegateToRunner(`/${cmd.name}`, args, ctx),
       };
 
-      this.commands[`/${cmd.name.toLowerCase()}`] = def;
+      commands[`/${cmd.name.toLowerCase()}`] = def;
       if (cmd.aliases) {
         for (const alias of cmd.aliases) {
-          this.commands[`/${alias.toLowerCase()}`] = {
+          commands[`/${alias.toLowerCase()}`] = {
             description: `Alias for /${cmd.name} - ${cmd.description}`,
             handler: (args: string[], ctx: CommandContext) => this._delegateToRunner(`/${alias}`, args, ctx),
           };
         }
       }
     }
+    return commands;
   }
 
   async handleCommand(input: string, context: CommandContext = {}): Promise<any> {
@@ -79,12 +73,6 @@ export class CommandHandler {
       };
     }
 
-    // 3. Fallback for custom commands in this.commands map
-    const customDef = this.commands[cleanCmd];
-    if (customDef) {
-      return await customDef.handler(args, context);
-    }
-
     const notFoundMsg = resolveSessionLocale(context.session) === 'ko'
       ? `알 수 없는 명령: ${cmdName}. 전체 명령은 /help에서 확인하세요.`
       : `Unknown command: ${cmdName}. Type /help for a list of commands.`;
@@ -94,7 +82,9 @@ export class CommandHandler {
 
   // --- Runner delegation helper ---
   async _delegateToRunner(baseCmd: string, args: string[], context: CommandContext): Promise<any> {
-    const fullCmd = args && args.length > 0 ? `${baseCmd} ${args.join(' ')}` : baseCmd;
+    const command = commandRegistry.get(baseCmd.replace(/^\/+/, ''));
+    const serialized = command?.serializeArguments ? command.serializeArguments(args) : args.join(' ');
+    const fullCmd = args.length > 0 ? `${baseCmd} ${serialized}` : baseCmd;
     const res = await runner.handleSlashCommand(context.session, fullCmd);
     if (res && res.output) {
       context.ui?.printMessage(res.output, 'info');

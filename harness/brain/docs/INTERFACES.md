@@ -7,6 +7,8 @@
 - **핵심 목표**: CLI 터미널, 모던 Web UI, 표준 REST/WS API의 구체적 인터랙션 플로우, 컴포넌트 계층, 실시간 스트리밍 렌더링 및 HITL 승인 UX 규격화
 ---
 
+명령의 등록·도움말·메신저 메뉴 조합은 [COMMAND_REGISTRY.md](COMMAND_REGISTRY.md)를 따른다.
+
 ## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
 
 Brain 인터페이스 계층은 **"동일한 두뇌, 다양한 얼굴(One Brain, Diverse Faces)"**을 원칙으로 합니다.

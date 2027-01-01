@@ -5,7 +5,7 @@ Unified, composable HTTP/SSE/WebSocket API app for Brain (`v2.2.1`). Consolidate
 ## Endpoint Composition
 
 ### Presets
-- `local` (default): `openai, assistant, sessions, memory, system, webhooks, desktop, dashboard, rsi, dolls` — **SaaS databases are never opened**.
+- `local` (default): `openai, assistant, sessions, memory, system, webhooks, desktop, dashboard, rsi, deck, dolls` — **SaaS databases are never opened**.
 - `yongyeon`: `system, sessions, dashboard, dolls`
 - `openai`: `system, openai`
 - `saas`: `system, saas`
@@ -32,3 +32,5 @@ BRAIN_API_EXTRA_ENDPOINTS=./a.js,./b.js pnpm --filter @ryuis-brain/api run serve
 ### Introspection
 - `GET /v1/health` (public): includes `enabledEndpoints`, `saasEnabled`, and `separateListeners`.
 - `GET /v1/endpoints` (token-protected): lists every registered endpoint group, enabled state, prefixes, and active separate listeners.
+
+The deck group mounts the authenticated local Action Deck API; it is absent from SaaS-only and OpenAI-only presets. See [Action Deck routes](../../harness/brain/docs/ACTION_DECK_ARCHITECTURE.md).

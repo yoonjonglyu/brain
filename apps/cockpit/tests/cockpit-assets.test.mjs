@@ -27,6 +27,7 @@ const WEB_JS_FILES = [
   'cockpit-rsi.js',
   'cockpit-inspector.js',
   'cockpit-views.js',
+  'cockpit-deck.js',
   'doll-view.js',
 ];
 
@@ -175,6 +176,49 @@ async function run() {
   assert.equal(rt.setLocale('en'), true);
   assert.deepEqual(seenLocales, ['ko']);
   console.log(`  ✅ 4. Pure-JSON catalogs, sync parity & i18n runtime verified (${enKeys.size} keys, 0 HTML tags)`);
+
+  // Action Deck UI: native catalog, live locale switch, immutable operation values, escaped server strings.
+  const deckNodes = new Map();
+  const deckNode = (id) => {
+    if (!deckNodes.has(id)) deckNodes.set(id, {
+      innerHTML: '', textContent: '', style: {}, value: '', checked: false,
+      listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; },
+    });
+    return deckNodes.get(id);
+  };
+  rtSandbox.document.getElementById = deckNode;
+  const mockAction = { id: '<id>', slug: 'demo', revision: 1, state: 'enabled', executionKind: 'direct', display: { label: '<script>unsafe</script>' } };
+  const mockInv = { invocationId: 'inv-1', actionSlug: 'demo', actionRevision: 1, status: 'awaiting_approval', errorCode: 'APPROVAL_REQUIRED', summary: '<b>unsafe</b>' };
+  rtSandbox.fetch = async (url) => ({ status: 200, json: async () => ({
+    ok: true, actions: url.includes('/actions') ? [mockAction] : [],
+    handlers: [{ id: 'sys.health', category: 'builtin.read', riskTier: 1 }],
+    invocations: [mockInv],
+  }) });
+  vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'cockpit-deck.js'), 'utf8'), rtSandbox);
+  const deck = rtSandbox.window.BrainDeckView;
+  deck.initBindings();
+  await deck.refreshDeck();
+  assert.match(deckNode('deck-tiles-grid').innerHTML, /Run/);
+  assert.match(deckNode('deck-tiles-grid').innerHTML, /&lt;script&gt;unsafe&lt;\/script&gt;/);
+  assert.match(deckNode('deck-history-list').innerHTML, /Approve/);
+  assert.match(deckNode('deck-history-list').innerHTML, /APPROVAL_REQUIRED/);
+  assert.match(deckNode('deck-history-list').innerHTML, /&lt;b&gt;unsafe&lt;\/b&gt;/);
+  deckNode('deck-reg-input').value = '{bad';
+  await deckNode('deck-register-form').listeners.submit({ preventDefault() {}, target: {} });
+  assert.match(deckNode('deck-status-banner').textContent, /valid JSON/);
+  rt.setLocale('ko');
+  assert.match(deckNode('deck-tiles-grid').innerHTML, /실행/);
+  assert.match(deckNode('deck-history-list').innerHTML, /승인/);
+  assert.match(deckNode('deck-history-list').innerHTML, /awaiting_approval/);
+  assert.match(deckNode('deck-history-list').innerHTML, /data-deck-inv="approve"/);
+  assert.match(deckNode('deck-status-banner').textContent, /올바른 JSON/);
+  rt.setLocale('en');
+  assert.match(deckNode('deck-tiles-grid').innerHTML, /Run/);
+  for (const match of html.matchAll(/data-i18n-(?:target|aria|placeholder)="(deck[^"]+)"/g)) {
+    assert.ok(enKeys.has(match[1]) && koKeys.has(match[1]), 'Missing deck HTML translation: ' + match[1]);
+  }
+  console.log('  ✅ Action Deck live locale switch and safe dynamic markup verified');
+
 
   // 5. Standalone HTTP static server + path traversal guard + /v1/* reverse proxy
   const upstream = http.createServer((req, res) => {

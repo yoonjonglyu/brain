@@ -12,9 +12,11 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const receiptHandler: SlashCommandHandler = {
   name: 'receipt',
+  descriptionKo: "실행 영수증 및 경계 결정 조회",
   aliases: ['receipts'],
   description: 'Show verifiable execution receipts, boundary decisions, and retry chains (/receipt [last|session [n]|call <id>|--json])',
   category: 'system',
+  usage: '[last|session [N]|call <id>|--json]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const sessionId = session?.sessionId || 'default';

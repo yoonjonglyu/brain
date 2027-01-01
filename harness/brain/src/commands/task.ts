@@ -12,8 +12,11 @@ export { approveHandler, yoloHandler } from './approval.js';
 
 export const tasksHandler: SlashCommandHandler = {
   name: 'tasks',
+  descriptionKo: "백그라운드 작업 대기열 확인",
+  menu: {"description": "Inspect background tasks", "args": {"description": "Task status filter", "required": false}},
   description: 'Inspect 24/7 assistant background task queue (/tasks [all|pending|running|completed|failed|cancelled])',
   category: 'task',
+  usage: '[all|pending|running|completed|failed|cancelled]',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const status = assistant.getStatus();
     const validStatuses = new Set(['all', 'pending', 'running', 'completed', 'failed', 'cancelled']);
@@ -40,8 +43,10 @@ export const tasksHandler: SlashCommandHandler = {
 
 export const taskHandler: SlashCommandHandler = {
   name: 'task',
+  descriptionKo: "백그라운드 작업 등록 및 관리",
   description: 'Register, inspect, stop, and manage 24/7 background tasks (/task [add|list|status|run|cancel|delete|clear|worktrees|merge])',
   category: 'task',
+  usage: '[add|list|status|run|cancel|delete|clear|worktrees|merge]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const runner = ctx.runner;
@@ -268,9 +273,11 @@ export const taskHandler: SlashCommandHandler = {
 
 export const worktreeHandler: SlashCommandHandler = {
   name: 'worktree',
+  descriptionKo: "격리 Git 작업 영역 관리",
   aliases: ['wt'],
   description: 'Manage isolated git worktrees (/worktree [list|diff <branch>|merge <branch>|prune <branch>])',
   category: 'task',
+  usage: '[list|diff <branch>|merge <branch>|prune <branch>]',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
     const { default: worktreeManager } = await import('../core/sandbox/worktree.js');
@@ -328,6 +335,7 @@ export const worktreeHandler: SlashCommandHandler = {
 
 export const briefingHandler: SlashCommandHandler = {
   name: 'briefing',
+  descriptionKo: "완료된 작업 브리핑 확인",
   description: 'View recent 24/7 assistant completion briefings',
   category: 'task',
   async execute(): Promise<CommandExecutionResult> {
@@ -348,8 +356,11 @@ export const briefingHandler: SlashCommandHandler = {
 
 export const cronHandler: SlashCommandHandler = {
   name: 'cron',
+  descriptionKo: "반복 예약 작업 관리",
+  menu: {"description": "Manage scheduled cron jobs", "args": {"description": "Cron subcommand", "required": false}},
   description: 'Manage 24/7 recurring cronjobs (/cron [list|add|remove|pause|resume|run]; flags: --deliver, --tz, --catch-up, --no-agent, --script)',
   category: 'task',
+  usage: '[list|add|remove|pause|resume|run]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
     const session = ctx.session;
@@ -570,9 +581,11 @@ export const cronHandler: SlashCommandHandler = {
 
 export const goalHandler: SlashCommandHandler = {
   name: 'goal',
+  descriptionKo: "장기 프로젝트 목표 등록",
   aliases: ['project'],
   description: 'Automatically decompose a long-term project goal into 5 autonomous milestones and start (/goal <objective>)',
   category: 'task',
+  usage: '<objective>',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const goalText = args.join(' ').trim();

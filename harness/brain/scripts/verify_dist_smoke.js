@@ -245,6 +245,28 @@ function main() {
     );
     console.log('  ✅ 3. bin/brain.js doctor in clean production BRAIN_HOME verified');
 
+    // Exercise the real packaged CLI, not only the in-process dispatcher.
+    const runBrain = (...args) => {
+      const result = spawnSync(process.execPath, [path.join(PROJECT_ROOT, 'bin', 'brain.js'), ...args], {
+        cwd: PROJECT_ROOT, env: smokeEnv, encoding: 'utf8', timeout: 60000,
+      });
+      assert.strictEqual(result.status, 0, `brain ${args[0]} failed: ${result.stderr || result.stdout}`);
+      return String(result.stdout || '');
+    };
+    assert.match(runBrain('--help'), /brain deck/);
+    assert.match(runBrain('help', 'deck'), /\/deck register/);
+    const input = JSON.stringify({ verification: '[plan] "quoted"', path: 'C:\\test\\deck' });
+    assert.match(runBrain('deck', 'register', 'dist-deck-smoke', 'builtin.read.system-status',
+      '--label', 'Smoke test', '--input', input, '--enable'), /state=enabled/);
+    const shown = runBrain('deck', 'show', 'dist-deck-smoke');
+    const shownInput = shown.match(/^[^\r\n]*• Input\s*:\s*([^\r\n]+)$/m)?.[1];
+    assert.ok(shownInput, 'Packaged CLI must show persisted input');
+    assert.deepEqual(JSON.parse(shownInput), JSON.parse(input), 'Packaged CLI must preserve JSON, quotes, and bracket tags');
+    assert.match(runBrain('deck', 'run', 'dist-deck-smoke', '--rev', '1', '--key', 'dist-smoke'), /succeeded/);
+    assert.match(runBrain('deck', 'run', 'dist-deck-smoke', '--rev', '1', '--key', 'dist-smoke'), /deduped/);
+    assert.match(runBrain('deck', 'unregister', 'dist-deck-smoke'), /revoked/);
+    console.log('  ✅ Packaged help and Action Deck registration/invocation/deduplication verified in isolated home');
+
     const yyDbPath = path.join(tmpData, 'yongyeon', 'yongyeon.db');
     const yyRes = spawnSync(
       process.execPath,

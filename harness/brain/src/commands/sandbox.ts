@@ -9,6 +9,7 @@ import type { SandboxDriverType } from 'types';
 
 export const sandboxHandler: SlashCommandHandler = {
   name: 'sandbox',
+  descriptionKo: "격리·샌드박스 설정 및 진단",
   description: 'Manage sandbox isolation and Cloud MicroVM (/sandbox status|driver|cloud|test)',
   usage: '[status|driver <host-jail|docker|cloud>|cloud <url> [apiKey] [custom|e2b|modal]|test [command]]',
   category: 'system',

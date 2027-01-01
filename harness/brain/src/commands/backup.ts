@@ -33,10 +33,14 @@ export function buildBackupHelpText(): string {
 }
 
 export const backupHandler: SlashCommandHandler = {
+  renderHelp: buildBackupHelpText,
   name: 'backup',
+  descriptionKo: "백업 생성·검증 및 저장소 관리",
+  menu: {"description": "Create and verify backups", "args": {"description": "Backup subcommand", "required": false}},
   aliases: ['backups'],
   description: 'Manage single .tar.gz Brain backups (.env excluded) (/backup [create|list|verify|storage|clean])',
   category: 'system',
+  usage: '[create|list|verify|storage|clean]',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
 

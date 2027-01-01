@@ -53,3 +53,7 @@ Gateway·Unified API·Cockpit·용연의 소스 워크스페이스 매니페스�
 ## 제거
 
 `brain uninstall --dry-run`으로 확인 후 `brain uninstall`을 실행한다. 서비스/로그인 작업을 중지·등록 해제하고 기본적으로 데이터를 보존한다. 실패 시 데이터 삭제를 진행하지 않는다. 전역 CLI 자체는 안내에 따라 `npm uninstall -g ryuis-brain`으로 제거한다. `--purge-data`를 명시한 경우에만 Brain 홈을 삭제하며 소스 체크아웃, 다른 플러그인 및 별도로 지정된 데이터 경로는 자동 삭제하지 않는다.
+
+## 명령 메뉴 및 Action Deck (미출시 개발 브랜치)
+
+/help는 현재 등록된 명령을 표시한다. Telegram·Discord는 등록 변경에 맞춰 메뉴를 자동 갱신하고, Slack은 앱의 기존 slash entrypoint를 유지한다. /deck은 허용된 버튼을 표시하며 actor 등록과 승인은 로컬 전용이다. [커맨드 정본](COMMAND_REGISTRY.md) · [Action Deck](ACTION_DECK_ARCHITECTURE.md).

@@ -2,11 +2,13 @@
 // Action Deck slash command & CLI subcommand (/deck, brain deck).
 
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
+import { cliLabel } from './locale-messages.js';
 import { defaultActionDeck } from '../modules/action-deck/index.js';
+import { tokenizeStructuredArguments, serializeStructuredArguments } from '../kernel/command-arguments.js';
 import type { DeckPrincipal, DeckRole, DeckTransport } from '../kernel/contracts/action-deck.js';
 
 function resolveDeckPrincipalFromSession(ctx: CommandContext): DeckPrincipal {
-  const sessionId = String(ctx.session?.id || '');
+  const sessionId = String(ctx.session?.sessionId || ctx.session?.id || '');
   const meta: any = (ctx.session?.context as any) || {};
 
   // Remote messenger sessions must carry explicit transport/actor metadata; never fall back to local owner.
@@ -16,7 +18,7 @@ function resolveDeckPrincipalFromSession(ctx: CommandContext): DeckPrincipal {
     const actorId = String(meta._senderId || meta.userId || '').trim();
     const rawRole = String(meta._senderRole || 'viewer').toLowerCase();
     const role: DeckRole =
-      rawRole === 'owner' || rawRole === 'admin' || rawRole === 'operator' || rawRole === 'viewer'
+      rawRole === 'owner' ? 'admin' : rawRole === 'admin' || rawRole === 'operator' || rawRole === 'viewer'
         ? rawRole
         : 'viewer';
     return {
@@ -36,104 +38,103 @@ function resolveDeckPrincipalFromSession(ctx: CommandContext): DeckPrincipal {
   };
 }
 
-function parseFlagArgs(tokens: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
+type DeckParsedFlags = Record<string, string | boolean>;
+interface DeckCommandContext {
+  principal: DeckPrincipal;
+  positional: string[];
+  flags: DeckParsedFlags;
+  sub: string;
+}
+interface DeckCommandDefinition {
+  name: string;
+  aliases?: readonly string[];
+  usage: string;
+  description: string;
+  descriptionKo: string;
+  remote?: boolean;
+  remoteUsage?: string;
+  remoteDescription?: string;
+  remoteDescriptionKo?: string;
+  booleanFlags?: readonly string[];
+  valueFlags?: readonly string[];
+  maxPositionals?: number;
+  execute?: (ctx: DeckCommandContext) => Promise<CommandExecutionResult>;
+}
+
+function result(output: string): CommandExecutionResult {
+  return { output, stats: { apiCalls: 0, tokens: 0 } };
+}
+
+function parseFlagArgs(tokens: string[], definition: DeckCommandDefinition): { positional: string[]; flags: DeckParsedFlags } {
   const positional: string[] = [];
-  const flags: Record<string, string | boolean> = {};
+  const flags: DeckParsedFlags = Object.create(null);
   for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i];
-    if (tok.startsWith('--')) {
-      const eqIdx = tok.indexOf('=');
-      if (eqIdx > 2) {
-        flags[tok.slice(2, eqIdx)] = tok.slice(eqIdx + 1);
-      } else {
-        const key = tok.slice(2);
-        const next = tokens[i + 1];
-        if (next && !next.startsWith('--')) {
-          flags[key] = next;
-          i++;
-        } else {
-          flags[key] = true;
-        }
-      }
-    } else {
-      positional.push(tok);
-    }
+    const token = tokens[i];
+    if (!token.startsWith('--')) { positional.push(token); continue; }
+    const eq = token.indexOf('=');
+    const key = token.slice(2, eq === -1 ? undefined : eq);
+    if (Object.hasOwn(flags, key)) throw new Error(`${cliLabel('Duplicate option', '중복 옵션')} --${key}.`);
+    if (definition.booleanFlags?.includes(key)) {
+      const value = eq !== -1 ? token.slice(eq + 1) : ['true', 'false'].includes(tokens[i + 1]) ? tokens[++i] : 'true';
+      if (value !== 'true' && value !== 'false') throw new Error(`--${key} ${cliLabel('must be true or false.', '값은 true 또는 false여야 합니다.')}`);
+      flags[key] = value === 'true';
+    } else if (definition.valueFlags?.includes(key)) {
+      const value = eq === -1 ? tokens[++i] : token.slice(eq + 1);
+      if (value == null || value === '' || value.startsWith('--')) throw new Error(`--${key} ${cliLabel('requires a value.', '값이 필요합니다.')}`);
+      flags[key] = value;
+    } else throw new Error(`${cliLabel('Unknown option', '알 수 없는 옵션')} --${key}.`);
   }
+  if (definition.maxPositionals !== undefined && positional.length > definition.maxPositionals) throw new Error(cliLabel("Too many positional arguments.", "위치 인자가 너무 많습니다."));
   return { positional, flags };
 }
-
-function formatHelp(): string {
-  return [
-    '=== 🎛️ Brain Action Deck (Zero-LLM Direct Execution) ===',
-    '• /deck list [--all]                     List registered actions',
-    '• /deck handlers                         List installed built-in handlers',
-    '• /deck show <id|slug>                   Inspect action definition & revision',
-    '• /deck register <slug> <handlerId> [--label "..."] [--input \'{"..."}\'] [--approval always_confirm] [--resource <key>] [--enable]',
-    '• /deck enable <id|slug>                 Enable a draft/disabled action',
-    '• /deck disable <id|slug>                Temporarily disable an action',
-    '• /deck unregister <id|slug>             Permanently revoke an action',
-    '• /deck run <id|slug> [--rev N] [--key <idempotencyKey>] [--input \'{"..."}\']',
-    '• /deck approve <invocationId>           Approve & execute a pending invocation',
-    '• /deck reject <invocationId> [--reason "..."] Reject a pending invocation',
-    '• /deck cancel <invocationId> [--reason "..."] Cancel a pending or running invocation',
-    '• /deck reconcile <invocationId> <succeeded|failed|cancelled> [--note "..."] Reconcile an uncertain invocation',
-    '• /deck bind <transport> <actorId> [--role operator] [--channel <id>] [--thread <id>]',
-    '• /deck bindings                         List active remote actor bindings',
-    '• /deck unbind <bindingId>               Revoke a remote actor binding & its tickets',
-    '• /deck history [limit]                  Show recent invocation ledger',
-    '• /deck status <invocationId>            Inspect a specific invocation',
-  ].join('\n');
+async function changeActionState({ principal, positional, sub }: DeckCommandContext, state: 'enabled' | 'disabled' | 'revoked'): Promise<CommandExecutionResult> {
+  if (!positional[0]) return result(deckUsage(sub));
+  const res = defaultActionDeck.setActionState(principal, positional[0], state);
+  return result(res.ok ? `${cliLabel('✅ Action', '✅ 액션')} '${res.data.slug}' ${cliLabel('state updated', '상태 변경')} → ${res.data.state}` : `❌ [${res.errorCode}] ${res.message}`);
 }
 
-export const deckHandler: SlashCommandHandler = {
-  name: 'deck',
-  description: 'Manage and deterministically run registered Action Deck actions without LLM (/deck [list|handlers|show|register|enable|disable|unregister|run|history|status])',
-  category: 'system',
-  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const principal = resolveDeckPrincipalFromSession(ctx);
-    const sub = (args[0] || 'list').toLowerCase();
-    const rest = args.slice(1);
-    const { positional, flags } = parseFlagArgs(rest);
-
-    if (sub === 'help' || sub === '-h' || sub === '--help') {
-      return { output: formatHelp(), stats: { apiCalls: 0, tokens: 0 } };
-    }
-
-    if (sub === 'handlers') {
-      const handlers = defaultActionDeck.listHandlers();
-      if (handlers.length === 0) {
-        return { output: 'No Action Deck handlers registered.', stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const lines = ['=== 🔌 Installed Action Deck Handlers ==='];
-      for (const h of handlers) {
-        lines.push(`• ${h.id} (v${h.version}, ${h.category}, tier=${h.riskTier}) — ${h.description}`);
-      }
-      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
-    }
-
-    if (sub === 'list') {
+const definitions: readonly DeckCommandDefinition[] = [
+  { name: 'help', aliases: ['-h', '--help', '?'], usage: '', description: 'Show available Action Deck commands', descriptionKo: "사용 가능한 액션덱 명령 안내", remote: true,
+    async execute() { return result(renderDeckHelp('local')); } },
+  { name: 'panel', aliases: ['open', 'buttons'], usage: '', description: 'Open interactive action buttons', descriptionKo: "인터랙티브 액션 버튼 열기", remote: true },
+  { name: "list", maxPositionals: 0, usage: "[--all]", description: "List registered actions", descriptionKo: "등록된 액션 조회", remote: true, remoteUsage: "", remoteDescription: "List enabled actions available to this actor", remoteDescriptionKo: "현재 사용자에게 허용된 활성 액션 조회", booleanFlags: ["all"], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
       const res = defaultActionDeck.listActions(principal, { includeRevoked: Boolean(flags.all) });
       if (!res.ok) {
         return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
       if (res.data.length === 0) {
         return {
-          output: 'No Action Deck actions registered yet.\nRun `/deck handlers` and `/deck register <slug> <handlerId> --enable` to create one.',
+          output: cliLabel('No Action Deck actions registered yet.\nRun /deck handlers and /deck register <slug> <handlerId> --enable to create one.', '등록된 액션이 없습니다.\n/deck handlers에서 핸들러를 확인하고 /deck register <slug> <handlerId> --enable로 등록하세요.'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const lines = ['=== 🎛️ Action Deck ==='];
+      const lines = [cliLabel("=== 🎛️ Action Deck ===", "=== 🎛️ 액션덱 ===")];
       for (const a of res.data) {
         const badge = a.state === 'enabled' ? '✅' : a.state === 'draft' ? '📝' : a.state === 'disabled' ? '⏸️' : '🚫';
         lines.push(`${badge} ${a.slug} (${a.id} · rev ${a.revision} · ${a.state}) [${a.executionKind}] → ${a.handlerId}`);
       }
       return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
-    }
-
-    if (sub === 'show') {
+    },
+  },
+  { name: "handlers", maxPositionals: 0, usage: "", description: "List installed typed handlers", descriptionKo: "설치된 타입 기반 핸들러 목록", booleanFlags: [], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
+      const handlers = defaultActionDeck.listHandlers();
+      if (handlers.length === 0) {
+        return { output: cliLabel("No Action Deck handlers registered.", "등록된 액션덱 핸들러가 없습니다."), stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const lines = [cliLabel("=== 🔌 Installed Action Deck Handlers ===", "=== 🔌 설치된 액션덱 핸들러 ===")];
+      for (const h of handlers) {
+        lines.push(`• ${h.id} (v${h.version}, ${h.category}, tier=${h.riskTier}) — ${h.description}`);
+      }
+      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
+    },
+  },
+  { name: "show", maxPositionals: 1, usage: "<id|slug>", description: "Inspect an action definition and revision", descriptionKo: "액션 정의 및 리비전 확인", booleanFlags: [], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
       const target = positional[0];
       if (!target) {
-        return { output: 'Usage: /deck show <id|slug>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
       }
       const res = defaultActionDeck.getAction(principal, target);
       if (!res.ok) {
@@ -153,13 +154,14 @@ export const deckHandler: SlashCommandHandler = {
         ].join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
-    }
-
-    if (sub === 'register') {
+    },
+  },
+  { name: "register", maxPositionals: 2, usage: "<slug> <handlerId> [--label <text>] [--description <text>] [--input <JSON>] [--approval policy|always_confirm] [--resource <key>] [--enable]", description: "Register a typed action (draft unless enabled)", descriptionKo: "타입 기반 액션 등록 (기본 초안)", booleanFlags: ["enable"], valueFlags: ["label", "description", "input", "approval", "resource"],
+    async execute({ principal, positional, flags, sub }) {
       const [slug, handlerId] = positional;
       if (!slug || !handlerId) {
         return {
-          output: 'Usage: /deck register <slug> <handlerId> [--label "..."] [--input \'{"..."}\'] [--enable]',
+          output: deckUsage(sub),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -168,8 +170,11 @@ export const deckHandler: SlashCommandHandler = {
         try {
           parsedInput = JSON.parse(flags.input);
         } catch {
-          return { output: '❌ [INVALID_INPUT] --input must be valid JSON.', stats: { apiCalls: 0, tokens: 0 } };
+          return { output: cliLabel("❌ [INVALID_INPUT] --input must be valid JSON.", "❌ [INVALID_INPUT] --input은 올바른 JSON이어야 합니다."), stats: { apiCalls: 0, tokens: 0 } };
         }
+      }
+      if (flags.approval !== undefined && flags.approval !== 'policy' && flags.approval !== 'always_confirm') {
+        return result(cliLabel("❌ [INVALID_INPUT] --approval must be policy or always_confirm.", "❌ [INVALID_INPUT] --approval은 policy 또는 always_confirm이어야 합니다."));
       }
       const approvalMode =
         typeof flags.approval === 'string' && flags.approval.toLowerCase() === 'always_confirm'
@@ -196,39 +201,49 @@ export const deckHandler: SlashCommandHandler = {
       }
       const a = res.data;
       return {
-        output: `✅ Registered action '${a.slug}' (${a.id}, rev ${a.revision}, state=${a.state}) → ${a.handlerId}`,
+        output: `${cliLabel('✅ Registered action', '✅ 액션 등록')} '${a.slug}' (${a.id}, rev ${a.revision}, state=${a.state}) → ${a.handlerId}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
-    }
-
-    if (sub === 'enable' || sub === 'disable' || sub === 'unregister' || sub === 'revoke') {
+    },
+  },
+  { name: 'assist', usage: '<prompt> [--target <id|slug>] [--kind direct|model|agent]', description: 'Preview a draft proposal (may use configured model; no registration)', descriptionKo: "실행하지 않고 제안 미리보기 (설정된 모델 사용 가능)", valueFlags: ['target', 'kind'],
+    async execute({ principal, positional, flags, sub }) {
+      const prompt = positional.join(' ').trim();
+      if (!prompt) return result(deckUsage(sub));
+      const kind = flags.kind;
+      if (kind !== undefined && kind !== 'direct' && kind !== 'model' && kind !== 'agent') return result(cliLabel("❌ [INVALID_INPUT] Invalid execution kind.", "❌ [INVALID_INPUT] 실행 종류가 잘못되었습니다."));
+      const preview = await defaultActionDeck.assistActionDraft(principal, {
+        prompt, ...(typeof flags.target === 'string' ? { targetActionId: flags.target } : {}),
+        ...(kind ? { preferredExecutionKind: kind } : {}),
+      });
+      return result(preview.ok ? JSON.stringify(preview.data, null, 2) : `❌ [${preview.errorCode}] ${preview.message}`);
+    },
+  },
+  { name: "enable", maxPositionals: 1, usage: "<id|slug>", description: "Enable a draft/disabled action", descriptionKo: "초안/비활성 액션 활성화", booleanFlags: [], valueFlags: [],
+    execute: ctx => changeActionState(ctx, 'enabled'),
+  },
+  { name: "disable", maxPositionals: 1, usage: "<id|slug>", description: "Temporarily disable an action", descriptionKo: "액션 일시 비활성화", booleanFlags: [], valueFlags: [],
+    execute: ctx => changeActionState(ctx, 'disabled'),
+  },
+  { name: "unregister", maxPositionals: 1, aliases: ['revoke'], usage: "<id|slug>", description: "Permanently revoke an action", descriptionKo: "액션 영구 폐기", booleanFlags: [], valueFlags: [],
+    execute: ctx => changeActionState(ctx, 'revoked'),
+  },
+  { name: "run", maxPositionals: 1, usage: "<id|slug> [--rev N] [--key <idempotencyKey>] [--input <JSON>]", description: "Invoke a registered action", descriptionKo: "등록된 액션 실행", booleanFlags: [], valueFlags: ["rev", "key", "input"],
+    async execute({ principal, positional, flags, sub }) {
       const target = positional[0];
       if (!target) {
-        return { output: `Usage: /deck ${sub} <id|slug>`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const nextState = sub === 'enable' ? 'enabled' : sub === 'disable' ? 'disabled' : 'revoked';
-      const res = defaultActionDeck.setActionState(principal, target, nextState);
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      return {
-        output: `✅ Action '${res.data.slug}' state updated → ${res.data.state}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    if (sub === 'run') {
-      const target = positional[0];
-      if (!target) {
-        return { output: 'Usage: /deck run <id|slug> [--rev N] [--key <idempotencyKey>] [--input \'{"..."}\']', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
       }
       let parsedInput: Record<string, unknown> | undefined;
       if (typeof flags.input === 'string') {
         try {
           parsedInput = JSON.parse(flags.input);
         } catch {
-          return { output: '❌ [INVALID_INPUT] --input must be valid JSON.', stats: { apiCalls: 0, tokens: 0 } };
+          return { output: cliLabel("❌ [INVALID_INPUT] --input must be valid JSON.", "❌ [INVALID_INPUT] --input은 올바른 JSON이어야 합니다."), stats: { apiCalls: 0, tokens: 0 } };
         }
+      }
+      if (flags.rev !== undefined && (typeof flags.rev !== 'string' || !/^\d+$/.test(flags.rev) || !Number.isSafeInteger(Number(flags.rev)) || Number(flags.rev) < 1)) {
+        return result(cliLabel("❌ [INVALID_INPUT] --rev must be a positive safe integer.", "❌ [INVALID_INPUT] --rev는 양의 안전한 정수여야 합니다."));
       }
       const rev = typeof flags.rev === 'string' && /^\d+$/.test(flags.rev) ? Number(flags.rev) : undefined;
       const key = typeof flags.key === 'string' ? flags.key : undefined;
@@ -249,30 +264,169 @@ export const deckHandler: SlashCommandHandler = {
         output: `${icon} [${inv.actionSlug}@r${inv.actionRevision}] ${inv.status}${dedupeTag} (${inv.invocationId}${inv.durationMs != null ? `, ${inv.durationMs}ms` : ''})\n${inv.summary || ''}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
-    }
-
-    if (sub === 'history') {
+    },
+  },
+  { name: "approve", maxPositionals: 1, usage: "<invocationId>", description: "Approve and execute a pending invocation", descriptionKo: "대기 중인 실행 승인 및 처리", booleanFlags: [], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
+      const invocationId = positional[0];
+      if (!invocationId) {
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await defaultActionDeck.approveInvocation(principal, invocationId);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const inv = res.data;
+      return {
+        output: `${cliLabel('✅ Approved & settled', '✅ 승인 및 처리')} [${inv.actionSlug}@r${inv.actionRevision}] → ${inv.status} (${inv.invocationId})\n${inv.summary || ''}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    },
+  },
+  { name: "reject", maxPositionals: 1, usage: "<invocationId> [--reason <text>]", description: "Reject a pending invocation", descriptionKo: "대기 중인 실행 거절", booleanFlags: [], valueFlags: ["reason"],
+    async execute({ principal, positional, flags, sub }) {
+      const invocationId = positional[0];
+      if (!invocationId) {
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const reason = typeof flags.reason === 'string' ? flags.reason : undefined;
+      const res = defaultActionDeck.rejectInvocation(principal, invocationId, reason);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `${cliLabel('🚫 Rejected invocation', '🚫 실행 거절')} ${res.data.invocationId} (${res.data.actionSlug}): ${res.data.summary || ''}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    },
+  },
+  { name: "cancel", maxPositionals: 1, usage: "<invocationId> [--reason <text>]", description: "Cancel a pending or running invocation", descriptionKo: "대기 중 또는 실행 중 작업 취소", booleanFlags: [], valueFlags: ["reason"],
+    async execute({ principal, positional, flags, sub }) {
+      const invocationId = positional[0];
+      if (!invocationId) {
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const reason = typeof flags.reason === 'string' ? flags.reason : undefined;
+      const res = defaultActionDeck.cancelInvocation(principal, invocationId, reason);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `🛑 Invocation ${res.data.invocationId} → ${res.data.status}: ${res.data.summary || ''}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    },
+  },
+  { name: "reconcile", maxPositionals: 2, usage: "<invocationId> <succeeded|failed|cancelled> [--note <text>]", description: "Reconcile an uncertain invocation", descriptionKo: "결과 미확정 실행 조정", booleanFlags: [], valueFlags: ["note"],
+    async execute({ principal, positional, flags, sub }) {
+      const [invocationId, rawStatus] = positional;
+      if (!invocationId || (rawStatus !== 'succeeded' && rawStatus !== 'failed' && rawStatus !== 'cancelled')) {
+        return {
+          output: deckUsage(sub),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const note = typeof flags.note === 'string' ? flags.note : undefined;
+      const res = defaultActionDeck.reconcileInvocation(principal, invocationId, rawStatus, note);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `${cliLabel('✅ Reconciled uncertain invocation', '✅ 미확정 실행 조정')} ${res.data.invocationId} → ${res.data.status}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    },
+  },
+  { name: "bind", maxPositionals: 2, usage: "<transport> <actorId> [--role viewer|operator|admin] [--channel <id>] [--thread <id>] [--action <id>]", description: "Bind a remote actor", descriptionKo: "원격 사용자 바인딩 등록", booleanFlags: [], valueFlags: ["role", "channel", "thread", "action"],
+    async execute({ principal, positional, flags, sub }) {
+      const [rawTransport, actorId] = positional;
+      const validTransports = new Set<DeckTransport>(['telegram', 'slack', 'discord', 'cockpit', 'yongyeon']);
+      if (!rawTransport || !actorId || !validTransports.has(rawTransport as DeckTransport)) {
+        return {
+          output: deckUsage(sub),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const rawRole = typeof flags.role === 'string' ? flags.role.toLowerCase() : 'operator';
+      if (!['viewer','operator','admin'].includes(rawRole)) return result(cliLabel("❌ [INVALID_INPUT] Invalid actor role.", "❌ [INVALID_INPUT] 사용자 역할이 잘못되었습니다."));
+      const allowedRole: DeckRole =
+        rawRole === 'viewer' || rawRole === 'operator' || rawRole === 'admin' ? rawRole : 'operator';
+      const res = defaultActionDeck.bindActor(principal, {
+        actorId,
+        transport: rawTransport as DeckTransport,
+        allowedRole,
+        ...(typeof flags.channel === 'string' ? { channelId: flags.channel } : {}),
+        ...(typeof flags.thread === 'string' ? { threadId: flags.thread } : {}),
+        ...(typeof flags.action === 'string' ? { actionId: flags.action } : {}),
+      });
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const b = res.data;
+      return {
+        output: `${cliLabel('✅ Bound', '✅ 바인딩 등록')} ${b.transport}:${b.actorId} (id=${b.id}, role=${b.allowedRole}${b.channelId ? `, channel=${b.channelId}` : ''}${b.threadId ? `, thread=${b.threadId}` : ''})`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    },
+  },
+  { name: "bindings", maxPositionals: 0, usage: "[--all]", description: "List actor bindings", descriptionKo: "원격 바인딩 목록", booleanFlags: ["all"], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
+      const res = defaultActionDeck.listBindings(principal, { includeDisabled: Boolean(flags.all) });
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      if (res.data.length === 0) {
+        return { output: cliLabel("No Action Deck remote bindings registered.", "등록된 원격 액션덱 바인딩이 없습니다."), stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const lines = [cliLabel("=== 🔐 Action Deck Bindings ===", "=== 🔐 액션덱 바인딩 ===")];
+      for (const b of res.data) {
+        lines.push(
+          `• ${b.enabled ? '✅' : '🚫'} ${b.id} | ${b.transport}:${b.actorId} | role=${b.allowedRole}${b.channelId ? ` | ch=${b.channelId}` : ''}${b.threadId ? ` | thread=${b.threadId}` : ''}`
+        );
+      }
+      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
+    },
+  },
+  { name: "unbind", maxPositionals: 1, usage: "<bindingId>", description: "Revoke an actor binding and its tickets", descriptionKo: "바인딩 및 티켓 폐기", booleanFlags: [], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
+      const bindingId = positional[0];
+      if (!bindingId) {
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = defaultActionDeck.revokeBinding(principal, bindingId);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: res.data.revoked ? `${cliLabel('✅ Revoked binding', '✅ 바인딩 폐기')} '${bindingId}' · ${cliLabel('tickets invalidated', '티켓 무효화')}` : `ℹ️ Binding '${bindingId}' was not active or not found.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    },
+  },
+  { name: "history", maxPositionals: 1, usage: "[limit]", description: "Show recent invocation history", descriptionKo: "최근 실행 원장 조회", remote: true, booleanFlags: [], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
       const limit = positional[0] && /^\d+$/.test(positional[0]) ? Number(positional[0]) : 15;
       const res = defaultActionDeck.listInvocations(principal, { limit });
       if (!res.ok) {
         return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
       if (res.data.length === 0) {
-        return { output: 'No Action Deck invocations recorded yet.', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliLabel("No Action Deck invocations recorded yet.", "아직 기록된 액션덱 실행이 없습니다."), stats: { apiCalls: 0, tokens: 0 } };
       }
-      const lines = ['=== 📜 Action Deck Invocation History ==='];
+      const lines = [cliLabel("=== 📜 Action Deck Invocation History ===", "=== 📜 액션덱 실행 기록 ===")];
       for (const inv of res.data) {
         lines.push(
           `• ${inv.invocationId} | ${inv.actionSlug}@r${inv.actionRevision} | ${inv.status}${inv.errorCode ? ` (${inv.errorCode})` : ''} | ${inv.durationMs ?? '-'}ms | ${inv.createdAt}`
         );
       }
       return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
-    }
-
-    if (sub === 'status') {
+    },
+  },
+  { name: "status", maxPositionals: 1, usage: "<invocationId>", description: "Inspect an invocation", descriptionKo: "특정 실행 상태 조회", remote: true, booleanFlags: [], valueFlags: [],
+    async execute({ principal, positional, flags, sub }) {
       const invocationId = positional[0];
       if (!invocationId) {
-        return { output: 'Usage: /deck status <invocationId>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: deckUsage(sub), stats: { apiCalls: 0, tokens: 0 } };
       }
       const res = defaultActionDeck.getInvocation(principal, invocationId);
       if (!res.ok) {
@@ -290,138 +444,61 @@ export const deckHandler: SlashCommandHandler = {
         ].join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
-    }
+    },
+  },
+ ];
+const byName = new Map<string, DeckCommandDefinition>();
+for (const definition of definitions) {
+  for (const name of [definition.name, ...(definition.aliases || [])]) {
+    if (byName.has(name)) throw new Error(`Duplicate deck subcommand: ${name}`);
+    byName.set(name, definition);
+  }
+}
 
-    if (sub === 'bind') {
-      const [rawTransport, actorId] = positional;
-      const validTransports = new Set<DeckTransport>(['telegram', 'slack', 'discord', 'cockpit', 'yongyeon']);
-      if (!rawTransport || !actorId || !validTransports.has(rawTransport as DeckTransport)) {
-        return {
-          output: 'Usage: /deck bind <telegram|slack|discord|cockpit|yongyeon> <actorId> [--role viewer|operator|admin] [--channel <id>] [--thread <id>] [--action <id>]',
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      const rawRole = typeof flags.role === 'string' ? flags.role.toLowerCase() : 'operator';
-      const allowedRole: DeckRole =
-        rawRole === 'viewer' || rawRole === 'operator' || rawRole === 'admin' ? rawRole : 'operator';
-      const res = defaultActionDeck.bindActor(principal, {
-        actorId,
-        transport: rawTransport as DeckTransport,
-        allowedRole,
-        ...(typeof flags.channel === 'string' ? { channelId: flags.channel } : {}),
-        ...(typeof flags.thread === 'string' ? { threadId: flags.thread } : {}),
-        ...(typeof flags.action === 'string' ? { actionId: flags.action } : {}),
-      });
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const b = res.data;
-      return {
-        output: `✅ Bound ${b.transport}:${b.actorId} (id=${b.id}, role=${b.allowedRole}${b.channelId ? `, channel=${b.channelId}` : ''}${b.threadId ? `, thread=${b.threadId}` : ''})`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
+export function resolveDeckSubcommand(name: string, surface: 'local' | 'remote') {
+  const definition = byName.get(name.toLowerCase());
+  if (!definition) return undefined;
+  return { name: definition.name, allowed: surface === 'local' ? Boolean(definition.execute) : definition.remote === true };
+}
 
-    if (sub === 'bindings') {
-      const res = defaultActionDeck.listBindings(principal, { includeDisabled: Boolean(flags.all) });
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      if (res.data.length === 0) {
-        return { output: 'No Action Deck remote bindings registered.', stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const lines = ['=== 🔐 Action Deck Bindings ==='];
-      for (const b of res.data) {
-        lines.push(
-          `• ${b.enabled ? '✅' : '🚫'} ${b.id} | ${b.transport}:${b.actorId} | role=${b.allowedRole}${b.channelId ? ` | ch=${b.channelId}` : ''}${b.threadId ? ` | thread=${b.threadId}` : ''}`
-        );
-      }
-      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
-    }
+function deckUsage(name: string): string {
+  const definition = byName.get(name);
+  return `${cliLabel('Usage', '사용법')}: /deck ${name}${definition?.usage ? ' ' + definition.usage : ''}`;
+}
 
-    if (sub === 'unbind') {
-      const bindingId = positional[0];
-      if (!bindingId) {
-        return { output: 'Usage: /deck unbind <bindingId>', stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const res = defaultActionDeck.revokeBinding(principal, bindingId);
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      return {
-        output: res.data.revoked ? `✅ Revoked binding '${bindingId}' and invalidated its tickets.` : `ℹ️ Binding '${bindingId}' was not active or not found.`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
+export function renderDeckHelp(surface: 'local' | 'remote' = 'local'): string {
+  return [
+    cliLabel('=== 🎛️ Brain Action Deck (Direct Execution / explicit model actions) ===', '=== 🎛️ Brain 액션덱 (직접 실행 / 명시적 모델 액션) ==='),
+    ...definitions.filter(d => surface === 'local' ? Boolean(d.execute) : d.remote === true).map(d => {
+      const usage = surface === 'remote' ? d.remoteUsage ?? d.usage : d.usage;
+      const description = surface === 'remote' ? cliLabel(d.remoteDescription ?? d.description, d.remoteDescriptionKo ?? d.descriptionKo) : cliLabel(d.description, d.descriptionKo);
+      return `• /deck ${d.name}${usage ? ' ' + usage : ''}${d.aliases?.length ? ' (' + d.aliases.join(', ') + ')' : ''} — ${description}`;
+    }),
+    ...(surface === 'remote' ? [cliLabel('Action registration & actor bindings are managed locally via brain deck.', '액션 등록과 사용자 바인딩은 로컬 brain deck에서 관리합니다.')] : []),
+  ].join('\n');
+}
 
-    if (sub === 'approve') {
-      const invocationId = positional[0];
-      if (!invocationId) {
-        return { output: 'Usage: /deck approve <invocationId>', stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const res = await defaultActionDeck.approveInvocation(principal, invocationId);
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const inv = res.data;
-      return {
-        output: `✅ Approved & settled [${inv.actionSlug}@r${inv.actionRevision}] → ${inv.status} (${inv.invocationId})\n${inv.summary || ''}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    if (sub === 'reject') {
-      const invocationId = positional[0];
-      if (!invocationId) {
-        return { output: 'Usage: /deck reject <invocationId> [--reason "..."]', stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const reason = typeof flags.reason === 'string' ? flags.reason : undefined;
-      const res = defaultActionDeck.rejectInvocation(principal, invocationId, reason);
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      return {
-        output: `🚫 Rejected invocation ${res.data.invocationId} (${res.data.actionSlug}): ${res.data.summary || ''}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    if (sub === 'cancel') {
-      const invocationId = positional[0];
-      if (!invocationId) {
-        return { output: 'Usage: /deck cancel <invocationId> [--reason "..."]', stats: { apiCalls: 0, tokens: 0 } };
-      }
-      const reason = typeof flags.reason === 'string' ? flags.reason : undefined;
-      const res = defaultActionDeck.cancelInvocation(principal, invocationId, reason);
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      return {
-        output: `🛑 Invocation ${res.data.invocationId} → ${res.data.status}: ${res.data.summary || ''}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    if (sub === 'reconcile') {
-      const [invocationId, rawStatus] = positional;
-      if (!invocationId || (rawStatus !== 'succeeded' && rawStatus !== 'failed' && rawStatus !== 'cancelled')) {
-        return {
-          output: 'Usage: /deck reconcile <invocationId> <succeeded|failed|cancelled> [--note "..."]',
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      const note = typeof flags.note === 'string' ? flags.note : undefined;
-      const res = defaultActionDeck.reconcileInvocation(principal, invocationId, rawStatus, note);
-      if (!res.ok) {
-        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
-      }
-      return {
-        output: `✅ Reconciled uncertain invocation ${res.data.invocationId} → ${res.data.status}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
-    return { output: `Unknown /deck subcommand '${sub}'.\n\n${formatHelp()}`, stats: { apiCalls: 0, tokens: 0 } };
+export const deckHandler: SlashCommandHandler = {
+  name: 'deck',
+  description: 'Manage and run typed registered Action Deck actions; direct actions require no LLM.',
+  descriptionKo: '등록된 액션을 관리하고 직접 실행 (명시적인 모델 액션은 별도)',
+  menu: { description: 'Open Action Deck buttons', args: { description: 'Panel, list, history or status' } },
+  category: 'system',
+  usage: '[subcommand]',
+  renderHelp: () => renderDeckHelp('local'),
+  parseArguments: raw => ({ args: tokenizeStructuredArguments(raw), flags: {} }),
+  serializeArguments: serializeStructuredArguments,
+  async execute(args, ctx) {
+    const principal = resolveDeckPrincipalFromSession(ctx);
+    const rawSub = (args[0] || 'list').toLowerCase();
+    const definition = byName.get(rawSub);
+    if (!definition?.execute) return result(`${cliLabel('Unknown /deck subcommand', '알 수 없는 /deck 하위 명령')} '${rawSub}'.\n\n${renderDeckHelp('local')}`);
+    if (principal.transport !== 'cli' && definition.name === 'help') return result(renderDeckHelp('remote'));
+    if (principal.transport !== 'cli' && !definition.remote) return result(cliLabel("❌ [PERMISSION_DENIED] Action Deck lifecycle is local only.", "❌ [PERMISSION_DENIED] 액션덱 관리 작업은 로컬에서만 허용됩니다."));
+    let parsed: ReturnType<typeof parseFlagArgs>;
+    try { parsed = parseFlagArgs(args.slice(1), definition); }
+    catch (error) { return result(`❌ [INVALID_INPUT] ${error instanceof Error ? error.message : String(error)}\n${deckUsage(definition.name)}`); }
+    return definition.execute({ principal, ...parsed, sub: definition.name });
   },
 };
 

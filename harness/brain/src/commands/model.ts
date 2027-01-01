@@ -15,10 +15,15 @@ import { formatModelHelpText, keyHandler, parseAddArgs, parseSettingValue } from
 export { keyHandler };
 
 export const modelHandler: SlashCommandHandler = {
+  renderHelp: formatModelHelpText,
   name: 'model',
+  descriptionKo: "모델·파이프라인·공급자 동기화 및 엔드포인트 관리",
+  menu: {"description": "List, switch and check AI models", "args": {"description": "Model name or subcommand", "required": false}},
+  examples: ['sync [vendor] [flags]', 'endpoint [list|add|remove]', 'routing', 'auto [balanced|economy|flagship|local]'],
   aliases: ['preset'],
   description: 'Manage AI models, 3-stage pipelines, vendor endpoints, and live vendor catalog sync (/model help)',
   category: 'model',
+  usage: '[list|help|sync|endpoint|routing|auto|add|set|remove|<number>]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
     const session = ctx.session;
@@ -655,8 +660,10 @@ export const modelHandler: SlashCommandHandler = {
 
 export const pipelineHandler: SlashCommandHandler = {
   name: 'pipeline',
+  descriptionKo: "3단계 모델 파이프라인 관리",
   description: 'Manage 3-stage collaborative pipeline (Plan ➡️ Work ➡️ Verify) (/pipeline [1..4])',
   category: 'model',
+  usage: '[number]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     return modelHandler.execute(['pipeline', ...args], ctx);
   },
@@ -664,8 +671,10 @@ export const pipelineHandler: SlashCommandHandler = {
 
 export const specializeHandler: SlashCommandHandler = {
   name: 'specialize',
+  descriptionKo: "특화 작업 모델 설정",
   description: 'Configure task-specialized models (Vision/Coding/Math) (/specialize [task] [modelId])',
   category: 'model',
+  usage: '[task] [modelId]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     return modelHandler.execute(['specialize', ...args], ctx);
   },

@@ -21,3 +21,7 @@ Zero-build **Brain Mission Control Web Cockpit** SPA extracted from `harness/bra
 pnpm --filter @ryuis-brain/cockpit run serve
 pnpm --filter @ryuis-brain/cockpit run test
 ```
+
+## Action Deck (unreleased)
+
+The Action Deck view reads the same local API handler and action catalog as the CLI. Action registration and approval are explicit operations. See [Action Deck](../../harness/brain/docs/ACTION_DECK_ARCHITECTURE.md).

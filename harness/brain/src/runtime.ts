@@ -117,7 +117,7 @@ import { setTurnRole } from './core/session/turn-scope.js';
 
 import commandRegistry from './commands/index.js';
 import { dollHandler } from './commands/doll.js';
-import { deckHandler } from './commands/deck.js';
+import { deckHandler, resolveDeckSubcommand, renderDeckHelp } from './commands/deck.js';
 import { DECK_CALLBACK_PREFIX } from './kernel/contracts/action-deck.js';
 import { ActionDeckStore, computeCanonicalSha256, computeTokenSha256 } from './infra/action-deck/index.js';
 import {
@@ -338,6 +338,8 @@ export {
   commandRegistry,
   dollHandler,
   deckHandler,
+  resolveDeckSubcommand,
+  renderDeckHelp,
   // Action Deck
   DECK_CALLBACK_PREFIX,
   ActionDeckStore,

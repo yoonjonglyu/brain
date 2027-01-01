@@ -403,7 +403,7 @@ sequenceDiagram
 ### 7.2 CLI 커맨드 (`/doll`) & Web API 규격
 
 - **CLI 커맨드 (`src/commands/doll.ts`)**:
-  - `/doll help` (전체 하위 명령어 가이드 및 Telegram `setMyCommands` 메뉴 동기화)
+  - `/doll help` (전체 하위 명령어 가이드 및 [공통 커맨드 레지스트리](COMMAND_REGISTRY.md) 기반 Telegram/Discord 메뉴 동기화)
   - `/doll init [name]` (초기 단일 하네스 Doll 생성 및 마운트)
   - `/doll status` (장착 여부, 현재 `activity`/`mood`/`energy`, 오늘 자율 실행/토큰 사용량)
   - `/doll on` | `/doll off` (하네스 정체성 즉시 장착/해제)
@@ -449,12 +449,12 @@ sequenceDiagram
 
 ### Doll-4: Mission Control `Dolls` 웹 콕핏 UI & 실시간 SSE (Implemented)
 - **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,companion-ui.js,aria-logo.png,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` / `agent_activity` 브로드캐스트.
-- **검증 기준 ([tests/server/web-ui-parity.test.ts](../tests/server/web-ui-parity.test.ts))**:
+- **검증 기준 ([tests/server/web-ui-parity.test.ts](../../../apps/api/tests/web-ui-parity.test.ts))**:
   1. 현재 미출시 소스 기준 478개 EN/KO i18n 키 대칭, 325개 참조 키 및 314개 정적 DOM ID 무결성, Web UI 정적 에셋(`aria-logo.png`, `aria-2d.png`, `aria-sd.png`, `stickers/*.png|webp|json` 포함 29개 빌드 에셋) & SSE 통합 검증.
 
 ### Doll-5: 작업 중 실시간 SD 스티커 인터랙션 & 투명 스티커 팩 (Implemented)
 - **산출물**: `assets/dolls/stickers/*`, `src/server/web/stickers/*`, `scripts/prepare_stickers.ps1`, `src/modules/dolls/{sticker-pack,expression-mapper,interaction-policy}.ts`, `src/gateway/doll-companion-hook.ts`, `src/gateway/providers/telegram.ts` (`sendSticker`).
-- **검증 기준 ([tests/harness/doll-work-interaction.test.ts](../tests/harness/doll-work-interaction.test.ts))**:
+- **검증 기준 ([tests/harness/doll-work-interaction.test.ts](../../../apps/gateway/tests/doll-work-interaction.test.ts))**:
   1. `512×512` 투명 RGBA PNG & `libwebp`(`yuva420p`) 7종 감정 스티커(`idle`, `working`, `observing`, `awaiting`, `sweating`, `success`, `resting`) 및 `manifest.json` 무결성 검증.
   2. `resolveDollExpression()` 0-토큰 상태 매핑 및 `expressive`(기본값, 일상 0-도구 스킵 · 턴간 `90s`/턴내 `25s` 쿨다운)/`milestone`/`quiet` 중요 인터럽트 우회 정책 검증.
   3. `/doll density` 명령어, `agent:activity` SSE 브로드캐스트 및 `TelegramBotProvider.sendSticker()` 멀티파트 전송 검증.

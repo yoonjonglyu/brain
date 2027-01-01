@@ -91,6 +91,10 @@ async function run() {
   // 1. Preset & exclusion resolution
   assert.deepEqual(resolveEndpointSelection('local'), ENDPOINT_PRESETS.local);
   assert.ok(!resolveEndpointSelection('local').includes('saas'), 'local preset must exclude saas');
+  assert.ok(resolveEndpointSelection('local').includes('deck'), 'default local API must mount Action Deck');
+  assert.ok(resolveEndpointSelection('all').includes('deck'));
+  assert.ok(!resolveEndpointSelection('saas').includes('deck'));
+  assert.ok(!resolveEndpointSelection('local,-deck').includes('deck'));
   assert.ok(resolveEndpointSelection('all').includes('saas'), 'all preset must include saas');
   assert.ok(!resolveEndpointSelection('local,-desktop').includes('desktop'), '-desktop must exclude desktop');
   assert.ok(resolveEndpointSelection('yongyeon,saas').includes('dolls'));
@@ -172,6 +176,15 @@ async function run() {
     const epRes = await httpReq(primary.port, '/v1/endpoints', { headers: authHeaders });
     assert.equal(epRes.status, 200);
     assert.ok(epRes.json.enabled.includes('sessions'));
+    assert.ok(epRes.json.enabled.includes('deck'));
+    assert.equal((await httpReq(primary.port, '/v1/deck/handlers')).status, 401);
+    const deckHandlers = await httpReq(primary.port, '/v1/deck/handlers', { headers: authHeaders });
+    assert.equal(deckHandlers.status, 200, 'default local listener must serve deck discovery');
+    assert.ok(Array.isArray(deckHandlers.json.handlers));
+    const deckActions = await httpReq(primary.port, '/v1/deck/actions', { headers: authHeaders });
+    assert.equal(deckActions.status, 200);
+    assert.ok(Array.isArray(deckActions.json.actions));
+
     assert.ok(!epRes.json.enabled.includes('desktop'), '-desktop must be disabled');
     assert.ok(!epRes.json.enabled.includes('saas'), 'saas must be disabled on primary');
     assert.ok(epRes.json.enabled.includes('custom-ping'));

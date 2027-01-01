@@ -7,9 +7,11 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const mcpHandler: SlashCommandHandler = {
   name: 'mcp',
+  descriptionKo: "MCP 도구 연결·설치·관리",
   description:
     'Standard MCP server catalog, connection, and diagnostics (/mcp [list|catalog|install <preset>|add <name> <url|cmd>|tools <name>|ping <name>|enable|disable <name>|env <name> <K> <V>|remove <name>|reload])',
   category: 'tools',
+  usage: '[catalog|install|list|add|remove]',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
 

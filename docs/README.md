@@ -17,7 +17,8 @@
 | [Getting Started (English)](GETTING_STARTED.md) | Active | 설치부터 REPL, Web Cockpit, 24/7 Gateway, 로컬 STT, 용연까지 2분 안내 |
 | [시작 가이드 (한국어)](GETTING_STARTED.ko.md) | Active | 한국어 온보딩 마법사·콕핏·게이트웨이·로컬 STT·용연 실행 안내 |
 | [Gateway Operations (EN)](../harness/brain/docs/GATEWAY_OPERATIONS.md) · [한국어](../harness/brain/docs/GATEWAY_OPERATIONS.ko.md) | Active | 24/7 Telegram/Slack/Discord 데몬 운영·복구·HITL 승인 |
-| [Action Deck architecture](../harness/brain/docs/ACTION_DECK_ARCHITECTURE.md) | Planned / Draft | 반복 액션 등록·해제와 무모델 직접 실행, 선택적 LLM 등록 보조 및 모델 자동화, 권한·메신저/콕핏 연결 |
+| [Action Deck architecture](../harness/brain/docs/ACTION_DECK_ARCHITECTURE.md) | Implemented (Phases 1–5, unreleased) | 무모델 직접 실행, 선택적 LLM과 메신저/콕핏 연결 |
+| [Command registry](../harness/brain/docs/COMMAND_REGISTRY.md) | Active | 단일 등록 정의·동적 help·Gateway 메뉴·권한 경계 |
 | [Configuration (`CONFIG.md`)](../harness/brain/docs/CONFIG.md) | Active | 5단계 계층형 설정 오버라이드, Zod 부팅 검증, 시크릿 마스킹 |
 | [MCP (`MCP.md`)](../harness/brain/docs/MCP.md) | Active | 카탈로그, stdio/HTTP 전송, 도구·리소스·프롬프트 진단 |
 | [i18n (`I18N.md`)](../harness/brain/docs/I18N.md) | Active | UI 로케일, 세션별 응답 언어 선호 및 적용 범위 |
@@ -42,7 +43,6 @@
 | [Prompts (`PROMPTS.md`)](../harness/brain/docs/PROMPTS.md) | Active | XML 프로토콜 v2.3.0 조립기, `<methodology>`, 캐시 친화 정렬 |
 | [Skillbook (`SKILLBOOK.md`)](../harness/brain/docs/SKILLBOOK.md) | Active | 13대 아토믹 도구(`self`, `voice` 포함) 및 가상 샌드박스 |
 | [RSI Architecture (`RSI_ARCHITECTURE.md`)](../harness/brain/docs/RSI_ARCHITECTURE.md) | Active | Tier 0–3 경계, Worktree 수술실, Watchdog 롤백, 오버레이 동기화 |
-| [Harness Modularization Plan](HARNESS_MODULARIZATION_PLAN.md) | Active | 현재 기준: **383개 순수 TS 파일 · 1,000줄 초과 0개 · 700줄 초과 14개 · 0 사이클 · 최대 스크립트 505줄 · 코어 110 + 앱 27 + 용연 25(+브리지) 스위트 · Golden Eval 30/30** |
 | [Live Scenario Harness](../harness/brain/docs/LIVE_SCENARIO_HARNESS.md) | Planned | 실전 스테이징 샌드박스 검증 규격 (미구현) |
 
 ## Pillar 3 — 자아(Dolls) · 월드모델 · 용연(Yongyeon) · 모드 플랫폼
@@ -79,4 +79,6 @@
 | 문서 | 상태 | 핵심 내용 |
 | :--- | :--- | :--- |
 | [Adaptive Context Policy Proposal](../harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md) | Proposal | 실행 한계·정보 보존 하한·비용 예산 분리 설계 제안 |
+| [Harness Modularization Plan](HARNESS_MODULARIZATION_PLAN.md) | Historical snapshot | 2026-12-29 완료 단계의 기록; 기존 링크 호환을 위해 경로 보존 |
+| [Dec 31 Harness audit](harness-audit-2026-12-31/README.md) | Dated audit & remediation record | 원래 감사와 개별 재검토 이력; 현재 구현과 구분 |
 | [Archive Index (`archive/README.md`)](../harness/brain/docs/archive/README.md) | Archived | 초기 아키텍처·CLI 개편·Harness² 구현 이력 문서 모음 |

@@ -3,8 +3,9 @@ import { resolveSessionLocale } from '../infra/i18n/session-locale.js';
 import type { SlashCommandHandler } from './types.js';
 
 export const localeHandler: SlashCommandHandler = {
-  name: 'locale', description: 'Choose interface locale or explicit response language',
-  usage: '[en|ko|auto|response en|ko|auto]', category: 'session',
+  name: 'locale',
+  descriptionKo: "인터페이스 및 응답 언어 설정", description: 'Choose interface locale or explicit response language',
+  usage: '[response] en|ko|auto', category: 'session',
   async execute(args, { session }) {
     const response = args[0] === 'response';
     const value = args[response ? 1 : 0];

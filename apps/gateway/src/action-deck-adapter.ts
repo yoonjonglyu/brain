@@ -3,9 +3,13 @@
 // explicit DeckPrincipal mapping, opaque callback tickets, fast ACK, async status reply,
 // and strict zero-LLM direct execution.
 
+import { gatewayReplyLocale } from './locale.js';
 import {
   DECK_CALLBACK_PREFIX,
   defaultActionDeck,
+  renderDeckHelp,
+  withLocale,
+  resolveDeckSubcommand,
   resolveSenderRole,
   type ActionDeckService,
   type DeckPrincipal,
@@ -249,37 +253,12 @@ export async function handleGatewayDeckCommand(
   });
 
   const args = parseDeckSlashArgs(cmdInput);
-  const sub = (args[0] || 'panel').toLowerCase();
-
-  if (sub === 'help') {
-    return {
-      handled: false,
-      output: [
-        `=== 🎛️ ${platform.toUpperCase()} Action Deck (Zero-LLM) ===`,
-        '• /deck               Open interactive Action Deck buttons',
-        '• /deck list          List enabled actions for this channel',
-        '• /deck history [N]   Show recent invocation history',
-        '• /deck status <id>   Inspect a specific invocation',
-        'Note: Action registration & actor bindings are managed locally via `brain deck`.',
-      ].join('\n'),
-    };
-  }
-
-  if (
-    sub === 'register' ||
-    sub === 'enable' ||
-    sub === 'disable' ||
-    sub === 'unregister' ||
-    sub === 'revoke' ||
-    sub === 'bind' ||
-    sub === 'bindings' ||
-    sub === 'unbind'
-  ) {
-    return {
-      handled: false,
-      output: '🔒 [PERMISSION_DENIED] Action Deck lifecycle and binding changes are restricted to local CLI/API (`brain deck`).',
-    };
-  }
+  const rawSub = (args[0] || 'panel').toLowerCase();
+  const definition = resolveDeckSubcommand(rawSub, 'remote');
+  if (!definition) return { handled: false, output: `Unknown /deck subcommand '${rawSub}'. Run /deck help.` };
+  if (!definition.allowed) return { handled: false, output: '🔒 [PERMISSION_DENIED] This Action Deck operation is restricted to local CLI/API (brain deck).' };
+  const sub = definition.name;
+  if (sub === 'help') return { handled: false, output: withLocale(gatewayReplyLocale(platform, msg), () => renderDeckHelp('remote')) };
 
   if (sub === 'list') {
     const res = deck.listActions(principal, { includeRevoked: false });
@@ -339,7 +318,7 @@ export async function handleGatewayDeckCommand(
     };
   }
 
-  if (sub === 'panel' || sub === 'open' || sub === 'buttons') {
+  if (sub === 'panel') {
     const listRes = deck.listActions(principal, { includeRevoked: false });
     if (!listRes.ok) {
       return {
@@ -476,7 +455,7 @@ export async function handleGatewayDeckCallback(
     ok: inv.status === 'succeeded' || inv.status === 'awaiting_approval',
     invocationId: inv.invocationId,
     status: inv.status,
-    deduped: inv.deduped,
+    deduped: Boolean(inv.deduped),
   };
 }
 

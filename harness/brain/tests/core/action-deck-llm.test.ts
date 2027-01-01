@@ -1,7 +1,8 @@
 // tests/core/action-deck-llm.test.ts
 // Phase 5 tests: Zero-LLM direct invariant, read-only Draft Assist, explicit model.transform & agent.task handlers.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -82,25 +83,25 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       handlerId: 'builtin.read.system-status',
       enableImmediately: true,
     });
-    expect(reg.ok).toBe(true);
+    assert.equal(reg.ok, true);
 
     // 1. Direct success
     const okRun = await service.invoke(LOCAL_OWNER, { actionId: 'sys-status' });
-    expect(okRun.ok).toBe(true);
-    if (okRun.ok) expect(okRun.data.status).toBe('succeeded');
+    assert.equal(okRun.ok, true);
+    if (okRun.ok) assert.equal(okRun.data.status, 'succeeded');
 
     // 2. Unknown action error
     const errRun = await service.invoke(LOCAL_OWNER, { actionId: 'does-not-exist' });
-    expect(errRun.ok).toBe(false);
+    assert.equal(errRun.ok, false);
 
     // 3. Invalid callback ticket
     const badTicket = await service.invokeByTicket(LOCAL_OWNER, { token: 'forged-token' });
-    expect(badTicket.ok).toBe(false);
+    assert.equal(badTicket.ok, false);
 
     // Zero LLM / Agent / DraftAssist calls must occur on any direct path
-    expect(modelTransformCalls).toBe(0);
-    expect(agentTaskCalls).toBe(0);
-    expect(draftAssistCalls).toBe(0);
+    assert.equal(modelTransformCalls, 0);
+    assert.equal(agentTaskCalls, 0);
+    assert.equal(draftAssistCalls, 0);
   });
 
   it('produces read-only draft assist proposals with diff preview and zero DB mutations', async () => {
@@ -110,7 +111,7 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       display: { label: 'Old Voice Label' },
       enableImmediately: true,
     });
-    expect(existing.ok).toBe(true);
+    assert.equal(existing.ok, true);
 
     const beforeActions = store.listActions({ includeRevoked: true });
     const beforeInvocations = store.listInvocations({ limit: 50 });
@@ -119,19 +120,19 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       prompt: 'Check voice status for telegram',
       targetActionId: 'voice-check',
     });
-    expect(assist.ok).toBe(true);
+    assert.equal(assist.ok, true);
     if (assist.ok) {
-      expect(assist.data.readOnly).toBe(true);
-      expect(assist.data.source).toBe('heuristic');
-      expect(assist.data.draft.handlerId).toBe('builtin.read.voice-status');
-      expect(Array.isArray(assist.data.diff)).toBe(true);
+      assert.equal(assist.data.readOnly, true);
+      assert.equal(assist.data.source, 'heuristic');
+      assert.equal(assist.data.draft.handlerId, 'builtin.read.voice-status');
+      assert.equal(Array.isArray(assist.data.diff), true);
     }
 
     // Verify 0 DB mutations, 0 executions, 0 LLM calls
-    expect(store.listActions({ includeRevoked: true })).toHaveLength(beforeActions.length);
-    expect(store.listInvocations({ limit: 50 })).toHaveLength(beforeInvocations.length);
-    expect(modelTransformCalls).toBe(0);
-    expect(agentTaskCalls).toBe(0);
+    assert.equal(store.listActions({ includeRevoked: true }).length, beforeActions.length);
+    assert.equal(store.listInvocations({ limit: 50 }).length, beforeInvocations.length);
+    assert.equal(modelTransformCalls, 0);
+    assert.equal(agentTaskCalls, 0);
   });
 
   it('rejects unknown handlers, executionKind mismatches, and prototype-pollution keys in draft assist', async () => {
@@ -143,8 +144,8 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       }),
     });
     const unknownRes = await service.assistActionDraft(LOCAL_OWNER, { prompt: 'run shell' });
-    expect(unknownRes.ok).toBe(false);
-    if (!unknownRes.ok) expect(unknownRes.errorCode).toBe('HANDLER_NOT_FOUND');
+    assert.equal(unknownRes.ok, false);
+    if (!unknownRes.ok) assert.equal(unknownRes.errorCode, 'HANDLER_NOT_FOUND');
 
     // 2. ExecutionKind mismatch (trying to smuggle model execution on a direct handler)
     service.setDraftAssistProvider({
@@ -155,8 +156,8 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       }),
     });
     const mismatchRes = await service.assistActionDraft(LOCAL_OWNER, { prompt: 'mismatch' });
-    expect(mismatchRes.ok).toBe(false);
-    if (!mismatchRes.ok) expect(mismatchRes.errorCode).toBe('HANDLER_UNSUPPORTED');
+    assert.equal(mismatchRes.ok, false);
+    if (!mismatchRes.ok) assert.equal(mismatchRes.errorCode, 'HANDLER_UNSUPPORTED');
 
     // 3. Prototype pollution key in proposed input
     const pollutedInput = JSON.parse('{"__proto__":{"polluted":true}}');
@@ -168,8 +169,8 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       }),
     });
     const pollutedRes = await service.assistActionDraft(LOCAL_OWNER, { prompt: 'pollute' });
-    expect(pollutedRes.ok).toBe(false);
-    if (!pollutedRes.ok) expect(pollutedRes.errorCode).toBe('INVALID_INPUT');
+    assert.equal(pollutedRes.ok, false);
+    if (!pollutedRes.ok) assert.equal(pollutedRes.errorCode, 'INVALID_INPUT');
 
     // 4. Risk Tier 4 auto-upgrades approvalMode to always_confirm with warning
     service.setDraftAssistProvider({
@@ -182,10 +183,10 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       }),
     });
     const tier4Res = await service.assistActionDraft(LOCAL_OWNER, { prompt: 'agent summary' });
-    expect(tier4Res.ok).toBe(true);
+    assert.equal(tier4Res.ok, true);
     if (tier4Res.ok) {
-      expect(tier4Res.data.draft.approvalMode).toBe('always_confirm');
-      expect(tier4Res.data.warnings.some((w) => w.includes('always_confirm'))).toBe(true);
+      assert.equal(tier4Res.data.draft.approvalMode, 'always_confirm');
+      assert.equal(tier4Res.data.warnings.some((w) => w.includes('always_confirm')), true);
     }
   });
 
@@ -197,8 +198,8 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       handlerId: 'model.transform',
       input: { promptTemplate: 'Summarize' },
     });
-    expect(badReg.ok).toBe(false);
-    if (!badReg.ok) expect(badReg.errorCode).toBe('HANDLER_UNSUPPORTED');
+    assert.equal(badReg.ok, false);
+    if (!badReg.ok) assert.equal(badReg.errorCode, 'HANDLER_UNSUPPORTED');
 
     // Reject unbounded maxTokens > 4096
     const badTokens = service.registerAction(LOCAL_OWNER, {
@@ -207,8 +208,8 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       handlerId: 'model.transform',
       input: { promptTemplate: 'Summarize', maxTokens: 99999 },
     });
-    expect(badTokens.ok).toBe(false);
-    if (!badTokens.ok) expect(badTokens.errorCode).toBe('INVALID_INPUT');
+    assert.equal(badTokens.ok, false);
+    if (!badTokens.ok) assert.equal(badTokens.errorCode, 'INVALID_INPUT');
 
     const reg = service.registerAction(LOCAL_OWNER, {
       slug: 'quick-summarize',
@@ -217,21 +218,21 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       input: { promptTemplate: 'Summarize concisely:', maxTokens: 256 },
       enableImmediately: true,
     });
-    expect(reg.ok).toBe(true);
+    assert.equal(reg.ok, true);
     if (reg.ok) {
-      expect(reg.data.executionKind).toBe('model');
-      expect(reg.data.input.allowFallback).toBe(false);
+      assert.equal(reg.data.executionKind, 'model');
+      assert.equal(reg.data.input.allowFallback, false);
     }
 
     const inv = await service.invoke(LOCAL_OWNER, {
       actionId: 'quick-summarize',
       input: { inputText: 'Hello Brain Action Deck' },
     });
-    expect(inv.ok).toBe(true);
+    assert.equal(inv.ok, true);
     if (inv.ok) {
-      expect(inv.data.status).toBe('succeeded');
-      expect(inv.data.summary).toContain('TRANSFORMED(strict)');
-      expect(modelTransformCalls).toBe(1);
+      assert.equal(inv.data.status, 'succeeded');
+      assert.ok(inv.data.summary?.includes('TRANSFORMED(strict)'));
+      assert.equal(modelTransformCalls, 1);
     }
   });
 
@@ -243,26 +244,26 @@ describe('Action Deck Phase 5 — Zero-LLM Direct Invariant, Draft Assist & Expl
       input: { goal: 'Audit workspace health', maxIterations: 3 },
       enableImmediately: true,
     });
-    expect(reg.ok).toBe(true);
+    assert.equal(reg.ok, true);
 
     // Invoke must pause at awaiting_approval with 0 agent calls
     const pending = await service.invoke(LOCAL_OWNER, { actionId: 'nightly-audit-agent' });
-    expect(pending.ok).toBe(true);
+    assert.equal(pending.ok, true);
     if (!pending.ok) return;
-    expect(pending.data.status).toBe('awaiting_approval');
-    expect(agentTaskCalls).toBe(0);
+    assert.equal(pending.data.status, 'awaiting_approval');
+    assert.equal(agentTaskCalls, 0);
 
     // Approve explicitly -> executes agent hook and settles succeeded
     const approved = await service.approveInvocation(LOCAL_OWNER, pending.data.invocationId);
-    expect(approved.ok).toBe(true);
+    assert.equal(approved.ok, true);
     if (approved.ok) {
-      expect(approved.data.status).toBe('succeeded');
-      expect(approved.data.summary).toContain('AGENT_DONE(3)');
-      expect(agentTaskCalls).toBe(1);
+      assert.equal(approved.data.status, 'succeeded');
+      assert.ok(approved.data.summary?.includes('AGENT_DONE(3)'));
+      assert.equal(agentTaskCalls, 1);
 
-      const journalRow = journal.getRecord(approved.data.invocationId);
-      expect(journalRow).toBeTruthy();
-      expect(journalRow?.status).toBe('succeeded');
+      const journalRow = journal.getByCallId(approved.data.invocationId);
+      assert.ok(journalRow);
+      assert.equal(journalRow?.status, 'succeeded');
     }
   });
 });

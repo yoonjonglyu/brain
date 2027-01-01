@@ -18,3 +18,7 @@ pnpm run gateway:start
 pnpm run gateway:status
 pnpm run gateway:stop
 ```
+
+## Command catalog and Action Deck
+
+Telegram and Discord menus project the live opt-in registry. Slack uses its configured slash command entrypoint. Registered Action Deck buttons use scoped actor bindings and opaque callback tickets; menu visibility is not authorization. See [Command registry](../../harness/brain/docs/COMMAND_REGISTRY.md) and [Action Deck](../../harness/brain/docs/ACTION_DECK_ARCHITECTURE.md).

@@ -10,9 +10,11 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const logsHandler: SlashCommandHandler = {
   name: 'logs',
+  descriptionKo: "로그·감사 및 시스템 상태 조회",
   aliases: ['data'],
   description: 'Inspect logs, audit trail, data directory status, and run sensor diagnostics (/logs [stats|tail|errors|clean|sensor|audit])',
   category: 'tools',
+  usage: '[stats|tail|errors|clean|sensor|audit]',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'stats').toLowerCase();
 

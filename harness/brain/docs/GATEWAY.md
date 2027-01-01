@@ -9,6 +9,11 @@
 - **핵심 목표**: 외부 클라이언트(Web, Mobile, 3rd-party)와 에이전트 시스템 간의 단일 진입점, 멀티 프로토콜(REST/SSE/WebSocket/Webhooks) 변환, 인증/인가(RBAC & HMAC), 멀티 메신저(**Telegram / Slack / Discord**) 세션 격리 및 승인 워크플로우 연동
 ---
 
+
+## Command registry and Action Deck
+
+Telegram/Discord 명령 메뉴 및 /help는 동일한 [커맨드 레지스트리](COMMAND_REGISTRY.md)를 조회한다. 명령 등록/해제 시 메뉴가 debounce되어 동기화되고 권한은 기존 Gateway RBAC와 실제 [Action Deck](ACTION_DECK_ARCHITECTURE.md) binding으로 독립 검증한다. Slack은 앱 설정의 slash ingress를 사용한다.
+
 ## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
 
 Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하는 관문입니다.  
