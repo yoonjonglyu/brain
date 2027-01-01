@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Mark speech-eligible chat, SSE and approval results in the API. Cockpit speaks each eligible foreground turn once and cancels pending local speech on navigation, interruption or a new turn.
 - Honor custom TTS endpoint, protocol and model settings in Gateway. Cancel speech with the owning session, preserve Telegram topics, and skip synthesis for failed turns and channels without audio support.
 - Queue long Yongyeon replies at speech boundaries, stop stale playback and HTTP synthesis, and apply configured Gemini TTS models and voices. Mobile playback now uses the same local-only browser voice selection.
 

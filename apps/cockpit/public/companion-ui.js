@@ -63,7 +63,25 @@
   });
   syncMotionButton();
 
+  let pendingVoiceTurn = null;
+  function beginVoiceTurn(sessionId) {
+    stopVoice();
+    if (!voiceEnabled || !sessionId || !isForegroundChat(sessionId)) return null;
+    pendingVoiceTurn = { sessionId };
+    return pendingVoiceTurn;
+  }
+
+  function finishVoiceTurn(turn, result) {
+    if (!turn || turn !== pendingVoiceTurn) return;
+    pendingVoiceTurn = null;
+    if (result?.success !== true || result.speechEligible !== true || result.interrupted ||
+        result.error || result.isAborted || result.isLoopBreaker || result.isSafetyRefusal ||
+        result.limitReached || result.isCommand || typeof result.output !== 'string') return;
+    speakResponse(result.output, turn.sessionId);
+  }
+
   function stopVoice() {
+    pendingVoiceTurn = null;
     if (!spokenUtterance) return;
     spokenUtterance = null;
     if (avatarWrap) avatarWrap.dataset.speaking = 'false';
@@ -126,22 +144,35 @@
     if (!voice) return;
     try {
       stopVoice();
-      const utter = new window.SpeechSynthesisUtterance(clean);
-      utter.voice = voice;
-      utter.lang = voice.lang;
-      [utter.rate, utter.pitch] = VOICE_PROSODY[expression] || VOICE_PROSODY.idle;
-      spokenUtterance = utter;
-      const finish = () => {
-        if (spokenUtterance !== utter) return;
-        spokenUtterance = null;
-        if (avatarWrap) avatarWrap.dataset.speaking = 'false';
+      const playNext = (remaining) => {
+        if (!remaining || !voiceEnabled || !isForegroundChat(sessionId)) return;
+        let end = Math.min(remaining.length, 180);
+        if (end < remaining.length) {
+          const prefix = remaining.slice(0, end);
+          const pause = Math.max(prefix.lastIndexOf('. '), prefix.lastIndexOf('? '), prefix.lastIndexOf('! '));
+          const cut = pause > 40 ? pause : prefix.lastIndexOf(' ');
+          if (cut > 40) end = cut + 1;
+          if (/[\uD800-\uDBFF]/.test(remaining[end - 1])) end--;
+        }
+        const utter = new window.SpeechSynthesisUtterance(remaining.slice(0, end));
+        utter.voice = voice;
+        utter.lang = voice.lang;
+        [utter.rate, utter.pitch] = VOICE_PROSODY[expression] || VOICE_PROSODY.idle;
+        spokenUtterance = utter;
+        const finish = (advance) => {
+          if (spokenUtterance !== utter) return;
+          spokenUtterance = null;
+          if (avatarWrap) avatarWrap.dataset.speaking = 'false';
+          if (advance) playNext(remaining.slice(end));
+        };
+        utter.onstart = () => {
+          if (spokenUtterance === utter && avatarWrap) avatarWrap.dataset.speaking = 'true';
+        };
+        utter.onend = () => finish(true);
+        utter.onerror = () => finish(false);
+        try { window.speechSynthesis.speak(utter); } catch { finish(false); }
       };
-      utter.onstart = () => {
-        if (spokenUtterance === utter && avatarWrap) avatarWrap.dataset.speaking = 'true';
-      };
-      utter.onend = finish;
-      utter.onerror = finish;
-      window.speechSynthesis.speak(utter);
+      playNext(clean);
     } catch (_) { stopVoice(); }
   }
 
@@ -385,6 +416,8 @@
     updateFromActivity,
     syncDollIdle,
     speakResponse,
+    beginVoiceTurn,
+    finishVoiceTurn,
     syncVoiceButton,
     stopVoice,
     syncMotionButton,

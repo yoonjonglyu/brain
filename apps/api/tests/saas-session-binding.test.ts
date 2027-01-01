@@ -110,4 +110,23 @@ try{
   assert.equal((await executor.execute({...chain,metadata:{claimGeneration:3}},{resume:{interruptId:'i1',approved:true,scope:'once'}})).output,'done');
   assert.equal(resumes,2,'only the accepted approval generation entered runner');
   console.log('PASS authenticated definitive rejection and exact pending approval continuation');
+
+  const local = 'http://localhost/v1/sessions/voice-fixture';
+  let result: any;
+  runner.run = async () => result;
+  runner.resume = async () => result;
+  for (const flag of ['', 'interrupted','isAborted','isLoopBreaker','isSafetyRefusal','limitReached','error']) {
+    result = {output:'synthetic answer',stats:{tokens:0,apiCalls:0}, ...(flag ? {[flag]:true} : {})};
+    const chat = await route(local+'/chat',{headers,body});
+    assert.equal((await chat.json()).speechEligible, !flag);
+    const stream = await route(local+'/chat/stream',{headers,body});
+    const done = stream.raw.match(/event: done\r?\ndata: ([^\n]+)/);
+    assert(done);
+    assert.equal(JSON.parse(done[1]).speechEligible, !flag);
+    for (const approved of [false,true]) {
+      const res = await route(local+'/approve',{headers,body:JSON.stringify({approved, interruptId:'fixture'})});
+      assert.equal((await res.json()).speechEligible, approved && !flag);
+    }
+  }
+  console.log('PASS speech eligibility on chat, SSE final and HITL outcomes');
 }finally{runner.run=original;runner.resume=originalResume;}

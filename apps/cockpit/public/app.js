@@ -83,6 +83,7 @@ window.fetch = async function (input, init = {}) {
 
 let currentSessionId = readBrowserPreference('brain_active_session') || 'default-session';
 let currentInterrupt = null;
+let chatRevision = 0;
 let currentProfileId = 'developer';
 // (I18N dictionary, currentLocale, and t() are loaded from ./i18n.js)
 
@@ -168,6 +169,9 @@ async function initDashboard() {
 async function loadSessionIntoChat(sessionId) {
   const nextId = String(sessionId || 'default-session').trim() || 'default-session';
   window.BrainCompanion?.resetForSession?.();
+  const revision = ++chatRevision;
+  currentInterrupt = null;
+  if (hitlModal) hitlModal.style.display = 'none';
   currentSessionId = nextId;
   writeBrowserPreference('brain_active_session', nextId);
   const sessLabel = document.getElementById('session-id-label');
@@ -192,6 +196,7 @@ async function loadSessionIntoChat(sessionId) {
     const sessRes = await fetch(`/v1/sessions/${encodeURIComponent(nextId)}`);
     if (!sessRes.ok) return;
     const sessData = await sessRes.json();
+    if (revision !== chatRevision) return;
     if (sessData.profileId) {
       currentProfileId = sessData.profileId;
       if (profileSelect) profileSelect.value = sessData.profileId;
@@ -446,7 +451,8 @@ async function sendMessage() {
   const displayLabel = text || '[Attached image(s)]';
   appendUserMessage(text, attachedImages);
   window.BrainStore?.pushTraceStep({ kind: 'USER', label: displayLabel.slice(0, 120), status: 'info' });
-  pendingMessageQueue.push({ text, images: attachedImages });
+  pendingMessageQueue.push({ text, images: attachedImages, sessionId: currentSessionId, revision: chatRevision,
+    voiceTurn: window.BrainCompanion?.beginVoiceTurn?.(currentSessionId) });
   if (isSendingMessage) {
     showStatus(t('queueCount', { message: t('statusReasoning'), count: pendingMessageQueue.length }));
     return;
@@ -469,9 +475,11 @@ async function sendMessage() {
           : t('statusReasoning')
       );
 
-      const replySessionId = currentSessionId;
+      const replySessionId = nextItem.sessionId || currentSessionId;
+      const revision = nextItem.revision ?? chatRevision;
+      if (revision !== chatRevision || currentSessionId !== replySessionId) continue;
       try {
-        const response = await fetch(`/v1/sessions/${currentSessionId}/chat/stream`, {
+        const response = await fetch(`/v1/sessions/${encodeURIComponent(replySessionId)}/chat/stream`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -491,6 +499,7 @@ async function sendMessage() {
           let streamErr = null;
 
           const consumeBlock = (block) => {
+            if (revision !== chatRevision) return;
             const lines = block.split(/\r?\n/);
             let evtName = 'message';
             const dataLines = [];
@@ -525,11 +534,15 @@ async function sendMessage() {
             sseBuf = blocks.pop() || '';
             for (const b of blocks) consumeBlock(b);
           }
+          if (revision !== chatRevision) continue;
+          sseBuf += decoder.decode();
           if (sseBuf.trim()) consumeBlock(sseBuf);
           if (streamErr) throw streamErr;
-          data = doneData || {};
+          if (!response.ok || !doneData) throw new Error(t('streamError'));
+          data = doneData;
         } else {
           data = await response.json();
+          if (revision !== chatRevision) continue;
           if (!response.ok || (data && data.error && !data.output)) {
             throw new Error(data?.error || `Request failed (HTTP ${response.status})`);
           }
@@ -567,12 +580,10 @@ async function sendMessage() {
           if (data.companionState && window.BrainCompanion?.updateFromState) {
             window.BrainCompanion.updateFromState(data.companionState);
           }
-          if (!data.error && window.BrainCompanion?.speakResponse) {
-            window.BrainCompanion.speakResponse(data.output, replySessionId);
-          }
+          window.BrainCompanion?.finishVoiceTurn?.(nextItem.voiceTurn, data);
         }
       } catch (err) {
-        appendSystemMessage(`❌ Error: ${err.message}`);
+        if (revision === chatRevision) appendSystemMessage(`❌ Error: ${err.message}`);
       }
     }
   } finally {
@@ -603,13 +614,15 @@ async function handleHitlDecision(approved, scope) {
   hitlModal.style.display = 'none';
 
   const interruptId = currentInterrupt.interruptId;
+  const revision = chatRevision;
+  const voiceTurn = window.BrainCompanion?.beginVoiceTurn?.(currentSessionId);
   const replySessionId = currentSessionId;
   currentInterrupt = null;
   const feedback = hitlFeedback.value.trim();
   showStatus(approved ? t('hitlResumeApproved') : t('hitlResumeRejected'));
 
   try {
-    const res = await fetch(`/v1/sessions/${currentSessionId}/approve`, {
+    const res = await fetch(`/v1/sessions/${encodeURIComponent(replySessionId)}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -622,6 +635,7 @@ async function handleHitlDecision(approved, scope) {
     });
 
     const data = await res.json();
+    if (revision !== chatRevision) return;
     hideStatus();
     if (!res.ok || (data && data.error && !data.output)) {
       throw new Error(data?.error || t('resumeHttpError', { status: res.status }));
@@ -641,11 +655,10 @@ async function handleHitlDecision(approved, scope) {
       if (data.companionState && window.BrainCompanion?.updateFromState) {
         window.BrainCompanion.updateFromState(data.companionState);
       }
-      if (!data.error && window.BrainCompanion?.speakResponse) {
-        window.BrainCompanion.speakResponse(data.output, replySessionId);
-      }
+      if (approved) window.BrainCompanion?.finishVoiceTurn?.(voiceTurn, data);
     }
   } catch (err) {
+    if (revision !== chatRevision) return;
     hideStatus();
     appendSystemMessage(`❌ Resume error: ${err.message}`);
   }

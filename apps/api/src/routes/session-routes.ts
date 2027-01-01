@@ -84,6 +84,12 @@ function buildCompanionState(session: any) {
   };
 }
 
+// A terminal delivery hint only. Device access and user opt-in remain client decisions.
+function speechEligible(result: { output?: string; interrupted?: boolean; error?: unknown }, failed: boolean, signal: AbortSignal) {
+  return !failed && !signal.aborted && !result.error && !result.interrupted &&
+    typeof result.output === 'string' && result.output.trim().length > 0;
+}
+
 export async function handleSessionRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -216,6 +222,7 @@ export async function handleSessionRoutes(
           success: true,
           output: cmdRes.output,
           isCommand: true,
+          speechEligible: false,
           interrupted: false,
           stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
           companionState: buildCompanionState(session),
@@ -270,6 +277,7 @@ export async function handleSessionRoutes(
       );
       const outcome = {
         success: !hasFailure,
+        speechEligible: speechEligible(result, hasFailure, cancellation.signal),
         output: result.output,
         ...(errorMessage ? { error: errorMessage } : {}),
         ...(result.isAborted ? { isAborted: true } : {}),
@@ -366,6 +374,7 @@ export async function handleSessionRoutes(
             success: true,
             output: cmdRes.output,
             isCommand: true,
+            speechEligible: false,
             interrupted: false,
             stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
             companionState: buildCompanionState(session),
@@ -402,6 +411,7 @@ export async function handleSessionRoutes(
       const hasFailure = Boolean(errorMessage || result.isAborted || result.isLoopBreaker || result.limitReached || result.isSafetyRefusal);
       const outcome = {
         success: !hasFailure,
+        speechEligible: speechEligible(result, hasFailure, cancellation.signal),
         output: result.output,
         ...(errorMessage ? {error: errorMessage} : {}),
         ...(result.isAborted ? {isAborted: true} : {}),
@@ -472,6 +482,7 @@ export async function handleSessionRoutes(
     );
     const outcome = {
       success: !hasFailure,
+      speechEligible: approved && speechEligible(result, hasFailure, cancellation.signal),
       output: result.output,
       ...(errorMessage ? { error: errorMessage } : {}),
       ...(result.isAborted ? { isAborted: true } : {}),
