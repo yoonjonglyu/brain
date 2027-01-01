@@ -94,6 +94,33 @@ export async function handleDeckRoutes(
     return true;
   }
 
+  // POST /v1/deck/action-drafts/assist (read-only proposal + diff preview, zero DB mutations)
+  if (pathname === '/v1/deck/action-drafts/assist' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const prompt = String(body?.prompt || '').trim();
+    if (!prompt) {
+      sendDeckError(res, 'INVALID_INPUT', 'prompt is required.');
+      return true;
+    }
+    const preferredExecutionKind =
+      body?.preferredExecutionKind === 'direct' ||
+      body?.preferredExecutionKind === 'model' ||
+      body?.preferredExecutionKind === 'agent'
+        ? body.preferredExecutionKind
+        : undefined;
+    const result = await deck.assistActionDraft(principal, {
+      prompt,
+      targetActionId: typeof body?.targetActionId === 'string' && body.targetActionId.trim() ? body.targetActionId.trim() : undefined,
+      preferredExecutionKind,
+    });
+    if (!result.ok) {
+      sendDeckError(res, result.errorCode, result.message);
+      return true;
+    }
+    sendJson(res, 200, { ok: true, ...result.data });
+    return true;
+  }
+
   // POST /v1/deck/actions
   if (pathname === '/v1/deck/actions' && method === 'POST') {
     const body = await parseJsonBody(req);
@@ -103,10 +130,15 @@ export async function handleDeckRoutes(
       sendDeckError(res, 'INVALID_INPUT', 'slug and handlerId are required.');
       return true;
     }
+    const executionKind =
+      body?.executionKind === 'direct' || body?.executionKind === 'model' || body?.executionKind === 'agent'
+        ? body.executionKind
+        : undefined;
     const result = deck.registerAction(principal, {
       id: typeof body?.id === 'string' ? body.id : undefined,
       slug,
       handlerId,
+      ...(executionKind ? { executionKind } : {}),
       display: body?.display && typeof body.display === 'object' ? body.display : { label: slug },
       input: body?.input && typeof body.input === 'object' ? body.input : undefined,
       workspaceId: typeof body?.workspaceId === 'string' ? body.workspaceId : undefined,

@@ -14,3 +14,9 @@ export {
   registerBuiltinDeckHandlers,
   type BuiltinDeckRuntimeHooks,
 } from './builtin-handlers.js';
+
+export {
+  createExplicitLlmDeckHandlers,
+  registerExplicitLlmDeckHandlers,
+  type ExplicitLlmDeckHooks,
+} from './llm-handlers.js';

@@ -18,7 +18,11 @@ export type DeckTransport =
   | 'cockpit'
   | 'yongyeon';
 
-export type DeckHandlerCategory = 'builtin.read' | 'builtin.control';
+export type DeckHandlerCategory =
+  | 'builtin.read'
+  | 'builtin.control'
+  | 'model.transform'
+  | 'agent.task';
 
 export type DeckInvocationStatus =
   | 'received'
@@ -170,7 +174,7 @@ export interface DeckHandlerDescriptor {
   readonly id: string;
   readonly version: string;
   readonly category: DeckHandlerCategory;
-  readonly executionKind: 'direct';
+  readonly executionKind: DeckExecutionKind;
   readonly description: string;
   readonly riskTier: 1 | 2 | 3 | 4;
   readonly exclusiveResourceLock?: boolean;
@@ -233,4 +237,54 @@ export interface DeckTicketInvokeRequest {
   readonly token: string;
   readonly eventKey?: string;
   readonly messageRef?: string;
+}
+
+export interface DeckDraftAssistRequest {
+  readonly prompt: string;
+  readonly targetActionId?: string;
+  readonly preferredExecutionKind?: DeckExecutionKind;
+}
+
+export interface DeckDraftProposal {
+  readonly slug: string;
+  readonly display: DeckActionDisplay;
+  readonly executionKind: DeckExecutionKind;
+  readonly handlerId: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly approvalMode: DeckApprovalMode;
+  readonly resourceKeys: readonly string[];
+  readonly timeoutMs: number;
+}
+
+export interface DeckDraftDiffEntry {
+  readonly field: string;
+  readonly before: unknown;
+  readonly after: unknown;
+}
+
+export interface DeckDraftAssistResult {
+  readonly draft: DeckDraftProposal;
+  readonly diff: readonly DeckDraftDiffEntry[];
+  readonly warnings: readonly string[];
+  readonly source: 'model' | 'heuristic';
+  readonly readOnly: true;
+}
+
+export interface DeckDraftAssistProvider {
+  proposeDraft(params: {
+    prompt: string;
+    availableHandlers: readonly DeckHandlerDescriptor[];
+    existingAction?: DeckActionDefinition;
+    preferredExecutionKind?: DeckExecutionKind;
+  }): Promise<{
+    slug?: string;
+    display?: Partial<DeckActionDisplay>;
+    executionKind?: DeckExecutionKind;
+    handlerId: string;
+    input?: Record<string, unknown>;
+    approvalMode?: DeckApprovalMode;
+    resourceKeys?: readonly string[];
+    timeoutMs?: number;
+    warnings?: readonly string[];
+  }>;
 }

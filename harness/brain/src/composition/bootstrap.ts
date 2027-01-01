@@ -56,7 +56,12 @@ import {
 import { RsiProposalStore } from '../modules/rsi/proposal-store.js';
 import { RsiUpdateReconciler } from '../modules/rsi/update-reconciler.js';
 import { startRsiDiagnosisObserver } from '../modules/rsi/diagnosis-observer.js';
-import { defaultActionDeck, registerBuiltinDeckHandlers } from '../modules/action-deck/index.js';
+import {
+  defaultActionDeck,
+  registerBuiltinDeckHandlers,
+  registerExplicitLlmDeckHandlers,
+} from '../modules/action-deck/index.js';
+import runner from '../core/engine/runner.js';
 import assistant from '../modules/tasks/index.js';
 
 var _bootstrapped = false;
@@ -208,6 +213,45 @@ export function bootstrapBrainComposition(): void {
     checkpointDatabases: () => {
       const summary = checkpointAllSqliteDatabasesDetailed('PASSIVE');
       return { checkpointed: summary.completed, failed: Math.max(0, summary.attempted - summary.completed) };
+    },
+  });
+
+  // 8b. Action Deck explicit opt-in LLM / Agent handlers (Phase 5, strictly isolated from direct actions)
+  registerExplicitLlmDeckHandlers(defaultActionDeck, {
+    runModelTransform: async ({ prompt, modelId, maxTokens, allowFallback, signal }) => {
+      const targetModelId = modelId || modelManager.getActiveModelId();
+      const raw: any = allowFallback
+        ? await modelManager.generate(prompt, {
+            modelOverride: modelId || null,
+            config: { maxOutputTokens: maxTokens },
+            signal,
+          })
+        : await modelManager._invokeModel(targetModelId, prompt, {
+            config: { maxOutputTokens: maxTokens },
+            signal,
+          });
+      const text = typeof raw === 'string' ? raw : String(raw?.text ?? raw?.content ?? '');
+      return {
+        text,
+        modelId: targetModelId,
+        tokensUsed: Number(modelManager.lastUsage?.totalTokens ?? 0) || undefined,
+      };
+    },
+    runAgentTask: async ({ goal, profileId, maxIterations, allowedTools, signal }) => {
+      const session: any = {
+        sessionId: `deck-agent-${Date.now()}`,
+        profile: orchestrator.getProfile(profileId || 'developer'),
+        context: {
+          maxIterations,
+          ...(allowedTools ? { allowedTools: [...allowedTools] } : {}),
+        },
+      };
+      const result: any = await runner.run(session, goal, [], null, signal);
+      return {
+        output: String(result?.output || ''),
+        tokensUsed: Number(result?.stats?.tokens || 0) || undefined,
+        iterations: Number(result?.stats?.apiCalls || 0) || undefined,
+      };
     },
   });
 

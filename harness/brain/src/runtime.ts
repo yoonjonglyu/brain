@@ -124,8 +124,10 @@ import {
   ActionDeckService,
   DeckUncertainOutcomeError,
   createBuiltinControlHandlers,
+  createExplicitLlmDeckHandlers,
   defaultActionDeck,
   registerBuiltinDeckHandlers,
+  registerExplicitLlmDeckHandlers,
 } from './modules/action-deck/index.js';
 
 import skillTool from './agent-tools/skill/index.js';
@@ -344,8 +346,10 @@ export {
   ActionDeckService,
   DeckUncertainOutcomeError,
   createBuiltinControlHandlers,
+  createExplicitLlmDeckHandlers,
   defaultActionDeck,
   registerBuiltinDeckHandlers,
+  registerExplicitLlmDeckHandlers,
   // Agent Tools
   skillTool,
   inspectSelfAsync,
@@ -429,4 +433,5 @@ export type {
   RegisterDeckActionInput,
   DeckOperationResult,
   BuiltinDeckRuntimeHooks,
+  ExplicitLlmDeckHooks,
 } from './modules/action-deck/index.js';
