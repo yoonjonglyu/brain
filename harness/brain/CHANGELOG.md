@@ -9,12 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `/voice` slash command (and extend `/setup 10` and `SelfConfigRegistry`) so users and agents (`self.applySettingAsync`) can inspect and update `voice.tts.*`, `voice.stt.provider`, `voice.channels.{telegram,slack,discord}.{inboundStt,outboundVoiceReply}`, `voice.channels.desktop.allowLocalSpeak`, and `voice.safety.allowSilentCloudFallback`.
+- Add `sendVoice` / `sendAudio` support to Discord and Slack gateway providers, and expose `GET /v1/voice/status` and `POST /v1/voice/tts` in `@ryuis-brain/api` for Cockpit server TTS playback.
+
 ### Fixed
 
 - Stop Live Studio playback and capture on transport loss, interrupt queued PCM on barge-in and keep stale callbacks out of replacement sessions. Close the upstream session when its last event stream ends.
 - Mark speech-eligible chat, SSE and approval results in the API. Cockpit speaks each eligible foreground turn once and cancels pending local speech on navigation, interruption or a new turn.
 - Honor custom TTS endpoint, protocol and model settings in Gateway. Cancel speech with the owning session, preserve Telegram topics, and skip synthesis for failed turns and channels without audio support.
 - Queue long Yongyeon replies at speech boundaries, stop stale playback and HTTP synthesis, and apply configured Gemini TTS models and voices. Mobile playback now uses the same local-only browser voice selection.
+- Detect incoming voice messages and STT-transcribed voice requests across Telegram, Discord, and Slack in Gateway `replyWithVoiceIfEnabled()`, enforce `voice.channels.<platform>.inboundStt=false` before calling STT, and propagate `AbortSignal` across attachment download, cloud/local STT, video analysis, and all Slack external upload steps.
+- Isolate Web Cockpit `SpeechRecognition` by session and page visibility (canceling and discarding stale results on session switch or `document.hidden`), and unify TTS `disabled`/fallback policy so Cockpit never falls back to browser local voices when TTS is disabled or an explicit server provider fails.
 
 ## [2.2.1] - 2026-12-31
 

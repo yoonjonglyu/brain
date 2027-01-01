@@ -24,7 +24,7 @@ import { applySelfSetting, getSelfConfigHistory,
   listSettingSchemas,
   resolveSelfConfigRiskTier,
   revertSelfSetting, } from 'ryuis-brain/runtime';
-import { inspectSelfAsync } from 'ryuis-brain/runtime';
+import { inspectSelfAsync, synthesizeAudioFileAsync, getVoiceStatusAsync } from 'ryuis-brain/runtime';
 import { apiResponseCache } from 'ryuis-brain/runtime';
 import { proprioceptionMonitor } from 'ryuis-brain/runtime';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
@@ -76,6 +76,78 @@ export async function handleSystemRoutes(
 
   if (await handleSystemModelRoutes(req, res, pathname, method, parsedUrl)) return true;
   if (await handleSystemExtensionRoutes(req, res, pathname, method, parsedUrl)) return true;
+
+  // GET /v1/voice/status
+  if (pathname === '/v1/voice/status' && method === 'GET') {
+    try {
+      const status = await getVoiceStatusAsync();
+      sendJson(res, 200, { success: true, ...status });
+    } catch (err: any) {
+      sendJson(res, 500, { success: false, error: err?.message || 'Failed to inspect voice status' });
+    }
+    return true;
+  }
+
+  // POST /v1/voice/tts (Synthesize speech using configured voice.tts.provider without silent cloud fallback)
+  if (pathname === '/v1/voice/tts' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const text = String(body?.text || '').trim();
+    if (!text) {
+      sendJson(res, 400, { success: false, error: 'text is required' });
+      return true;
+    }
+    if (text.length > 600) {
+      sendJson(res, 400, { success: false, error: 'text exceeds 600 characters' });
+      return true;
+    }
+    const configuredProvider = String(config.get('voice.tts.provider', 'browser:local') || 'browser:local')
+      .trim()
+      .toLowerCase();
+    if (configuredProvider === 'disabled' || configuredProvider === 'silent') {
+      sendJson(res, 200, { success: false, fallback: 'silent', provider: 'disabled' });
+      return true;
+    }
+    const allowOsLocalFallback = body?.allowOsLocalFallback === true;
+    if (configuredProvider === 'browser:local' && !allowOsLocalFallback) {
+      sendJson(res, 200, { success: false, fallback: 'browser-local', provider: 'browser:local' });
+      return true;
+    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    try {
+      if (res.destroyed || req.aborted) return true;
+      const tts = await synthesizeAudioFileAsync(text, {
+        signal: controller.signal,
+        language: typeof body?.language === 'string' && body.language.trim() ? body.language.trim() : undefined,
+        provider: configuredProvider === 'browser:local' ? 'os:local' : undefined,
+      });
+      if (controller.signal.aborted || res.destroyed) return true;
+      if (!tts.success || !tts.buffer?.length) {
+        sendJson(res, 200, {
+          success: false,
+          fallback: configuredProvider === 'browser:local' ? 'browser-local' : 'silent',
+          provider: tts.provider,
+          error: tts.error || 'TTS synthesis unavailable',
+        });
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': tts.mimeType || 'audio/wav',
+        'X-TTS-Provider': tts.provider || 'local',
+        'Cache-Control': 'no-store',
+      });
+      res.end(tts.buffer);
+      return true;
+    } catch (err: any) {
+      if (!controller.signal.aborted && !res.destroyed) {
+        sendJson(res, 500, { success: false, error: err?.message || 'TTS synthesis failed' });
+      }
+      return true;
+    } finally {
+      res.off('close', cancel);
+    }
+  }
 
   // GET /v1/config (Get masked configuration)
   if (pathname === '/v1/config' && method === 'GET') {

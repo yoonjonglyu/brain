@@ -253,17 +253,39 @@ export const setupHandler: SlashCommandHandler = {
     if (step === '10' || step === 'voice' || step === 'tts' || step === 'stt') {
       const sub = (args[1] || '').toLowerCase();
       const val = (args[2] || '').trim();
+      const extra = (args[3] || '').trim().toLowerCase();
+      if (sub === 'set' && val) {
+        const key = val.startsWith('voice.') ? val : `voice.${val}`;
+        const restVal = args.slice(3).join(' ').trim();
+        return runner.handleSlashCommand(session, restVal ? `/config set ${key} ${restVal}` : `/config get ${key}`);
+      }
       if (sub === 'tts' && val) {
+        const allowedTts = new Set(['os:local', 'browser:local', 'edge-tts', 'custom', 'custom-url', 'gemini', 'openai', 'disabled']);
+        if (!allowedTts.has(val)) {
+          return { output: `❌ Invalid TTS provider '${val}'. Allowed: ${Array.from(allowedTts).join(' | ')}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
         config.setPersistent('voice.tts.provider', val);
         return { output: `✅ Unified TTS provider saved: voice.tts.provider = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
       }
       if (sub === 'stt' && val) {
+        const allowedStt = new Set(['auto', 'local-cmd', 'groq', 'openai', 'gemini', 'disabled']);
+        if (!allowedStt.has(val)) {
+          return { output: `❌ Invalid STT provider '${val}'. Allowed: ${Array.from(allowedStt).join(' | ')}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
         config.setPersistent('voice.stt.provider', val);
         return { output: `✅ Unified STT provider saved: voice.stt.provider = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
       }
       if ((sub === 'telegram' || sub === 'slack' || sub === 'discord') && val) {
+        if (val.toLowerCase() === 'stt' && extra) {
+          if (!['on', 'off', 'true', 'false'].includes(extra)) {
+            return { output: `❌ Invalid inbound STT flag '${extra}'. Allowed: on | off | true | false`, stats: { apiCalls: 0, tokens: 0 } };
+          }
+          const enabled = extra === 'on' || extra === 'true';
+          config.setPersistent(`voice.channels.${sub}.inboundStt`, enabled);
+          return { output: `✅ Inbound STT policy saved: voice.channels.${sub}.inboundStt = ${enabled}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
         if (val !== 'disabled' && val !== 'on-request' && val !== 'mirror-voice') {
-          return { output: `❌ Invalid voice reply mode '${val}'. Allowed: disabled | on-request | mirror-voice`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: `❌ Invalid voice reply mode '${val}'. Allowed: disabled | on-request | mirror-voice (or '${sub} stt on|off')`, stats: { apiCalls: 0, tokens: 0 } };
         }
         config.setPersistent(`voice.channels.${sub}.outboundVoiceReply`, val);
         return { output: `✅ Outbound voice reply policy saved: voice.channels.${sub}.outboundVoiceReply = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
@@ -273,26 +295,40 @@ export const setupHandler: SlashCommandHandler = {
       const ttsVoice = config.get('voice.tts.voice', 'auto');
       const sttProv = config.get('voice.stt.provider', 'auto');
       const tgMode = config.get('voice.channels.telegram.outboundVoiceReply', 'disabled');
+      const tgStt = config.get('voice.channels.telegram.inboundStt', true) !== false;
       const slMode = config.get('voice.channels.slack.outboundVoiceReply', 'disabled');
+      const slStt = config.get('voice.channels.slack.inboundStt', true) !== false;
       const dcMode = config.get('voice.channels.discord.outboundVoiceReply', 'disabled');
+      const dcStt = config.get('voice.channels.discord.inboundStt', true) !== false;
       const silentCloud = config.get('voice.safety.allowSilentCloudFallback', false);
       return {
         output: `=== 🎙️ Unified Voice & Outbound Reply Settings ===\n` +
           `• TTS Provider       : ${ttsProv} (voice: ${ttsVoice})\n` +
           `• STT Provider       : ${sttProv}\n` +
-          `• Telegram Reply     : ${tgMode}\n` +
-          `• Slack Reply        : ${slMode}\n` +
-          `• Discord Reply      : ${dcMode}\n` +
+          `• Telegram           : reply=${tgMode}, inboundStt=${tgStt ? 'ON' : 'OFF'}\n` +
+          `• Slack              : reply=${slMode}, inboundStt=${slStt ? 'ON' : 'OFF'}\n` +
+          `• Discord            : reply=${dcMode}, inboundStt=${dcStt ? 'ON' : 'OFF'}\n` +
           `• Silent Cloud FB    : ${silentCloud ? 'ON' : 'OFF (Protected)'}\n\n` +
-          `👉 Quick update:\n` +
-          `  • /setup 10 tts <os:local|edge-tts|openai|gemini|custom>\n` +
-          `  • /setup 10 stt <auto|local-cmd|groq|openai|gemini>\n` +
-          `  • /setup 10 telegram <disabled|on-request|mirror-voice>`,
+          `👉 Quick update (also available via /voice ... or /config set voice.*):\n` +
+          `  • /voice tts <os:local|browser:local|edge-tts|openai|gemini|custom|disabled>\n` +
+          `  • /voice stt <auto|local-cmd|groq|openai|gemini|disabled>\n` +
+          `  • /voice <telegram|slack|discord> <disabled|on-request|mirror-voice>\n` +
+          `  • /voice <telegram|slack|discord> stt <on|off>\n` +
+          `  • /voice set <key> <value>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     return { output: `Unknown setup option: ${step}\nType /setup to view the menu.`, stats: { apiCalls: 0, tokens: 0 } };
+  },
+};
+
+export const voiceHandler: SlashCommandHandler = {
+  name: 'voice',
+  description: 'Inspect and configure voice TTS/STT and per-channel policies (/voice [tts|stt|telegram|slack|discord|set])',
+  category: 'system',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    return setupHandler.execute(['10', ...args], ctx);
   },
 };
 

@@ -410,16 +410,89 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
   {
     key: 'voice.tts.provider',
     category: 'voice',
-    description: 'Primary Brain TTS provider (os:local | browser:local | edge-tts | custom | gemini | openai | disabled).',
+    description: 'Primary Brain TTS provider (os:local | browser:local | edge-tts | custom | custom-url | gemini | openai | disabled).',
     valueType: 'enum',
-    allowedValues: ['os:local', 'browser:local', 'edge-tts', 'custom', 'gemini', 'openai', 'disabled'],
+    allowedValues: ['os:local', 'browser:local', 'edge-tts', 'custom', 'custom-url', 'gemini', 'openai', 'disabled'],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['os:local', 'browser:local', 'edge-tts', 'custom', 'gemini', 'openai', 'disabled']),
+    schema: z.enum(['os:local', 'browser:local', 'edge-tts', 'custom', 'custom-url', 'gemini', 'openai', 'disabled']),
     get: async () => ({ value: config.get('voice.tts.provider', 'os:local'), source: config.getValueSource('voice.tts.provider') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.tts.provider', v);
       else config.set('voice.tts.provider', v);
+    },
+  },
+  {
+    key: 'voice.stt.provider',
+    category: 'voice',
+    description: 'Primary Brain STT provider (auto | local-cmd | groq | openai | gemini | disabled).',
+    valueType: 'enum',
+    allowedValues: ['auto', 'local-cmd', 'groq', 'openai', 'gemini', 'disabled'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['auto', 'local-cmd', 'groq', 'openai', 'gemini', 'disabled']),
+    get: async () => ({ value: config.get('voice.stt.provider', 'auto'), source: config.getValueSource('voice.stt.provider') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.stt.provider', v);
+      else config.set('voice.stt.provider', v);
+    },
+  },
+  {
+    key: 'voice.tts.model',
+    category: 'voice',
+    description: 'Optional TTS model identifier for cloud or custom-url providers.',
+    valueType: 'string',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.string().max(128),
+    get: async () => ({ value: String(config.get('voice.tts.model', '') || ''), source: config.getValueSource('voice.tts.model') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.tts.model', String(v));
+      else config.set('voice.tts.model', String(v));
+    },
+  },
+  {
+    key: 'voice.tts.protocol',
+    category: 'voice',
+    description: 'Custom TTS endpoint protocol (openai-compatible | elevenlabs | raw-json).',
+    valueType: 'enum',
+    allowedValues: ['openai-compatible', 'elevenlabs', 'raw-json'],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(['openai-compatible', 'elevenlabs', 'raw-json']),
+    get: async () => ({ value: config.get('voice.tts.protocol', 'openai-compatible'), source: config.getValueSource('voice.tts.protocol') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.tts.protocol', v);
+      else config.set('voice.tts.protocol', v);
+    },
+  },
+  {
+    key: 'voice.tts.url',
+    category: 'voice',
+    description: 'Custom TTS HTTPS or loopback HTTP endpoint URL (or empty string to clear).',
+    valueType: 'string',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.string().max(512).refine((val) => {
+      const trimmed = val.trim();
+      if (!trimmed) return true;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:') return true;
+        if (parsed.protocol === 'http:') {
+          const host = parsed.hostname.toLowerCase();
+          return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    }, 'URL must be empty, HTTPS, or loopback HTTP (localhost / 127.0.0.1 / ::1).'),
+    get: async () => ({ value: String(config.get('voice.tts.url', '') || ''), source: config.getValueSource('voice.tts.url') }),
+    apply: async (v, ctx) => {
+      const clean = String(v).trim();
+      if (ctx.persist) config.setPersistent('voice.tts.url', clean);
+      else config.set('voice.tts.url', clean);
     },
   },
   {
@@ -493,6 +566,76 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.channels.discord.outboundVoiceReply', v);
       else config.set('voice.channels.discord.outboundVoiceReply', v);
+    },
+  },
+  {
+    key: 'voice.channels.telegram.inboundStt',
+    category: 'voice',
+    description: 'Enable automatic inbound voice/audio STT transcription for Telegram messages.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('voice.channels.telegram.inboundStt', true) !== false, source: config.getValueSource('voice.channels.telegram.inboundStt') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.telegram.inboundStt', Boolean(v));
+      else config.set('voice.channels.telegram.inboundStt', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.channels.slack.inboundStt',
+    category: 'voice',
+    description: 'Enable automatic inbound voice/audio STT transcription for Slack messages.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('voice.channels.slack.inboundStt', true) !== false, source: config.getValueSource('voice.channels.slack.inboundStt') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.slack.inboundStt', Boolean(v));
+      else config.set('voice.channels.slack.inboundStt', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.channels.discord.inboundStt',
+    category: 'voice',
+    description: 'Enable automatic inbound voice/audio STT transcription for Discord messages.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('voice.channels.discord.inboundStt', true) !== false, source: config.getValueSource('voice.channels.discord.inboundStt') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.discord.inboundStt', Boolean(v));
+      else config.set('voice.channels.discord.inboundStt', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.channels.desktop.allowLocalSpeak',
+    category: 'voice',
+    description: 'Allow local OS speaker playback on desktop sessions.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('voice.channels.desktop.allowLocalSpeak', true) !== false, source: config.getValueSource('voice.channels.desktop.allowLocalSpeak') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.channels.desktop.allowLocalSpeak', Boolean(v));
+      else config.set('voice.channels.desktop.allowLocalSpeak', Boolean(v));
+    },
+  },
+  {
+    key: 'voice.safety.allowSilentCloudFallback',
+    category: 'voice',
+    description: 'Allow silent fallback to a cloud TTS/STT provider when local provider fails (default false).',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: Boolean(config.get('voice.safety.allowSilentCloudFallback', false)), source: config.getValueSource('voice.safety.allowSilentCloudFallback') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.safety.allowSilentCloudFallback', Boolean(v));
+      else config.set('voice.safety.allowSilentCloudFallback', Boolean(v));
     },
   },
   {

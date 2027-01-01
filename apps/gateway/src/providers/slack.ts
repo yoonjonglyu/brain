@@ -66,8 +66,21 @@ export class SlackBotProvider implements GatewayProvider {
     return Boolean(this.appToken);
   }
 
-  private async _callApi(method: string, body: Record<string, any> = {}, tokenOverride?: string): Promise<any> {
+  private async _callApi(
+    method: string,
+    body: Record<string, any> = {},
+    tokenOverride?: string,
+    signal?: AbortSignal
+  ): Promise<any> {
+    if (signal?.aborted) {
+      const err = new Error(`Slack API ${method} aborted`);
+      err.name = 'AbortError';
+      throw err;
+    }
     const token = tokenOverride || this.botToken;
+    const requestSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000);
     const res = await fetch(`${this.apiBaseUrl}/${method}`, {
       method: 'POST',
       headers: {
@@ -75,7 +88,7 @@ export class SlackBotProvider implements GatewayProvider {
         'Content-Type': 'application/json; charset=utf-8',
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      signal: requestSignal,
     });
     const data: any = await res.json();
     if (!data || data.ok === false) {
@@ -307,6 +320,12 @@ export class SlackBotProvider implements GatewayProvider {
               att.caption || '',
               { channel: channelId, thread_ts: event.thread_ts }
             ).catch(() => {});
+          } else if ((att?.type === 'voice' || att?.type === 'audio') && (att.base64 || att.filePath)) {
+            await this.sendVoice(
+              att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+              att.caption || '',
+              { channel: channelId, thread_ts: event.thread_ts }
+            ).catch(() => {});
           }
         }
       }
@@ -513,6 +532,107 @@ export class SlackBotProvider implements GatewayProvider {
       channel: targetChannel,
       ...(options.thread_ts ? { thread_ts: options.thread_ts } : {}),
     });
+  }
+
+  async sendVoice(
+    voice: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    return this.sendAudio(voice, caption, {
+      mimeType: 'audio/ogg',
+      filename: 'reply.ogg',
+      ...options,
+    });
+  }
+
+  async sendAudio(
+    audio: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const targetChannel = String(options.channel || options.chat_id || options.channelId || this.channelId || '');
+    if (!targetChannel) {
+      throw new Error('Slack target channelId is required');
+    }
+
+    const fs = await import('fs');
+    const path = await import('path');
+    let buf: Buffer;
+    let mimeType = options.mimeType || 'audio/wav';
+    let filename = options.filename || 'reply.wav';
+
+    if (typeof audio === 'string') {
+      buf = fs.readFileSync(audio);
+      const ext = path.extname(audio).toLowerCase();
+      if (ext === '.ogg' || ext === '.oga' || ext === '.opus') mimeType = 'audio/ogg';
+      else if (ext === '.mp3') mimeType = 'audio/mpeg';
+      else if (ext === '.wav') mimeType = 'audio/wav';
+      filename = path.basename(audio) || filename;
+    } else if (Buffer.isBuffer(audio)) {
+      buf = audio;
+    } else if (audio && typeof audio === 'object' && audio.base64) {
+      buf = Buffer.from(audio.base64, 'base64');
+      mimeType = audio.mimeType || mimeType;
+      filename = audio.filename || (mimeType.includes('ogg') ? 'reply.ogg' : mimeType.includes('mpeg') ? 'reply.mp3' : 'reply.wav');
+    } else {
+      throw new Error('Invalid audio payload');
+    }
+
+    const abortSignal: AbortSignal | undefined = options.signal;
+    if (abortSignal?.aborted) {
+      const err = new Error('Slack sendAudio aborted before upload URL request');
+      err.name = 'AbortError';
+      throw err;
+    }
+
+    const extUrl = await this._callApi(
+      'files.getUploadURLExternal',
+      {
+        filename,
+        length: buf.byteLength,
+      },
+      undefined,
+      abortSignal
+    );
+    if (!extUrl?.upload_url || !extUrl?.file_id) {
+      throw new Error('Slack files.getUploadURLExternal did not return upload_url/file_id');
+    }
+    if (abortSignal?.aborted) {
+      const err = new Error('Slack sendAudio aborted before binary upload');
+      err.name = 'AbortError';
+      throw err;
+    }
+
+    const signal = abortSignal
+      ? AbortSignal.any([abortSignal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000);
+    const upRes = await fetch(extUrl.upload_url, {
+      method: 'POST',
+      headers: { 'Content-Type': mimeType },
+      body: new Uint8Array(buf),
+      signal,
+    });
+    if (!upRes.ok) {
+      throw new Error(`Slack external audio upload failed (HTTP ${upRes.status})`);
+    }
+    if (abortSignal?.aborted) {
+      const err = new Error('Slack sendAudio aborted before upload completion');
+      err.name = 'AbortError';
+      throw err;
+    }
+
+    return this._callApi(
+      'files.completeUploadExternal',
+      {
+        files: [{ id: extUrl.file_id, title: caption ? String(caption).slice(0, 200) : filename }],
+        channel_id: targetChannel,
+        ...(caption ? { initial_comment: String(caption).slice(0, 1000) } : {}),
+        ...(options.thread_ts ? { thread_ts: options.thread_ts } : {}),
+      },
+      undefined,
+      abortSignal
+    );
   }
 
   async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null, locale?: SupportedLocale): Promise<any> {

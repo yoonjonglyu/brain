@@ -162,18 +162,34 @@ export function extractAttachmentsFromMessage(
   return results;
 }
 
+function combineAbortSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+}
+
+export function isInboundSttEnabledForPlatform(
+  platform?: GatewayPlatform,
+  override?: boolean
+): boolean {
+  if (override !== undefined) return Boolean(override);
+  if (!platform) return true;
+  return config.get(`voice.channels.${platform}.inboundStt`, true) !== false;
+}
+
 export async function downloadGatewayAttachment(
   att: GatewayAttachment,
   sessionId: string,
   authHeaders: Record<string, string> = {},
-  options: { telegramBotToken?: string } = {}
+  options: { telegramBotToken?: string; signal?: AbortSignal } = {}
 ): Promise<GatewayAttachment> {
+  if (options.signal?.aborted) return att;
   let downloadUrl = att.url;
   let resolvedName = att.name;
   if (!downloadUrl && att.platform === 'telegram' && att.fileId && options.telegramBotToken) {
     try {
       const getFileUrl = `https://api.telegram.org/bot${options.telegramBotToken}/getFile?file_id=${encodeURIComponent(att.fileId)}`;
-      const metaRes = await fetch(getFileUrl, { signal: AbortSignal.timeout(8000) });
+      const metaRes = await fetch(getFileUrl, { signal: combineAbortSignal(8000, options.signal) });
+      if (options.signal?.aborted) return att;
       if (metaRes.ok) {
         const metaJson: any = await metaRes.json();
         const filePath = metaJson?.result?.file_path;
@@ -186,24 +202,30 @@ export async function downloadGatewayAttachment(
         }
       }
     } catch (err: any) {
+      if (options.signal?.aborted) return att;
       logger.warn(`[MediaHandler] Telegram getFile resolution failed for ${att.name}: ${err.message}`);
     }
   }
 
-  if (!downloadUrl) return att;
+  if (options.signal?.aborted || !downloadUrl) return att;
   if (att.sizeBytes && att.sizeBytes > MAX_ATTACHMENT_BYTES) {
     logger.warn(`[MediaHandler] Attachment skipped (exceeds 15MB): ${att.name} (${att.sizeBytes} bytes)`);
     return att;
   }
 
   try {
-    const res = await fetch(downloadUrl, { headers: authHeaders, signal: AbortSignal.timeout(15000) });
+    const res = await fetch(downloadUrl, {
+      headers: authHeaders,
+      signal: combineAbortSignal(15000, options.signal),
+    });
+    if (options.signal?.aborted) return att;
     if (!res.ok) {
       logger.warn(`[MediaHandler] Failed to download ${att.name}: HTTP ${res.status}`);
       return att;
     }
 
     const buf = Buffer.from(await res.arrayBuffer());
+    if (options.signal?.aborted) return att;
     if (buf.length > MAX_ATTACHMENT_BYTES) {
       logger.warn(`[MediaHandler] Downloaded buffer exceeds 15MB: ${att.name}`);
       return att;
@@ -223,6 +245,7 @@ export async function downloadGatewayAttachment(
       localPath: destPath,
     };
   } catch (err: any) {
+    if (options.signal?.aborted) return att;
     logger.warn(`[MediaHandler] Download error for ${att.name}: ${err.message}`);
     return att;
   }
@@ -247,7 +270,7 @@ export async function transcribeAudioAttachmentAsync(
 
 export async function transcribeAudioAttachmentsAsync(
   attachments: GatewayAttachment[],
-  options: AudioTranscriptionOptions = {}
+  options: AudioTranscriptionOptions & { platform?: GatewayPlatform; inboundSttEnabled?: boolean } = {}
 ): Promise<{ attachments: GatewayAttachment[]; combinedTranscript: string }> {
   if (!Array.isArray(attachments) || attachments.length === 0) {
     return { attachments: [], combinedTranscript: '' };
@@ -257,7 +280,20 @@ export async function transcribeAudioAttachmentsAsync(
   const transcripts: string[] = [];
 
   for (const att of attachments) {
+    if (options.signal?.aborted) {
+      updated.push(att);
+      continue;
+    }
     if (isAudioAttachment(att) && att.localPath) {
+      const targetPlatform = options.platform || att.platform;
+      if (!isInboundSttEnabledForPlatform(targetPlatform, options.inboundSttEnabled)) {
+        logger.info(`[MediaHandler] Inbound STT disabled for ${targetPlatform}; skipping transcription for ${att.name}.`);
+        updated.push({
+          ...att,
+          transcriptionError: `Inbound STT is disabled for ${targetPlatform} (voice.channels.${targetPlatform}.inboundStt=false).`,
+        });
+        continue;
+      }
       const res = await transcribeAudioAttachmentAsync(att, options);
       if (res.success && res.transcript) {
         updated.push({ ...att, transcript: res.transcript });
@@ -311,6 +347,10 @@ export async function analyzeVideoAttachmentsAsync(
   const summaries: string[] = [];
 
   for (const att of attachments) {
+    if (options.signal?.aborted) {
+      updated.push(att);
+      continue;
+    }
     if (isVideoAttachment(att) && att.localPath) {
       const res = await analyzeVideoFilePathAsync(att.localPath, {
         ...options,

@@ -504,8 +504,10 @@ export class HarnessGateway {
 
   async replyWithVoiceIfEnabled(
     platform: GatewayPlatform, targetId: string | number,
-    { mode, input, msg, result, signal, threadId }: {
-      mode: string; input: string; msg: any; signal: AbortSignal; threadId?: string | number | null;
+    { mode, input, transcript, attachments, msg, result, signal, threadId }: {
+      mode: string; input: string; transcript?: string;
+      attachments?: Array<{ isAudio?: boolean; mimeType?: string }>;
+      msg: any; signal: AbortSignal; threadId?: string | number | null;
       result: { output?: string; error?: unknown; interrupted?: boolean; isAborted?: boolean;
         isSafetyRefusal?: boolean; isLoopBreaker?: boolean; limitReached?: boolean; success?: boolean };
     }
@@ -514,21 +516,51 @@ export class HarnessGateway {
     if (signal.aborted || !result?.output || result.success === false || result.error || result.interrupted ||
         result.isAborted || result.isSafetyRefusal || result.isLoopBreaker || result.limitReached ||
         (typeof provider?.sendVoice !== 'function' && typeof provider?.sendAudio !== 'function')) return 'skipped';
-    const incomingVoice = Boolean(msg?.voice || msg?.audio ||
-      (Array.isArray(msg?.attachments) && msg.attachments.some((a: any) => /^audio\//i.test(String(a?.mimeType || '')))));
-    const requested = /(음성으로|목소리로|보이스로|voice\s*reply|reply\s*(with|by|in)\s*voice)/i.test(input);
-    const policy = mode.toLowerCase();
+    const incomingVoice = Boolean(
+      msg?.voice ||
+      msg?.audio ||
+      (typeof msg?.document?.mime_type === 'string' && /^audio\//i.test(msg.document.mime_type)) ||
+      (typeof msg?.flags === 'number' && (msg.flags & (1 << 13)) !== 0) ||
+      (Array.isArray(msg?.attachments) &&
+        msg.attachments.some((a: any) => /^audio\//i.test(String(a?.mimeType || a?.content_type || '')))) ||
+      (Array.isArray(msg?.files) &&
+        msg.files.some((f: any) => /^audio\//i.test(String(f?.mimetype || f?.mimeType || '')))) ||
+      (Array.isArray(attachments) &&
+        attachments.some((a: any) => Boolean(a?.isAudio) || /^audio\//i.test(String(a?.mimeType || ''))))
+    );
+    const requestText = [input, transcript].filter(Boolean).join('\n');
+    const requested = /(음성\s*으로|목소리\s*로|보이스\s*로|음성\s*(메시지|메세지|답장|답변|응답)|보이스\s*(메시지|메세지|답장)|말로\s*(대답|답변|답장|해\s*줘)|voice\s*(reply|message|note)|reply\s*(with|by|in)\s*voice|send\s*(a\s*)?voice)/i.test(requestText);
+    const policy = String(mode || 'disabled').trim().toLowerCase();
     if (!(policy === 'mirror-voice' && incomingVoice) &&
-        !(policy === 'on-request' && (incomingVoice || requested))) return 'skipped';
+        !(policy === 'on-request' && (incomingVoice || requested))) {
+      if (incomingVoice || requested) {
+        logger.debug(
+          `[Gateway] Outbound voice reply skipped (${platform}): mode=${policy}, incomingVoice=${incomingVoice}, requested=${requested}.`
+        );
+      }
+      return 'skipped';
+    }
     try {
       const tts = await synthesizeAudioFileAsync(result.output, { signal });
       if (signal.aborted || this.getProvider(platform) !== provider) return 'skipped';
-      if (!tts.success || !tts.buffer?.length) return 'unconfirmed';
+      if (!tts.success || !tts.buffer?.length) {
+        logger.warn(`[Gateway] Outbound voice synthesis failed (${platform}, provider=${tts.provider}): ${tts.error || 'empty audio buffer'}`);
+        return 'unconfirmed';
+      }
+      const threadOpts =
+        threadId != null
+          ? platform === 'slack'
+            ? { thread_ts: String(threadId) }
+            : platform === 'telegram'
+              ? { message_thread_id: threadId }
+              : {}
+          : {};
       const ack = await this.sendVoiceToPlatform(platform, targetId, {
         base64: tts.buffer.toString('base64'), mimeType: tts.mimeType, filename: tts.filename,
-      }, '', { signal, ...(threadId != null ? { message_thread_id: threadId } : {}) });
+      }, '', { signal, ...threadOpts });
       return ack && ack.ok !== false && ack.success !== false ? 'sent' : 'unconfirmed';
-    } catch {
+    } catch (err: any) {
+      logger.warn(`[Gateway] Outbound voice transport error (${platform}): ${err?.message || 'unknown error'}`);
       // The transport may have accepted the audio. Never synthesize or send it again automatically.
       return 'unconfirmed';
     }

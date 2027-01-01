@@ -394,6 +394,12 @@ export class DiscordBotProvider implements GatewayProvider {
               att.caption || '',
               { channel_id: channelId }
             ).catch(() => {});
+          } else if ((att?.type === 'voice' || att?.type === 'audio') && (att.base64 || att.filePath)) {
+            await this.sendVoice(
+              att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+              att.caption || '',
+              { channel_id: channelId }
+            ).catch(() => {});
           }
         }
       }
@@ -749,6 +755,78 @@ export class DiscordBotProvider implements GatewayProvider {
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new Error(`Discord sendPhoto failed (${res.status}): ${errText}`);
+    }
+    return res.json().catch(() => ({ ok: true }));
+  }
+
+  async sendVoice(
+    voice: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    return this.sendAudio(voice, caption, {
+      mimeType: 'audio/ogg',
+      filename: 'reply.ogg',
+      ...options,
+    });
+  }
+
+  async sendAudio(
+    audio: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const targetChannel = String(options.channel_id || options.channelId || options.chat_id || this.channelId || '');
+    if (!targetChannel) {
+      throw new Error('Discord target channelId is required');
+    }
+
+    const fs = await import('fs');
+    const path = await import('path');
+    let buf: Buffer;
+    let mimeType = options.mimeType || 'audio/wav';
+    let filename = options.filename || 'reply.wav';
+
+    if (typeof audio === 'string') {
+      buf = fs.readFileSync(audio);
+      const ext = path.extname(audio).toLowerCase();
+      if (ext === '.ogg' || ext === '.oga' || ext === '.opus') mimeType = 'audio/ogg';
+      else if (ext === '.mp3') mimeType = 'audio/mpeg';
+      else if (ext === '.wav') mimeType = 'audio/wav';
+      else if (ext === '.m4a') mimeType = 'audio/mp4';
+      filename = path.basename(audio) || filename;
+    } else if (Buffer.isBuffer(audio)) {
+      buf = audio;
+    } else if (audio && typeof audio === 'object' && audio.base64) {
+      buf = Buffer.from(audio.base64, 'base64');
+      mimeType = audio.mimeType || mimeType;
+      filename = audio.filename || (mimeType.includes('ogg') ? 'reply.ogg' : mimeType.includes('mpeg') ? 'reply.mp3' : 'reply.wav');
+    } else {
+      throw new Error('Invalid audio payload');
+    }
+
+    const form = new FormData();
+    const payload: Record<string, any> = {
+      content: caption ? String(caption).slice(0, 1950) : '',
+    };
+    if (options.message_reference) {
+      payload.message_reference = options.message_reference;
+    }
+    form.append('payload_json', JSON.stringify(payload));
+    form.append('files[0]', new Blob([new Uint8Array(buf)], { type: mimeType }), filename);
+
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000);
+    const res = await fetch(`${this.apiBaseUrl}/channels/${targetChannel}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bot ${this.botToken}` },
+      body: form,
+      signal,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Discord sendAudio failed (${res.status}): ${errText}`);
     }
     return res.json().catch(() => ({ ok: true }));
   }

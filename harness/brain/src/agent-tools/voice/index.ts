@@ -750,7 +750,11 @@ export async function getVoiceStatusAsync(): Promise<{
     telegramOutboundVoiceSupported: boolean;
     telegramOutboundVoiceReply: string;
     telegramBlockLocalSpeakerFallback: boolean;
+    slackInboundStt: boolean;
+    slackOutboundVoiceSupported: boolean;
     slackOutboundVoiceReply: string;
+    discordInboundStt: boolean;
+    discordOutboundVoiceSupported: boolean;
     discordOutboundVoiceReply: string;
     configuredTtsProvider: string;
     allowSilentCloudFallback: boolean;
@@ -781,7 +785,11 @@ export async function getVoiceStatusAsync(): Promise<{
       telegramOutboundVoiceSupported: true,
       telegramOutboundVoiceReply: String(config.get('voice.channels.telegram.outboundVoiceReply', 'disabled')),
       telegramBlockLocalSpeakerFallback: config.get('voice.channels.telegram.blockLocalSpeakerFallback', true) !== false,
+      slackInboundStt: config.get('voice.channels.slack.inboundStt', true) !== false,
+      slackOutboundVoiceSupported: true,
       slackOutboundVoiceReply: String(config.get('voice.channels.slack.outboundVoiceReply', 'disabled')),
+      discordInboundStt: config.get('voice.channels.discord.inboundStt', true) !== false,
+      discordOutboundVoiceSupported: true,
       discordOutboundVoiceReply: String(config.get('voice.channels.discord.outboundVoiceReply', 'disabled')),
       configuredTtsProvider: String(config.get('voice.tts.provider', 'browser:local')),
       allowSilentCloudFallback: Boolean(config.get('voice.safety.allowSilentCloudFallback', false)),

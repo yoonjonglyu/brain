@@ -18,7 +18,7 @@ import { commandRegistry } from './registry.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
 
-export { setupHandler, envHandler } from '../wizards/setup-commands.js';
+export { setupHandler, envHandler, voiceHandler } from '../wizards/setup-commands.js';
 
 export const configHandler: SlashCommandHandler = {
   name: 'config',

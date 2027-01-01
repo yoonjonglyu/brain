@@ -4,8 +4,8 @@
   "category": "diagnostics",
   "description": "Live Brain self-awareness (state, models, config, security, capabilities, doll, storage, methodology, docs), safe reversible settings control, RSI diagnostics, and Tier 0-3 boundary checks.",
   "keywords": [
-    "자기", "자신", "설정", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단", "방법론",
-    "self", "config", "setting", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage", "methodology"
+    "자기", "자신", "설정", "환경설정", "음성", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단", "방법론",
+    "self", "config", "setting", "preferences", "voice", "tts", "stt", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage", "methodology"
   ],
   "functions": [
     {
@@ -89,13 +89,13 @@
     },
     {
       "name": "applySettingAsync",
-      "description": "Safely change a Zod-validated harness setting with persistence (~/.brain/config/settings.json or owning SSOT DB), audit logging, and rollback ID. Risk Tier is enforced dynamically per key via HITL/YOLO mode; secrets/.env/RSI boundaries are always blocked.",
+      "description": "Safely change a Zod-validated harness or voice/channel setting (e.g. voice.tts.provider, voice.stt.provider, voice.channels.<platform>.inboundStt, voice.channels.<platform>.outboundVoiceReply) with persistence (~/.brain/config/settings.json or owning SSOT DB), audit logging, and rollback ID. Risk Tier is enforced dynamically per key via HITL/YOLO mode; secrets/.env/RSI boundaries are always blocked.",
       "riskTier": 2,
       "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
-          "key": { "type": "string", "description": "Setting key from SelfConfigRegistry (inspect via getSettingAsync)." },
+          "key": { "type": "string", "description": "Setting key from SelfConfigRegistry (inspect via getSettingAsync), including voice.* and voice.channels.* keys." },
           "value": { "description": "New value matching the key's schema." },
           "dryRun": { "type": "boolean", "default": false, "description": "Preview the change without applying." },
           "persist": { "type": "boolean", "default": true, "description": "Persist across restarts (false for runtime-only)." },

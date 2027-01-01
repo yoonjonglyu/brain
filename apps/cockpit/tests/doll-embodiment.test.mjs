@@ -166,4 +166,114 @@ ui.syncDollIdle({ mounted: false });
 ui.updateFromActivity({ sessionId: 'a', state: 'working' });
 assert.equal(ids.get('companion-strip').style.display, 'none');
 assert.ok(css.includes('prefers-reduced-motion: reduce'));
-console.log('Doll embodiment: opt-in motion, state handling, local-only foreground speech and silent fallback passed.');
+
+// P1 #2 & #4: STT session/visibility isolation + TTS disabled policy consistency
+{
+  const ids2 = new Map();
+  function el2() {
+    const classes = new Set();
+    return {
+      dataset: {}, style: {}, textContent: '', value: '', children: [], className: '', events: {}, attrs: {},
+      classList: {
+        toggle: (name, value) => value ? classes.add(name) : classes.delete(name),
+        add: (name) => classes.add(name),
+        remove: (name) => classes.delete(name),
+        contains: (name) => classes.has(name),
+      },
+      addEventListener(name, fn) { this.events[name] = fn; },
+      dispatchEvent() {},
+      focus() {},
+      setAttribute(name, value) { this.attrs[name] = value; },
+      getAttribute(name) { return name === 'src' ? this.src : this.attrs[name]; },
+      replaceChildren(...children) { this.children = children; },
+      querySelector() { return null; },
+    };
+  }
+  const docEvents2 = {};
+  const doc2 = {
+    hidden: false,
+    getElementById(id) { if (!ids2.has(id)) ids2.set(id, el2()); return ids2.get(id); },
+    createElement: el2,
+    addEventListener(name, fn) { docEvents2[name] = fn; },
+  };
+  const settings2 = new Map([['brain_voice_enabled', 'true']]);
+  const state2 = { currentSessionId: 'sess-1', activeView: 'chat' };
+  const speechCalls2 = [];
+  const speech2 = {
+    getVoices: () => [{ lang: 'ko-KR', localService: true, default: true }],
+    addEventListener() {},
+    speak(u) { speechCalls2.push(u); },
+    cancel() {},
+  };
+  const recInstances = [];
+  class MockSpeechRecognition {
+    constructor() {
+      this.started = false;
+      this.aborted = false;
+      this.stopped = false;
+      recInstances.push(this);
+    }
+    start() { this.started = true; }
+    abort() { this.aborted = true; }
+    stop() { this.stopped = true; }
+  }
+  let resolveStatus;
+  const statusPromise = new Promise((r) => { resolveStatus = r; });
+  const w2 = {
+    SpeechSynthesisUtterance: Utterance,
+    speechSynthesis: speech2,
+    SpeechRecognition: MockSpeechRecognition,
+    BrainStore: { getState: () => state2, setState() {} },
+    fetch: (url) => {
+      if (url === '/v1/voice/status') {
+        return statusPromise.then(() => ({
+          ok: true,
+          json: async () => ({ channels: { configuredTtsProvider: 'disabled' } }),
+        }));
+      }
+      return Promise.resolve({ ok: true, headers: { get: () => 'application/json' }, json: async () => ({ success: false, fallback: 'silent', provider: 'disabled' }) });
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, 'i18n.js'), 'utf8') + '\n' + source, {
+    window: w2,
+    document: doc2,
+    Event: class { constructor(type) { this.type = type; } },
+    localStorage: { getItem: (k) => settings2.get(k), setItem: (k, v) => settings2.set(k, v) },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  });
+  const ui2 = w2.BrainCompanion;
+  const micBtn2 = ids2.get('btn-voice-mic');
+  const input2 = ids2.get('user-input');
+
+  // P1 #4: Speak requested while status is pending -> resolves to disabled -> stays silent (no browser local fallback)
+  ui2.speakResponse('비활성화 테스트', 'sess-1');
+  resolveStatus();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(speechCalls2.length, 0, 'TTS disabled must not fall back to browser local voice');
+  ui2.speakResponse('비활성화 이후 테스트', 'sess-1');
+  assert.equal(speechCalls2.length, 0, 'TTS disabled must remain silent on subsequent calls');
+
+  // P1 #2a: Session switch cancels recognition and discards late onresult
+  micBtn2.events.click();
+  assert.equal(recInstances.length, 1);
+  const firstRec = recInstances[0];
+  const savedOnResult = firstRec.onresult;
+  state2.currentSessionId = 'sess-2';
+  ui2.resetForSession();
+  assert.equal(firstRec.aborted, true, 'session switch must abort active SpeechRecognition');
+  savedOnResult({ results: [[{ transcript: '이전 세션 발화' }]] });
+  assert.equal(input2.value, '', 'late STT result from previous session must be discarded');
+
+  // P1 #2b: Document hidden cancels recognition and discards late onresult
+  micBtn2.events.click();
+  assert.equal(recInstances.length, 2);
+  const secondRec = recInstances[1];
+  const savedOnResult2 = secondRec.onresult;
+  doc2.hidden = true;
+  docEvents2.visibilitychange();
+  assert.equal(secondRec.aborted, true, 'hiding page must abort active SpeechRecognition');
+  savedOnResult2({ results: [[{ transcript: '숨김 이후 발화' }]] });
+  assert.equal(input2.value, '', 'late STT result after visibility hidden must be discarded');
+}
+console.log('Doll embodiment: opt-in motion, state handling, local-only foreground speech, STT session isolation, and TTS disabled policy passed.');

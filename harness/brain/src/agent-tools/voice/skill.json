@@ -115,7 +115,7 @@
     },
     {
       "name": "synthesizeAudioFileAsync",
-      "description": "Synthesize plain text into an audio buffer (WAV/MP3) for headless outbound delivery without playing on the host speaker or silently falling back to cloud TTS.",
+      "description": "Synthesize plain text into an audio buffer (WAV/MP3/OGG) without playing on the host speaker or silently falling back to cloud TTS. Note: calling this tool only generates audio in memory and does NOT transmit it to Telegram/Slack/Discord; outbound voice replies on messaging channels are delivered automatically by the gateway when voice.channels.<platform>.outboundVoiceReply is set to 'on-request' or 'mirror-voice'.",
       "riskTier": 4,
       "idempotent": false,
       "parameters": {

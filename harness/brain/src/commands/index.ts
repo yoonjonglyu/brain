@@ -3,7 +3,7 @@
 import { commandRegistry } from './registry.js';
 import { workspaceCommand } from './workspace.js';
 import { compactCommand } from './compact.js';
-import { setupHandler, envHandler, configHandler, clearHandler, helpHandler, initHandler } from './system.js';
+import { setupHandler, envHandler, voiceHandler, configHandler, clearHandler, helpHandler, initHandler } from './system.js';
 import { doctorHandler } from './doctor.js';
 import { updateHandler } from './update.js';
 import { desktopHandler } from './desktop.js';
@@ -35,6 +35,7 @@ const builtInCommands = [
   setupHandler,
   initHandler,
   envHandler,
+  voiceHandler,
   doctorHandler,
   updateHandler,
   desktopHandler,

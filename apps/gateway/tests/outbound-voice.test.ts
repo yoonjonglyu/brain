@@ -188,3 +188,190 @@ test('Gemini uses selected model, default voice and only a valid audio part', as
     else process.env.GEMINI_API_KEY=prior;
   }
 });
+
+test('Discord and Slack providers support sendVoice/sendAudio and replyWithVoiceIfEnabled detects voice messages and STT transcripts', async () => {
+  const { DiscordBotProvider } = await import('../src/providers/discord.js');
+  const { SlackBotProvider } = await import('../src/providers/slack.js');
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method?: string; body?: any }> = [];
+
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const urlStr = String(url);
+    calls.push({ url: urlStr, method: init?.method, body: init?.body });
+    if (urlStr.includes('files.getUploadURLExternal')) {
+      return new Response(JSON.stringify({ ok: true, upload_url: 'https://files.slack.test/upload', file_id: 'F123' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (urlStr.includes('files.slack.test/upload')) {
+      return new Response('OK', { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, id: 'msg-1' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const gw = new HarnessGateway();
+    gw.registerProvider(new DiscordBotProvider({ botToken: 'discord-tok', channelId: 'D1' }));
+    gw.registerProvider(new SlackBotProvider({ botToken: 'xoxb-tok', channelId: 'C1' }));
+    gw.registerProvider(new TelegramProvider({ botToken: 'tg-tok', chatId: '123' }));
+
+    const ac = new AbortController();
+
+    // 1. Discord voice message (flags bit 13 + content_type audio/ogg) in mirror-voice mode
+    const discordStatus = await gw.replyWithVoiceIfEnabled('discord', 'D1', {
+      mode: 'mirror-voice',
+      input: '[Attached media]',
+      msg: { flags: 1 << 13, attachments: [{ filename: 'voice-message.ogg', content_type: 'audio/ogg' }] },
+      result: { output: '디스코드 음성 응답입니다.' },
+      signal: ac.signal,
+    });
+    assert.strictEqual(discordStatus, 'sent');
+    assert.ok(calls.some((c) => c.url.includes('/channels/D1/messages')));
+
+    // 2. Slack audio clip (msg.files[].mimetype) in mirror-voice mode with thread_ts
+    const slackStatus = await gw.replyWithVoiceIfEnabled('slack', 'C1', {
+      mode: 'mirror-voice',
+      input: '[Attached file]',
+      msg: { files: [{ name: 'clip.m4a', mimetype: 'audio/mp4' }] },
+      result: { output: '슬랙 음성 응답입니다.' },
+      signal: ac.signal,
+      threadId: '1700000000.000100',
+    });
+    assert.strictEqual(slackStatus, 'sent');
+    assert.ok(calls.some((c) => c.url.includes('files.getUploadURLExternal')));
+    assert.ok(calls.some((c) => c.url.includes('files.completeUploadExternal')));
+
+    // 3. Telegram on-request via STT transcript with spaced Korean ("음성 으로") when input is placeholder
+    const tgStatus = await gw.replyWithVoiceIfEnabled('telegram', '123', {
+      mode: 'on-request',
+      input: '[Attached media]',
+      transcript: '그럼 안녕 이라고 대답해 줄 수 있 어 음성 으로 텔레그램을 보내죠.',
+      msg: {},
+      result: { output: '그럼 안녕!' },
+      signal: ac.signal,
+    });
+    assert.strictEqual(tgStatus, 'sent');
+    assert.ok(calls.some((c) => c.url.endsWith('/sendAudio') || c.url.endsWith('/sendVoice')));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('P1 #1 & #3: inboundStt=false blocks STT before external fetch, and AbortSignal cancels download/STT/Slack upload completion', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { downloadGatewayAttachment, transcribeAudioAttachmentsAsync } = await import('../src/media-handler.js');
+  const { SlackBotProvider } = await import('../src/providers/slack.js');
+
+  const tmpFile = path.join(os.tmpdir(), `brain-stt-test-${Date.now()}.ogg`);
+  fs.writeFileSync(tmpFile, Buffer.from('OggS-fixture-audio'));
+
+  const originalGet = config.get;
+  const originalFetch = globalThis.fetch;
+  const priorGeminiKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'fixture-gemini-key';
+
+  try {
+    // 1. P1 #1: voice.channels.telegram.inboundStt = false blocks STT before any fetchFn call
+    config.get = ((k: string, fallback?: unknown) => {
+      if (k === 'voice.channels.telegram.inboundStt') return false;
+      return originalGet.call(config, k, fallback);
+    }) as typeof config.get;
+
+    let sttFetchCalls = 0;
+    const mockSttFetch = (async () => {
+      sttFetchCalls++;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'should not run' }] } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const blocked = await transcribeAudioAttachmentsAsync(
+      [{ platform: 'telegram', name: 'voice.ogg', mimeType: 'audio/ogg', isAudio: true, localPath: tmpFile }],
+      { provider: 'gemini', fetchFn: mockSttFetch }
+    );
+    assert.strictEqual(sttFetchCalls, 0, 'inboundStt=false must block STT before calling external fetch');
+    assert.strictEqual(blocked.combinedTranscript, '');
+    assert.ok(blocked.attachments[0].transcriptionError?.includes('Inbound STT is disabled'));
+
+    // 2. P1 #3a: downloadGatewayAttachment skips fetch when signal is already aborted
+    let downloadFetchCalls = 0;
+    globalThis.fetch = (async () => {
+      downloadFetchCalls++;
+      return new Response(new Uint8Array(10), { status: 200 });
+    }) as typeof fetch;
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const dlRes = await downloadGatewayAttachment(
+      { platform: 'discord', name: 'voice.ogg', mimeType: 'audio/ogg', url: 'https://fixture.invalid/voice.ogg' },
+      'sess-abort',
+      {},
+      { signal: preAborted.signal }
+    );
+    assert.strictEqual(downloadFetchCalls, 0, 'aborted download must not issue fetch');
+    assert.strictEqual(dlRes.localPath, undefined);
+
+    // 3. P1 #3b: transcribeAudioAttachmentsAsync propagates AbortSignal to cloud STT fetchFn
+    config.get = originalGet;
+    const sttAc = new AbortController();
+    let observedSignal: AbortSignal | null | undefined;
+    const abortingSttFetch = (async (_url: string | URL, init?: RequestInit) => {
+      observedSignal = init?.signal;
+      sttAc.abort();
+      throw new Error('aborted');
+    }) as typeof fetch;
+
+    const abortedStt = await transcribeAudioAttachmentsAsync(
+      [{ platform: 'telegram', name: 'voice.ogg', mimeType: 'audio/ogg', isAudio: true, localPath: tmpFile }],
+      { provider: 'gemini', fetchFn: abortingSttFetch, signal: sttAc.signal }
+    );
+    assert.ok(observedSignal, 'cloud STT fetch must receive an AbortSignal');
+    assert.strictEqual(observedSignal?.aborted, true, 'aborting turn signal must abort cloud STT fetch signal');
+    assert.strictEqual(abortedStt.combinedTranscript, '');
+
+    // 4. P1 #3c: Slack sendAudio aborts before files.completeUploadExternal when aborted after binary upload
+    const slackAc = new AbortController();
+    const slackCalls: string[] = [];
+    globalThis.fetch = (async (url: string | URL) => {
+      const urlStr = String(url);
+      slackCalls.push(urlStr);
+      if (urlStr.includes('files.getUploadURLExternal')) {
+        return new Response(JSON.stringify({ ok: true, upload_url: 'https://files.slack.test/upload', file_id: 'F999' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (urlStr.includes('files.slack.test/upload')) {
+        slackAc.abort();
+        return new Response('OK', { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const slack = new SlackBotProvider({ botToken: 'xoxb-tok', channelId: 'C1' });
+    await assert.rejects(
+      () => slack.sendAudio(Buffer.from('RIFF0000WAVE'), '', { channel: 'C1', signal: slackAc.signal }),
+      /aborted/i
+    );
+    assert.ok(
+      !slackCalls.some((u) => u.includes('files.completeUploadExternal')),
+      'aborted Slack sendAudio must not call files.completeUploadExternal'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    config.get = originalGet;
+    if (priorGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = priorGeminiKey;
+    try { fs.unlinkSync(tmpFile); } catch {}
+  }
+});

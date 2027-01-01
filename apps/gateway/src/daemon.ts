@@ -397,6 +397,7 @@ export async function main(): Promise<void> {
           });
 
           let finalInput = input;
+          let voiceTranscript = '';
           const rawAttachments = extractAttachmentsFromMessage(platform, msg);
           try {
             if (rawAttachments.length > 0) {
@@ -408,13 +409,29 @@ export async function main(): Promise<void> {
                 rawAttachments.map((a) =>
                   downloadGatewayAttachment(a, sessionId, authHeaders, {
                     telegramBotToken: getConfig('gateway.telegram.botToken'),
+                    signal: turnSignal,
                   })
                 )
               );
+              if (turnSignal.aborted) {
+                return { isAborted: true, output: '' };
+              }
+              const inboundSttEnabled = getConfig(`voice.channels.${platform}.inboundStt`, true) !== false;
               const { attachments: audioResolvedAtts, combinedTranscript } =
-                await transcribeAudioAttachmentsAsync(downloadedAtts);
+                await transcribeAudioAttachmentsAsync(downloadedAtts, {
+                  platform,
+                  inboundSttEnabled,
+                  signal: turnSignal,
+                });
+              if (turnSignal.aborted) {
+                return { isAborted: true, output: '' };
+              }
+              voiceTranscript = combinedTranscript || '';
               const { attachments: resolvedAtts, combinedSummary: combinedVideoSummary } =
-                await analyzeVideoAttachmentsAsync(audioResolvedAtts);
+                await analyzeVideoAttachmentsAsync(audioResolvedAtts, { signal: turnSignal });
+              if (turnSignal.aborted) {
+                return { isAborted: true, output: '' };
+              }
               const isPlaceholderInput =
                 finalInput.trim() === '[Attached media]' || finalInput.trim() === '[Attached file]';
               const mediaSections: string[] = [];
@@ -588,7 +605,7 @@ export async function main(): Promise<void> {
               }
               const voiceDelivery = await gateway.replyWithVoiceIfEnabled(platform, targetId, {
                 mode: String(config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled')),
-                input, msg, result: runRes, signal: turnSignal, threadId,
+                input, transcript: voiceTranscript, attachments: rawAttachments, msg, result: runRes, signal: turnSignal, threadId,
               });
               if (voiceDelivery === 'unconfirmed') {
                 logger.warn(`[Gateway] Voice delivery unconfirmed (${platform}). No automatic retry.`);

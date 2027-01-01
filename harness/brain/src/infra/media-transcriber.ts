@@ -129,12 +129,20 @@ export function detectConfiguredCloudSttProvider(): string | null {
   return null;
 }
 
+function buildFetchSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+}
+
 async function transcribeViaGeminiAsync(
   filePath: string,
   mimeType: string,
   apiKey: string,
-  options: { language: string; prompt?: string; timeoutMs: number; fetchFn: typeof fetch }
+  options: { language: string; prompt?: string; timeoutMs: number; fetchFn: typeof fetch; signal?: AbortSignal }
 ): Promise<AudioTranscriptionResult> {
+  if (options.signal?.aborted) {
+    return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+  }
   const buf = fs.readFileSync(filePath);
   if (buf.length === 0) {
     return { success: false, transcript: '', provider: 'gemini-audio', error: 'Audio file is empty.' };
@@ -160,6 +168,9 @@ async function transcribeViaGeminiAsync(
 
   let lastError = 'Gemini audio request failed.';
   for (let i = 0; i < candidates.length; i++) {
+    if (options.signal?.aborted) {
+      return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+    }
     const model = candidates[i];
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await options.fetchFn(endpoint, {
@@ -184,7 +195,7 @@ async function transcribeViaGeminiAsync(
           temperature: 0.1,
         },
       }),
-      signal: AbortSignal.timeout(options.timeoutMs),
+      signal: buildFetchSignal(options.timeoutMs, options.signal),
     });
 
     if (!res.ok) {
@@ -231,8 +242,11 @@ async function transcribeViaWhisperApiAsync(
   endpointUrl: string,
   model: string,
   providerLabel: string,
-  options: { language: string; prompt?: string; timeoutMs: number; fetchFn: typeof fetch }
+  options: { language: string; prompt?: string; timeoutMs: number; fetchFn: typeof fetch; signal?: AbortSignal }
 ): Promise<AudioTranscriptionResult> {
+  if (options.signal?.aborted) {
+    return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+  }
   const buf = fs.readFileSync(filePath);
   if (buf.length === 0) {
     return { success: false, transcript: '', provider: providerLabel, error: 'Audio file is empty.' };
@@ -256,7 +270,7 @@ async function transcribeViaWhisperApiAsync(
       Authorization: `Bearer ${apiKey}`,
     },
     body: form,
-    signal: AbortSignal.timeout(options.timeoutMs),
+    signal: buildFetchSignal(options.timeoutMs, options.signal),
   });
 
   if (!res.ok) {
@@ -287,6 +301,9 @@ export async function transcribeAudioFilePathAsync(
   filePath: string,
   options: AudioTranscriptionOptions & { mimeType?: string; displayName?: string } = {}
 ): Promise<AudioTranscriptionResult> {
+  if (options.signal?.aborted) {
+    return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+  }
   if (!filePath || !fs.existsSync(filePath)) {
     return { success: false, transcript: '', provider: 'skipped', error: `Audio file not found: ${filePath}` };
   }
@@ -345,10 +362,14 @@ export async function transcribeAudioFilePathAsync(
         prompt: options.prompt,
         timeoutMs,
         fetchFn,
+        signal: options.signal,
       });
-      if (gemRes.success) return gemRes;
+      if (gemRes.success || gemRes.provider === 'aborted') return gemRes;
       if (gemRes.error) errors.push(gemRes.error);
     } catch (err: any) {
+      if (options.signal?.aborted) {
+        return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+      }
       const msg = err?.message || String(err);
       logger.warn(`[MediaTranscriber] Gemini audio STT failed: ${msg}`);
       errors.push(`gemini-audio: ${msg}`);
@@ -365,11 +386,14 @@ export async function transcribeAudioFilePathAsync(
         'https://api.openai.com/v1/audio/transcriptions',
         (process.env.BRAIN_OPENAI_STT_MODEL || 'whisper-1').trim(),
         'openai-whisper',
-        { language: safeLang, prompt: options.prompt, timeoutMs, fetchFn }
+        { language: safeLang, prompt: options.prompt, timeoutMs, fetchFn, signal: options.signal }
       );
-      if (oaiRes.success) return oaiRes;
+      if (oaiRes.success || oaiRes.provider === 'aborted') return oaiRes;
       if (oaiRes.error) errors.push(oaiRes.error);
     } catch (err: any) {
+      if (options.signal?.aborted) {
+        return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+      }
       const msg = err?.message || String(err);
       logger.warn(`[MediaTranscriber] OpenAI Whisper STT failed: ${msg}`);
       errors.push(`openai-whisper: ${msg}`);
@@ -386,11 +410,14 @@ export async function transcribeAudioFilePathAsync(
         'https://api.groq.com/openai/v1/audio/transcriptions',
         (process.env.BRAIN_GROQ_STT_MODEL || 'whisper-large-v3-turbo').trim(),
         'groq-whisper',
-        { language: safeLang, prompt: options.prompt, timeoutMs, fetchFn }
+        { language: safeLang, prompt: options.prompt, timeoutMs, fetchFn, signal: options.signal }
       );
-      if (groqRes.success) return groqRes;
+      if (groqRes.success || groqRes.provider === 'aborted') return groqRes;
       if (groqRes.error) errors.push(groqRes.error);
     } catch (err: any) {
+      if (options.signal?.aborted) {
+        return { success: false, transcript: '', provider: 'aborted', error: 'Transcription aborted.' };
+      }
       const msg = err?.message || String(err);
       logger.warn(`[MediaTranscriber] Groq Whisper STT failed: ${msg}`);
       errors.push(`groq-whisper: ${msg}`);
@@ -429,6 +456,9 @@ export async function analyzeVideoFilePathAsync(
   filePath: string,
   options: AudioTranscriptionOptions & { mimeType?: string } = {}
 ): Promise<VideoAnalysisResult> {
+  if (options.signal?.aborted) {
+    return { success: false, summary: '', provider: 'aborted', error: 'Video analysis aborted.' };
+  }
   if (!filePath || !fs.existsSync(filePath)) {
     return { success: false, summary: '', provider: 'skipped', error: `Video file not found: ${filePath}` };
   }
@@ -462,6 +492,7 @@ export async function analyzeVideoFilePathAsync(
     prompt: instruction,
     timeoutMs,
     fetchFn,
+    signal: options.signal,
   });
   return {
     success: res.success,

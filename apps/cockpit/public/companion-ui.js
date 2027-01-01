@@ -25,7 +25,15 @@
   let motionEnabled = readBrowserPreference('brain_doll_motion') === 'true';
   let expression = 'idle';
   let spokenUtterance = null;
+  let currentAudio = null;
+  let currentAudioUrl = null;
+  let ttsAbortController = null;
+  let speakGeneration = 0;
+  let serverVoiceProvider = null;
+  let serverVoiceStatusPromise = null;
   let recognition = null;
+  let recognitionGeneration = 0;
+  let recognitionSessionId = null;
   let isRecording = false;
   let activeResetTimer = null;
   window._brainCompanionState = null;
@@ -81,16 +89,75 @@
   }
 
   function stopVoice() {
+    speakGeneration++;
     pendingVoiceTurn = null;
-    if (!spokenUtterance) return;
+    if (ttsAbortController) {
+      try { ttsAbortController.abort(); } catch (_) {}
+      ttsAbortController = null;
+    }
+    if (currentAudio) {
+      try { currentAudio.pause(); currentAudio.src = ''; } catch (_) {}
+      currentAudio = null;
+    }
+    if (currentAudioUrl) {
+      try { URL.revokeObjectURL(currentAudioUrl); } catch (_) {}
+      currentAudioUrl = null;
+    }
+    const hadUtterance = Boolean(spokenUtterance);
     spokenUtterance = null;
     if (avatarWrap) avatarWrap.dataset.speaking = 'false';
-    try { window.speechSynthesis.cancel(); } catch (_) {}
+    if (hadUtterance) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  function stopRecognition() {
+    recognitionGeneration++;
+    recognitionSessionId = null;
+    isRecording = false;
+    if (btnVoiceMic) btnVoiceMic.classList.remove('recording');
+    const active = recognition;
+    recognition = null;
+    if (active) {
+      try { active.onresult = null; active.onerror = null; active.onend = null; } catch (_) {}
+      try {
+        if (typeof active.abort === 'function') active.abort();
+        else if (typeof active.stop === 'function') active.stop();
+      } catch (_) {}
+    }
   }
 
   function localVoices() {
     try { return (window.speechSynthesis?.getVoices() || []).filter(v => v.localService === true); }
     catch (_) { return []; }
+  }
+
+  function canUseServerTts() {
+    return typeof window.fetch === 'function' && typeof Audio === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+  }
+
+  function isServerTtsDisabled() {
+    return serverVoiceProvider === 'disabled' || serverVoiceProvider === 'silent';
+  }
+
+  function refreshServerVoiceStatus() {
+    if (typeof window.fetch !== 'function') return null;
+    const req = window.fetch('/v1/voice/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.channels?.configuredTtsProvider) {
+          serverVoiceProvider = String(d.channels.configuredTtsProvider).trim().toLowerCase();
+          if (isServerTtsDisabled()) stopVoice();
+          syncVoiceButton();
+        }
+        return serverVoiceProvider;
+      })
+      .catch(() => serverVoiceProvider)
+      .finally(() => {
+        if (serverVoiceStatusPromise === req) serverVoiceStatusPromise = null;
+      });
+    serverVoiceStatusPromise = req;
+    return req;
   }
 
   function isForegroundChat(sessionId) {
@@ -100,16 +167,22 @@
       (!sessionId || !state?.currentSessionId || sessionId === state.currentSessionId);
   }
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopVoice();
+      stopRecognition();
+    }
+  });
   const userInputEl = document.getElementById('user-input');
 
   function syncVoiceButton() {
     if (!btnVoiceToggle) return;
     btnVoiceToggle.classList.toggle('active', voiceEnabled);
     btnVoiceToggle.setAttribute('aria-pressed', String(voiceEnabled));
-    const supported = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    const browserSupported = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    const supported = browserSupported || canUseServerTts();
     btnVoiceToggle.disabled = !supported;
-    btnVoiceToggle.title = typeof t === 'function' ? t(!supported || !localVoices().length ? 'voiceLocalUnavailable' : 'voiceLocalOnly') : 'Local device speech';
+    btnVoiceToggle.title = typeof t === 'function' ? t(!supported || (!localVoices().length && !canUseServerTts()) ? 'voiceLocalUnavailable' : 'voiceLocalOnly') : 'Local device speech';
     syncMotionButton();
     const icon = btnVoiceToggle.querySelector('.voice-icon');
     const lbl = btnVoiceToggle.querySelector('.voice-label');
@@ -132,16 +205,8 @@
       .slice(0, 600);
   }
 
-  // Only direct, foreground chat responses are eligible; activity/SSE never calls this.
-  function speakResponse(rawText, sessionId) {
-    if (!voiceEnabled || !isForegroundChat(sessionId) || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-    const clean = stripTextForSpeech(rawText);
-    if (!clean) return;
-    // Use OS-local voices only. Never send response text to a remote speech service.
-    const lang = /[\uac00-\ud7a3]/.test(clean) ? 'ko-KR' : 'en-US';
-    const voices = localVoices().filter(v => String(v.lang || '').toLowerCase().startsWith(lang.slice(0, 2)));
-    const voice = voices.find(v => v.default) || voices[0];
-    if (!voice) return;
+  function speakWithBrowserLocalVoice(clean, lang, voice, sessionId) {
+    if (!voice || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     try {
       stopVoice();
       const playNext = (remaining) => {
@@ -174,6 +239,97 @@
       };
       playNext(clean);
     } catch (_) { stopVoice(); }
+  }
+
+  function executeSpeakWithResolvedProvider(clean, lang, voice, sessionId, gen) {
+    if (gen !== speakGeneration || !voiceEnabled || !isForegroundChat(sessionId)) return;
+    if (isServerTtsDisabled()) return;
+
+    const preferServerTts = Boolean(
+      canUseServerTts() &&
+      ((serverVoiceProvider && serverVoiceProvider !== 'browser:local') || !voice)
+    );
+
+    if (preferServerTts) {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      ttsAbortController = ctrl;
+      window.fetch('/v1/voice/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean, language: lang, allowOsLocalFallback: !voice }),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      })
+        .then(async (res) => {
+          if (gen !== speakGeneration || (ctrl && ctrl.signal.aborted) || !voiceEnabled || !isForegroundChat(sessionId)) return;
+          const ct = String(res.headers.get('content-type') || '').toLowerCase();
+          if (res.ok && ct.startsWith('audio/')) {
+            const blob = await res.blob();
+            if (gen !== speakGeneration || (ctrl && ctrl.signal.aborted) || !voiceEnabled || !isForegroundChat(sessionId)) return;
+            const objUrl = URL.createObjectURL(blob);
+            const audio = new Audio(objUrl);
+            currentAudio = audio;
+            currentAudioUrl = objUrl;
+            const cleanup = () => {
+              if (currentAudio === audio) currentAudio = null;
+              if (currentAudioUrl === objUrl) {
+                try { URL.revokeObjectURL(objUrl); } catch (_) {}
+                currentAudioUrl = null;
+              }
+              if (avatarWrap) avatarWrap.dataset.speaking = 'false';
+            };
+            audio.onplay = () => {
+              if (currentAudio === audio && avatarWrap) avatarWrap.dataset.speaking = 'true';
+            };
+            audio.onended = cleanup;
+            audio.onerror = cleanup;
+            try { await audio.play(); } catch (_) { cleanup(); }
+            return;
+          }
+          const data = ct.includes('application/json') ? await res.json().catch(() => null) : null;
+          if (gen !== speakGeneration || (ctrl && ctrl.signal.aborted) || !voiceEnabled || !isForegroundChat(sessionId)) return;
+          if (data?.provider === 'disabled' || data?.provider === 'silent') {
+            serverVoiceProvider = 'disabled';
+            syncVoiceButton();
+            return;
+          }
+          if (data?.fallback === 'silent' || isServerTtsDisabled()) return;
+          if (data?.fallback === 'browser-local' && voice) {
+            speakWithBrowserLocalVoice(clean, lang, voice, sessionId);
+          }
+        })
+        .catch(() => {
+          if (gen !== speakGeneration || (ctrl && ctrl.signal.aborted)) return;
+          if (serverVoiceProvider === 'browser:local' && voice && voiceEnabled && isForegroundChat(sessionId)) {
+            speakWithBrowserLocalVoice(clean, lang, voice, sessionId);
+          }
+        });
+      return;
+    }
+
+    if (!voice) return;
+    speakWithBrowserLocalVoice(clean, lang, voice, sessionId);
+  }
+
+  // Only direct, foreground chat responses are eligible; activity/SSE never calls this.
+  function speakResponse(rawText, sessionId) {
+    if (!voiceEnabled || !isForegroundChat(sessionId)) return;
+    if (isServerTtsDisabled()) return;
+    const clean = stripTextForSpeech(rawText);
+    if (!clean) return;
+    // Use OS-local voices only for Web Speech. Never send response text to a remote browser speech service.
+    const lang = /[\uac00-\ud7a3]/.test(clean) ? 'ko-KR' : 'en-US';
+    const voices = localVoices().filter(v => String(v.lang || '').toLowerCase().startsWith(lang.slice(0, 2)));
+    const voice = voices.find(v => v.default) || voices[0];
+
+    stopVoice();
+    const gen = speakGeneration;
+    if (serverVoiceProvider === null && serverVoiceStatusPromise) {
+      serverVoiceStatusPromise.then(() => {
+        executeSpeakWithResolvedProvider(clean, lang, voice, sessionId, gen);
+      });
+      return;
+    }
+    executeSpeakWithResolvedProvider(clean, lang, voice, sessionId, gen);
   }
 
   function updateFromState(state) {
@@ -228,11 +384,13 @@
   if (btnVoiceToggle) {
     window.speechSynthesis?.addEventListener?.('voiceschanged', syncVoiceButton);
     syncVoiceButton();
+    refreshServerVoiceStatus();
     btnVoiceToggle.addEventListener('click', () => {
       voiceEnabled = !voiceEnabled;
       writeBrowserPreference('brain_voice_enabled', String(voiceEnabled));
       syncVoiceButton();
-      if (!voiceEnabled) stopVoice();
+      if (voiceEnabled) refreshServerVoiceStatus();
+      else stopVoice();
     });
   }
 
@@ -245,17 +403,24 @@
       btnVoiceMic.style.display = 'inline-flex';
       btnVoiceMic.addEventListener('click', () => {
         if (isRecording && recognition) {
-          recognition.stop();
+          try { recognition.stop(); } catch (_) { stopRecognition(); }
           return;
         }
+        if (!isForegroundChat()) return;
+        stopRecognition();
         try {
-          recognition = new SpeechRec();
-          recognition.lang = (typeof currentLocale !== 'undefined' && currentLocale === 'ko') ? 'ko-KR' : 'en-US';
-          recognition.interimResults = false;
-          recognition.maxAlternatives = 1;
+          const activeSessionId = window.BrainStore?.getState?.()?.currentSessionId || null;
+          const gen = ++recognitionGeneration;
+          const rec = new SpeechRec();
+          recognition = rec;
+          recognitionSessionId = activeSessionId;
+          rec.lang = (typeof currentLocale !== 'undefined' && currentLocale === 'ko') ? 'ko-KR' : 'en-US';
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
           isRecording = true;
           btnVoiceMic.classList.add('recording');
-          recognition.onresult = (event) => {
+          rec.onresult = (event) => {
+            if (gen !== recognitionGeneration || !isForegroundChat(activeSessionId)) return;
             const transcript = event?.results?.[0]?.[0]?.transcript || '';
             if (transcript && userInputEl) {
               userInputEl.value = (userInputEl.value ? `${userInputEl.value.trim()} ` : '') + transcript;
@@ -263,18 +428,23 @@
               userInputEl.focus();
             }
           };
-          recognition.onerror = () => {
+          rec.onerror = () => {
+            if (gen !== recognitionGeneration) return;
             isRecording = false;
+            if (recognition === rec) recognition = null;
+            recognitionSessionId = null;
             btnVoiceMic.classList.remove('recording');
           };
-          recognition.onend = () => {
+          rec.onend = () => {
+            if (gen !== recognitionGeneration) return;
             isRecording = false;
+            if (recognition === rec) recognition = null;
+            recognitionSessionId = null;
             btnVoiceMic.classList.remove('recording');
           };
-          recognition.start();
+          rec.start();
         } catch (_) {
-          isRecording = false;
-          btnVoiceMic.classList.remove('recording');
+          stopRecognition();
         }
       });
     }
@@ -282,6 +452,7 @@
 
   function resetForSession() {
     stopVoice();
+    stopRecognition();
     if (activeResetTimer) clearTimeout(activeResetTimer);
     activeResetTimer = null;
     window._brainCompanionState = null;
@@ -419,7 +590,9 @@
     beginVoiceTurn,
     finishVoiceTurn,
     syncVoiceButton,
+    refreshServerVoiceStatus,
     stopVoice,
+    stopRecognition,
     syncMotionButton,
     resetForSession,
     refreshLabels: function () {
