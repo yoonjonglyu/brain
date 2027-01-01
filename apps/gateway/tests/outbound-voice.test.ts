@@ -1,7 +1,8 @@
 // tests/gateway/outbound-voice.test.ts
 import assert from 'assert';
 import { test } from 'node:test';
-import { synthesizeAudioFileAsync, getVoiceStatusAsync, } from 'ryuis-brain/runtime';
+import { bumpSessionCancelEpoch, enqueueSessionTask } from '../src/session-queue.js';
+import { config, synthesizeAudioFileAsync, getVoiceStatusAsync } from 'ryuis-brain/runtime';
 import TelegramProvider from '../src/providers/telegram.js';
 import HarnessGateway from '../src/index.js';
 
@@ -89,4 +90,101 @@ test('GatewayManager.sendVoiceToPlatform delegates to provider.sendVoice and fal
 
   await gw.sendVoiceToPlatform('slack', 'C123', Buffer.from('audio'), 'fallback text');
   assert.strictEqual(textFallbackCalled, true);
+});
+
+test('Gateway queue cancels only the matching synthesis and never retries ambiguous uploads', async () => {
+  const gw = new HarnessGateway();
+  const tg = new TelegramProvider({ botToken:'fixture', chatId:'123' });
+  gw.registerProvider(tg);
+  const originalGet = config.get;
+  const originalFetch = globalThis.fetch;
+  const settings: Record<string,string> = { 'voice.tts.provider': 'custom-url', 'voice.tts.url': 'https://fixture.invalid/speech',
+    'voice.tts.model':'fixture-model', 'voice.tts.voice':'fixture-voice', 'voice.tts.protocol':'openai-compatible' };
+  const prior = process.env.BRAIN_TTS_API_KEY;
+  process.env.BRAIN_TTS_API_KEY = 'fixture-key';
+  config.get = ((k:string, fallback?:unknown) => settings[k] ?? originalGet.call(config,k,fallback)) as typeof config.get;
+  const requests: any[] = [], sends: any[] = [];
+  let ready!: () => void;
+  const waiting = new Promise<void>(r => ready = r);
+  const run = (id:string, output:string, flags:object = {}) => enqueueSessionTask(id, signal =>
+    gw.replyWithVoiceIfEnabled('telegram', '123', { input:'음성으로', msg:{}, mode:'on-request',
+      result:{output,...flags}, threadId:42, signal }));
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/sendAudio')) {
+      sends.push(init);
+      throw Error('ack lost after acceptance');
+    }
+    requests.push({url, init});
+    if (requests.length === 1) {
+      ready();
+      await new Promise<void>(resolve => init!.signal!.addEventListener('abort', () => resolve()));
+    }
+    return new Response(new Uint8Array(200), { headers:{'content-type':'audio/wav'} });
+  };
+  try {
+    for (const flag of ['error','isAborted','isSafetyRefusal','limitReached','isLoopBreaker','interrupted']) {
+      assert.equal(await run('failed','never',{[flag]:true}),'skipped');
+    }
+    assert.equal(requests.length,0);
+    const first = run('A','cancelled');
+    await waiting;
+    const queued = run('A','queued');
+    assert.equal(await run('B','allowed'),'unconfirmed');
+    bumpSessionCancelEpoch('A');
+    assert.equal(await first,'skipped');
+    assert((await queued as any).isAborted);
+    assert.equal(requests.length,2);
+    assert.equal(requests[0].init.signal.aborted,true);
+    assert.equal(requests[1].init.signal.aborted,false);
+    assert.equal(requests[1].url,settings['voice.tts.url']);
+    assert.equal(requests[1].init.redirect,'error');
+    assert.equal(requests[1].init.headers.Authorization,'Bearer fixture-key');
+    const body = JSON.parse(requests[1].init.body);
+    assert.equal(body.model,'fixture-model');
+    assert.equal(body.voice,'fixture-voice');
+    assert.equal(body.input,'allowed');
+    assert.equal(sends.length,1);
+    assert.equal(sends[0].body.get('message_thread_id'),'42');
+    assert.equal(sends[0].body.get('chat_id'),'123');
+    settings['voice.tts.url']='http://fixture.invalid/private';
+    assert.equal((await synthesizeAudioFileAsync('blocked')).success,false);
+    assert.equal(requests.length,2);
+    settings['voice.tts.url']='https://fixture.invalid/private';
+    globalThis.fetch = async () => Response.json({error:'fixture-secret'});
+    const invalid = await synthesizeAudioFileAsync('not audio');
+    assert.equal(invalid.success,false);
+    assert(!JSON.stringify(invalid).includes('fixture-secret'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    config.get = originalGet;
+    if (prior === undefined) delete process.env.BRAIN_TTS_API_KEY;
+    else process.env.BRAIN_TTS_API_KEY = prior;
+  }
+});
+
+test('Gemini uses selected model, default voice and only a valid audio part', async () => {
+  const originalFetch = globalThis.fetch;
+  const prior = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY='fixture-secret';
+  const calls:any[]=[];
+  globalThis.fetch=async (url,init) => {
+    calls.push({url:String(url),init});
+    return Response.json({candidates:[{content:{parts:[
+      {inlineData:{mimeType:'image/png',data:'AA=='}},
+      {inlineData:{mimeType:'audio/L16;rate=16000',data:Buffer.alloc(256).toString('base64')}}
+    ]}}]});
+  };
+  try {
+    const result=await synthesizeAudioFileAsync('fixture',{provider:'gemini-tts',model:'models/selected',voice:'default'});
+    assert.equal(result.success,true);
+    assert.equal(result.buffer?.readUInt32LE(24),16000);
+    assert.equal(calls.length,1);
+    assert(calls[0].url.endsWith('/models/selected:generateContent'));
+    assert.equal(calls[0].init.headers['x-goog-api-key'],'fixture-secret');
+    assert.equal(JSON.parse(calls[0].init.body).generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,'Kore');
+  } finally {
+    globalThis.fetch=originalFetch;
+    if(prior===undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY=prior;
+  }
 });

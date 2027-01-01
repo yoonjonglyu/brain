@@ -25,7 +25,7 @@ import type { SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 import { GatewayProgressStreamer } from './progress-updater.js';
 import { createGatewayDollCompanionHook } from './doll-companion-hook.js';
-import { synthesizeAudioFileAsync, triggerKillSwitchAsync } from 'ryuis-brain/runtime';
+import { triggerKillSwitchAsync } from 'ryuis-brain/runtime';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-brain/runtime';
 import { setTurnRole } from 'ryuis-brain/runtime';
 import { approvalGrantManager } from 'ryuis-brain/runtime';
@@ -380,7 +380,7 @@ export async function main(): Promise<void> {
       // [General inference request handler — isolated & serialized per gateway platform+channel]
       async (input: string, msg: any) => {
         const incomingSessionId = resolveIncomingSessionKey(msg, defaultTargets);
-        return enqueueSessionTask(incomingSessionId, async () => {
+        return enqueueSessionTask(incomingSessionId, async (turnSignal) => {
           const { session, sessionId, platform, targetId, threadId, locale } = loadGatewaySession(msg, defaultTargets);
           const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
           const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
@@ -576,7 +576,7 @@ export async function main(): Promise<void> {
               const senderIdForTurn = msg?.from?.id ?? msg?.user ?? msg?.author?.id ?? msg?.senderId ?? null;
               const senderRoleForTurn = resolveSenderRole(senderIdForTurn, platform);
               setTurnRole(session, senderRoleForTurn);
-              const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
+              const runRes = await runner.run(session, finalInput, prevHistory, onProgress, turnSignal);
               companionHook.onFinal(runRes);
               if (progressStreamer) {
                 const finishLabel = runRes?.interrupted
@@ -586,43 +586,12 @@ export async function main(): Promise<void> {
                     : undefined;
                 await progressStreamer.finish(finishLabel);
               }
-              if (runRes?.output && !runRes?.interrupted && !runRes?.isAborted) {
-                const voiceReplyMode = String(
-                  config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled') || 'disabled'
-                ).toLowerCase();
-                const incomingWasVoice = Boolean(
-                  msg?.voice ||
-                  msg?.audio ||
-                  (Array.isArray(msg?.attachments) &&
-                    msg.attachments.some((a: any) => /^audio\//i.test(String(a?.mimeType || ''))))
-                );
-                const userRequestedVoice = /(음성으로|목소리로|보이스로|voice\s*reply|reply\s*(with|by|in)\s*voice)/i.test(
-                  String(input || '')
-                );
-                const shouldSendVoice =
-                  (voiceReplyMode === 'mirror-voice' && incomingWasVoice) ||
-                  (voiceReplyMode === 'on-request' && (incomingWasVoice || userRequestedVoice));
-                if (shouldSendVoice) {
-                  try {
-                    const tts = await synthesizeAudioFileAsync(String(runRes.output));
-                    if (tts.success && tts.buffer) {
-                      await gateway.sendVoiceToPlatform(
-                        platform,
-                        targetId,
-                        {
-                          base64: tts.buffer.toString('base64'),
-                          mimeType: tts.mimeType,
-                          filename: tts.filename,
-                        },
-                        ''
-                      );
-                    } else if (tts.error) {
-                      logger.warn(`[Gateway] Outbound voice synthesis skipped (${platform}): ${tts.error}`);
-                    }
-                  } catch (voiceErr: any) {
-                    logger.warn(`[Gateway] Outbound voice reply failed (${platform}): ${voiceErr?.message || voiceErr}`);
-                  }
-                }
+              const voiceDelivery = await gateway.replyWithVoiceIfEnabled(platform, targetId, {
+                mode: String(config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled')),
+                input, msg, result: runRes, signal: turnSignal, threadId,
+              });
+              if (voiceDelivery === 'unconfirmed') {
+                logger.warn(`[Gateway] Voice delivery unconfirmed (${platform}). No automatic retry.`);
               }
               return runRes;
             } catch (runErr) {

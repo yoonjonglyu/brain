@@ -39,12 +39,13 @@ export function setVoiceCommandRunnerForTest(runner: VoiceCommandRunner | null):
 async function runVoiceCommand(
   command: string,
   args: string[],
-  timeoutMs: number = 15_000
+  timeoutMs: number = 15_000,
+  signal = getActiveAbortSignal()
 ): Promise<{ stdout: string; stderr: string }> {
   if (customCommandRunner) {
     return customCommandRunner(command, args, { timeout: timeoutMs });
   }
-  return runLocalVoice(command, args, timeoutMs, getActiveAbortSignal());
+  return runLocalVoice(command, args, timeoutMs, signal);
 }
 
 // ── Shared Session Abort / Kill-Switch Registry ──────────────────────────────
@@ -251,6 +252,7 @@ export async function synthesizeAudioFileAsync(
     voice?: string;
     rate?: number;
     language?: string;
+    signal?: AbortSignal;
   } = {}
 ): Promise<SynthesizeAudioResult> {
   const clean = sanitizeSpokenText(text);
@@ -277,7 +279,12 @@ export async function synthesizeAudioFileAsync(
   const effectiveRate = options.rate !== undefined ? Number(options.rate) : (Number.isFinite(configuredRate) ? configuredRate : 0);
   const clampedRate = Math.max(-5, Math.min(5, Math.round(effectiveRate || 0)));
   const effectiveLang = String(options.language || config.get('voice.language', 'ko-KR') || 'ko-KR').trim();
-  const effectiveVoice = String(options.voice || config.get('voice.tts.voice', '') || '').trim();
+  const configuredVoice = String(options.voice || config.get('voice.tts.voice', '') || '').trim();
+  const effectiveVoice = configuredVoice === 'default' ? '' : configuredVoice;
+  const turn = getActiveAbortSignal();
+  const signal = options.signal && turn ? AbortSignal.any([options.signal, turn]) : options.signal || turn;
+  if (signal?.aborted) return { success: false, provider: effectiveProvider, spokenChars: 0, error: 'Speech cancelled' };
+  const requestSignal = () => signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000);
   const effectiveModel = String(options.model || config.get('voice.tts.model', '') || '').trim();
 
   if (isTestEnvironment() && !customCommandRunner && effectiveProvider === 'os:local') {
@@ -316,13 +323,13 @@ export async function synthesizeAudioFileAsync(
           await runVoiceCommand(
             'powershell.exe',
             ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(psScript)],
-            30_000
+            30_000, signal
           );
         } else if (platform === 'darwin') {
           const wpm = Math.max(120, Math.min(280, 180 + clampedRate * 15));
-          await runVoiceCommand('say', ['-r', String(wpm), '-o', outPath, '--data-format=LEI16@22050', clean], 30_000);
+          await runVoiceCommand('say', ['-r', String(wpm), '-o', outPath, '--data-format=LEI16@22050', clean], 30_000, signal);
         } else {
-          await runVoiceCommand('espeak', ['-w', outPath, clean], 30_000);
+          await runVoiceCommand('espeak', ['-w', outPath, clean], 30_000, signal);
         }
         const buf = fs.readFileSync(outPath);
         return {
@@ -343,7 +350,7 @@ export async function synthesizeAudioFileAsync(
       const voiceName = effectiveVoice || (effectiveLang.toLowerCase().startsWith('ko') ? 'ko-KR-SunHiNeural' : 'en-US-AriaNeural');
       const ratePct = `${clampedRate >= 0 ? '+' : ''}${clampedRate * 10}%`;
       try {
-        await runVoiceCommand('edge-tts', ['--voice', voiceName, `--rate=${ratePct}`, '--text', clean, '--write-media', outPath], 30_000);
+        await runVoiceCommand('edge-tts', ['--voice', voiceName, `--rate=${ratePct}`, '--text', clean, '--write-media', outPath], 30_000, signal);
         const buf = fs.readFileSync(outPath);
         return {
           success: buf.length > 0,
@@ -377,13 +384,14 @@ export async function synthesizeAudioFileAsync(
           input: clean,
           response_format: 'opus',
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: requestSignal(), redirect: 'error',
       });
       if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        return { success: false, provider: 'openai', spokenChars: 0, error: `OpenAI TTS HTTP ${res.status}: ${errText.slice(0, 200)}` };
+        return { success: false, provider: 'openai', spokenChars: 0, error: `OpenAI TTS HTTP ${res.status}` };
       }
+      if (!/^audio\//i.test(res.headers.get('content-type') || '')) throw new Error('Expected audio');
       const buf = Buffer.from(await res.arrayBuffer());
+      signal?.throwIfAborted();
       return {
         success: buf.length > 0,
         provider: 'openai',
@@ -399,12 +407,12 @@ export async function synthesizeAudioFileAsync(
       if (!apiKey) {
         return { success: false, provider: 'gemini', spokenChars: 0, error: 'GEMINI_API_KEY is required when voice.tts.provider=gemini.' };
       }
-      const model = effectiveModel || 'gemini-2.5-flash-preview-tts';
+      const model = (effectiveModel || 'gemini-2.5-flash-preview-tts').replace(/^models\//, '');
       const voice = effectiveVoice || 'Kore';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: clean }] }],
           generationConfig: {
@@ -416,22 +424,26 @@ export async function synthesizeAudioFileAsync(
             },
           },
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: requestSignal(), redirect: 'error',
       });
       if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        return { success: false, provider: 'gemini', spokenChars: 0, error: `Gemini TTS HTTP ${res.status}: ${errText.slice(0, 200)}` };
+        return { success: false, provider: 'gemini', spokenChars: 0, error: `Gemini TTS HTTP ${res.status}` };
       }
       const data: any = await res.json();
-      const part = data?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
+      signal?.throwIfAborted();
+      const part = data?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data &&
+        /^audio\/(L16|pcm|wav|ogg|mpeg)(;|$)/i.test(p.inlineData.mimeType || ''));
       if (!part?.inlineData?.data) {
         return { success: false, provider: 'gemini', spokenChars: 0, error: 'Gemini TTS returned no inline audio data.' };
       }
       const rawMime = String(part.inlineData.mimeType || 'audio/L16;rate=24000');
       const rawBuf = Buffer.from(part.inlineData.data, 'base64');
-      if (/^audio\/L16/i.test(rawMime)) {
+      if (!rawBuf.length) throw new Error('Empty audio');
+      if (/^audio\/(L16|pcm)/i.test(rawMime)) {
+        if (rawBuf.length % 2) throw new Error('Invalid PCM');
         const rateMatch = rawMime.match(/rate=(\d+)/i);
         const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+        if (sampleRate < 8000 || sampleRate > 96000) throw new Error('Invalid PCM rate');
         return {
           success: true,
           provider: 'gemini',
@@ -452,27 +464,48 @@ export async function synthesizeAudioFileAsync(
       };
     }
 
-    if (effectiveProvider === 'custom') {
-      const customUrl = String(config.get('voice.tts.customUrl', '') || '').trim();
-      const customCmd = String(config.get('voice.tts.customCmd', '') || '').trim();
+    if (['custom', 'custom-url', 'custom-cmd'].includes(effectiveProvider)) {
+      const customUrl = effectiveProvider === 'custom-cmd' ? '' :
+        String(config.get('voice.tts.url', '') || config.get('voice.tts.customUrl', '') || '').trim();
+      const customCmd = effectiveProvider === 'custom-url' ? '' :
+        String(config.get('voice.tts.cmd', '') || config.get('voice.tts.customCmd', '') || '').trim();
       if (customUrl) {
-        const res = await fetch(customUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: clean, voice: effectiveVoice, language: effectiveLang, rate: clampedRate }),
-          signal: AbortSignal.timeout(30_000),
+        const endpoint = new URL(customUrl);
+        if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) throw new Error('Invalid endpoint');
+        const protocol = String(config.get('voice.tts.protocol', 'generic') || 'generic').trim();
+        const speed = 1 + clampedRate / 10;
+        const voice = effectiveVoice || 'default';
+        let body;
+        if (protocol === 'openai-compatible' || protocol === 'openai') {
+          if (!effectiveModel) throw new Error('Missing model');
+          body = { model: effectiveModel, input: clean, voice, speed, response_format: 'wav' };
+        } else if (protocol === 'generic') {
+          body = { input: clean, text: clean, voice, speed, language: effectiveLang, rate: clampedRate };
+        } else throw new Error('Unsupported protocol');
+        const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'audio/*' };
+        const key = process.env.BRAIN_TTS_API_KEY?.trim();
+        if (key) {
+          if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new Error('Unsafe endpoint');
+          headers.Authorization = 'Bearer ' + key;
+        }
+        const res = await fetch(endpoint.href, {
+          method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: requestSignal(),
         });
         if (!res.ok) {
           return { success: false, provider: 'custom', spokenChars: 0, error: `Custom TTS HTTP ${res.status}` };
         }
-        const mimeType = (res.headers.get('content-type') || 'audio/mpeg').split(';')[0].trim();
+        const mimeType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!mimeType.startsWith('audio/')) throw new Error('Expected audio');
+        const buffer = Buffer.from(await res.arrayBuffer());
+        signal?.throwIfAborted();
+        if (!buffer.length) throw new Error('Empty audio');
         const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'mp3';
         return {
           success: true,
           provider: 'custom',
           mimeType,
           filename: `reply.${ext}`,
-          buffer: Buffer.from(await res.arrayBuffer()),
+          buffer,
           spokenChars: clean.length,
         };
       }
@@ -480,7 +513,7 @@ export async function synthesizeAudioFileAsync(
         const outPath = `${tmpBase}.wav`;
         try {
           const parts = customCmd.split(/\s+/).filter(Boolean);
-          await runVoiceCommand(parts[0], [...parts.slice(1), '--text', clean, '--out', outPath], 30_000);
+          await runVoiceCommand(parts[0], [...parts.slice(1), '--text', clean, '--out', outPath], 30_000, signal);
           const buf = fs.readFileSync(outPath);
           return {
             success: buf.length > 0,
@@ -494,17 +527,15 @@ export async function synthesizeAudioFileAsync(
           try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
         }
       }
-      return { success: false, provider: 'custom', spokenChars: 0, error: 'Set voice.tts.customUrl or voice.tts.customCmd when voice.tts.provider=custom.' };
+      return { success: false, provider: 'custom', spokenChars: 0, error: 'Check voice.tts.url or voice.tts.cmd for the selected custom TTS provider.' };
     }
 
     return { success: false, provider: effectiveProvider, spokenChars: 0, error: `Unsupported TTS provider '${effectiveProvider}'.` };
-  } catch (err: any) {
-    logger.warn(`[VoiceTool] synthesizeAudioFileAsync failed (${effectiveProvider}): ${err?.message || err}`);
+  } catch {
+    // Provider exceptions may contain URLs, credentials or spoken text.
     return {
-      success: false,
-      provider: effectiveProvider,
-      spokenChars: 0,
-      error: err?.message || String(err),
+      success: false, provider: effectiveProvider, spokenChars: 0,
+      error: signal?.aborted ? 'Speech cancelled' : 'TTS synthesis failed. Check the selected provider and audio format.',
     };
   }
 }

@@ -51,25 +51,29 @@ export function resolveGatewayWebOptions(
 
 const sessionRunQueues = new Map<string, Promise<any>>();
 const sessionCancelEpochs = new Map<string, number>();
+// A queued job owns its own signal through final voice delivery, including
+// the window after runner.run has already released its session lock.
+const activeTurns = new Map<string, AbortController>();
 
 export function bumpSessionCancelEpoch(sessionId?: string): void {
   if (sessionId) {
     sessionCancelEpochs.set(sessionId, (sessionCancelEpochs.get(sessionId) || 0) + 1);
+    activeTurns.get(sessionId)?.abort();
     return;
   }
   for (const key of sessionRunQueues.keys()) {
-    sessionCancelEpochs.set(key, (sessionCancelEpochs.get(key) || 0) + 1);
+    bumpSessionCancelEpoch(key);
   }
 }
 
 export function enqueueSessionTask<T>(
   sessionId: string,
-  fn: () => Promise<T>,
+  fn: (signal: AbortSignal) => Promise<T>,
   cancelledLocale: () => SupportedLocale = () => gatewayLocale()
 ): Promise<T> {
   const enqueuedEpoch = sessionCancelEpochs.get(sessionId) || 0;
   const prev = sessionRunQueues.get(sessionId) || Promise.resolve();
-  const next = prev.catch(() => {}).then(() => {
+  const next = prev.catch(() => {}).then(async () => {
     if ((sessionCancelEpochs.get(sessionId) || 0) !== enqueuedEpoch) {
       return {
         output: gt(cancelledLocale(), 'gw.queue.cancelled'),
@@ -77,9 +81,12 @@ export function enqueueSessionTask<T>(
         stats: { apiCalls: 0, tokens: 0 },
       } as unknown as T;
     }
-    return fn();
+    const controller = new AbortController();
+    activeTurns.set(sessionId, controller);
+    try { return await fn(controller.signal); }
+    finally { activeTurns.delete(sessionId); }
   });
-  const tail = next.finally(() => {
+  const tail = next.catch(() => {}).finally(() => {
     if (sessionRunQueues.get(sessionId) === tail) {
       sessionRunQueues.delete(sessionId);
     }

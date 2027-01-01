@@ -471,7 +471,7 @@ export function buildCustomTtsRequest(text, { voice, rate, env = process.env } =
   }
   const protocol = readTtsSetting('YONGYEON_TTS_PROTOCOL', env) || 'generic';
   let body;
-  if (protocol === 'openai-compatible') {
+  if (protocol === 'openai-compatible' || protocol === 'openai') {
     const model = readTtsSetting('YONGYEON_TTS_MODEL', env);
     if (!model) throw new Error('Custom TTS model is required for openai-compatible protocol');
     body = { model, input: text, voice: chosenVoice, speed, response_format: 'wav' };

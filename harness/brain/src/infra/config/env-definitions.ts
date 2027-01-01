@@ -395,7 +395,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'BRAIN_TTS_PROTOCOL',
     label: 'Custom HTTP TTS Protocol',
     category: 'voice',
-    description: 'Custom HTTP TTS protocol format (generic | openai)',
+    description: 'Custom HTTP TTS protocol format (generic | openai-compatible | openai)',
     secret: false,
     defaultValue: 'generic',
     configPath: 'voice.tts.protocol',

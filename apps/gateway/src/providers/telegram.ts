@@ -546,12 +546,13 @@ export class TelegramBotProvider implements GatewayProvider {
       if (options.disable_notification) {
         form.append('disable_notification', 'true');
       }
+      if (options.message_thread_id != null) form.append('message_thread_id', String(options.message_thread_id));
       form.append('voice', new Blob([new Uint8Array(resolved.buf)], { type: resolved.mimeType }), resolved.filename);
 
       const res = await fetch(`${this.baseUrl}/sendVoice`, {
-        method: 'POST',
+        method: 'POST', redirect: 'error',
         body: form,
-        signal: AbortSignal.timeout(30000),
+        signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
       });
       const data: any = await res.json();
       if (!res.ok || data?.ok === false) {
@@ -590,12 +591,13 @@ export class TelegramBotProvider implements GatewayProvider {
       if (options.disable_notification) {
         form.append('disable_notification', 'true');
       }
+      if (options.message_thread_id != null) form.append('message_thread_id', String(options.message_thread_id));
       form.append('audio', new Blob([new Uint8Array(resolved.buf)], { type: resolved.mimeType }), resolved.filename);
 
       const res = await fetch(`${this.baseUrl}/sendAudio`, {
-        method: 'POST',
+        method: 'POST', redirect: 'error',
         body: form,
-        signal: AbortSignal.timeout(30000),
+        signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
       });
       const data: any = await res.json();
       if (!res.ok || data?.ok === false) {

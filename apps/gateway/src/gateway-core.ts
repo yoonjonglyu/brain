@@ -6,7 +6,7 @@ import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
  */
 
 import path from 'path';
-import { stopLocalVoice } from 'ryuis-brain/runtime';
+import { stopLocalVoice, synthesizeAudioFileAsync } from 'ryuis-brain/runtime';
 import { getKillSwitchTrigger } from 'ryuis-brain/runtime';
 import net from 'net';
 import fs from 'fs';
@@ -500,6 +500,38 @@ export class HarnessGateway {
       });
     }
     return this.sendToPlatform(platform, targetId, caption || '[Photo attachment]');
+  }
+
+  async replyWithVoiceIfEnabled(
+    platform: GatewayPlatform, targetId: string | number,
+    { mode, input, msg, result, signal, threadId }: {
+      mode: string; input: string; msg: any; signal: AbortSignal; threadId?: string | number | null;
+      result: { output?: string; error?: unknown; interrupted?: boolean; isAborted?: boolean;
+        isSafetyRefusal?: boolean; isLoopBreaker?: boolean; limitReached?: boolean; success?: boolean };
+    }
+  ): Promise<'skipped' | 'sent' | 'unconfirmed'> {
+    const provider = this.getProvider(platform);
+    if (signal.aborted || !result?.output || result.success === false || result.error || result.interrupted ||
+        result.isAborted || result.isSafetyRefusal || result.isLoopBreaker || result.limitReached ||
+        (typeof provider?.sendVoice !== 'function' && typeof provider?.sendAudio !== 'function')) return 'skipped';
+    const incomingVoice = Boolean(msg?.voice || msg?.audio ||
+      (Array.isArray(msg?.attachments) && msg.attachments.some((a: any) => /^audio\//i.test(String(a?.mimeType || '')))));
+    const requested = /(음성으로|목소리로|보이스로|voice\s*reply|reply\s*(with|by|in)\s*voice)/i.test(input);
+    const policy = mode.toLowerCase();
+    if (!(policy === 'mirror-voice' && incomingVoice) &&
+        !(policy === 'on-request' && (incomingVoice || requested))) return 'skipped';
+    try {
+      const tts = await synthesizeAudioFileAsync(result.output, { signal });
+      if (signal.aborted || this.getProvider(platform) !== provider) return 'skipped';
+      if (!tts.success || !tts.buffer?.length) return 'unconfirmed';
+      const ack = await this.sendVoiceToPlatform(platform, targetId, {
+        base64: tts.buffer.toString('base64'), mimeType: tts.mimeType, filename: tts.filename,
+      }, '', { signal, ...(threadId != null ? { message_thread_id: threadId } : {}) });
+      return ack && ack.ok !== false && ack.success !== false ? 'sent' : 'unconfirmed';
+    } catch {
+      // The transport may have accepted the audio. Never synthesize or send it again automatically.
+      return 'unconfirmed';
+    }
   }
 
   async sendVoiceToPlatform(
