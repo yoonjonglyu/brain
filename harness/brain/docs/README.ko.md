@@ -53,6 +53,7 @@
 | **[`CONFIG.md`](./CONFIG.md)** | **환경 설정** | 5단계 계층형 오버라이드 사다리, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
 | **[`LOGGING.md`](./LOGGING.md)** | **관측성 및 로깅** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
+| [RSI 자기 인식 후속 설계](./methodology/09-self-awareness-and-rsi.md) | **초안** | 실효 기능 상태, 실행 영수증, 성공 오판 진단, 검증 가능한 개선 루프 |
 
 ### 3. 도구 · 프로토콜 · 페르소나 · 보안
 

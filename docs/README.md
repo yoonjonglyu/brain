@@ -43,6 +43,7 @@
 | [Prompts (`PROMPTS.md`)](../harness/brain/docs/PROMPTS.md) | Active | XML 프로토콜 v2.3.0 조립기, `<methodology>`, 캐시 친화 정렬 |
 | [Skillbook (`SKILLBOOK.md`)](../harness/brain/docs/SKILLBOOK.md) | Active | 13대 아토믹 도구(`self`, `voice` 포함) 및 가상 샌드박스 |
 | [RSI Architecture (`RSI_ARCHITECTURE.md`)](../harness/brain/docs/RSI_ARCHITECTURE.md) | Active | Tier 0–3 경계, Worktree 수술실, Watchdog 롤백, 오버레이 동기화 |
+| [RSI 자기 인식 후속 설계](../harness/brain/docs/methodology/09-self-awareness-and-rsi.md) | Draft | 효과 증거, 상태 인식, 진단·검증 및 개선 폐루프 |
 | [Live Scenario Harness](../harness/brain/docs/LIVE_SCENARIO_HARNESS.md) | Planned | 실전 스테이징 샌드박스 검증 규격 (미구현) |
 
 ## Pillar 3 — 자아(Dolls) · 월드모델 · 용연(Yongyeon) · 모드 플랫폼

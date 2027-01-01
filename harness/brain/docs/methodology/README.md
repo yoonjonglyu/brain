@@ -19,6 +19,8 @@ Brain의 도구를 추가하는 것이 아니라, 하네스 스스로 어떤 상
 | [06](06-decision-and-learning.md) | 판단 모델, 방법론 학습 및 승격 |
 | [07](07-scenario-playbooks.md) | 내외부 방법론 사례 및 반례 |
 | [08](08-delivery-and-validation.md) | 단계적 도입, 검증, 롤백 |
+| [09](09-self-awareness-and-rsi.md) | 자기 상태 인식, 효과 영수증, 진단·RSI 폐루프 |
+| [10](10-model-training-research.md) | 월드모델·판단모델·소형 sLLM 자체 학습 연구 (미착수) |
 
 ## 결정사항 초안
 

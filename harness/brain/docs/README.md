@@ -53,6 +53,7 @@ The architecture and technical specifications across all subsystems are organize
 | **[`CONFIG.md`](./CONFIG.md)** | **Configuration** | 5-stage hierarchical override ladder, Zod boot validation, secret masking, hot-reloading |
 | **[`LOGGING.md`](./LOGGING.md)** | **Observability** | Distributed tracing, security audit logging, real-time performance metrics |
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI Self-Improvement** | Tier 0–3 mutability boundary, 5 RSI-native tools (`self.inspect`/`proposePatch`/`promote`), Watchdog rollback & roadmap |
+| [RSI Self-awareness Follow-up](./methodology/09-self-awareness-and-rsi.md) | **Draft** | Runtime capability projection, effect receipts, failure/false-success diagnosis, bounded improvement loop |
 
 ### 3. Tools, Protocols, Personas & Security
 

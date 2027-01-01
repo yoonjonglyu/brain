@@ -3,6 +3,7 @@
 > **Status**: Architecture Specification (Target Baseline: v2.1.0, built on v2.0.5)  
 > **Scope**: Safe Closed-Loop Self-Diagnosis, Isolated Patching, Non-Regression Verification, and HITL-Gated Promotion  
 > **Related Docs**: [`HARNESS2_IMPLEMENTATION.md`](./archive/HARNESS2_IMPLEMENTATION.md) · [`GUARDS.md`](./GUARDS.md) · [`HARNESS.md`](./HARNESS.md) · [`SECRETARY.md`](./SECRETARY.md)
+> **후속 설계 (Draft, 2027-01-02)**: [자기 상태 인식·실행 증거·RSI 폐루프](./methodology/09-self-awareness-and-rsi.md). 기존 Tier 0–3 및 승격/롤백 경계는 유지한다.
 
 ---
 
