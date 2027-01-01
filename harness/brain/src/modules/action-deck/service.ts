@@ -9,20 +9,24 @@ import {
   computeCanonicalSha256,
   type UpdateDeckActionSemanticsInput,
 } from '../../infra/action-deck/store.js';
-import type {
-  DeckActionDefinition,
-  DeckActionDisplay,
-  DeckActionState,
-  DeckApprovalMode,
-  DeckBinding,
-  DeckErrorCode,
-  DeckHandlerAdapter,
-  DeckHandlerDescriptor,
-  DeckInvocationRecord,
-  DeckInvokeRequest,
-  DeckPrincipal,
-  DeckRole,
-  DeckTransport,
+import {
+  DECK_CALLBACK_PREFIX,
+  type DeckActionDefinition,
+  type DeckActionDisplay,
+  type DeckActionState,
+  type DeckApprovalMode,
+  type DeckBinding,
+  type DeckErrorCode,
+  type DeckHandlerAdapter,
+  type DeckHandlerDescriptor,
+  type DeckInvocationRecord,
+  type DeckInvokeRequest,
+  type DeckPrincipal,
+  type DeckRole,
+  type DeckTicketInvokeRequest,
+  type DeckTransport,
+  type IssueDeckTicketRequest,
+  type IssuedDeckTicket,
 } from '../../kernel/contracts/action-deck.js';
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -142,7 +146,7 @@ export class ActionDeckService {
   private resolveEffectiveRole(
     principal: DeckPrincipal,
     actionId?: string
-  ): { ok: true; role: DeckRole; ownerId: string } | { ok: false; errorCode: DeckErrorCode; message: string } {
+  ): { ok: true; role: DeckRole; ownerId: string; bindingId?: string } | { ok: false; errorCode: DeckErrorCode; message: string } {
     if (!principal || !principal.actorId || !principal.actorId.trim()) {
       return { ok: false, errorCode: 'ACTOR_UNBOUND', message: 'Unmapped or missing principal actorId.' };
     }
@@ -166,12 +170,12 @@ export class ActionDeckService {
       }
       // Intersect requested role with lowest-privilege bound role precedence
       const roleRank: Record<DeckRole, number> = { viewer: 1, operator: 2, admin: 3, owner: 4 };
-      const bestBound = bindings.reduce<DeckRole>(
-        (best, b) => (roleRank[b.allowedRole] > roleRank[best] ? b.allowedRole : best),
-        'viewer'
+      const bestBinding = bindings.reduce<DeckBinding>(
+        (best, b) => (roleRank[b.allowedRole] > roleRank[best.allowedRole] ? b : best),
+        bindings[0]
       );
-      const effective = roleRank[principal.role] < roleRank[bestBound] ? principal.role : bestBound;
-      return { ok: true, role: effective, ownerId: principal.ownerId || principal.actorId };
+      const effective = roleRank[principal.role] < roleRank[bestBinding.allowedRole] ? principal.role : bestBinding.allowedRole;
+      return { ok: true, role: effective, ownerId: principal.ownerId || principal.actorId, bindingId: bestBinding.id };
     }
 
     return { ok: true, role: principal.role, ownerId: principal.ownerId || principal.actorId };
@@ -638,6 +642,163 @@ export class ActionDeckService {
       );
       return { ok: true, data: settled };
     }
+  }
+
+  public listBindings(
+    principal: DeckPrincipal,
+    filter?: { transport?: DeckTransport; actorId?: string; includeDisabled?: boolean }
+  ): DeckOperationResult<DeckBinding[]> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) return admin;
+    return { ok: true, data: this.store.listBindings(filter) };
+  }
+
+  public revokeBinding(principal: DeckPrincipal, bindingId: string): DeckOperationResult<{ revoked: boolean }> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) return admin;
+    const revoked = this.store.revokeBinding(bindingId);
+    this.safeAudit(principal, `unbind:${bindingId}`, revoked ? 'allow' : 'deny', revoked ? 'Binding revoked' : 'Binding not found');
+    return { ok: true, data: { revoked } };
+  }
+
+  /**
+   * Issues an opaque, short, unforgeable callback ticket bound to
+   * (bindingId, actorId, transport, channelId, threadId, actionId, actionRevision).
+   * Only the SHA-256 hash of the raw token is stored in SQLite.
+   */
+  public issueTicket(
+    principal: DeckPrincipal,
+    request: IssueDeckTicketRequest
+  ): DeckOperationResult<IssuedDeckTicket> {
+    const action = this.store.getActionByIdOrSlug(request.actionId);
+    const auth = this.resolveEffectiveRole(principal, action?.id);
+    if (!auth.ok) {
+      this.safeAudit(principal, `ticket:issue:${request.actionId}`, 'deny', auth.message);
+      return auth;
+    }
+    if (!action) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Action not found: ${request.actionId}` };
+    }
+    if (action.state !== 'enabled') {
+      const errorCode: DeckErrorCode =
+        action.state === 'revoked' ? 'ACTION_REVOKED' : action.state === 'disabled' ? 'ACTION_DISABLED' : 'ACTION_DRAFT';
+      return { ok: false, errorCode, message: `Action '${action.slug}' is ${action.state} and cannot issue tickets.` };
+    }
+    if (request.actionRevision !== undefined && action.revision !== request.actionRevision) {
+      return {
+        ok: false,
+        errorCode: 'REVISION_CONFLICT',
+        message: `Action '${action.slug}' revision mismatch (expected ${request.actionRevision}, current ${action.revision}).`,
+      };
+    }
+    const handler = this.handlers.get(action.handlerId);
+    if (!handler) {
+      return { ok: false, errorCode: 'HANDLER_NOT_FOUND', message: `Handler '${action.handlerId}' is not installed.` };
+    }
+    if (auth.role === 'viewer' && handler.descriptor.category !== 'builtin.read') {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Viewers may only issue tickets for builtin.read actions.' };
+    }
+
+    const ttlMs = Math.max(10_000, Math.min(24 * 60 * 60 * 1000, Number(request.ttlMs ?? 15 * 60 * 1000)));
+    const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+    // 24 bytes base64url = 32 chars; with 'deck:' prefix = 37 bytes (< Telegram 64-byte callback_data limit)
+    const rawToken = crypto.randomBytes(24).toString('base64url');
+    this.store.createTicket({
+      rawToken,
+      bindingId: auth.bindingId || `local:${principal.actorId}`,
+      actorId: principal.actorId,
+      transport: principal.transport,
+      channelId: principal.channelId || '',
+      threadId: principal.threadId || '',
+      actionId: action.id,
+      actionRevision: action.revision,
+      messageRef: request.messageRef || '',
+      expiresAt,
+    });
+
+    return {
+      ok: true,
+      data: {
+        token: rawToken,
+        callbackData: `${DECK_CALLBACK_PREFIX}${rawToken}`,
+        actionId: action.id,
+        actionSlug: action.slug,
+        actionRevision: action.revision,
+        label: action.display.label || action.slug,
+        expiresAt,
+      },
+    };
+  }
+
+  public bindTicketMessageRef(rawToken: string, messageRef: string): boolean {
+    return this.store.updateTicketMessageRef(rawToken, messageRef);
+  }
+
+  public revokeTicket(rawToken: string): boolean {
+    return this.store.revokeTicket(rawToken);
+  }
+
+  /**
+   * Validates an opaque callback ticket against persisted SQLite state and the current
+   * principal context (transport, actorId, channelId, threadId, messageRef), then invokes
+   * the bound action deterministically with zero LLM calls.
+   */
+  public async invokeByTicket(
+    principal: DeckPrincipal,
+    request: DeckTicketInvokeRequest
+  ): Promise<DeckOperationResult<DeckInvocationRecord>> {
+    const rawToken = String(request.token || '').trim();
+    if (!rawToken) {
+      this.safeAudit(principal, 'ticket:invoke', 'deny', 'Empty callback ticket');
+      return { ok: false, errorCode: 'TICKET_INVALID', message: 'Invalid or missing callback ticket.' };
+    }
+
+    const ticket = this.store.getTicketByToken(rawToken);
+    if (!ticket) {
+      this.safeAudit(principal, 'ticket:invoke', 'deny', 'Unknown/forged callback ticket');
+      return { ok: false, errorCode: 'TICKET_INVALID', message: 'Unknown or invalid callback ticket. Run /deck to refresh.' };
+    }
+
+    if (ticket.revoked) {
+      this.safeAudit(principal, `ticket:invoke:${ticket.actionId}`, 'deny', 'Ticket revoked');
+      return { ok: false, errorCode: 'TICKET_REVOKED', message: 'This Action Deck button is no longer active. Run /deck to refresh.' };
+    }
+
+    const expiresMs = Date.parse(ticket.expiresAt);
+    if (!Number.isFinite(expiresMs) || Date.now() > expiresMs) {
+      this.safeAudit(principal, `ticket:invoke:${ticket.actionId}`, 'deny', 'Ticket expired');
+      return { ok: false, errorCode: 'TICKET_EXPIRED', message: 'This Action Deck button has expired. Run /deck to refresh.' };
+    }
+
+    const principalChannel = String(principal.channelId || '');
+    const principalThread = String(principal.threadId || '');
+    const messageRef = String(request.messageRef || '');
+    const contextMismatch =
+      ticket.transport !== principal.transport ||
+      ticket.actorId !== principal.actorId ||
+      ticket.channelId !== principalChannel ||
+      ticket.threadId !== principalThread ||
+      (ticket.messageRef !== '' && messageRef !== '' && ticket.messageRef !== messageRef);
+
+    if (contextMismatch) {
+      this.safeAudit(
+        principal,
+        `ticket:invoke:${ticket.actionId}`,
+        'deny',
+        `Ticket context mismatch (expected ${ticket.transport}/${ticket.actorId}/${ticket.channelId}/${ticket.threadId})`
+      );
+      return {
+        ok: false,
+        errorCode: 'TICKET_CONTEXT_MISMATCH',
+        message: 'This Action Deck button belongs to a different user, chat, or topic.',
+      };
+    }
+
+    return this.invoke(principal, {
+      actionId: ticket.actionId,
+      revision: ticket.actionRevision,
+      eventKey: request.eventKey,
+    });
   }
 }
 

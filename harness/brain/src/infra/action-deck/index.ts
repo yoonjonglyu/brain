@@ -3,6 +3,7 @@
 export {
   ActionDeckStore,
   computeCanonicalSha256,
+  computeTokenSha256,
   type CreateDeckActionRowInput,
   type UpdateDeckActionSemanticsInput,
   type ReserveInvocationInput,

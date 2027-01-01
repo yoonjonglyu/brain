@@ -73,6 +73,9 @@ function formatHelp(): string {
     '• /deck disable <id|slug>                Temporarily disable an action',
     '• /deck unregister <id|slug>             Permanently revoke an action',
     '• /deck run <id|slug> [--rev N] [--key <idempotencyKey>] [--input \'{"..."}\']',
+    '• /deck bind <transport> <actorId> [--role operator] [--channel <id>] [--thread <id>]',
+    '• /deck bindings                         List active remote actor bindings',
+    '• /deck unbind <bindingId>               Revoke a remote actor binding & its tickets',
     '• /deck history [limit]                  Show recent invocation ledger',
     '• /deck status <invocationId>            Inspect a specific invocation',
   ].join('\n');
@@ -271,6 +274,68 @@ export const deckHandler: SlashCommandHandler = {
           `• Duration : ${inv.durationMs ?? '-'}ms`,
           `• Summary  : ${inv.summary || '-'}`,
         ].join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'bind') {
+      const [rawTransport, actorId] = positional;
+      const validTransports = new Set<DeckTransport>(['telegram', 'slack', 'discord', 'cockpit', 'yongyeon']);
+      if (!rawTransport || !actorId || !validTransports.has(rawTransport as DeckTransport)) {
+        return {
+          output: 'Usage: /deck bind <telegram|slack|discord|cockpit|yongyeon> <actorId> [--role viewer|operator|admin] [--channel <id>] [--thread <id>] [--action <id>]',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const rawRole = typeof flags.role === 'string' ? flags.role.toLowerCase() : 'operator';
+      const allowedRole: DeckRole =
+        rawRole === 'viewer' || rawRole === 'operator' || rawRole === 'admin' ? rawRole : 'operator';
+      const res = defaultActionDeck.bindActor(principal, {
+        actorId,
+        transport: rawTransport as DeckTransport,
+        allowedRole,
+        ...(typeof flags.channel === 'string' ? { channelId: flags.channel } : {}),
+        ...(typeof flags.thread === 'string' ? { threadId: flags.thread } : {}),
+        ...(typeof flags.action === 'string' ? { actionId: flags.action } : {}),
+      });
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const b = res.data;
+      return {
+        output: `✅ Bound ${b.transport}:${b.actorId} (id=${b.id}, role=${b.allowedRole}${b.channelId ? `, channel=${b.channelId}` : ''}${b.threadId ? `, thread=${b.threadId}` : ''})`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'bindings') {
+      const res = defaultActionDeck.listBindings(principal, { includeDisabled: Boolean(flags.all) });
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      if (res.data.length === 0) {
+        return { output: 'No Action Deck remote bindings registered.', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const lines = ['=== 🔐 Action Deck Bindings ==='];
+      for (const b of res.data) {
+        lines.push(
+          `• ${b.enabled ? '✅' : '🚫'} ${b.id} | ${b.transport}:${b.actorId} | role=${b.allowedRole}${b.channelId ? ` | ch=${b.channelId}` : ''}${b.threadId ? ` | thread=${b.threadId}` : ''}`
+        );
+      }
+      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
+    }
+
+    if (sub === 'unbind') {
+      const bindingId = positional[0];
+      if (!bindingId) {
+        return { output: 'Usage: /deck unbind <bindingId>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = defaultActionDeck.revokeBinding(principal, bindingId);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: res.data.revoked ? `✅ Revoked binding '${bindingId}' and invalidated its tickets.` : `ℹ️ Binding '${bindingId}' was not active or not found.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

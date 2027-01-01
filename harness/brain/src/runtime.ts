@@ -118,7 +118,8 @@ import { setTurnRole } from './core/session/turn-scope.js';
 import commandRegistry from './commands/index.js';
 import { dollHandler } from './commands/doll.js';
 import { deckHandler } from './commands/deck.js';
-import { ActionDeckStore, computeCanonicalSha256 } from './infra/action-deck/index.js';
+import { DECK_CALLBACK_PREFIX } from './kernel/contracts/action-deck.js';
+import { ActionDeckStore, computeCanonicalSha256, computeTokenSha256 } from './infra/action-deck/index.js';
 import { ActionDeckService, defaultActionDeck, registerBuiltinDeckHandlers } from './modules/action-deck/index.js';
 
 import skillTool from './agent-tools/skill/index.js';
@@ -330,8 +331,10 @@ export {
   dollHandler,
   deckHandler,
   // Action Deck
+  DECK_CALLBACK_PREFIX,
   ActionDeckStore,
   computeCanonicalSha256,
+  computeTokenSha256,
   ActionDeckService,
   defaultActionDeck,
   registerBuiltinDeckHandlers,
@@ -413,3 +416,9 @@ export type {
 };
 
 export { canonicalJson } from './infra/canonical-json.js';
+export type * from './kernel/contracts/action-deck.js';
+export type {
+  RegisterDeckActionInput,
+  DeckOperationResult,
+  BuiltinDeckRuntimeHooks,
+} from './modules/action-deck/index.js';

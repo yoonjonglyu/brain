@@ -14,6 +14,7 @@ import { TelegramBotProvider as TelegramProvider, type TelegramOptions } from '.
 import SlackProvider, { SlackOptions } from './providers/slack.js';
 import DiscordProvider, { DiscordOptions } from './providers/discord.js';
 import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types.js';
+import type { TelegramDeckCallbackContext } from './action-deck-adapter.js';
 import { findMissingKey } from './utils.js';
 import { DEFAULT_IPC_PIPE_NAME } from 'ryuis-brain/runtime';
 import { PATHS } from 'ryuis-brain/runtime';
@@ -61,6 +62,7 @@ export class HarnessGateway {
     scope?: 'once' | 'session' | 'always',
     actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
   ) => Promise<any>;
+  private _deckCallbackHandler?: (ctx: TelegramDeckCallbackContext) => Promise<any>;
   private _stopHandler?: () => Promise<void | { ok: boolean; errors: string[] }> | void | { ok: boolean; errors: string[] };
 
   constructor(options: HarnessGatewayOptions = {}) {
@@ -644,6 +646,10 @@ export class HarnessGateway {
     this._killSwitchHandler = handler;
   }
 
+  setDeckCallbackHandler(handler: (ctx: TelegramDeckCallbackContext) => Promise<any>): void {
+    this._deckCallbackHandler = handler;
+  }
+
   async handleCallbackEvent(event: GatewayCallbackEvent): Promise<any> {
     const { action, gateId, userId, userName, targetId, platform } = event;
 
@@ -701,7 +707,7 @@ export class HarnessGateway {
     if (!this.hasProviders.telegram || !this.Providers.telegram)
       throw new Error('Telegram is not configured');
 
-    const { action, gateId, userName, chatId } =
+    const { action, gateId, userId, userName, chatId, messageId, threadId, callbackQueryId } =
       this.Providers.telegram.parseCallback(callback);
     const locale = gatewayLocale(undefined, gatewayChannelLocale('telegram', callback));
 
@@ -713,6 +719,27 @@ export class HarnessGateway {
       }
       return { success: false, error: 'Unauthorized chatId' };
     }
+
+    // Dedicated Action Deck callback branch (strictly isolated from HITL & kill-switch flows)
+    if (action === 'deck') {
+      if (this._deckCallbackHandler) {
+        return await this._deckCallbackHandler({
+          token: gateId,
+          callbackQueryId: callbackQueryId || (callback.id ? String(callback.id) : undefined),
+          userId: String(callback.from?.id ?? userId ?? ''),
+          userName,
+          chatId,
+          threadId,
+          messageId,
+          locale,
+        });
+      }
+      if (callback.id) {
+        await this.Providers.telegram.answerCallbackQuery(callback.id, '⚠️ Action Deck handler is not active.');
+      }
+      return { ok: false, error: 'Action Deck callback handler not registered' };
+    }
+
     console.log(
       'Callback action:',
       action,

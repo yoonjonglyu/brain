@@ -25,6 +25,11 @@ import type { SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 import { GatewayProgressStreamer } from './progress-updater.js';
 import { createGatewayDollCompanionHook } from './doll-companion-hook.js';
+import {
+  handleTelegramDeckCallback,
+  handleTelegramDeckCommand,
+  isDeckSlashCommand,
+} from './action-deck-adapter.js';
 import { triggerKillSwitchAsync } from 'ryuis-brain/runtime';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-brain/runtime';
 import { setTurnRole } from 'ryuis-brain/runtime';
@@ -375,6 +380,19 @@ export async function main(): Promise<void> {
       }
     );
 
+    // Dedicated Telegram Action Deck callback handler (zero-LLM, opaque ticket validation)
+    gateway.setDeckCallbackHandler(async (deckCtx) => {
+      const tgProvider = gateway.Providers.telegram;
+      if (!tgProvider) {
+        return { ok: false, errorCode: 'ACTOR_UNBOUND' };
+      }
+      return handleTelegramDeckCallback(deckCtx, {
+        resolveRole: (senderId, p) => resolveSenderRole(senderId, p),
+        sendMessage: (text, opts) => tgProvider.sendMessage(text, opts),
+        answerCallbackQuery: (cbId, text) => tgProvider.answerCallbackQuery(cbId, text),
+      });
+    });
+
     // Watch multi-gateway message streams and dispatch with serialized per-session isolation
     gateway.watchMessage(
       // [General inference request handler — isolated & serialized per gateway platform+channel]
@@ -655,6 +673,16 @@ export async function main(): Promise<void> {
             actionName: cmdInput,
             decision: 'allow',
           });
+
+          // Dedicated Telegram /deck ingress (explicit DeckPrincipal + inline keyboard + opaque tickets)
+          if (platform === 'telegram' && isDeckSlashCommand(cmdInput) && gateway.Providers.telegram) {
+            const tgProvider = gateway.Providers.telegram;
+            return await handleTelegramDeckCommand(cmdInput, msg, {
+              resolveRole: (id, p) => resolveSenderRole(id, p),
+              sendMessage: (text, opts) => tgProvider.sendMessage(text, opts),
+              answerCallbackQuery: (cbId, text) => tgProvider.answerCallbackQuery(cbId, text),
+            });
+          }
 
           // Invoke global slash command handler (/model, /profile, /switch, /status, /help, etc.)
           const slashRes = await runner.handleSlashCommand(session, cmdInput);

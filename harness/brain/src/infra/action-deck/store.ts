@@ -17,11 +17,16 @@ import type {
   DeckInvocationRecord,
   DeckInvocationStatus,
   DeckRole,
+  DeckTicketRecord,
   DeckTransport,
 } from '../../kernel/contracts/action-deck.js';
 
 export function computeCanonicalSha256(value: unknown): string {
   return crypto.createHash('sha256').update(canonicalJson(value)).digest('hex');
+}
+
+export function computeTokenSha256(rawToken: string): string {
+  return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
 }
 
 export interface CreateDeckActionRowInput {
@@ -202,16 +207,39 @@ export class ActionDeckStore {
         CREATE TABLE IF NOT EXISTS deck_tickets (
           token_hash TEXT PRIMARY KEY,
           binding_id TEXT NOT NULL,
+          actor_id TEXT NOT NULL DEFAULT '',
+          transport TEXT NOT NULL DEFAULT '',
+          channel_id TEXT NOT NULL DEFAULT '',
+          thread_id TEXT NOT NULL DEFAULT '',
           action_id TEXT NOT NULL,
           action_revision INTEGER NOT NULL,
-          message_ref TEXT DEFAULT '',
+          message_ref TEXT NOT NULL DEFAULT '',
           expires_at TEXT NOT NULL,
           revoked INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL
         );
+        CREATE INDEX IF NOT EXISTS idx_deck_tickets_action ON deck_tickets(action_id, revoked);
       `);
+      this.ensureTicketContextColumns(this.db);
     }
     return this.db;
+  }
+
+  private ensureTicketContextColumns(db: SqliteDatabase): void {
+    const cols = new Set<string>(
+      (db.prepare('PRAGMA table_info(deck_tickets)').all() as Array<{ name: string }>).map((c) => c.name)
+    );
+    const additions: Array<[string, string]> = [
+      ['actor_id', "TEXT NOT NULL DEFAULT ''"],
+      ['transport', "TEXT NOT NULL DEFAULT ''"],
+      ['channel_id', "TEXT NOT NULL DEFAULT ''"],
+      ['thread_id', "TEXT NOT NULL DEFAULT ''"],
+    ];
+    for (const [col, def] of additions) {
+      if (!cols.has(col)) {
+        db.exec(`ALTER TABLE deck_tickets ADD COLUMN ${col} ${def}`);
+      }
+    }
   }
 
   public close(): void {
@@ -868,6 +896,159 @@ export class ActionDeckStore {
       .prepare(`SELECT * FROM deck_invocations ${where} ORDER BY created_at DESC LIMIT ?`)
       .all(...params, limit);
     return rows.map((r) => this.mapInvocationRow(r));
+  }
+
+  public listBindings(filter?: { transport?: DeckTransport; actorId?: string; includeDisabled?: boolean }): DeckBinding[] {
+    const db = this.ensureDb();
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (!filter?.includeDisabled) {
+      clauses.push('enabled = 1');
+    }
+    if (filter?.transport) {
+      clauses.push('transport = ?');
+      params.push(filter.transport);
+    }
+    if (filter?.actorId) {
+      clauses.push('actor_id = ?');
+      params.push(filter.actorId);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = db.prepare(`SELECT * FROM deck_bindings ${where} ORDER BY created_at DESC`).all(...params) as any[];
+    return rows.map((r) => ({
+      id: String(r.id),
+      profileId: String(r.profile_id),
+      ...(r.action_id ? { actionId: String(r.action_id) } : {}),
+      actorId: String(r.actor_id),
+      transport: r.transport as DeckTransport,
+      ...(r.installation_id ? { installationId: String(r.installation_id) } : {}),
+      ...(r.channel_id ? { channelId: String(r.channel_id) } : {}),
+      ...(r.thread_id ? { threadId: String(r.thread_id) } : {}),
+      allowedRole: r.allowed_role as DeckRole,
+      enabled: Boolean(r.enabled),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  public revokeBinding(bindingId: string): boolean {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const tx = db.transaction(() => {
+      const res = db
+        .prepare('UPDATE deck_bindings SET enabled = 0, updated_at = ? WHERE id = ? AND enabled = 1')
+        .run(now, bindingId);
+      if (res.changes > 0) {
+        db.prepare('UPDATE deck_tickets SET revoked = 1 WHERE binding_id = ?').run(bindingId);
+        return true;
+      }
+      return false;
+    });
+    return tx();
+  }
+
+  private mapTicketRow(row: any): DeckTicketRecord {
+    return {
+      tokenHash: String(row.token_hash),
+      bindingId: String(row.binding_id),
+      actorId: String(row.actor_id || ''),
+      transport: String(row.transport || 'telegram') as DeckTransport,
+      channelId: String(row.channel_id || ''),
+      threadId: String(row.thread_id || ''),
+      actionId: String(row.action_id),
+      actionRevision: Number(row.action_revision),
+      messageRef: String(row.message_ref || ''),
+      expiresAt: String(row.expires_at),
+      revoked: Boolean(row.revoked),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  public createTicket(input: {
+    rawToken: string;
+    bindingId: string;
+    actorId: string;
+    transport: DeckTransport;
+    channelId?: string;
+    threadId?: string;
+    actionId: string;
+    actionRevision: number;
+    messageRef?: string;
+    expiresAt: string;
+  }): DeckTicketRecord {
+    const db = this.ensureDb();
+    const tokenHash = computeTokenSha256(input.rawToken);
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO deck_tickets (
+        token_hash, binding_id, actor_id, transport, channel_id, thread_id,
+        action_id, action_revision, message_ref, expires_at, revoked, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(
+      tokenHash,
+      input.bindingId,
+      input.actorId,
+      input.transport,
+      input.channelId ?? '',
+      input.threadId ?? '',
+      input.actionId,
+      input.actionRevision,
+      input.messageRef ?? '',
+      input.expiresAt,
+      now
+    );
+    return {
+      tokenHash,
+      bindingId: input.bindingId,
+      actorId: input.actorId,
+      transport: input.transport,
+      channelId: input.channelId ?? '',
+      threadId: input.threadId ?? '',
+      actionId: input.actionId,
+      actionRevision: input.actionRevision,
+      messageRef: input.messageRef ?? '',
+      expiresAt: input.expiresAt,
+      revoked: false,
+      createdAt: now,
+    };
+  }
+
+  public getTicketByToken(rawToken: string): DeckTicketRecord | null {
+    if (!rawToken) return null;
+    const db = this.ensureDb();
+    const tokenHash = computeTokenSha256(rawToken);
+    const row = db.prepare('SELECT * FROM deck_tickets WHERE token_hash = ? LIMIT 1').get(tokenHash);
+    return row ? this.mapTicketRow(row) : null;
+  }
+
+  public updateTicketMessageRef(rawToken: string, messageRef: string): boolean {
+    if (!rawToken || !messageRef) return false;
+    const db = this.ensureDb();
+    const tokenHash = computeTokenSha256(rawToken);
+    const res = db
+      .prepare('UPDATE deck_tickets SET message_ref = ? WHERE token_hash = ? AND revoked = 0')
+      .run(messageRef, tokenHash);
+    return res.changes > 0;
+  }
+
+  public revokeTicket(rawToken: string): boolean {
+    if (!rawToken) return false;
+    const db = this.ensureDb();
+    const tokenHash = computeTokenSha256(rawToken);
+    const res = db.prepare('UPDATE deck_tickets SET revoked = 1 WHERE token_hash = ?').run(tokenHash);
+    return res.changes > 0;
+  }
+
+  public revokeTicketsForAction(actionId: string): number {
+    const db = this.ensureDb();
+    const res = db.prepare('UPDATE deck_tickets SET revoked = 1 WHERE action_id = ? AND revoked = 0').run(actionId);
+    return Number(res.changes || 0);
+  }
+
+  public pruneExpiredTickets(nowIso: string = new Date().toISOString()): number {
+    const db = this.ensureDb();
+    const res = db.prepare('DELETE FROM deck_tickets WHERE expires_at < ? OR revoked = 1').run(nowIso);
+    return Number(res.changes || 0);
   }
 }
 

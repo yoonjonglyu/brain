@@ -126,6 +126,7 @@ export class TelegramBotProvider implements GatewayProvider {
     if (process.env.NODE_ENV !== 'test' && process.env.BRAIN_TEST_RUN !== '1') {
       const botCommands = [
         { command: 'help', description: 'Show all commands (/help model, /help doll)' },
+        { command: 'deck', description: 'Open zero-LLM Action Deck buttons' },
         { command: 'doll', description: 'Doll identity & autonomy (/doll help)' },
         { command: 'status', description: 'Active session, model & pipeline status' },
         { command: 'profile', description: 'Switch or manage agent profiles' },
@@ -632,7 +633,16 @@ export class TelegramBotProvider implements GatewayProvider {
     return this.sendMessage(message, { chat_id: chatId || this.chatId, reply_markup: replyMarkup });
   }
 
-  parseCallback(callback: any): { action: string; gateId: string; userId: string; userName: string; chatId: string | number } {
+  parseCallback(callback: any): {
+    action: string;
+    gateId: string;
+    userId: string;
+    userName: string;
+    chatId: string | number;
+    messageId?: string;
+    threadId?: string;
+    callbackQueryId?: string;
+  } {
     const data = String(callback.data || '');
     const colonIdx = data.indexOf(':');
     const action = colonIdx >= 0 ? data.slice(0, colonIdx) : data;
@@ -642,7 +652,16 @@ export class TelegramBotProvider implements GatewayProvider {
       ? callback.from.username || `User#${userId}`
       : 'Unknown';
     const chatId = callback.message?.chat?.id || this.chatId;
-    return { action, gateId, userId, userName, chatId };
+    const messageId =
+      callback.message?.message_id !== undefined && callback.message?.message_id !== null
+        ? String(callback.message.message_id)
+        : undefined;
+    const threadId =
+      callback.message?.message_thread_id !== undefined && callback.message?.message_thread_id !== null
+        ? String(callback.message.message_thread_id)
+        : undefined;
+    const callbackQueryId = callback.id !== undefined && callback.id !== null ? String(callback.id) : undefined;
+    return { action, gateId, userId, userName, chatId, messageId, threadId, callbackQueryId };
   }
 
   async getMe(): Promise<any> {
@@ -681,9 +700,13 @@ export class TelegramBotProvider implements GatewayProvider {
       try {
         if (rawText.startsWith('/')) {
           const cmdRes = await command(rawText, msgCtx);
+          if (cmdRes && typeof cmdRes === 'object' && cmdRes.handled === true) {
+            return;
+          }
           const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
+          const threadOpts = msg?.message_thread_id != null ? { message_thread_id: msg.message_thread_id } : {};
           if (replyText) {
-            await this.sendMessage(replyText, { chat_id: chatId });
+            await this.sendMessage(replyText, { chat_id: chatId, ...threadOpts });
           }
           if (cmdRes && typeof cmdRes === 'object' && Array.isArray(cmdRes.attachments)) {
             for (const att of cmdRes.attachments) {
@@ -693,7 +716,7 @@ export class TelegramBotProvider implements GatewayProvider {
                     ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
                     : att.filePath,
                   att.caption || '',
-                  { chat_id: chatId }
+                  { chat_id: chatId, ...threadOpts }
                 );
               }
             }

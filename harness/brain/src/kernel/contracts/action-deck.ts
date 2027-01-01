@@ -33,6 +33,8 @@ export type DeckInvocationStatus =
   | 'cancelled'
   | 'uncertain';
 
+export const DECK_CALLBACK_PREFIX = 'deck:';
+
 export type DeckErrorCode =
   | 'ACTION_NOT_FOUND'
   | 'ACTION_DISABLED'
@@ -50,7 +52,11 @@ export type DeckErrorCode =
   | 'APPROVAL_REQUIRED'
   | 'OUTCOME_UNKNOWN'
   | 'EXECUTION_FAILED'
-  | 'EXECUTION_TIMEOUT';
+  | 'EXECUTION_TIMEOUT'
+  | 'TICKET_INVALID'
+  | 'TICKET_EXPIRED'
+  | 'TICKET_REVOKED'
+  | 'TICKET_CONTEXT_MISMATCH';
 
 export interface DeckPrincipal {
   readonly actorId: string;
@@ -187,4 +193,42 @@ export interface DeckHandlerAdapter {
   readonly descriptor: DeckHandlerDescriptor;
   validateInput?(input: Record<string, unknown>): { ok: true; value: Record<string, unknown> } | { ok: false; error: string };
   execute(ctx: DeckHandlerContext): Promise<DeckHandlerResult>;
+}
+
+export interface DeckTicketRecord {
+  readonly tokenHash: string;
+  readonly bindingId: string;
+  readonly actorId: string;
+  readonly transport: DeckTransport;
+  readonly channelId: string;
+  readonly threadId: string;
+  readonly actionId: string;
+  readonly actionRevision: number;
+  readonly messageRef: string;
+  readonly expiresAt: string;
+  readonly revoked: boolean;
+  readonly createdAt: string;
+}
+
+export interface IssueDeckTicketRequest {
+  readonly actionId: string;
+  readonly actionRevision?: number;
+  readonly messageRef?: string;
+  readonly ttlMs?: number;
+}
+
+export interface IssuedDeckTicket {
+  readonly token: string;
+  readonly callbackData: string;
+  readonly actionId: string;
+  readonly actionSlug: string;
+  readonly actionRevision: number;
+  readonly label: string;
+  readonly expiresAt: string;
+}
+
+export interface DeckTicketInvokeRequest {
+  readonly token: string;
+  readonly eventKey?: string;
+  readonly messageRef?: string;
 }
