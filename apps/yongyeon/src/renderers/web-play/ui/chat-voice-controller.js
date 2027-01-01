@@ -137,6 +137,8 @@ export function createChatVoiceController({
   }
 
   function setChatTarget(botId) {
+    sanctuaryChatRevision++;
+    sanctuaryLipSync.stop();
     state.selectedChatTargetId = String(botId || '');
     state.selectedBotThread = [];
     renderHideoutPanel();
@@ -163,6 +165,8 @@ export function createChatVoiceController({
   }
 
   async function sendSanctuaryChat(text) {
+    const revision = ++sanctuaryChatRevision;
+    sanctuaryLipSync.stop();
     const targetId =
       state.selectedChatTargetId ||
       document.getElementById('stage-chat-target')?.value ||
@@ -216,9 +220,8 @@ export function createChatVoiceController({
       await Promise.all([refreshUnifiedAgents(), refreshSelectedBotThread(targetId)]);
       return;
     }
-    const revision = ++sanctuaryChatRevision;
     const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
-    if (!res?.ok) return;
+    if (!res?.ok || revision !== sanctuaryChatRevision) return;
     applyWorld(res.world, res.bridge);
     // Speech is attached to the actual response, independent of ancillary refreshes.
     if (revision === sanctuaryChatRevision && !document.hidden) {

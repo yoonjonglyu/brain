@@ -248,6 +248,20 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
   let charProgressCb = null;
   let textLength = 0;
   let generation = 0;
+  let browserUtterance = null;
+  let advance = null;
+
+  function finishPart(token) {
+    if (token !== generation) return;
+    speaking = false;
+    mode = 'idle';
+    charProgressCb?.(1);
+    if (token !== generation) return;
+    const next = advance;
+    advance = null;
+    if (next) void next();
+    else emitState();
+  }
 
   const current = createZeroVisemes();
 
@@ -297,9 +311,12 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
       } catch {}
       activeSource = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    advance = null;
+    if (browserUtterance) {
+      browserUtterance = null;
       try { window.speechSynthesis.cancel(); } catch {}
     }
+    provider = 'idle';
     activeTimeline = [];
     activeDuration = 0;
     elapsed = 0;
@@ -336,37 +353,36 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
       try {
         const localVoice = pickLocalBrowserVoice(cleanText, lang);
         if (!localVoice) throw new Error('No local browser voice');
-        const u = new SpeechSynthesisUtterance(cleanText.slice(0, 320));
+        const u = new SpeechSynthesisUtterance(cleanText);
         u.voice = localVoice;
         u.lang = localVoice.lang;
         u.rate = Math.max(0.7, Math.min(1.5, Number(rate) || 1.0));
         u.onend = () => {
-          if (myGen !== generation) return;
-          speaking = false;
-          mode = 'idle';
-          charProgressCb?.(1);
-          emitState();
+          if (myGen !== generation || browserUtterance !== u) return;
+          browserUtterance = null;
+          finishPart(myGen);
         };
         u.onerror = () => {
-          if (myGen !== generation) return;
-          speaking = false;
-          mode = 'idle';
-          emitState();
+          if (myGen !== generation || browserUtterance !== u) return;
+          browserUtterance = null;
+          advance = null;
+          provider = 'unavailable';
+          finishPart(myGen);
         };
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(u);
+        browserUtterance = u;
         mode = 'speech-synth';
         provider = 'browser';
         speaking = true;
-        emitState();
+        window.speechSynthesis.speak(u);
+        if (browserUtterance === u) emitState();
         return;
       } catch {
-        // Fall through to silent timeline
+        browserUtterance = null;
       }
     }
-
+    advance = null;
     mode = 'silent-timeline';
-    provider = useBrowserSynth ? 'timeline' : 'muted';
+    provider = useBrowserSynth ? 'unavailable' : 'muted';
     speaking = activeDuration > 0;
     emitState();
   }
@@ -379,86 +395,115 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     if (!cleanText) return { ok: false, provider: 'idle' };
 
     const myGen = generation;
-
-    if (muted) {
-      startTimelineFallback(cleanText, { useBrowserSynth: false, rate, lang, myGen, onCharProgress });
-      return { ok: true, provider: 'muted' };
-    }
-
-    if (voice === 'browser:local') {
-      startTimelineFallback(cleanText, { useBrowserSynth: true, rate, lang, myGen, onCharProgress });
-      return { ok: true, provider };
-    }
-
-    // Resume AudioContext synchronously inside the user gesture BEFORE awaiting fetch()!
-    const ctx = ensureAudioContext();
-    if (ctx && ctx.state !== 'running') await unlockAudio();
-    if (myGen !== generation) return { ok: false, provider: 'cancelled' };
-
-    // Request synthesized audio from local Yongyeon TTS endpoint
-    if (typeof fetch === 'function' && ctx?.state === 'running' && analyser) {
-      const ac = new AbortController();
-      abortCtrl = ac;
-      try {
-        const res = await fetch(ttsEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'audio/*, application/json' },
-          body: JSON.stringify({ text: cleanText, voice, emotion, rate, pitch, lang }),
-          signal: ac.signal,
-        });
-        if (myGen !== generation) return { ok: false, provider: 'cancelled' };
-        abortCtrl = null;
-
-        const ct = String(res.headers.get('content-type') || '').toLowerCase();
-        if (res.ok && ct.startsWith('audio/')) {
-          const arrBuf = await res.arrayBuffer();
-          const audioBuf = await ctx.decodeAudioData(arrBuf);
-          if (myGen !== generation) return { ok: false, provider: 'cancelled' };
-
-          const source = ctx.createBufferSource();
-          source.buffer = audioBuf;
-          source.connect(analyser);
-          activeSource = source;
-
-          const baseTimeline = textToVisemeTimeline(cleanText, { charsPerSec: 11 });
-          const rawDur = baseTimeline.length > 0 ? baseTimeline[baseTimeline.length - 1].endSec : 1;
-          const timeScale = audioBuf.duration / Math.max(0.1, rawDur);
-          activeTimeline = baseTimeline.map((s) => ({
-            ...s,
-            startSec: s.startSec * timeScale,
-            endSec: s.endSec * timeScale,
-          }));
-          activeDuration = audioBuf.duration;
-          elapsed = 0;
-          playbackStartCtxTime = ctx.currentTime;
-          charProgressCb = onCharProgress || null;
-          textLength = cleanText.length;
-          provider = res.headers.get('x-tts-provider') || 'local-tts';
-          mode = 'audio';
-          speaking = true;
-
-          source.onended = () => {
-            if (myGen !== generation) return;
-            activeSource = null;
-            speaking = false;
-            mode = 'idle';
-            charProgressCb?.(1);
-            emitState();
-          };
-          source.start(0);
-          emitState();
-          return { ok: true, provider };
-        }
-      } catch {
-        if (myGen !== generation) return { ok: false, provider: 'cancelled' };
-        abortCtrl = null;
+    // Bound each request to the engine's actual limit. Never prefetch a later
+    // sentence before the current one ends (including billable providers).
+    const limit = voice === 'browser:local' ? 320 : 420;
+    const total = cleanText.length;
+    let offset = 0;
+    function nextPart() {
+      if (myGen !== generation) return;
+      const start = offset;
+      let end = Math.min(total, start + limit);
+      if (end < total) {
+        const prefix = cleanText.slice(start, end);
+        const boundary = Math.max(prefix.lastIndexOf('. '), prefix.lastIndexOf('? '),
+          prefix.lastIndexOf('! '), prefix.lastIndexOf('\n'));
+        const cut = boundary >= 0 ? boundary : prefix.lastIndexOf(' ');
+        if (cut >= limit / 3) end = start + cut + 1;
+        if (/[\uD800-\uDBFF]/.test(cleanText[end - 1])) end--;
       }
+      offset = end;
+      advance = end < total ? nextPart : null;
+      const progress = onCharProgress && (n => onCharProgress((start + (end - start) * n) / total));
+      return playPart(cleanText.slice(start, end), progress);
     }
+    if (!muted) return nextPart();
+    return playPart(cleanText, onCharProgress);
 
-    startTimelineFallback(cleanText, { useBrowserSynth: false, rate, lang, myGen, onCharProgress });
-    provider = 'unavailable';
-    emitState();
-    return { ok: false, provider: 'unavailable' };
+    async function playPart(cleanText, onCharProgress) {
+      if (muted) {
+        startTimelineFallback(cleanText, { useBrowserSynth: false, rate, lang, myGen, onCharProgress });
+        return { ok: true, provider: 'muted' };
+      }
+
+      if (voice === 'browser:local') {
+        startTimelineFallback(cleanText, { useBrowserSynth: true, rate, lang, myGen, onCharProgress });
+        return { ok: provider === 'browser', provider };
+      }
+
+      // Resume AudioContext synchronously inside the user gesture BEFORE awaiting fetch()!
+      let ctx;
+      try { ctx = ensureAudioContext(); } catch { ctx = null; }
+      if (ctx && ctx.state !== 'running') await unlockAudio();
+      if (myGen !== generation) return { ok: false, provider: 'cancelled' };
+
+      // Request synthesized audio from local Yongyeon TTS endpoint
+      if (typeof fetch === 'function' && ctx?.state === 'running' && analyser) {
+        const ac = new AbortController();
+        abortCtrl = ac;
+        const timeout = setTimeout(() => ac.abort(), 35000);
+        try {
+          const res = await fetch(ttsEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'audio/*, application/json' },
+            body: JSON.stringify({ text: cleanText, voice, emotion, rate, pitch, lang }),
+            signal: ac.signal,
+          });
+          if (myGen !== generation) return { ok: false, provider: 'cancelled' };
+          const ct = String(res.headers.get('content-type') || '').toLowerCase();
+          if (res.ok && ct.startsWith('audio/')) {
+            const arrBuf = await res.arrayBuffer();
+            if (myGen !== generation) return { ok: false, provider: 'cancelled' };
+            const audioBuf = await ctx.decodeAudioData(arrBuf);
+            ac.signal.throwIfAborted();
+            if (myGen !== generation) return { ok: false, provider: 'cancelled' };
+
+            const source = ctx.createBufferSource();
+            source.buffer = audioBuf;
+            source.connect(analyser);
+            activeSource = source;
+
+            const baseTimeline = textToVisemeTimeline(cleanText, { charsPerSec: 11 });
+            const rawDur = baseTimeline.length > 0 ? baseTimeline[baseTimeline.length - 1].endSec : 1;
+            const timeScale = audioBuf.duration / Math.max(0.1, rawDur);
+            activeTimeline = baseTimeline.map((s) => ({
+              ...s,
+              startSec: s.startSec * timeScale,
+              endSec: s.endSec * timeScale,
+            }));
+            activeDuration = audioBuf.duration;
+            elapsed = 0;
+            playbackStartCtxTime = ctx.currentTime;
+            charProgressCb = onCharProgress || null;
+            textLength = cleanText.length;
+            provider = res.headers.get('x-tts-provider') || 'local-tts';
+            mode = 'audio';
+            speaking = true;
+
+            source.onended = () => {
+              if (myGen !== generation || activeSource !== source) return;
+              activeSource = null;
+              source.disconnect();
+              finishPart(myGen);
+            };
+            source.start(0);
+            emitState();
+            return { ok: true, provider };
+          }
+        } catch {
+          if (myGen !== generation) return { ok: false, provider: 'cancelled' };
+        } finally {
+          clearTimeout(timeout);
+          if (abortCtrl === ac) abortCtrl = null;
+        }
+      }
+
+      advance = null;
+      startTimelineFallback(cleanText, { useBrowserSynth: false, rate, lang, myGen, onCharProgress });
+      provider = 'unavailable';
+      emitState();
+      return { ok: false, provider: 'unavailable' };
+    }
   }
 
   function step(dt = 0.016) {

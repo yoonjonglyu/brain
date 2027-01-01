@@ -26,16 +26,30 @@ export function createLiveVoiceRouter(ctx) {
         sendJson(res, 400, { ok: false, error: 'text exceeds 500 characters' });
         return true;
       }
-      const result = await synthesizeSpeech({
-        text,
-        voice: body?.voice ? String(body.voice).slice(0, 80) : undefined,
-        emotion: body?.emotion ? String(body.emotion).slice(0, 32) : 'idle',
-        rate: body?.rate,
-        pitch: body?.pitch,
-        lang: body?.lang === 'en' || body?.lang === 'ko' ? body.lang : undefined,
-      });
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      res.once('close', cancel);
+      let result;
+      try {
+        if (res.destroyed || req.aborted) return true;
+        result = await synthesizeSpeech({
+          signal: controller.signal,
+          text,
+          voice: body?.voice ? String(body.voice).slice(0, 80) : undefined,
+          emotion: body?.emotion ? String(body.emotion).slice(0, 32) : 'idle',
+          rate: body?.rate,
+          pitch: body?.pitch,
+          lang: body?.lang === 'en' || body?.lang === 'ko' ? body.lang : undefined,
+        });
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+        return true;
+      } finally {
+        res.off('close', cancel);
+      }
+      if (controller.signal.aborted || res.destroyed) return true;
       if (!result.ok) {
-        sendJson(res, 200, { ok: false, fallback: 'browser', reason: result.reason || 'unavailable' });
+        sendJson(res, 200, { ok: false, fallback: result.fallback === 'browser-local' ? 'browser-local' : 'silent', reason: result.reason || 'unavailable' });
         return true;
       }
       res.writeHead(200, {

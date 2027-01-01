@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Queue long Yongyeon replies at speech boundaries, stop stale playback and HTTP synthesis, and apply configured Gemini TTS models and voices. Mobile playback now uses the same local-only browser voice selection.
+
 ## [2.2.1] - 2026-12-31
 
 ### Fixed

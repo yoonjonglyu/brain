@@ -294,6 +294,18 @@ function probeProviders() {
   return cachedProbe;
 }
 
+function providerDefaults(provider) {
+  const configured = readTtsSetting('YONGYEON_TTS_PROVIDER');
+  const voice = configured === provider ? readTtsSetting('YONGYEON_TTS_VOICE') : '';
+  if (provider === 'gemini-tts') {
+    const model = configured === provider ? readTtsSetting('YONGYEON_TTS_MODEL') : '';
+    return { model: (model || 'gemini-2.5-flash-preview-tts').replace(/^models\//, ''),
+      voice: VALID_GEMINI_VOICES.has(voice) ? voice : DEFAULT_GEMINI_VOICE };
+  }
+  if (provider === 'edge-tts') return { voice: VALID_EDGE_VOICES.has(voice) ? voice : DEFAULT_EDGE_VOICE };
+  return { voice: voice || 'default' };
+}
+
 export function getTtsStatus() {
   const probe = probeProviders();
   const provider = readTtsSetting('YONGYEON_TTS_PROVIDER') || 'browser:local';
@@ -302,13 +314,13 @@ export function getTtsStatus() {
     'gemini-tts': probe.geminiKey, 'edge-tts': probe.edgeCmd,
     'windows-sapi': probe.windowsSapi, 'browser:local': true,
   }[provider]);
-  const voice = provider === 'gemini-tts' ? DEFAULT_GEMINI_VOICE
-    : provider === 'edge-tts' ? DEFAULT_EDGE_VOICE : readTtsSetting('YONGYEON_TTS_VOICE') || 'default';
+  const { voice, model } = providerDefaults(provider);
 
   return {
     available,
     provider,
     voice,
+    ...(model ? { model } : {}),
     providers: {
       customUrl: probe.customUrl,
       customCmd: probe.customCmd,
@@ -469,7 +481,7 @@ export function buildCustomTtsRequest(text, { voice, rate, env = process.env } =
   return { url: endpoint.href, headers, body, voice: chosenVoice };
 }
 
-async function synthesizeCustomUrl(text, { voice, rate, timeoutMs }) {
+async function synthesizeCustomUrl(text, { voice, rate, timeoutMs, signal }) {
   const req = buildCustomTtsRequest(text, { voice, rate });
   if (!req) return null;
   const { url, headers, body, voice: chosenVoice } = req;
@@ -478,7 +490,7 @@ async function synthesizeCustomUrl(text, { voice, rate, timeoutMs }) {
     redirect: 'error',
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]),
   });
   if (!res.ok) throw new Error(`Custom TTS URL returned HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
@@ -524,11 +536,11 @@ async function synthesizeCustomCmd(text, { timeoutMs }) {
   }
 }
 
-async function synthesizeGeminiTts(text, apiKey, { voice, emotion = 'idle', lang, timeoutMs = 20_000 }) {
+async function synthesizeGeminiTts(text, apiKey, { model, signal, voice, emotion = 'idle', lang, timeoutMs = 20_000 }) {
   const chosenVoice = VALID_GEMINI_VOICES.has(voice) ? voice : DEFAULT_GEMINI_VOICE;
   const prompt = buildGeminiActingPrompt(text, emotion, lang);
   const res = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
       headers: {
@@ -546,14 +558,16 @@ async function synthesizeGeminiTts(text, apiKey, { voice, emotion = 'idle', lang
           },
         },
       }),
-      signal: AbortSignal.timeout(Math.max(12_000, timeoutMs)),
+      redirect: 'error',
+      signal: AbortSignal.any([AbortSignal.timeout(Math.max(12_000, timeoutMs)), signal]),
     }
   );
   if (!res.ok) {
     throw new Error(`Gemini TTS returned HTTP ${res.status}`);
   }
   const data = await res.json();
-  const part = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+  const part = data?.candidates?.[0]?.content?.parts?.find(p =>
+    p?.inlineData?.data && /^audio\/(?:L16|pcm|wav)(?:;|$)/i.test(p.inlineData.mimeType || ''))?.inlineData;
   if (!part?.data) {
     throw new Error('Gemini TTS returned no audio inlineData');
   }
@@ -675,7 +689,9 @@ export async function synthesizeSpeech({
   lang,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   forceProvider = null,
+  signal = new AbortController().signal,
 } = {}) {
+  signal.throwIfAborted();
   const cleanText = sanitizeSpeechText(text);
   if (!cleanText) {
     return { ok: false, fallback: 'browser', reason: 'empty_text' };
@@ -684,15 +700,21 @@ export async function synthesizeSpeech({
   const resolvedLang = lang === 'en' || lang === 'ko' ? lang : undefined;
   const selected = resolveTtsSelection({ voice, forceProvider, configuredProvider: readTtsSetting('YONGYEON_TTS_PROVIDER'),
     rate, pitch, emotion, text: cleanText });
-  const { voiceName, emotion: cleanEmotion } = selected;
-  const cacheKey = resolvedLang ? `${selected.key}|${resolvedLang}` : selected.key;
+  const { emotion: cleanEmotion } = selected;
+  const defaults = providerDefaults(selected.provider);
+  const voiceName = selected.voiceName || (['gemini-tts', 'edge-tts'].includes(selected.provider) ? defaults.voice : null);
+  const model = defaults.model;
+  const cacheKey = JSON.stringify([selected.key, resolvedLang, voiceName, model]);
   rate = selected.rate;
   pitch = selected.pitch;
   if (selected.provider === 'browser:local') return { ok: false, fallback: 'browser-local', reason: 'browser_local_selected' };
-  const cached = getCache(cacheKey);
+  const geminiKey = selected.provider === 'gemini-tts' ? resolveGeminiApiKey() : '';
+  // Custom endpoints and commands can change independently of the voice name.
+  const cacheable = !selected.provider.startsWith('custom-') && (selected.provider !== 'gemini-tts' || !!geminiKey);
+  const cached = cacheable && getCache(cacheKey);
   if (cached) return { ...cached, cached: true };
 
-  const probe = probeProviders();
+  const probe = ['windows-sapi', 'edge-tts'].includes(selected.provider) ? probeProviders() : {};
   const attempts = [selected.provider];
 
   let lastReason = 'no_local_tts_provider';
@@ -700,22 +722,24 @@ export async function synthesizeSpeech({
     try {
       let out = null;
       if (name === 'custom-url') {
-        out = await synthesizeCustomUrl(cleanText, { voice: voiceName, rate, timeoutMs });
+        out = await synthesizeCustomUrl(cleanText, { voice: voiceName, rate, timeoutMs, signal });
       } else if (name === 'custom-cmd') {
         out = await synthesizeCustomCmd(cleanText, { timeoutMs });
-      } else if (name === 'gemini-tts' && probe.geminiKey) {
-        out = await synthesizeGeminiTts(cleanText, probe.geminiKey, { voice: voiceName, emotion: cleanEmotion, lang: resolvedLang, timeoutMs });
+      } else if (name === 'gemini-tts' && geminiKey) {
+        out = await synthesizeGeminiTts(cleanText, geminiKey, { model, signal, voice: voiceName, emotion: cleanEmotion, lang: resolvedLang, timeoutMs });
       } else if (name === 'edge-tts' && probe.edgeCmd) {
         out = await synthesizeEdgeTts(cleanText, probe.edgeCmd, { voice: voiceName, rate, pitch, timeoutMs });
       } else if (name === 'windows-sapi' && probe.windowsSapi) {
         out = await synthesizeWindowsSapi(cleanText, { rate, lang: resolvedLang, timeoutMs });
       }
       if (out?.ok) {
-        setCache(cacheKey, out);
+        signal.throwIfAborted();
+        if (cacheable) setCache(cacheKey, out);
         return out;
       }
     } catch (err) {
-      lastReason = `${name}: ${err?.message || 'synthesis_failed'}`;
+      signal.throwIfAborted();
+      lastReason = name + ': synthesis_failed';
     }
   }
 

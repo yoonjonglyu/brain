@@ -156,6 +156,7 @@
     <div id="toast"></div>
 
     <script type="module">
+      import { createLipSyncController } from '/lipsync-engine.js';
       import { getLang, t, applyI18n, toggleLang, onLangChange } from '/i18n.js';
 
       applyI18n(document, { titleKey: 'mobile.pageTitle' });
@@ -294,6 +295,11 @@
       }
 
       const voiceInput = document.getElementById('voice-input');
+      const mobileSpeech = createLipSyncController();
+      let voiceTurn = 0;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { voiceTurn++; mobileSpeech.stop(); }
+      });
       const voiceReply = document.getElementById('voice-reply');
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       document.getElementById('btn-mic').addEventListener('click', () => {
@@ -315,20 +321,19 @@
         ev.preventDefault();
         const message = voiceInput.value.trim();
         if (!message) return;
+        const turn = ++voiceTurn;
+        mobileSpeech.stop();
         voiceInput.value = '';
         voiceReply.textContent = t('mobile.voiceWaiting');
         const r = await api('/api/world/chat', {
           method: 'POST',
           body: JSON.stringify({ message }),
         }).catch(() => null);
+        if (turn !== voiceTurn || document.hidden) return;
         const replyText = r?.reply || r?.error || t('mobile.voiceNoReply');
         voiceReply.textContent = replyText;
-        if (r?.reply && 'speechSynthesis' in window) {
-          try {
-            const u = new SpeechSynthesisUtterance(r.reply.slice(0, 180));
-            u.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
-            window.speechSynthesis.speak(u);
-          } catch {}
+        if (r?.reply && r.ok !== false) {
+          await mobileSpeech.speak(r.reply, { voice: 'browser:local', lang: getLang() });
         }
       });
 

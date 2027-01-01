@@ -76,8 +76,12 @@ const lipSync = createLipSyncController({
     updateWaveBars(w);
   },
   onStateChange: ({ provider, speaking }) => {
-    if (elTtsBadge && speaking && provider) {
+    if (elTtsBadge && provider === 'unavailable') {
+      elTtsBadge.textContent = t('chat.ttsUnavailable');
+    } else if (elTtsBadge && speaking && provider) {
       elTtsBadge.textContent = t('live.ttsSpeaking', { provider });
+    } else if (elTtsBadge && !speaking) {
+      elTtsBadge.textContent = voiceName;
     }
   },
 });
@@ -215,7 +219,10 @@ function applyLiveState(next, { speakLatest = false } = {}) {
 
 async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
   if (busy || document.hidden || !liveState?.sessionId) return;
-  if (voiceEnabled && !isIdleMonologue) void lipSync.unlockAudio();
+  if (!isIdleMonologue) {
+    lipSync.stop();
+    if (voiceEnabled) void lipSync.unlockAudio();
+  }
   const revision = requestRevision;
   const sessionId = liveState.sessionId;
   const clean = String(text || '').trim();
