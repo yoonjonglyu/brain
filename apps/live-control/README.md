@@ -2,6 +2,12 @@
 
 Standalone real-time multimodal audio + camera/screen Live Control service extracted from `harness/brain`. Bridges browser/client streams with the Gemini Live WebSocket API, applies change-triggered frame diffing, safety-gated tool checks, overlay annotations, and an emergency kill-switch.
 
+## Prototype boundaries
+
+Run Live Studio as its own loopback service. The standard Brain API and Cockpit do not host this bridge. The browser waits for its own ready session before enabling media. Each capture request still requires an explicit user action. A new text turn or interruption stops scheduled output. A failed upload, broken event stream, invalid audio format or readiness timeout closes the session and releases local resources. Reconnecting starts a fresh session without restoring permissions or replaying the previous turn.
+
+The bridge rejects disallowed browser origins and closes the upstream transport when the last SSE listener disconnects. Origin checks do not authenticate clients. The standalone HTTP service has no per-user ownership or role check for listing sessions, media, deletion or the global kill switch. Keep it isolated from untrusted clients. Desktop tool orchestration and overlays remain separate prototypes.
+
 ## Endpoints
 
 | Route | Method | Description |

@@ -5,7 +5,7 @@ import http from 'http';
 import path from 'path';
 import url from 'url';
 import { fileURLToPath } from 'url';
-import { applyCorsHeaders, sendJson, serveStaticAsset } from './http-utils.js';
+import { applyCorsHeaders, resolveCorsOrigin, sendJson, serveStaticAsset } from './http-utils.js';
 import liveStreamBridge, { type LiveStreamBridge } from './live-bridge.js';
 import { handleLiveRoutes } from './live-routes.js';
 
@@ -78,6 +78,12 @@ export class LiveControlServer {
     const pathname = parsedUrl.pathname || '/';
     const method = (req.method || 'GET').toUpperCase();
 
+    // Browser CORS response headers alone do not prevent a state-changing POST.
+    if (pathname.startsWith('/v1/live') && req.headers.origin !== undefined &&
+        !resolveCorsOrigin(req.headers.origin)) {
+      sendJson(res, 403, { error: 'Live origin not allowed' });
+      return;
+    }
     applyCorsHeaders(req, res);
 
     if (method === 'OPTIONS') {

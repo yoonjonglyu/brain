@@ -8,6 +8,7 @@ import { Readable } from 'stream';
 import { test } from 'node:test';
 import { LiveSessionClient, type LiveTransport } from '../src/live-session-client.js';
 import { LiveStreamBridge } from '../src/live-bridge.js';
+import { LiveControlServer } from '../src/server.js';
 import { handleLiveRoutes } from '../src/live-routes.js';
 import { triggerLiveKillSwitch } from '../src/kill-switch.js';
 
@@ -239,25 +240,39 @@ test('Live Studio closing while camera permission is pending releases the late s
     },
   };
   const requests: Array<{ url: string; method: string }> = [];
-  let mediaRequested = 0, stopped = 0;
+  let mediaRequested = 0, stopped = 0, closes = 0, audioStops = 0, plays = 0;
+  const rates: number[] = [];
+  const urls: string[] = [];
+  class Playback {
+    currentTime = 0;
+    state = 'running';
+    createBuffer(_: number, length: number, rate: number) {
+      rates.push(rate);
+      return {duration:length/rate, copyToChannel(){}};
+    }
+    createBufferSource() { return {connect(){}, disconnect(){}, start(){plays++;}, stop(){audioStops++;}}; }
+    close() { closes++; }
+  }
   let grant!: (stream: unknown) => void;
   class FakeEvents {
+    constructor(url: string) { urls.push(url); }
     addEventListener(name: string, handler: Function) { events[name] = handler; }
     close() {}
   }
   vm.runInNewContext(fs.readFileSync(path.resolve(import.meta.dirname, '../web/live-stream.js'), 'utf8'), {
-    window: { location: { search: '' } }, document, URLSearchParams, localStorage: { getItem: () => '' },
+    window: { location: { search: '' }, AudioContext:Playback }, document, URLSearchParams, localStorage: { getItem: () => '' },
+    AbortController, setTimeout, clearTimeout, atob,
     navigator: { mediaDevices: { getUserMedia: () => { mediaRequested++; return new Promise((resolve) => { grant = resolve; }); } } },
     EventSource: FakeEvents,
     fetch: async (url: string, options: any) => {
       requests.push({ url, method: options.method });
-      return { ok: true, json: async () => ({ sessionId: 'mock-live', model: 'mock', streamUrl: '/mock-events' }) };
+      return { ok: true, json: async () => ({ sessionId: 'live-fixture', model: 'mock', streamUrl: 'https://fixture.invalid/mock-events' }) };
     },
   });
   ids.get('nav-live-studio').events.click();
   ids.get('brain-live-btn-connect').events.click();
   await new Promise((resolve) => setImmediate(resolve));
-  events.connected({ data: JSON.stringify({ state: 'ready' }) });
+  events.connected({ data: JSON.stringify({ state: 'ready', sessionId:'live-fixture' }) });
   ids.get('brain-live-btn-cam').events.click();
   assert.equal(mediaRequested, 1);
   ids.get('brain-live-close').events.click();
@@ -266,6 +281,111 @@ test('Live Studio closing while camera permission is pending releases the late s
   assert.equal(stopped, 1);
   assert.equal(requests.filter((r) => r.method === 'DELETE').length, 1);
   assert.equal(requests.filter((r) => r.url.endsWith('/media')).length, 0);
+  assert.deepEqual(urls,['/v1/live/sessions/live-fixture/stream']);
+  const connect = async () => {
+    ids.get('brain-live-btn-connect').events.click();
+    await new Promise(r=>setImmediate(r));
+    events.ready({data: JSON.stringify({sessionId:'live-fixture'})});
+  };
+  const pcm = {data:JSON.stringify({data:'AQACAA==',mimeType:'audio/pcm;rate=16000'})};
+  ids.get('nav-live-studio').events.click();
+  await connect();
+  const old = {...events};
+  events.audio(pcm);
+  events.audio(pcm);
+  assert.deepEqual(rates,[16000,16000]);
+  events.interrupted();
+  assert.equal(audioStops,2);
+  events.audio(pcm);
+  events.turnComplete?.();
+  ids.get('brain-live-btn-cam').events.click();
+  events.error({});
+  grant({getTracks:()=>[{stop:()=>stopped++}]});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(audioStops,3);
+  assert.equal(stopped,2);
+  assert.equal(closes,2);
+  assert.equal(ids.get('brain-live-status').textContent,'statusError');
+  await connect();
+  assert.equal(mediaRequested,2,'explicit reconnect must not reacquire devices');
+  old.error({});
+  old.closed();
+  old.audio(pcm);
+  old.interrupted();
+  events.audio(pcm);
+  assert.equal(plays,4);
+  assert.equal(audioStops,3);
+  events.closed();
+  assert.equal(audioStops,4);
+  assert.equal(closes,3);
+  assert.equal(requests.filter(r=>r.method==='DELETE').length,3);
+  ids.get('brain-live-btn-connect').events.click();
+  await new Promise(r=>setImmediate(r));
+  events.ready({data: JSON.stringify({sessionId:'live-other'})});
+  events.audio(pcm);
+  assert.equal(plays,4,'wrong readiness owner cannot enable playback');
+  assert.equal(ids.get('brain-live-status').textContent,'statusError');
+});
+
+test('Live event lifecycle rejects stale frames and keeps concurrent listeners isolated',async()=>{
+  const bridge = new LiveStreamBridge();
+  const transport = new MockLiveTransport();
+  const summary = await bridge.createSession({clientFactory: cfg => new LiveSessionClient({...cfg,transport})});
+  const attach = () => {
+    const mock=createMockRes(), req=new EventEmitter(), response=Object.assign(new EventEmitter(), mock.res);
+    bridge.attachSseListener(summary.sessionId,req as any,response as any);
+    return {req,response,mock};
+  };
+  const a=attach(), b=attach();
+  const frame = {modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:'AQACAA=='}}]}};
+  transport.emitServerMessage({serverContent: frame});
+  assert.equal(bridge.listSessions()[0].audioChunksOut,0);
+  transport.emitServerMessage({setupComplete:{}});
+  transport.emitServerMessage({serverContent:{interrupted:true,...frame}});
+  assert.equal(bridge.listSessions()[0].audioChunksOut,0);
+  a.req.emit('close');
+  assert.equal(bridge.listSessions()[0].listeners,2);
+  a.response.emit('close');
+  assert.equal(bridge.listSessions()[0].listeners,1);
+  transport.emitServerMessage({serverContent:frame});
+  assert.equal(bridge.listSessions()[0].audioChunksOut,1);
+  b.response.emit('close');
+  assert(transport.closed);
+  assert.deepEqual(bridge.listSessions(),[]);
+  const next = new MockLiveTransport();
+  const second = await bridge.createSession({clientFactory:cfg=>new LiveSessionClient({...cfg,transport:next})});
+  const sink = createMockRes();
+  bridge.attachSseListener(second.sessionId,new EventEmitter() as any,sink.res);
+  next.emitServerMessage({error:{message:'fixture-secret'}});
+  assert(next.closed);
+  assert.equal(bridge.listSessions().length,0);
+  assert(!sink.getChunks().join('').includes('fixture-secret'));
+  assert.equal(sink.getChunks().filter(c=>c.includes('event: closed')).length,1);
+});
+
+test('Live server denies an untrusted browser origin before dispatch and aborts pending creation', async()=>{
+  const bridge=new LiveStreamBridge();
+  const server=new LiveControlServer({bridge});
+  const blocked=createJsonReq('POST',{}), denied=createMockRes();
+  blocked.url='/v1/live/kill-switch';
+  blocked.headers.origin='https://untrusted.invalid';
+  await server.handleRequest(blocked,denied.res);
+  assert.equal(denied.getStatus(),403);
+  const transport=new MockLiveTransport();
+  let opened! :()=>void;
+  transport.connect=()=>new Promise<void>(resolve=>opened=resolve);
+  const create=bridge.createSession.bind(bridge);
+  bridge.createSession=opts=>create({...opts,clientFactory:cfg=>new LiveSessionClient({...cfg,transport})});
+  const req=createJsonReq('POST',{apiKey:'fixture'});
+  const res=Object.assign(new EventEmitter(),createMockRes().res);
+  const pending=handleLiveRoutes(req,res as any,'/v1/live/sessions','POST',{} as any,bridge);
+  await new Promise(r=>setImmediate(r));
+  res.emit('close');
+  assert(transport.closed);
+  opened();
+  await pending;
+  assert.equal(bridge.listSessions().length,0);
+  assert.equal(transport.sentPayloads.length,0);
 });
 
 test('Live Control pure-JSON i18n catalogs have EN/KO parity, zero HTML tags, and sync with bundle.generated.js', () => {

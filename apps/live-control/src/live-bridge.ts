@@ -11,6 +11,7 @@ export interface LiveBridgeSessionOptions {
   modalities?: Array<'TEXT' | 'AUDIO'>;
   systemInstruction?: string;
   apiKey?: string;
+  signal?: AbortSignal;
   clientFactory?: (cfg: LiveSessionClientConfig) => LiveSessionClient;
 }
 
@@ -80,7 +81,8 @@ export class LiveStreamBridge {
   }
 
   public async createSession(options: LiveBridgeSessionOptions = {}): Promise<LiveBridgeSessionSummary> {
-    const sessionId = `live-${randomUUID().slice(0, 8)}`;
+    options.signal?.throwIfAborted();
+    const sessionId = `live-${randomUUID()}`;
     const model = (options.model || this.getDefaultModel()).trim();
     const modalities: Array<'TEXT' | 'AUDIO'> =
       Array.isArray(options.modalities) && options.modalities.length > 0
@@ -112,33 +114,43 @@ export class LiveStreamBridge {
       unregisterKillSwitch: () => {},
     };
 
+    const current = () => this.sessions.get(sessionId) === managed && managed.state !== 'closed';
     client.on('ready', () => {
+      if (!current() || managed.state !== 'connecting') return;
       managed.state = 'ready';
       this.emitSse(managed, 'ready', { sessionId, model, modalities });
     });
     client.on('text', (text: string) => {
+      if (!current() || managed.state !== 'ready') return;
       managed.textChunksOut++;
       this.emitSse(managed, 'text', { text });
     });
     client.on('audio', (chunk: { data: string; mimeType: string }) => {
+      if (!current() || managed.state !== 'ready') return;
       managed.audioChunksOut++;
       this.emitSse(managed, 'audio', chunk);
     });
     client.on('transcript', (tr: { role: string; text: string }) => {
+      if (!current() || managed.state !== 'ready') return;
       this.emitSse(managed, 'transcript', tr);
     });
     client.on('interrupted', () => {
+      if (!current() || managed.state !== 'ready') return;
       this.emitSse(managed, 'interrupted', { sessionId });
     });
     client.on('turnComplete', () => {
+      if (!current() || managed.state !== 'ready') return;
       this.emitSse(managed, 'turnComplete', { sessionId });
     });
-    client.on('error', (err: Error) => {
-      this.emitSse(managed, 'error', { message: err?.message || String(err) });
+    client.on('error', () => {
+      if (!current()) return;
+      this.emitSse(managed, 'error', { sessionId, message: 'Live transport failed' });
+      this.stopSession(sessionId, 'transport-error');
     });
-    client.on('close', (info: any) => {
+    client.on('close', () => {
+      if (!current()) return;
       managed.state = 'closed';
-      this.emitSse(managed, 'closed', { sessionId, ...(info || {}) });
+      this.emitSse(managed, 'closed', { sessionId });
       this.cleanupSession(sessionId);
     });
 
@@ -147,13 +159,16 @@ export class LiveStreamBridge {
     });
 
     this.sessions.set(sessionId, managed);
-
+    const abort = () => this.stopSession(sessionId, 'request-aborted');
+    options.signal?.addEventListener('abort', abort, { once: true });
     try {
       await client.connect();
       if (!this.sessions.has(sessionId)) throw new Error('Live session cancelled');
     } catch (err) {
       this.cleanupSession(sessionId);
       throw err;
+    } finally {
+      options.signal?.removeEventListener('abort', abort);
     }
 
     return this.toSummary(managed);
@@ -173,23 +188,28 @@ export class LiveStreamBridge {
 
     const keepAlive = setInterval(() => {
       if (res.writableEnded) {
-        clearInterval(keepAlive);
-        session.listeners.delete(res);
+        detach();
         return;
       }
       try {
         res.write(': ping\n\n');
       } catch {
-        clearInterval(keepAlive);
-        session.listeners.delete(res);
+        detach();
       }
     }, 15_000);
     if (typeof keepAlive.unref === 'function') keepAlive.unref();
 
-    req.on('close', () => {
+    // IncomingMessage.close can mean the GET request was fully read.
+    // Only a lost response stream or an aborted request ends the listener.
+    const detach = () => {
       clearInterval(keepAlive);
       session.listeners.delete(res);
-    });
+      if (session.state !== 'closed' && session.listeners.size === 0) {
+        this.stopSession(sessionId, 'stream-detached');
+      }
+    };
+    req.once('aborted', detach);
+    res.once?.('close', detach);
     return true;
   }
 
@@ -224,12 +244,12 @@ export class LiveStreamBridge {
 
   public stopSession(sessionId: string, reason: string = 'user-stop'): boolean {
     const session = this.sessions.get(sessionId);
-    if (!session) return false;
+    if (!session || session.state === 'closed') return false;
     session.state = 'closed';
     try {
       session.client.disconnect(reason);
     } catch {}
-    this.emitSse(session, 'closed', { sessionId, reason });
+    this.emitSse(session, 'closed', { sessionId });
     this.cleanupSession(sessionId);
     return true;
   }

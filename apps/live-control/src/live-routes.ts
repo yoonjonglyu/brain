@@ -72,20 +72,33 @@ export async function handleLiveRoutes(
       });
       return true;
     }
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    req.once('aborted', abort);
+    res.once?.('close', abort);
     try {
+      if (req.aborted || res.destroyed) return true;
       const summary = await bridge.createSession({
+        signal: controller.signal,
         model: typeof body?.model === 'string' ? body.model : undefined,
         modalities: Array.isArray(body?.modalities) ? body.modalities : ['AUDIO'],
         systemInstruction: typeof body?.systemInstruction === 'string' ? body.systemInstruction : undefined,
         apiKey: typeof body?.apiKey === 'string' ? body.apiKey : undefined,
       });
+      if (controller.signal.aborted || res.destroyed) {
+        bridge.stopSession(summary.sessionId, 'request-ended');
+        return true;
+      }
       sendJson(res, 201, {
         ...summary,
         streamUrl: `/v1/live/sessions/${summary.sessionId}/stream`,
         mediaUrl: `/v1/live/sessions/${summary.sessionId}/media`,
       });
-    } catch (err: any) {
-      sendJson(res, 502, { error: `Failed to start Live session: ${err?.message || err}` });
+    } catch {
+      if (!controller.signal.aborted && !res.destroyed) sendJson(res, 502, { error: 'Failed to start Live session.' });
+    } finally {
+      req.off('aborted', abort);
+      res.off?.('close', abort);
     }
     return true;
   }

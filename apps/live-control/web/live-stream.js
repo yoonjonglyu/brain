@@ -13,6 +13,9 @@
     micRequest: 0,
     videoRequest: 0,
     eventSource: null,
+    mediaAbort: null,
+    readyTimer: null,
+    playbackSources: new Set(),
     micStream: null,
     videoStream: null,
     videoMode: null, // 'camera' | 'screen' | null
@@ -86,17 +89,44 @@
     return pcm.buffer;
   }
 
-  function playPcm24k(base64Data, sampleRate = 24000) {
+  function stopPlayback(close = false) {
+    for (const source of state.playbackSources) {
+      try { source.stop(); } catch {}
+      try { source.disconnect(); } catch {}
+    }
+    state.playbackSources.clear();
+    state.nextPlayTime = 0;
+    if (close && state.playbackCtx) {
+      try { state.playbackCtx.close()?.catch(() => {}); } catch {}
+      state.playbackCtx = null;
+    }
+  }
+
+  function failConnection(epoch) {
+    if (epoch !== state.connectionEpoch) return;
+    void disconnectLive();
+    setStatus('statusError', false);
+    appendLog('system', tr('statusError'));
+  }
+
+  function playPcm24k(base64Data, mimeType) {
+    const epoch = state.connectionEpoch;
+    if (!/^audio\/(?:pcm|L16)(?:;|$)/i.test(mimeType)) return failConnection(epoch);
+    const rate = /(?:^|;)\s*rate\s*=\s*([^;]+)/i.exec(mimeType);
+    const sampleRate = rate ? Number(rate[1]) : 24000;
+    if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) return failConnection(epoch);
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      if (!AudioCtx) return failConnection(epoch);
       if (!state.playbackCtx) {
         state.playbackCtx = new AudioCtx({ sampleRate });
         state.nextPlayTime = state.playbackCtx.currentTime;
       }
       const ctx = state.playbackCtx;
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state === 'suspended') ctx.resume().catch(() => failConnection(epoch));
       const int16 = base64ToInt16(base64Data);
+      // A stalled consumer must not accumulate minutes of stale speech.
+      if (!int16.length || state.nextPlayTime - ctx.currentTime > 15) return failConnection(epoch);
       const float32 = new Float32Array(int16.length);
       for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 0x8000;
       const buf = ctx.createBuffer(1, float32.length, sampleRate);
@@ -105,9 +135,14 @@
       src.buffer = buf;
       src.connect(ctx.destination);
       const startAt = Math.max(ctx.currentTime + 0.02, state.nextPlayTime);
+      state.playbackSources.add(src);
+      src.onended = () => {
+        state.playbackSources.delete(src);
+        try { src.disconnect(); } catch {}
+      };
       src.start(startAt);
       state.nextPlayTime = startAt + buf.duration;
-    } catch {}
+    } catch { failConnection(epoch); }
   }
 
   function appendLog(role, text) {
@@ -155,11 +190,15 @@
 
   async function pushMedia(kind, data, mimeType) {
     if (!state.sessionId || !state.ready) return;
-    await fetch(`/v1/live/sessions/${encodeURIComponent(state.sessionId)}/media`, {
-      method: 'POST',
-      headers: apiHeaders(),
-      body: JSON.stringify({ kind, data, mimeType }),
-    }).catch(() => {});
+    const epoch = state.connectionEpoch;
+    try {
+      const res = await fetch(`/v1/live/sessions/${encodeURIComponent(state.sessionId)}/media`, {
+        method: 'POST', headers: apiHeaders(), redirect: 'error',
+        signal: state.mediaAbort.signal,
+        body: JSON.stringify({ kind, data, mimeType }),
+      });
+      if (!res.ok) failConnection(epoch);
+    } catch { failConnection(epoch); }
   }
 
   function stopMic() {
@@ -295,16 +334,17 @@
     state.connectionEpoch++;
     state.connecting = false;
     state.ready = false;
-    if (state.playbackCtx) {
-      try { state.playbackCtx.close(); } catch {}
-      state.playbackCtx = null;
-      state.nextPlayTime = 0;
-    }
+    clearTimeout(state.readyTimer);
+    state.readyTimer = null;
+    state.mediaAbort?.abort();
+    state.mediaAbort = null;
+    stopPlayback(true);
     stopMic();
     stopVideo();
     if (state.eventSource) {
-      try { state.eventSource.close(); } catch {}
+      const previous = state.eventSource;
       state.eventSource = null;
+      try { previous.close(); } catch {}
     }
     setStatus('statusIdle', false);
     if (state.sessionId) {
@@ -326,48 +366,71 @@
     }
     const epoch = ++state.connectionEpoch;
     state.connecting = true;
+    state.mediaAbort = new AbortController();
+    state.readyTimer = setTimeout(() => failConnection(epoch), 20000);
     setStatus('statusConnecting', true);
     try {
       const modSelect = document.getElementById('brain-live-modality');
       const modalities = modSelect && modSelect.value === 'text' ? ['TEXT'] : ['AUDIO'];
+      // Establish the output context during the click, not from a later SSE callback.
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (modalities[0] === 'AUDIO' && AudioCtx) {
+        const ctx = state.playbackCtx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume().catch(() => failConnection(epoch));
+      }
       const res = await fetch('/v1/live/sessions', {
+        signal: state.mediaAbort.signal,
+        redirect: 'error',
         method: 'POST',
         headers: apiHeaders(),
         body: JSON.stringify({ modalities }),
       });
       const data = await res.json();
       if (epoch !== state.connectionEpoch) {
-        if (res.ok && data.sessionId) await fetch(`/v1/live/sessions/${encodeURIComponent(data.sessionId)}`, { method: 'DELETE', headers: apiHeaders() }).catch(() => {});
+        if (res.ok && /^live-[a-z0-9-]+$/i.test(data.sessionId)) await fetch(`/v1/live/sessions/${encodeURIComponent(data.sessionId)}`, { method: 'DELETE', headers: apiHeaders() }).catch(() => {});
         return;
       }
       state.connecting = false;
       if (!res.ok) {
+        void disconnectLive();
         setStatus('statusError', false);
         appendLog('system', data.error || tr('httpError', { status: res.status }));
         return;
       }
+      if (typeof data.sessionId !== 'string' || !/^live-[a-z0-9-]+$/i.test(data.sessionId)) throw Error('Invalid Live session');
       state.sessionId = data.sessionId;
       setStatus('statusLive', true, { sessionId: data.sessionId });
       appendLog('system', tr('connectedModel', { model: data.model, modalities: modalities.join('+') }));
 
-      const es = new EventSource(withTokenQuery(data.streamUrl));
+      // Never attach credentials to a stream URL supplied by the response.
+      const es = new EventSource(withTokenQuery(`/v1/live/sessions/${encodeURIComponent(data.sessionId)}/stream`));
       state.eventSource = es;
       const markReady = () => {
         if (state.eventSource !== es) return;
+        clearTimeout(state.readyTimer);
+        state.readyTimer = null;
         state.ready = true;
         setStatus('statusReady', true, { sessionId: data.sessionId });
       };
-      es.addEventListener('ready', markReady);
-      es.addEventListener('connected', (ev) => {
-        try { if (JSON.parse(ev.data).state === 'ready') markReady(); } catch {}
-      });
+      const readyForSession = (ev, connected) => {
+        if (state.eventSource !== es) return;
+        try {
+          const info = JSON.parse(ev.data);
+          if (info.sessionId !== state.sessionId) return failConnection(epoch);
+          if (!connected || info.state === 'ready') markReady();
+        } catch { failConnection(epoch); }
+      };
+      es.addEventListener('ready', ev => readyForSession(ev, false));
+      es.addEventListener('connected', ev => readyForSession(ev, true));
       es.addEventListener('text', (ev) => {
+        if (state.eventSource !== es || !state.ready) return;
         try {
           const parsed = JSON.parse(ev.data);
           appendLog('model', parsed.text);
         } catch {}
       });
       es.addEventListener('transcript', (ev) => {
+        if (state.eventSource !== es || !state.ready) return;
         try {
           const parsed = JSON.parse(ev.data);
           appendLog(parsed.role === 'user' ? 'user' : 'model', parsed.text);
@@ -377,30 +440,25 @@
         if (state.eventSource !== es || !state.ready) return;
         try {
           const parsed = JSON.parse(ev.data);
-          if (parsed.data) playPcm24k(parsed.data, 24000);
-        } catch {}
+          if (parsed.data) playPcm24k(parsed.data, parsed.mimeType);
+        } catch { failConnection(epoch); }
       });
       es.addEventListener('interrupted', () => {
         if (state.eventSource !== es) return;
-        if (state.playbackCtx) {
-          try { state.playbackCtx.close(); } catch {}
-          state.playbackCtx = null;
-          state.nextPlayTime = 0;
-        }
+        stopPlayback();
         appendLog('system', tr('interrupted'));
       });
-      es.addEventListener('error', (ev) => {
-        try {
-          const parsed = JSON.parse(ev.data);
-          if (parsed?.message) appendLog('system', tr('errorMsg', { message: parsed.message }));
-        } catch {}
+      // Close EventSource to disable implicit replay. Reconnection is a
+      // new user action and never silently resumes microphone/screen capture.
+      es.addEventListener('error', () => {
+        if (state.eventSource === es) failConnection(epoch);
       });
       es.addEventListener('closed', () => {
         if (state.eventSource === es) void disconnectLive();
       });
     } catch (err) {
       if (epoch !== state.connectionEpoch) return;
-      await disconnectLive();
+      void disconnectLive();
       setStatus('statusError', false);
       appendLog('system', tr('connFailed', { error: err.message || err }));
     }
@@ -457,6 +515,7 @@
       if (!text || !state.sessionId || !state.ready) return;
       inputEl.value = '';
       appendLog('user', text);
+      stopPlayback();
       void pushMedia('text', text);
     });
   }

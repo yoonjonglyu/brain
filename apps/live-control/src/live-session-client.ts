@@ -136,12 +136,13 @@ export class LiveSessionClient extends EventEmitter {
   public async connect(): Promise<void> {
     if (this._connected) return;
     if (this._connecting) throw new Error('Live connection already pending');
+    const url = this._resolveUrl();
     this._connecting = true;
     this._cancelled = false;
-    const url = this._resolveUrl();
 
     this._transport.onMessage((raw) => { if (!this._cancelled) this._handleIncomingMessage(raw); });
     this._transport.onClose((code, reason) => {
+      this._cancelled = true;
       this._connected = false;
       this.emit('close', { code, reason });
     });
@@ -241,11 +242,18 @@ export class LiveSessionClient extends EventEmitter {
   private _handleIncomingMessage(raw: string): void {
     try {
       const msg = JSON.parse(raw);
+      if (msg.error) {
+        if (this.listenerCount('error')) this.emit('error', new Error('Live provider session failed'));
+        this.disconnect('provider-error');
+        return;
+      }
       if (msg.setupComplete) {
         this.emit('ready');
       }
       if (msg.serverContent?.interrupted) {
         this.emit('interrupted');
+        // A superseded frame cannot restart playback or trigger a tool.
+        return;
       }
       if (typeof msg.serverContent?.inputTranscription?.text === 'string' && msg.serverContent.inputTranscription.text) {
         this.emit('transcript', { role: 'user', text: msg.serverContent.inputTranscription.text });
