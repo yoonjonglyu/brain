@@ -4,6 +4,7 @@
 import crypto from 'crypto';
 import auditLogger from '../../infra/audit-logger.js';
 import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
+import { ToolExecutionJournal } from '../../infra/tool-execution-journal.js';
 import {
   ActionDeckStore,
   computeCanonicalSha256,
@@ -113,12 +114,22 @@ function isLocalTrustedTransport(transport: DeckTransport): boolean {
   return transport === 'cli' || transport === 'local-api';
 }
 
+export class DeckUncertainOutcomeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DeckUncertainOutcomeError';
+  }
+}
+
 export class ActionDeckService {
   private readonly store: ActionDeckStore;
+  private readonly journal: ToolExecutionJournal;
   private readonly handlers = new Map<string, DeckHandlerAdapter>();
+  private readonly activeControllers = new Map<string, AbortController>();
 
-  constructor(store?: ActionDeckStore) {
+  constructor(store?: ActionDeckStore, journal?: ToolExecutionJournal) {
     this.store = store || new ActionDeckStore();
+    this.journal = journal || ToolExecutionJournal.getInstance();
   }
 
   public getStore(): ActionDeckStore {
@@ -567,6 +578,7 @@ export class ActionDeckService {
       requestFingerprint,
       exclusiveResourceLock: Boolean(handler.descriptor.exclusiveResourceLock || preAction.resourceKeys.length > 0),
       initialStatus: requiresApproval ? 'awaiting_approval' : 'executing',
+      toolJournalRef: invocationId,
       ...(requiresApproval
         ? {
             initialErrorCode: 'APPROVAL_REQUIRED' as DeckErrorCode,
@@ -589,59 +601,269 @@ export class ActionDeckService {
       return { ok: true, data: reserved.record };
     }
 
+    // Record attempt in unified ToolExecutionJournal (degraded-safe)
+    try {
+      this.journal.recordAttempt({
+        toolCallId: reserved.record.invocationId,
+        sessionId: principal.channelId || 'action-deck',
+        skill: 'action-deck',
+        skillName: reserved.action.handlerId,
+        args: mergedInput,
+        riskTier: handler.descriptor.riskTier,
+        actorId: principal.actorId,
+      });
+    } catch {
+      // Journal failure never invalidates durable action-deck claim
+    }
+
     if (requiresApproval) {
+      try {
+        this.journal.markAwaitingApproval(reserved.record.invocationId, reserved.record.invocationId);
+      } catch {}
       this.safeAudit(principal, `invoke:${preAction.slug}`, 'allow', `Queued awaiting_approval (${reserved.record.invocationId})`);
       return { ok: true, data: reserved.record };
     }
 
-    // Execute deterministically outside the DB transaction with timeout AbortSignal
+    return this.executeClaimedInvocation(principal, reserved.record, reserved.action, handler, mergedInput);
+  }
+
+  private async executeClaimedInvocation(
+    principal: DeckPrincipal,
+    record: DeckInvocationRecord,
+    action: DeckActionDefinition,
+    handler: DeckHandlerAdapter,
+    mergedInput: Record<string, unknown>
+  ): Promise<DeckOperationResult<DeckInvocationRecord>> {
     const startedAt = Date.now();
-    const timeoutSignal = AbortSignal.timeout(reserved.action.timeoutMs);
+    const cancelController = new AbortController();
+    const timeoutSignal = AbortSignal.timeout(action.timeoutMs);
+    const combinedSignal = AbortSignal.any([cancelController.signal, timeoutSignal]);
+    this.activeControllers.set(record.invocationId, cancelController);
+
+    try {
+      this.journal.markExecuting(record.invocationId);
+    } catch {}
+
     try {
       const result = await handler.execute({
-        invocationId: reserved.record.invocationId,
-        action: reserved.action,
+        invocationId: record.invocationId,
+        action,
         principal,
         input: Object.freeze({ ...mergedInput }),
-        signal: timeoutSignal,
+        signal: combinedSignal,
       });
       const durationMs = Date.now() - startedAt;
       const scrubbedSummary = scrubSecretsFromText(String(result.summary || 'Completed.')).slice(0, 1000);
       const settled =
-        this.store.settleInvocation(reserved.record.invocationId, reserved.record.fenceToken, 'succeeded', {
+        this.store.settleInvocation(record.invocationId, record.fenceToken, 'succeeded', {
           summary: scrubbedSummary,
           output: result.data,
-          toolJournalRef: result.toolJournalRef,
+          toolJournalRef: result.toolJournalRef || record.invocationId,
           durationMs,
-        }) || this.store.getInvocation(reserved.record.invocationId)!;
+        }) || this.store.getInvocation(record.invocationId)!;
 
-      this.safeAudit(
-        principal,
-        `invoke:${reserved.action.slug}`,
-        'allow',
-        `Succeeded (${settled.invocationId}, ${durationMs}ms)`
-      );
+      try {
+        this.journal.markOutcome(record.invocationId, {
+          status: 'succeeded',
+          summary: scrubbedSummary,
+          executionMs: durationMs,
+          policyDecision: 'allow',
+        });
+      } catch {}
+
+      this.safeAudit(principal, `invoke:${action.slug}`, 'allow', `Succeeded (${settled.invocationId}, ${durationMs}ms)`);
       return { ok: true, data: settled };
     } catch (err: any) {
       const durationMs = Date.now() - startedAt;
-      const isTimeout = timeoutSignal.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError';
-      const errorCode: DeckErrorCode = isTimeout ? 'EXECUTION_TIMEOUT' : 'EXECUTION_FAILED';
+      const isUncertain = err instanceof DeckUncertainOutcomeError || err?.name === 'DeckUncertainOutcomeError';
+      const isCancelled = !isUncertain && cancelController.signal.aborted;
+      const isTimeout = !isUncertain && !isCancelled && (timeoutSignal.aborted || err?.name === 'TimeoutError');
+
+      const finalStatus: 'uncertain' | 'cancelled' | 'failed' = isUncertain
+        ? 'uncertain'
+        : isCancelled
+          ? 'cancelled'
+          : 'failed';
+      const errorCode: DeckErrorCode = isUncertain
+        ? 'OUTCOME_UNKNOWN'
+        : isCancelled
+          ? 'EXECUTION_CANCELLED'
+          : isTimeout
+            ? 'EXECUTION_TIMEOUT'
+            : 'EXECUTION_FAILED';
       const scrubbedMsg = scrubSecretsFromText(err?.message || String(err)).slice(0, 500);
+
       const settled =
-        this.store.settleInvocation(reserved.record.invocationId, reserved.record.fenceToken, 'failed', {
+        this.store.settleInvocation(record.invocationId, record.fenceToken, finalStatus, {
           errorCode,
           summary: scrubbedMsg,
+          toolJournalRef: record.invocationId,
           durationMs,
-        }) || this.store.getInvocation(reserved.record.invocationId)!;
+        }) || this.store.getInvocation(record.invocationId)!;
+
+      try {
+        this.journal.markOutcome(record.invocationId, {
+          status: finalStatus === 'uncertain' ? 'uncertain' : 'failed',
+          error: scrubbedMsg,
+          executionMs: durationMs,
+          policyDecision: finalStatus,
+        });
+      } catch {}
 
       this.safeAudit(
         principal,
-        `invoke:${reserved.action.slug}`,
+        `invoke:${action.slug}`,
         'error',
-        `${errorCode} (${settled.invocationId}): ${scrubbedMsg}`
+        `${finalStatus.toUpperCase()} ${errorCode} (${settled.invocationId}): ${scrubbedMsg}`
       );
       return { ok: true, data: settled };
+    } finally {
+      this.activeControllers.delete(record.invocationId);
     }
+  }
+
+  public async approveInvocation(
+    principal: DeckPrincipal,
+    invocationId: string
+  ): Promise<DeckOperationResult<DeckInvocationRecord>> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    if (auth.role !== 'owner' && auth.role !== 'admin') {
+      this.safeAudit(principal, `approve:${invocationId}`, 'deny', `Role '${auth.role}' cannot approve invocations`);
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Only owner or admin can approve pending invocations.' };
+    }
+
+    const claimed = this.store.claimAwaitingApproval(invocationId);
+    if (!claimed.ok) {
+      this.safeAudit(principal, `approve:${invocationId}`, 'deny', `${claimed.errorCode}: ${claimed.message}`);
+      return {
+        ok: false,
+        errorCode: claimed.errorCode,
+        message: claimed.message,
+        ...(claimed.existing ? { existing: claimed.existing } : {}),
+      };
+    }
+
+    const handler = this.handlers.get(claimed.action.handlerId);
+    if (!handler) {
+      this.store.settleInvocation(claimed.record.invocationId, claimed.record.fenceToken, 'failed', {
+        errorCode: 'HANDLER_NOT_FOUND',
+        summary: `Handler '${claimed.action.handlerId}' is not installed.`,
+      });
+      return {
+        ok: false,
+        errorCode: 'HANDLER_NOT_FOUND',
+        message: `Handler '${claimed.action.handlerId}' is not installed.`,
+      };
+    }
+
+    try {
+      this.journal.markApprovalDecision(invocationId, true, 'once', `Approved by ${principal.actorId}`);
+    } catch {}
+    this.safeAudit(principal, `approve:${claimed.action.slug}`, 'allow', `Approved invocation ${invocationId}`);
+
+    return this.executeClaimedInvocation(principal, claimed.record, claimed.action, handler, { ...claimed.action.input });
+  }
+
+  public rejectInvocation(
+    principal: DeckPrincipal,
+    invocationId: string,
+    reason?: string
+  ): DeckOperationResult<DeckInvocationRecord> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    if (auth.role !== 'owner' && auth.role !== 'admin') {
+      this.safeAudit(principal, `reject:${invocationId}`, 'deny', `Role '${auth.role}' cannot reject invocations`);
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Only owner or admin can reject pending invocations.' };
+    }
+    const cleanReason = scrubSecretsFromText(reason || `Rejected by ${principal.actorId}`).slice(0, 500);
+    const res = this.store.rejectAwaitingApproval(invocationId, cleanReason);
+    if (!res.ok) {
+      this.safeAudit(principal, `reject:${invocationId}`, 'deny', `${res.errorCode}: ${res.message}`);
+      return res;
+    }
+    try {
+      this.journal.markApprovalDecision(invocationId, false, 'once', cleanReason);
+    } catch {}
+    this.safeAudit(principal, `reject:${res.record.actionSlug}`, 'allow', `Rejected ${invocationId}: ${cleanReason}`);
+    return { ok: true, data: res.record };
+  }
+
+  public cancelInvocation(
+    principal: DeckPrincipal,
+    invocationId: string,
+    reason?: string
+  ): DeckOperationResult<DeckInvocationRecord> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const existing = this.store.getInvocation(invocationId);
+    if (!existing) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
+    }
+    if (auth.role !== 'owner' && auth.role !== 'admin' && existing.actorId !== principal.actorId) {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to cancel this invocation.' };
+    }
+    const cleanReason = scrubSecretsFromText(reason || `Cancelled by ${principal.actorId}`).slice(0, 500);
+    const res = this.store.requestCancelInvocation(invocationId, cleanReason);
+    if (!res.ok) {
+      this.safeAudit(principal, `cancel:${invocationId}`, 'deny', `${res.errorCode}: ${res.message}`);
+      return res;
+    }
+
+    const controller = this.activeControllers.get(invocationId);
+    if (controller && !controller.signal.aborted) {
+      controller.abort(new Error(cleanReason));
+    }
+
+    if (res.immediate) {
+      try {
+        this.journal.markOutcome(invocationId, { status: 'failed', error: cleanReason, policyDecision: 'cancelled' });
+      } catch {}
+    }
+
+    this.safeAudit(
+      principal,
+      `cancel:${res.record.actionSlug}`,
+      'allow',
+      `${res.immediate ? 'Cancelled' : 'Cancel requested'} (${invocationId}): ${cleanReason}`
+    );
+    return { ok: true, data: res.record };
+  }
+
+  public reconcileInvocation(
+    principal: DeckPrincipal,
+    invocationId: string,
+    finalStatus: 'succeeded' | 'failed' | 'cancelled',
+    note?: string
+  ): DeckOperationResult<DeckInvocationRecord> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) return admin;
+    const cleanNote = scrubSecretsFromText(
+      note || `Reconciled as ${finalStatus} by ${principal.actorId}`
+    ).slice(0, 500);
+    const res = this.store.reconcileUncertainInvocation(invocationId, finalStatus, cleanNote);
+    if (!res.ok) {
+      this.safeAudit(principal, `reconcile:${invocationId}`, 'deny', `${res.errorCode}: ${res.message}`);
+      return res;
+    }
+    try {
+      this.journal.markOutcome(invocationId, {
+        status: finalStatus === 'succeeded' ? 'succeeded' : 'failed',
+        summary: cleanNote,
+        policyDecision: `reconciled_${finalStatus}`,
+      });
+    } catch {}
+    this.safeAudit(
+      principal,
+      `reconcile:${res.record.actionSlug}`,
+      'allow',
+      `Reconciled ${invocationId} -> ${finalStatus}: ${cleanNote}`
+    );
+    return { ok: true, data: res.record };
+  }
+
+  public recoverInterruptedInvocations(): number {
+    return this.store.recoverInterruptedInvocations();
   }
 
   public listBindings(

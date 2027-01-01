@@ -2,6 +2,7 @@
 
 export {
   ActionDeckService,
+  DeckUncertainOutcomeError,
   defaultActionDeck,
   type RegisterDeckActionInput,
   type DeckOperationResult,
@@ -9,6 +10,7 @@ export {
 
 export {
   createBuiltinReadHandlers,
+  createBuiltinControlHandlers,
   registerBuiltinDeckHandlers,
   type BuiltinDeckRuntimeHooks,
 } from './builtin-handlers.js';

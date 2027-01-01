@@ -68,11 +68,15 @@ function formatHelp(): string {
     '• /deck list [--all]                     List registered actions',
     '• /deck handlers                         List installed built-in handlers',
     '• /deck show <id|slug>                   Inspect action definition & revision',
-    '• /deck register <slug> <handlerId> [--label "..."] [--input \'{"..."}\'] [--enable]',
+    '• /deck register <slug> <handlerId> [--label "..."] [--input \'{"..."}\'] [--approval always_confirm] [--resource <key>] [--enable]',
     '• /deck enable <id|slug>                 Enable a draft/disabled action',
     '• /deck disable <id|slug>                Temporarily disable an action',
     '• /deck unregister <id|slug>             Permanently revoke an action',
     '• /deck run <id|slug> [--rev N] [--key <idempotencyKey>] [--input \'{"..."}\']',
+    '• /deck approve <invocationId>           Approve & execute a pending invocation',
+    '• /deck reject <invocationId> [--reason "..."] Reject a pending invocation',
+    '• /deck cancel <invocationId> [--reason "..."] Cancel a pending or running invocation',
+    '• /deck reconcile <invocationId> <succeeded|failed|cancelled> [--note "..."] Reconcile an uncertain invocation',
     '• /deck bind <transport> <actorId> [--role operator] [--channel <id>] [--thread <id>]',
     '• /deck bindings                         List active remote actor bindings',
     '• /deck unbind <bindingId>               Revoke a remote actor binding & its tickets',
@@ -167,6 +171,14 @@ export const deckHandler: SlashCommandHandler = {
           return { output: '❌ [INVALID_INPUT] --input must be valid JSON.', stats: { apiCalls: 0, tokens: 0 } };
         }
       }
+      const approvalMode =
+        typeof flags.approval === 'string' && flags.approval.toLowerCase() === 'always_confirm'
+          ? ('always_confirm' as const)
+          : ('policy' as const);
+      const resourceKeys =
+        typeof flags.resource === 'string' && flags.resource.trim()
+          ? flags.resource.split(',').map((s) => s.trim()).filter(Boolean)
+          : undefined;
       const res = defaultActionDeck.registerAction(principal, {
         slug,
         handlerId,
@@ -175,6 +187,8 @@ export const deckHandler: SlashCommandHandler = {
           ...(typeof flags.description === 'string' ? { description: flags.description } : {}),
         },
         input: parsedInput,
+        approvalMode,
+        ...(resourceKeys ? { resourceKeys } : {}),
         enableImmediately: Boolean(flags.enable),
       });
       if (!res.ok) {
@@ -336,6 +350,73 @@ export const deckHandler: SlashCommandHandler = {
       }
       return {
         output: res.data.revoked ? `✅ Revoked binding '${bindingId}' and invalidated its tickets.` : `ℹ️ Binding '${bindingId}' was not active or not found.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'approve') {
+      const invocationId = positional[0];
+      if (!invocationId) {
+        return { output: 'Usage: /deck approve <invocationId>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await defaultActionDeck.approveInvocation(principal, invocationId);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const inv = res.data;
+      return {
+        output: `✅ Approved & settled [${inv.actionSlug}@r${inv.actionRevision}] → ${inv.status} (${inv.invocationId})\n${inv.summary || ''}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'reject') {
+      const invocationId = positional[0];
+      if (!invocationId) {
+        return { output: 'Usage: /deck reject <invocationId> [--reason "..."]', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const reason = typeof flags.reason === 'string' ? flags.reason : undefined;
+      const res = defaultActionDeck.rejectInvocation(principal, invocationId, reason);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `🚫 Rejected invocation ${res.data.invocationId} (${res.data.actionSlug}): ${res.data.summary || ''}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'cancel') {
+      const invocationId = positional[0];
+      if (!invocationId) {
+        return { output: 'Usage: /deck cancel <invocationId> [--reason "..."]', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const reason = typeof flags.reason === 'string' ? flags.reason : undefined;
+      const res = defaultActionDeck.cancelInvocation(principal, invocationId, reason);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `🛑 Invocation ${res.data.invocationId} → ${res.data.status}: ${res.data.summary || ''}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'reconcile') {
+      const [invocationId, rawStatus] = positional;
+      if (!invocationId || (rawStatus !== 'succeeded' && rawStatus !== 'failed' && rawStatus !== 'cancelled')) {
+        return {
+          output: 'Usage: /deck reconcile <invocationId> <succeeded|failed|cancelled> [--note "..."]',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const note = typeof flags.note === 'string' ? flags.note : undefined;
+      const res = defaultActionDeck.reconcileInvocation(principal, invocationId, rawStatus, note);
+      if (!res.ok) {
+        return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `✅ Reconciled uncertain invocation ${res.data.invocationId} → ${res.data.status}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

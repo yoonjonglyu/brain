@@ -12,6 +12,8 @@ export interface BuiltinDeckRuntimeHooks {
   getActiveModelId?: () => string;
   getVoiceStatus?: () => Promise<unknown>;
   getTasksSummary?: () => Promise<{ total: number; pending: number; running: number; completed: number; failed: number }>;
+  triggerKillSwitch?: (sessionId?: string, reason?: string) => Promise<{ abortedSessions: string[]; liveHooksNotified: number }>;
+  checkpointDatabases?: () => Promise<{ checkpointed: number; failed: number }> | { checkpointed: number; failed: number };
 }
 
 export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): DeckHandlerAdapter[] {
@@ -138,11 +140,149 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
   return [systemStatusHandler, gatewayStatusHandler, voiceStatusHandler, tasksSummaryHandler];
 }
 
+const VALID_VOICE_PLATFORMS = new Set(['telegram', 'slack', 'discord']);
+const VALID_VOICE_MODES = new Set(['disabled', 'voice_only', 'always']);
+
+export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}): DeckHandlerAdapter[] {
+  const voiceChannelPolicyHandler: DeckHandlerAdapter = {
+    descriptor: {
+      id: 'builtin.control.voice-channel-policy',
+      version: '1.0.0',
+      category: 'builtin.control',
+      executionKind: 'direct',
+      description: 'Update inboundStt and/or outboundVoiceReply policy for a specific messenger channel (telegram|slack|discord).',
+      riskTier: 2,
+      exclusiveResourceLock: true,
+      defaultTimeoutMs: 5000,
+    },
+    validateInput(input) {
+      const platform = String(input.platform || '').trim().toLowerCase();
+      if (!VALID_VOICE_PLATFORMS.has(platform)) {
+        return { ok: false, error: "platform must be one of 'telegram', 'slack', or 'discord'." };
+      }
+      const out: Record<string, unknown> = { platform };
+      let hasMutation = false;
+      if (input.inboundStt !== undefined) {
+        if (typeof input.inboundStt !== 'boolean') {
+          return { ok: false, error: 'inboundStt must be a boolean.' };
+        }
+        out.inboundStt = input.inboundStt;
+        hasMutation = true;
+      }
+      if (input.outboundVoiceReply !== undefined) {
+        const mode = String(input.outboundVoiceReply).trim().toLowerCase();
+        if (!VALID_VOICE_MODES.has(mode)) {
+          return { ok: false, error: "outboundVoiceReply must be 'disabled', 'voice_only', or 'always'." };
+        }
+        out.outboundVoiceReply = mode;
+        hasMutation = true;
+      }
+      if (!hasMutation) {
+        return { ok: false, error: 'Provide at least one of inboundStt or outboundVoiceReply.' };
+      }
+      return { ok: true, value: out };
+    },
+    async execute(ctx) {
+      const platform = String(ctx.input.platform);
+      const changed: string[] = [];
+      if (typeof ctx.input.inboundStt === 'boolean') {
+        config.set(`voice.channels.${platform}.inboundStt`, ctx.input.inboundStt);
+        changed.push(`inboundStt=${ctx.input.inboundStt}`);
+      }
+      if (typeof ctx.input.outboundVoiceReply === 'string') {
+        config.set(`voice.channels.${platform}.outboundVoiceReply`, ctx.input.outboundVoiceReply);
+        changed.push(`outboundVoiceReply=${ctx.input.outboundVoiceReply}`);
+      }
+      return {
+        summary: `Updated ${platform} voice policy: ${changed.join(', ')}`,
+        data: {
+          platform,
+          inboundStt: config.get(`voice.channels.${platform}.inboundStt`, true) !== false,
+          outboundVoiceReply: String(config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled')),
+          timestamp: new Date().toISOString(),
+        },
+      };
+    },
+  };
+
+  const sessionKillSwitchHandler: DeckHandlerAdapter = {
+    descriptor: {
+      id: 'builtin.control.session-kill-switch',
+      version: '1.0.0',
+      category: 'builtin.control',
+      executionKind: 'direct',
+      description: 'Abort an active Brain session turn (or all active sessions) and notify live voice hooks without restarting Gateway.',
+      riskTier: 3,
+      exclusiveResourceLock: true,
+      defaultTimeoutMs: 10000,
+    },
+    validateInput(input) {
+      const scope = input.scope ? String(input.scope).trim().toLowerCase() : 'session';
+      if (scope !== 'session' && scope !== 'all') {
+        return { ok: false, error: "scope must be 'session' or 'all'." };
+      }
+      const sessionId = input.sessionId !== undefined ? String(input.sessionId).trim() : '';
+      if (scope === 'session' && !sessionId) {
+        return { ok: false, error: "sessionId is required when scope is 'session'." };
+      }
+      return { ok: true, value: { scope, ...(sessionId ? { sessionId } : {}) } };
+    },
+    async execute(ctx) {
+      if (!hooks.triggerKillSwitch) {
+        throw new Error('Kill-switch runtime hook is not wired.');
+      }
+      const targetSession = ctx.input.scope === 'all' ? undefined : String(ctx.input.sessionId || '');
+      const res = await hooks.triggerKillSwitch(
+        targetSession,
+        `action-deck:${ctx.action.slug}:${ctx.principal.actorId}`
+      );
+      return {
+        summary: `Kill-switch executed: aborted ${res.abortedSessions.length} session(s), liveHooks=${res.liveHooksNotified}`,
+        data: {
+          scope: ctx.input.scope,
+          sessionId: targetSession || null,
+          abortedSessions: res.abortedSessions,
+          liveHooksNotified: res.liveHooksNotified,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    },
+  };
+
+  const sqliteCheckpointHandler: DeckHandlerAdapter = {
+    descriptor: {
+      id: 'builtin.control.sqlite-checkpoint',
+      version: '1.0.0',
+      category: 'builtin.control',
+      executionKind: 'direct',
+      description: 'Trigger a safe passive SQLite WAL checkpoint across tracked Brain databases.',
+      riskTier: 2,
+      exclusiveResourceLock: true,
+      defaultTimeoutMs: 15000,
+    },
+    async execute() {
+      if (!hooks.checkpointDatabases) {
+        throw new Error('SQLite checkpoint runtime hook is not wired.');
+      }
+      const res = await hooks.checkpointDatabases();
+      return {
+        summary: `SQLite WAL checkpoint complete: checkpointed=${res.checkpointed}, failed=${res.failed}`,
+        data: { ...res, timestamp: new Date().toISOString() },
+      };
+    },
+  };
+
+  return [voiceChannelPolicyHandler, sessionKillSwitchHandler, sqliteCheckpointHandler];
+}
+
 export function registerBuiltinDeckHandlers(
   deck: ActionDeckService,
   hooks: BuiltinDeckRuntimeHooks = {}
 ): void {
   for (const adapter of createBuiltinReadHandlers(hooks)) {
+    deck.registerHandler(adapter);
+  }
+  for (const adapter of createBuiltinControlHandlers(hooks)) {
     deck.registerHandler(adapter);
   }
 }

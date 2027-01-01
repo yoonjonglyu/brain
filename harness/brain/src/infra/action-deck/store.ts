@@ -73,6 +73,7 @@ export interface ReserveInvocationInput {
   initialStatus: 'executing' | 'awaiting_approval';
   initialErrorCode?: DeckErrorCode;
   initialSummary?: string;
+  toolJournalRef?: string;
 }
 
 export type ReserveInvocationResult =
@@ -770,19 +771,26 @@ export class ActionDeckStore {
         };
       }
 
-      // 4. Resource lock check for exclusive resource keys
+      // 4. Resource lock check for exclusive resource keys (including unreconciled 'uncertain' outcomes)
       if (input.exclusiveResourceLock && action.resourceKeys.length > 0 && input.initialStatus === 'executing') {
         const activeRows = db
-          .prepare(`SELECT resource_keys_json FROM deck_invocations WHERE status IN ('executing', 'cancelling') AND exclusive_lock = 1`)
-          .all() as Array<{ resource_keys_json: string }>;
+          .prepare(`SELECT invocation_id, status, resource_keys_json FROM deck_invocations WHERE status IN ('executing', 'cancelling', 'uncertain') AND exclusive_lock = 1`)
+          .all() as Array<{ invocation_id: string; status: string; resource_keys_json: string }>;
         const requested = new Set(action.resourceKeys);
         for (const row of activeRows) {
           const held = parseJsonSafe<string[]>(row.resource_keys_json, []);
           if (held.some((k) => requested.has(k))) {
+            if (row.status === 'uncertain') {
+              return {
+                ok: false,
+                errorCode: 'OUTCOME_UNKNOWN',
+                message: `Resource for '${action.slug}' is fenced by unreconciled uncertain invocation '${row.invocation_id}'. Reconcile before retrying.`,
+              };
+            }
             return {
               ok: false,
               errorCode: 'RESOURCE_BUSY',
-              message: `Resource lock is currently held for action '${action.slug}'.`,
+              message: `Resource lock is currently held for action '${action.slug}' by '${row.invocation_id}'.`,
             };
           }
         }
@@ -794,8 +802,8 @@ export class ActionDeckStore {
           invocation_id, action_id, action_slug, action_revision, owner_id, actor_id,
           transport, installation_id, event_key, client_idempotency_key,
           request_fingerprint, resource_keys_json, exclusive_lock,
-          status, error_code, summary, fence_token, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+          status, error_code, summary, tool_journal_ref, fence_token, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
       `).run(
         input.invocationId,
         action.id,
@@ -813,6 +821,7 @@ export class ActionDeckStore {
         input.initialStatus,
         input.initialErrorCode ?? null,
         input.initialSummary ?? null,
+        input.toolJournalRef ?? null,
         now
       );
 
@@ -1048,6 +1057,205 @@ export class ActionDeckStore {
   public pruneExpiredTickets(nowIso: string = new Date().toISOString()): number {
     const db = this.ensureDb();
     const res = db.prepare('DELETE FROM deck_tickets WHERE expires_at < ? OR revoked = 1').run(nowIso);
+    return Number(res.changes || 0);
+  }
+
+  public claimAwaitingApproval(invocationId: string): ReserveInvocationResult {
+    const db = this.ensureDb();
+    const tx = db.transaction((): ReserveInvocationResult => {
+      const row = db.prepare('SELECT * FROM deck_invocations WHERE invocation_id = ? LIMIT 1').get(invocationId) as any;
+      if (!row) {
+        return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
+      }
+      if (row.status !== 'awaiting_approval') {
+        return {
+          ok: false,
+          errorCode: 'INVALID_STATE_TRANSITION',
+          message: `Invocation '${invocationId}' is in status '${row.status}' and cannot be approved.`,
+          existing: this.mapInvocationRow(row),
+        };
+      }
+
+      const action = this.getActionByIdOrSlug(String(row.action_id));
+      if (!action) {
+        return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Action '${row.action_id}' no longer exists.` };
+      }
+      if (action.state !== 'enabled') {
+        const code: DeckErrorCode =
+          action.state === 'revoked' ? 'ACTION_REVOKED' : action.state === 'disabled' ? 'ACTION_DISABLED' : 'ACTION_DRAFT';
+        return { ok: false, errorCode: code, message: `Action '${action.slug}' is ${action.state} and cannot be approved.` };
+      }
+      if (action.revision !== Number(row.action_revision)) {
+        return {
+          ok: false,
+          errorCode: 'REVISION_CONFLICT',
+          message: `Action '${action.slug}' changed revision (${row.action_revision} -> ${action.revision}); re-invoke required.`,
+        };
+      }
+
+      const exclusiveLock = Boolean(row.exclusive_lock);
+      const resourceKeys = parseJsonSafe<string[]>(row.resource_keys_json, []);
+      if (exclusiveLock && resourceKeys.length > 0) {
+        const activeRows = db
+          .prepare(`SELECT invocation_id, status, resource_keys_json FROM deck_invocations WHERE status IN ('executing', 'cancelling', 'uncertain') AND exclusive_lock = 1 AND invocation_id != ?`)
+          .all(invocationId) as Array<{ invocation_id: string; status: string; resource_keys_json: string }>;
+        const requested = new Set(resourceKeys);
+        for (const active of activeRows) {
+          const held = parseJsonSafe<string[]>(active.resource_keys_json, []);
+          if (held.some((k) => requested.has(k))) {
+            return {
+              ok: false,
+              errorCode: active.status === 'uncertain' ? 'OUTCOME_UNKNOWN' : 'RESOURCE_BUSY',
+              message:
+                active.status === 'uncertain'
+                  ? `Resource for '${action.slug}' is fenced by unreconciled uncertain invocation '${active.invocation_id}'.`
+                  : `Resource lock is currently held for action '${action.slug}' by '${active.invocation_id}'.`,
+            };
+          }
+        }
+      }
+
+      const res = db
+        .prepare(`
+          UPDATE deck_invocations
+          SET status = 'executing',
+              error_code = NULL,
+              summary = 'Approved and executing.',
+              fence_token = fence_token + 1
+          WHERE invocation_id = ? AND status = 'awaiting_approval'
+        `)
+        .run(invocationId);
+      if (res.changes === 0) {
+        return {
+          ok: false,
+          errorCode: 'INVALID_STATE_TRANSITION',
+          message: `Invocation '${invocationId}' was already claimed concurrently.`,
+        };
+      }
+      return { ok: true, record: this.getInvocation(invocationId)!, action, deduped: false };
+    });
+    return tx();
+  }
+
+  public rejectAwaitingApproval(
+    invocationId: string,
+    reason: string
+  ): { ok: true; record: DeckInvocationRecord } | { ok: false; errorCode: DeckErrorCode; message: string } {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const row = db.prepare('SELECT * FROM deck_invocations WHERE invocation_id = ? LIMIT 1').get(invocationId) as any;
+    if (!row) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
+    }
+    if (row.status !== 'awaiting_approval') {
+      return {
+        ok: false,
+        errorCode: 'INVALID_STATE_TRANSITION',
+        message: `Invocation '${invocationId}' is in status '${row.status}' and cannot be rejected.`,
+      };
+    }
+    db.prepare(`
+      UPDATE deck_invocations
+      SET status = 'rejected',
+          error_code = 'PERMISSION_DENIED',
+          summary = ?,
+          settled_at = ?,
+          fence_token = fence_token + 1
+      WHERE invocation_id = ? AND status = 'awaiting_approval'
+    `).run(reason, now, invocationId);
+    return { ok: true, record: this.getInvocation(invocationId)! };
+  }
+
+  public requestCancelInvocation(
+    invocationId: string,
+    reason: string
+  ): { ok: true; record: DeckInvocationRecord; immediate: boolean } | { ok: false; errorCode: DeckErrorCode; message: string } {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const tx = db.transaction(() => {
+      const row = db.prepare('SELECT * FROM deck_invocations WHERE invocation_id = ? LIMIT 1').get(invocationId) as any;
+      if (!row) {
+        return { ok: false as const, errorCode: 'ACTION_NOT_FOUND' as DeckErrorCode, message: `Invocation not found: ${invocationId}` };
+      }
+      if (row.status === 'awaiting_approval' || row.status === 'queued') {
+        db.prepare(`
+          UPDATE deck_invocations
+          SET status = 'cancelled',
+              error_code = 'EXECUTION_CANCELLED',
+              summary = ?,
+              settled_at = ?,
+              fence_token = fence_token + 1
+          WHERE invocation_id = ? AND status IN ('awaiting_approval', 'queued')
+        `).run(reason, now, invocationId);
+        return { ok: true as const, record: this.getInvocation(invocationId)!, immediate: true };
+      }
+      if (row.status === 'executing') {
+        db.prepare(`
+          UPDATE deck_invocations
+          SET status = 'cancelling',
+              summary = ?
+          WHERE invocation_id = ? AND status = 'executing'
+        `).run(reason, invocationId);
+        return { ok: true as const, record: this.getInvocation(invocationId)!, immediate: false };
+      }
+      if (row.status === 'cancelling') {
+        return { ok: true as const, record: this.mapInvocationRow(row), immediate: false };
+      }
+      return {
+        ok: false as const,
+        errorCode: 'INVALID_STATE_TRANSITION' as DeckErrorCode,
+        message: `Invocation '${invocationId}' is already in terminal status '${row.status}'.`,
+      };
+    });
+    return tx();
+  }
+
+  public reconcileUncertainInvocation(
+    invocationId: string,
+    finalStatus: 'succeeded' | 'failed' | 'cancelled',
+    note: string
+  ): { ok: true; record: DeckInvocationRecord } | { ok: false; errorCode: DeckErrorCode; message: string } {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const row = db.prepare('SELECT * FROM deck_invocations WHERE invocation_id = ? LIMIT 1').get(invocationId) as any;
+    if (!row) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
+    }
+    if (row.status !== 'uncertain') {
+      return {
+        ok: false,
+        errorCode: 'INVALID_STATE_TRANSITION',
+        message: `Only 'uncertain' invocations can be reconciled (current status: '${row.status}').`,
+      };
+    }
+    const errorCode: DeckErrorCode | null =
+      finalStatus === 'succeeded' ? null : finalStatus === 'cancelled' ? 'EXECUTION_CANCELLED' : 'EXECUTION_FAILED';
+    db.prepare(`
+      UPDATE deck_invocations
+      SET status = ?,
+          error_code = ?,
+          summary = ?,
+          settled_at = ?,
+          fence_token = fence_token + 1
+      WHERE invocation_id = ? AND status = 'uncertain'
+    `).run(finalStatus, errorCode, note, now, invocationId);
+    return { ok: true, record: this.getInvocation(invocationId)! };
+  }
+
+  public recoverInterruptedInvocations(): number {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const res = db
+      .prepare(`
+        UPDATE deck_invocations
+        SET status = 'uncertain',
+            error_code = 'OUTCOME_UNKNOWN',
+            summary = 'Process interrupted before outcome was confirmed; operator reconciliation required.',
+            settled_at = ?,
+            fence_token = fence_token + 1
+        WHERE status IN ('executing', 'cancelling')
+      `)
+      .run(now);
     return Number(res.changes || 0);
   }
 }

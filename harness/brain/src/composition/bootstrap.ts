@@ -29,7 +29,9 @@ import {
   unregisterSessionAbortController,
   abortActiveSession,
   getVoiceStatusAsync,
+  triggerKillSwitchAsync,
 } from '../agent-tools/voice/index.js';
+import { checkpointAllSqliteDatabasesDetailed } from '../infra/sqlite.js';
 import { generateCharacterSoftLanding } from '../modules/character/soft-landing.js';
 import { commandRegistry } from '../commands/index.js';
 import pluginLoader, { mcpClientManager } from '../plugins/index.js';
@@ -187,7 +189,7 @@ export function bootstrapBrainComposition(): void {
     emitAgentActivityFromSignal(sessionId, signal);
   });
 
-  // 8. Action Deck built-in read handlers (zero-LLM, composition-root wired)
+  // 8. Action Deck built-in read & control handlers (zero-LLM, composition-root wired)
   registerBuiltinDeckHandlers(defaultActionDeck, {
     getActiveModelId: () => modelManager.getActiveModelId(),
     getVoiceStatus: () => getVoiceStatusAsync(),
@@ -201,6 +203,11 @@ export function bootstrapBrainComposition(): void {
         completed: arr.filter((t: any) => t.status === 'completed' || t.status === 'done').length,
         failed: arr.filter((t: any) => t.status === 'failed' || t.status === 'error').length,
       };
+    },
+    triggerKillSwitch: (sessionId, reason) => triggerKillSwitchAsync(sessionId, reason),
+    checkpointDatabases: () => {
+      const summary = checkpointAllSqliteDatabasesDetailed('PASSIVE');
+      return { checkpointed: summary.completed, failed: Math.max(0, summary.attempted - summary.completed) };
     },
   });
 

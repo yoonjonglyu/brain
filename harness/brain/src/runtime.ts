@@ -120,7 +120,13 @@ import { dollHandler } from './commands/doll.js';
 import { deckHandler } from './commands/deck.js';
 import { DECK_CALLBACK_PREFIX } from './kernel/contracts/action-deck.js';
 import { ActionDeckStore, computeCanonicalSha256, computeTokenSha256 } from './infra/action-deck/index.js';
-import { ActionDeckService, defaultActionDeck, registerBuiltinDeckHandlers } from './modules/action-deck/index.js';
+import {
+  ActionDeckService,
+  DeckUncertainOutcomeError,
+  createBuiltinControlHandlers,
+  defaultActionDeck,
+  registerBuiltinDeckHandlers,
+} from './modules/action-deck/index.js';
 
 import skillTool from './agent-tools/skill/index.js';
 import { inspectSelfAsync } from './agent-tools/self/index.js';
@@ -336,6 +342,8 @@ export {
   computeCanonicalSha256,
   computeTokenSha256,
   ActionDeckService,
+  DeckUncertainOutcomeError,
+  createBuiltinControlHandlers,
   defaultActionDeck,
   registerBuiltinDeckHandlers,
   // Agent Tools
