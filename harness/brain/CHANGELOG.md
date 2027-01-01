@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add **Action Deck Phase 1 (Local MVP)** for deterministic zero-LLM direct action execution: typed contracts (`src/kernel/contracts/action-deck.ts`), SQLite WAL store (`action_deck.db` in `src/infra/action-deck/`, included in backup scope `tasks`), `ActionDeckService` + built-in read handlers (`src/modules/action-deck/`), `/deck` & `brain deck` CLI command (`src/commands/deck.ts`), composition wiring, and hermetic test suite (`tests/core/action-deck.test.ts`).
 - Add `/voice` slash command (and extend `/setup 10` and `SelfConfigRegistry`) so users and agents (`self.applySettingAsync`) can inspect and update `voice.tts.*`, `voice.stt.provider`, `voice.channels.{telegram,slack,discord}.{inboundStt,outboundVoiceReply}`, `voice.channels.desktop.allowLocalSpeak`, and `voice.safety.allowSilentCloudFallback`.
 - Add `sendVoice` / `sendAudio` support to Discord and Slack gateway providers, and expose `GET /v1/voice/status` and `POST /v1/voice/tts` in `@ryuis-brain/api` for Cockpit server TTS playback.
 

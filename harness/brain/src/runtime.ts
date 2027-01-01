@@ -117,6 +117,9 @@ import { setTurnRole } from './core/session/turn-scope.js';
 
 import commandRegistry from './commands/index.js';
 import { dollHandler } from './commands/doll.js';
+import { deckHandler } from './commands/deck.js';
+import { ActionDeckStore, computeCanonicalSha256 } from './infra/action-deck/index.js';
+import { ActionDeckService, defaultActionDeck, registerBuiltinDeckHandlers } from './modules/action-deck/index.js';
 
 import skillTool from './agent-tools/skill/index.js';
 import { inspectSelfAsync } from './agent-tools/self/index.js';
@@ -325,6 +328,13 @@ export {
   // Commands
   commandRegistry,
   dollHandler,
+  deckHandler,
+  // Action Deck
+  ActionDeckStore,
+  computeCanonicalSha256,
+  ActionDeckService,
+  defaultActionDeck,
+  registerBuiltinDeckHandlers,
   // Agent Tools
   skillTool,
   inspectSelfAsync,

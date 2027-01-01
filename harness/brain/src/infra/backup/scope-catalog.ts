@@ -57,11 +57,12 @@ export const BACKUP_SCOPE_CATALOG: readonly ScopeDefinition[] = [
   },
   {
     id: 'tasks',
-    label: 'Tasks, Crons & Budget Ledger',
-    description: 'tasks.db, budget.db',
+    label: 'Tasks, Crons, Action Deck & Budget Ledger',
+    description: 'tasks.db, action_deck.db, budget.db',
     defaultBackup: true,
     targets: [
       { root: 'data', relPath: 'tasks/tasks.db', kind: 'sqlite' },
+      { root: 'data', relPath: 'action_deck.db', kind: 'sqlite' },
       { root: 'data', relPath: 'budget.db', kind: 'sqlite' },
     ],
   },

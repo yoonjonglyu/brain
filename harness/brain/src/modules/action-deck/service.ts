@@ -1,0 +1,646 @@
+// src/modules/action-deck/service.ts
+// Deterministic Action Deck application service (zero LLM calls on direct execution).
+
+import crypto from 'crypto';
+import auditLogger from '../../infra/audit-logger.js';
+import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
+import {
+  ActionDeckStore,
+  computeCanonicalSha256,
+  type UpdateDeckActionSemanticsInput,
+} from '../../infra/action-deck/store.js';
+import type {
+  DeckActionDefinition,
+  DeckActionDisplay,
+  DeckActionState,
+  DeckApprovalMode,
+  DeckBinding,
+  DeckErrorCode,
+  DeckHandlerAdapter,
+  DeckHandlerDescriptor,
+  DeckInvocationRecord,
+  DeckInvokeRequest,
+  DeckPrincipal,
+  DeckRole,
+  DeckTransport,
+} from '../../kernel/contracts/action-deck.js';
+
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_INPUT_DEPTH = 8;
+const MAX_INPUT_JSON_BYTES = 16_384;
+const SLUG_REGEX = /^[a-z0-9][a-z0-9._-]{1,63}$/;
+
+export interface RegisterDeckActionInput {
+  id?: string;
+  slug: string;
+  display?: Partial<DeckActionDisplay>;
+  handlerId: string;
+  input?: Record<string, unknown>;
+  workspaceId?: string;
+  resourceKeys?: readonly string[];
+  accessPolicyId?: string;
+  approvalMode?: DeckApprovalMode;
+  timeoutMs?: number;
+  enableImmediately?: boolean;
+}
+
+export type DeckOperationResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; errorCode: DeckErrorCode; message: string; existing?: DeckInvocationRecord };
+
+function validateSafeJsonInput(
+  value: unknown,
+  depth: number = 0
+): { ok: true } | { ok: false; error: string } {
+  if (depth > MAX_INPUT_DEPTH) {
+    return { ok: false, error: `Input exceeds maximum nesting depth (${MAX_INPUT_DEPTH}).` };
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return { ok: true };
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const check = validateSafeJsonInput(item, depth + 1);
+      if (!check.ok) return check;
+    }
+    return { ok: true };
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value as Record<string, unknown>);
+    for (const key of keys) {
+      if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+        return { ok: false, error: `Forbidden input key '${key}'.` };
+      }
+      const check = validateSafeJsonInput((value as Record<string, unknown>)[key], depth + 1);
+      if (!check.ok) return check;
+    }
+    return { ok: true };
+  }
+  return { ok: false, error: `Unsupported input type '${typeof value}'.` };
+}
+
+function assertValidInputObject(input: unknown): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
+  if (input === undefined || input === null) {
+    return { ok: true, value: {} };
+  }
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, error: 'Action input must be a plain JSON object.' };
+  }
+  const safeCheck = validateSafeJsonInput(input);
+  if (!safeCheck.ok) return safeCheck;
+  try {
+    const serialized = JSON.stringify(input);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_INPUT_JSON_BYTES) {
+      return { ok: false, error: `Action input exceeds ${MAX_INPUT_JSON_BYTES} bytes.` };
+    }
+    // Check raw keys including own non-enumerable or prototype keys
+    for (const k of Object.getOwnPropertyNames(input)) {
+      if (FORBIDDEN_OBJECT_KEYS.has(k)) {
+        return { ok: false, error: `Forbidden input key '${k}'.` };
+      }
+    }
+  } catch {
+    return { ok: false, error: 'Action input is not valid JSON.' };
+  }
+  return { ok: true, value: input as Record<string, unknown> };
+}
+
+function isLocalTrustedTransport(transport: DeckTransport): boolean {
+  return transport === 'cli' || transport === 'local-api';
+}
+
+export class ActionDeckService {
+  private readonly store: ActionDeckStore;
+  private readonly handlers = new Map<string, DeckHandlerAdapter>();
+
+  constructor(store?: ActionDeckStore) {
+    this.store = store || new ActionDeckStore();
+  }
+
+  public getStore(): ActionDeckStore {
+    return this.store;
+  }
+
+  public close(): void {
+    this.store.close();
+  }
+
+  public registerHandler(adapter: DeckHandlerAdapter): void {
+    this.handlers.set(adapter.descriptor.id, adapter);
+  }
+
+  public listHandlers(): DeckHandlerDescriptor[] {
+    return Array.from(this.handlers.values())
+      .map((h) => h.descriptor)
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  public getHandler(handlerId: string): DeckHandlerAdapter | undefined {
+    return this.handlers.get(handlerId);
+  }
+
+  private resolveEffectiveRole(
+    principal: DeckPrincipal,
+    actionId?: string
+  ): { ok: true; role: DeckRole; ownerId: string } | { ok: false; errorCode: DeckErrorCode; message: string } {
+    if (!principal || !principal.actorId || !principal.actorId.trim()) {
+      return { ok: false, errorCode: 'ACTOR_UNBOUND', message: 'Unmapped or missing principal actorId.' };
+    }
+
+    // Remote transports require explicit server-side binding; never trust ambient/default admin.
+    if (!isLocalTrustedTransport(principal.transport)) {
+      const bindings = this.store.findMatchingBindings({
+        actorId: principal.actorId,
+        transport: principal.transport,
+        actionId,
+        installationId: principal.installationId,
+        channelId: principal.channelId,
+        threadId: principal.threadId,
+      });
+      if (bindings.length === 0) {
+        return {
+          ok: false,
+          errorCode: 'ACTOR_UNBOUND',
+          message: `Actor '${principal.actorId}' on '${principal.transport}' has no active deck binding.`,
+        };
+      }
+      // Intersect requested role with lowest-privilege bound role precedence
+      const roleRank: Record<DeckRole, number> = { viewer: 1, operator: 2, admin: 3, owner: 4 };
+      const bestBound = bindings.reduce<DeckRole>(
+        (best, b) => (roleRank[b.allowedRole] > roleRank[best] ? b.allowedRole : best),
+        'viewer'
+      );
+      const effective = roleRank[principal.role] < roleRank[bestBound] ? principal.role : bestBound;
+      return { ok: true, role: effective, ownerId: principal.ownerId || principal.actorId };
+    }
+
+    return { ok: true, role: principal.role, ownerId: principal.ownerId || principal.actorId };
+  }
+
+  private requireAdminPrincipal(
+    principal: DeckPrincipal
+  ): { ok: true; ownerId: string } | { ok: false; errorCode: DeckErrorCode; message: string } {
+    if (!principal || !principal.actorId?.trim()) {
+      return { ok: false, errorCode: 'ACTOR_UNBOUND', message: 'Missing principal actorId.' };
+    }
+    if (!isLocalTrustedTransport(principal.transport)) {
+      return {
+        ok: false,
+        errorCode: 'PERMISSION_DENIED',
+        message: 'Deck registration and lifecycle changes are restricted to local CLI/API in Phase 1.',
+      };
+    }
+    if (principal.role !== 'owner' && principal.role !== 'admin') {
+      return {
+        ok: false,
+        errorCode: 'PERMISSION_DENIED',
+        message: `Role '${principal.role}' is not permitted to manage Action Deck definitions.`,
+      };
+    }
+    return { ok: true, ownerId: principal.ownerId || principal.actorId };
+  }
+
+  private safeAudit(
+    principal: DeckPrincipal,
+    actionName: string,
+    decision: 'allow' | 'deny' | 'error',
+    detail: string
+  ): void {
+    try {
+      auditLogger.log({
+        platform: principal?.transport || 'cli',
+        userId: principal?.actorId || '',
+        role: principal?.role || 'unknown',
+        sessionId: principal?.channelId || 'action-deck',
+        actionType: 'command',
+        actionName: `deck:${actionName}`,
+        decision,
+        detail: scrubSecretsFromText(detail),
+      });
+    } catch {
+      // Degraded-safe: audit write failure must not corrupt settled invocation state.
+    }
+  }
+
+  public addBinding(
+    principal: DeckPrincipal,
+    binding: {
+      id?: string;
+      profileId: string;
+      actionId?: string;
+      actorId: string;
+      transport: DeckTransport;
+      installationId?: string;
+      channelId?: string;
+      threadId?: string;
+      allowedRole: DeckRole;
+    }
+  ): DeckOperationResult<DeckBinding> {
+    const auth = this.requireAdminPrincipal(principal);
+    if (!auth.ok) return auth;
+    const created = this.store.addBinding({
+      ...binding,
+      id: binding.id || `bind_${crypto.randomBytes(6).toString('hex')}`,
+    });
+    return { ok: true, data: created };
+  }
+
+  public registerAction(
+    principal: DeckPrincipal,
+    input: RegisterDeckActionInput
+  ): DeckOperationResult<DeckActionDefinition> {
+    const auth = this.requireAdminPrincipal(principal);
+    if (!auth.ok) {
+      this.safeAudit(principal, 'register', 'deny', auth.message);
+      return auth;
+    }
+
+    const slug = String(input.slug || '').trim().toLowerCase();
+    if (!SLUG_REGEX.test(slug)) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_INPUT',
+        message: 'Action slug must be 2–64 chars of lowercase alphanumeric, dot, underscore, or hyphen.',
+      };
+    }
+
+    const handler = this.handlers.get(input.handlerId);
+    if (!handler) {
+      return {
+        ok: false,
+        errorCode: 'HANDLER_NOT_FOUND',
+        message: `Unknown Action Deck handler '${input.handlerId}'.`,
+      };
+    }
+
+    const safeInput = assertValidInputObject(input.input);
+    if (!safeInput.ok) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: safeInput.error };
+    }
+    let validatedInput = safeInput.value;
+    if (handler.validateInput) {
+      const hCheck = handler.validateInput(validatedInput);
+      if (!hCheck.ok) {
+        return { ok: false, errorCode: 'INVALID_INPUT', message: hCheck.error };
+      }
+      validatedInput = hCheck.value;
+    }
+
+    const timeoutMs = Math.max(
+      500,
+      Math.min(120_000, Number(input.timeoutMs ?? handler.descriptor.defaultTimeoutMs))
+    );
+    const id = (input.id || `act_${crypto.randomBytes(6).toString('hex')}`).trim();
+    const state: DeckActionState = input.enableImmediately ? 'enabled' : 'draft';
+
+    try {
+      const created = this.store.createAction({
+        id,
+        slug,
+        ownerId: auth.ownerId,
+        display: {
+          label: String(input.display?.label || slug).trim().slice(0, 80),
+          ...(input.display?.iconKey ? { iconKey: String(input.display.iconKey).slice(0, 32) } : {}),
+          ...(input.display?.description ? { description: String(input.display.description).slice(0, 240) } : {}),
+        },
+        executionKind: handler.descriptor.executionKind,
+        handlerId: handler.descriptor.id,
+        handlerVersion: handler.descriptor.version,
+        input: validatedInput,
+        workspaceId: input.workspaceId,
+        resourceKeys: Array.isArray(input.resourceKeys) ? [...input.resourceKeys] : [],
+        accessPolicyId: input.accessPolicyId || 'default-local',
+        approvalMode: input.approvalMode || 'policy',
+        timeoutMs,
+        state,
+      });
+      this.safeAudit(principal, 'register', 'allow', `Registered ${created.slug} (${created.id} rev=${created.revision} state=${created.state})`);
+      return { ok: true, data: created };
+    } catch (err: any) {
+      const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
+      this.safeAudit(principal, 'register', 'deny', err?.message || 'Registration failed');
+      return { ok: false, errorCode: code, message: err?.message || 'Failed to register action.' };
+    }
+  }
+
+  public updateAction(
+    principal: DeckPrincipal,
+    idOrSlug: string,
+    expectedRevision: number,
+    patch: UpdateDeckActionSemanticsInput
+  ): DeckOperationResult<DeckActionDefinition> {
+    const auth = this.requireAdminPrincipal(principal);
+    if (!auth.ok) {
+      this.safeAudit(principal, 'update', 'deny', auth.message);
+      return auth;
+    }
+
+    let handler: DeckHandlerAdapter | undefined;
+    if (patch.handlerId !== undefined) {
+      handler = this.handlers.get(patch.handlerId);
+      if (!handler) {
+        return { ok: false, errorCode: 'HANDLER_NOT_FOUND', message: `Unknown handler '${patch.handlerId}'.` };
+      }
+    }
+
+    let normalizedPatch: UpdateDeckActionSemanticsInput = { ...patch };
+    if (patch.input !== undefined) {
+      const safeInput = assertValidInputObject(patch.input);
+      if (!safeInput.ok) {
+        return { ok: false, errorCode: 'INVALID_INPUT', message: safeInput.error };
+      }
+      const existing = this.store.getActionByIdOrSlug(idOrSlug);
+      const targetHandler = handler || (existing ? this.handlers.get(existing.handlerId) : undefined);
+      let validatedInput = safeInput.value;
+      if (targetHandler?.validateInput) {
+        const hCheck = targetHandler.validateInput(validatedInput);
+        if (!hCheck.ok) return { ok: false, errorCode: 'INVALID_INPUT', message: hCheck.error };
+        validatedInput = hCheck.value;
+      }
+      normalizedPatch = { ...normalizedPatch, input: validatedInput };
+    }
+    if (handler) {
+      normalizedPatch = { ...normalizedPatch, handlerVersion: handler.descriptor.version };
+    }
+
+    try {
+      const updated = this.store.updateAction(idOrSlug, expectedRevision, normalizedPatch);
+      this.safeAudit(principal, 'update', 'allow', `Updated ${updated.slug} rev=${updated.revision} state=${updated.state}`);
+      return { ok: true, data: updated };
+    } catch (err: any) {
+      const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
+      return { ok: false, errorCode: code, message: err?.message || 'Failed to update action.' };
+    }
+  }
+
+  public setActionState(
+    principal: DeckPrincipal,
+    idOrSlug: string,
+    nextState: 'enabled' | 'disabled' | 'revoked'
+  ): DeckOperationResult<DeckActionDefinition> {
+    const auth = this.requireAdminPrincipal(principal);
+    if (!auth.ok) {
+      this.safeAudit(principal, nextState, 'deny', auth.message);
+      return auth;
+    }
+    try {
+      const updated = this.store.setActionState(idOrSlug, nextState);
+      this.safeAudit(principal, nextState, 'allow', `Action ${updated.slug} -> ${nextState}`);
+      return { ok: true, data: updated };
+    } catch (err: any) {
+      const code: DeckErrorCode = err?.code || 'ACTION_NOT_FOUND';
+      return { ok: false, errorCode: code, message: err?.message || 'State transition failed.' };
+    }
+  }
+
+  public deleteDraftAction(principal: DeckPrincipal, idOrSlug: string): DeckOperationResult<boolean> {
+    const auth = this.requireAdminPrincipal(principal);
+    if (!auth.ok) return auth;
+    try {
+      const deleted = this.store.deleteDraftAction(idOrSlug);
+      return { ok: true, data: deleted };
+    } catch (err: any) {
+      return { ok: false, errorCode: err?.code || 'PERMISSION_DENIED', message: err?.message || 'Delete failed.' };
+    }
+  }
+
+  public listActions(
+    principal: DeckPrincipal,
+    options?: { includeRevoked?: boolean; state?: DeckActionState }
+  ): DeckOperationResult<DeckActionDefinition[]> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+
+    const all = this.store.listActions({
+      includeRevoked: options?.includeRevoked && (auth.role === 'owner' || auth.role === 'admin'),
+      state: options?.state,
+    });
+
+    if (auth.role === 'owner' || auth.role === 'admin') {
+      return { ok: true, data: all };
+    }
+
+    // Operators/viewers only see enabled actions explicitly bound to them (viewers: builtin.read only).
+    const bindings = this.store.findMatchingBindings({
+      actorId: principal.actorId,
+      transport: principal.transport,
+      installationId: principal.installationId,
+      channelId: principal.channelId,
+      threadId: principal.threadId,
+    });
+    const allowedActionIds = new Set(bindings.map((b) => b.actionId).filter(Boolean));
+    const hasWildcardBinding = bindings.some((b) => !b.actionId);
+
+    const visible = all.filter((action) => {
+      if (action.state !== 'enabled') return false;
+      if (!hasWildcardBinding && !allowedActionIds.has(action.id)) return false;
+      if (auth.role === 'viewer') {
+        const handler = this.handlers.get(action.handlerId);
+        return handler?.descriptor.category === 'builtin.read';
+      }
+      return true;
+    });
+    return { ok: true, data: visible };
+  }
+
+  public getAction(principal: DeckPrincipal, idOrSlug: string): DeckOperationResult<DeckActionDefinition> {
+    const listRes = this.listActions(principal, { includeRevoked: true });
+    if (!listRes.ok) return listRes;
+    const found = listRes.data.find((a) => a.id === idOrSlug || a.slug === idOrSlug);
+    if (!found) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Action not found or not accessible: ${idOrSlug}` };
+    }
+    return { ok: true, data: found };
+  }
+
+  public listInvocations(
+    principal: DeckPrincipal,
+    filter?: { actionId?: string; limit?: number }
+  ): DeckOperationResult<DeckInvocationRecord[]> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const records = this.store.listInvocations({
+      actionId: filter?.actionId,
+      actorId: auth.role === 'owner' || auth.role === 'admin' ? undefined : principal.actorId,
+      limit: filter?.limit,
+    });
+    return { ok: true, data: records };
+  }
+
+  public getInvocation(principal: DeckPrincipal, invocationId: string): DeckOperationResult<DeckInvocationRecord> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const rec = this.store.getInvocation(invocationId);
+    if (!rec) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
+    }
+    if (auth.role !== 'owner' && auth.role !== 'admin' && rec.actorId !== principal.actorId) {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to inspect this invocation.' };
+    }
+    return { ok: true, data: rec };
+  }
+
+  public async invoke(
+    principal: DeckPrincipal,
+    request: DeckInvokeRequest
+  ): Promise<DeckOperationResult<DeckInvocationRecord>> {
+    const preAction = this.store.getActionByIdOrSlug(request.actionId);
+    const auth = this.resolveEffectiveRole(principal, preAction?.id);
+    if (!auth.ok) {
+      this.safeAudit(principal, `invoke:${request.actionId}`, 'deny', auth.message);
+      return auth;
+    }
+
+    if (!preAction) {
+      this.safeAudit(principal, `invoke:${request.actionId}`, 'deny', 'ACTION_NOT_FOUND');
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Action not found: ${request.actionId}` };
+    }
+
+    if (preAction.executionKind !== 'direct') {
+      return {
+        ok: false,
+        errorCode: 'HANDLER_UNSUPPORTED',
+        message: `Execution kind '${preAction.executionKind}' is not enabled in Phase 1.`,
+      };
+    }
+
+    const handler = this.handlers.get(preAction.handlerId);
+    if (!handler) {
+      return {
+        ok: false,
+        errorCode: 'HANDLER_NOT_FOUND',
+        message: `Handler '${preAction.handlerId}' is not installed.`,
+      };
+    }
+
+    if (auth.role === 'viewer' && handler.descriptor.category !== 'builtin.read') {
+      this.safeAudit(principal, `invoke:${preAction.slug}`, 'deny', 'Viewer cannot invoke non-read handler');
+      return {
+        ok: false,
+        errorCode: 'PERMISSION_DENIED',
+        message: 'Viewers may only invoke builtin.read actions.',
+      };
+    }
+
+    // Validate optional runtime override input safely
+    const safeRuntimeInput = assertValidInputObject(request.input);
+    if (!safeRuntimeInput.ok) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: safeRuntimeInput.error };
+    }
+    let mergedInput: Record<string, unknown> = { ...preAction.input, ...safeRuntimeInput.value };
+    if (handler.validateInput) {
+      const hCheck = handler.validateInput(mergedInput);
+      if (!hCheck.ok) {
+        return { ok: false, errorCode: 'INVALID_INPUT', message: hCheck.error };
+      }
+      mergedInput = hCheck.value;
+    }
+
+    const invocationId = request.invocationId || `inv_${crypto.randomBytes(8).toString('hex')}`;
+    const requestFingerprint = computeCanonicalSha256({
+      actionId: preAction.id,
+      revision: request.revision ?? preAction.revision,
+      handlerId: preAction.handlerId,
+      handlerVersion: preAction.handlerVersion,
+      workspaceId: preAction.workspaceId || null,
+      accessPolicyId: preAction.accessPolicyId,
+      input: mergedInput,
+    });
+
+    const requiresApproval = preAction.approvalMode === 'always_confirm' || handler.descriptor.riskTier >= 4;
+
+    // Atomic DB reservation, idempotency check, revision/state revalidation, and resource lock claim
+    const reserved = this.store.reserveAndClaimInvocation({
+      invocationId,
+      actionIdOrSlug: preAction.id,
+      expectedRevision: request.revision,
+      ownerId: preAction.ownerId,
+      actorId: principal.actorId,
+      transport: principal.transport,
+      installationId: principal.installationId,
+      eventKey: request.eventKey,
+      clientIdempotencyKey: request.clientIdempotencyKey,
+      requestFingerprint,
+      exclusiveResourceLock: Boolean(handler.descriptor.exclusiveResourceLock || preAction.resourceKeys.length > 0),
+      initialStatus: requiresApproval ? 'awaiting_approval' : 'executing',
+      ...(requiresApproval
+        ? {
+            initialErrorCode: 'APPROVAL_REQUIRED' as DeckErrorCode,
+            initialSummary: `Approval required before executing '${preAction.slug}'.`,
+          }
+        : {}),
+    });
+
+    if (!reserved.ok) {
+      this.safeAudit(principal, `invoke:${preAction.slug}`, 'deny', `${reserved.errorCode}: ${reserved.message}`);
+      return {
+        ok: false,
+        errorCode: reserved.errorCode,
+        message: reserved.message,
+        ...(reserved.existing ? { existing: reserved.existing } : {}),
+      };
+    }
+
+    if (reserved.deduped) {
+      return { ok: true, data: reserved.record };
+    }
+
+    if (requiresApproval) {
+      this.safeAudit(principal, `invoke:${preAction.slug}`, 'allow', `Queued awaiting_approval (${reserved.record.invocationId})`);
+      return { ok: true, data: reserved.record };
+    }
+
+    // Execute deterministically outside the DB transaction with timeout AbortSignal
+    const startedAt = Date.now();
+    const timeoutSignal = AbortSignal.timeout(reserved.action.timeoutMs);
+    try {
+      const result = await handler.execute({
+        invocationId: reserved.record.invocationId,
+        action: reserved.action,
+        principal,
+        input: Object.freeze({ ...mergedInput }),
+        signal: timeoutSignal,
+      });
+      const durationMs = Date.now() - startedAt;
+      const scrubbedSummary = scrubSecretsFromText(String(result.summary || 'Completed.')).slice(0, 1000);
+      const settled =
+        this.store.settleInvocation(reserved.record.invocationId, reserved.record.fenceToken, 'succeeded', {
+          summary: scrubbedSummary,
+          output: result.data,
+          toolJournalRef: result.toolJournalRef,
+          durationMs,
+        }) || this.store.getInvocation(reserved.record.invocationId)!;
+
+      this.safeAudit(
+        principal,
+        `invoke:${reserved.action.slug}`,
+        'allow',
+        `Succeeded (${settled.invocationId}, ${durationMs}ms)`
+      );
+      return { ok: true, data: settled };
+    } catch (err: any) {
+      const durationMs = Date.now() - startedAt;
+      const isTimeout = timeoutSignal.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      const errorCode: DeckErrorCode = isTimeout ? 'EXECUTION_TIMEOUT' : 'EXECUTION_FAILED';
+      const scrubbedMsg = scrubSecretsFromText(err?.message || String(err)).slice(0, 500);
+      const settled =
+        this.store.settleInvocation(reserved.record.invocationId, reserved.record.fenceToken, 'failed', {
+          errorCode,
+          summary: scrubbedMsg,
+          durationMs,
+        }) || this.store.getInvocation(reserved.record.invocationId)!;
+
+      this.safeAudit(
+        principal,
+        `invoke:${reserved.action.slug}`,
+        'error',
+        `${errorCode} (${settled.invocationId}): ${scrubbedMsg}`
+      );
+      return { ok: true, data: settled };
+    }
+  }
+}
+
+export const defaultActionDeck = new ActionDeckService();
+
+export default defaultActionDeck;

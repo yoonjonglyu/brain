@@ -28,7 +28,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | 인체 계통 (Biological System) | 생리학적 역할 | Brain Harness 대응 모듈 | 현재 상태 | 비고 / 구상 |
 | :--- | :--- | :--- | :---: | :--- |
 | **중추신경계 (CNS — 뇌)** | 추론·계획·기억·판단·언어 처리 | `src/core/engine/`, `src/core/context/`, `src/core/memory/`, `src/prompts/`, `src/protocol/` | **구현 완료** | 3절 뇌 부위별 세부 대응표 참조 |
-| **척수 (Spinal Cord — 반사/중계)** | 상위 피질 개입 없는 즉각 차단·고속 중계 | `src/guards/shell-guard.ts`, `path-guard.ts`, `ssrf-guard.ts`, `src/core/middleware/` | **구현 완료** | Hardline 차단·경로 정규화 등 0-LLM 반사 처리 |
+| **척수 (Spinal Cord — 반사/중계)** | 상위 피질 개입 없는 즉각 차단·고속 중계·0-LLM 결정론적 직접 실행 | `src/guards/shell-guard.ts`, `path-guard.ts`, `ssrf-guard.ts`, `src/core/middleware/`, `src/modules/action-deck/`, `src/infra/action-deck/` | **구현 완료** | Hardline 차단·경로 정규화 및 Action Deck(`action_deck.db`) 0-LLM 직접 실행 |
 | **말초신경계 — 감각신경 (Afferent PNS)** | 외부 자극 수집 및 정규화 전달 | `src/cli/`, `apps/api/`, `apps/gateway/` (`session-queue.ts`), `src/commands/` (`model-helpers.ts`, `setup-wizard.ts`), `src/modules/webhooks/`, `src/plugins/mcp/` | **구현 완료** | 채널별 입력을 단일 턴 요청으로 수렴 (`ryuis-brain/runtime` 인프로세스 연동) |
 | **말초신경계 — 운동신경 (Efferent PNS)** | 의도를 외부 행동 명령으로 전달 | `src/core/engine/response-dispatcher.ts`, `tool-dispatch-helpers.ts`, `src/agent-tools/index.ts`, `apps/gateway/` 송신부 | **구현 완료** | 읽기 병렬 / 쓰기 직렬 실행 제어 포함 |
 | **자율신경계 — 교감신경 (Sympathetic)** | 위기 대응·긴급 중단·우회 생존 | `src/models/circuit-breaker.ts`, `fallback-router.ts`, `model-health.ts`, `AbortSignal` Kill-Switch, `tool-guardrail-evaluator.ts` | **구현 완료** | 429/503 격리, 스키마 위반 모델 배제 |

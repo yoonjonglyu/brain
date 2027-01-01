@@ -8,3 +8,4 @@ export * from './provider.js';
 export * from './gateway.js';
 export * from './lifecycle.js';
 export * from './runner.js';
+export * from './action-deck.js';

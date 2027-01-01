@@ -1,0 +1,190 @@
+// src/kernel/contracts/action-deck.ts
+// Pure immutable contracts for Brain Action Deck (zero infra/app dependencies).
+
+export type DeckExecutionKind = 'direct' | 'model' | 'agent';
+
+export type DeckActionState = 'draft' | 'enabled' | 'disabled' | 'revoked';
+
+export type DeckApprovalMode = 'policy' | 'always_confirm';
+
+export type DeckRole = 'owner' | 'admin' | 'operator' | 'viewer';
+
+export type DeckTransport =
+  | 'cli'
+  | 'local-api'
+  | 'telegram'
+  | 'slack'
+  | 'discord'
+  | 'cockpit'
+  | 'yongyeon';
+
+export type DeckHandlerCategory = 'builtin.read' | 'builtin.control';
+
+export type DeckInvocationStatus =
+  | 'received'
+  | 'blocked'
+  | 'awaiting_approval'
+  | 'rejected'
+  | 'queued'
+  | 'executing'
+  | 'cancelling'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'uncertain';
+
+export type DeckErrorCode =
+  | 'ACTION_NOT_FOUND'
+  | 'ACTION_DISABLED'
+  | 'ACTION_REVOKED'
+  | 'ACTION_DRAFT'
+  | 'ACTION_ID_REUSE_FORBIDDEN'
+  | 'REVISION_CONFLICT'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'ACTOR_UNBOUND'
+  | 'PERMISSION_DENIED'
+  | 'HANDLER_NOT_FOUND'
+  | 'HANDLER_UNSUPPORTED'
+  | 'INVALID_INPUT'
+  | 'RESOURCE_BUSY'
+  | 'APPROVAL_REQUIRED'
+  | 'OUTCOME_UNKNOWN'
+  | 'EXECUTION_FAILED'
+  | 'EXECUTION_TIMEOUT';
+
+export interface DeckPrincipal {
+  readonly actorId: string;
+  readonly role: DeckRole;
+  readonly transport: DeckTransport;
+  readonly ownerId?: string;
+  readonly channelId?: string;
+  readonly threadId?: string;
+  readonly installationId?: string;
+  readonly tenantId?: string;
+}
+
+export interface DeckActionDisplay {
+  readonly label: string;
+  readonly iconKey?: string;
+  readonly description?: string;
+}
+
+export interface DeckActionDefinition {
+  readonly id: string;
+  readonly slug: string;
+  readonly revision: number;
+  readonly presentationRevision: number;
+  readonly ownerId: string;
+  readonly display: DeckActionDisplay;
+  readonly executionKind: DeckExecutionKind;
+  readonly handlerId: string;
+  readonly handlerVersion: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly workspaceId?: string;
+  readonly resourceKeys: readonly string[];
+  readonly accessPolicyId: string;
+  readonly approvalMode: DeckApprovalMode;
+  readonly timeoutMs: number;
+  readonly state: DeckActionState;
+  readonly definitionHash: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly revokedAt?: string;
+}
+
+export interface DeckTile {
+  readonly id: string;
+  readonly actionId: string;
+  readonly actionRevision: number;
+  readonly row: number;
+  readonly col: number;
+}
+
+export interface DeckProfile {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly revision: number;
+  readonly label: string;
+  readonly tiles: readonly DeckTile[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface DeckBinding {
+  readonly id: string;
+  readonly profileId: string;
+  readonly actionId?: string;
+  readonly actorId: string;
+  readonly transport: DeckTransport;
+  readonly installationId?: string;
+  readonly channelId?: string;
+  readonly threadId?: string;
+  readonly allowedRole: DeckRole;
+  readonly enabled: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface DeckInvokeRequest {
+  readonly actionId: string;
+  readonly revision?: number;
+  readonly invocationId?: string;
+  readonly eventKey?: string;
+  readonly clientIdempotencyKey?: string;
+  readonly input?: Record<string, unknown>;
+}
+
+export interface DeckInvocationRecord {
+  readonly invocationId: string;
+  readonly actionId: string;
+  readonly actionSlug: string;
+  readonly actionRevision: number;
+  readonly ownerId: string;
+  readonly actorId: string;
+  readonly transport: DeckTransport;
+  readonly installationId?: string;
+  readonly eventKey?: string;
+  readonly clientIdempotencyKey?: string;
+  readonly requestFingerprint: string;
+  readonly status: DeckInvocationStatus;
+  readonly errorCode?: DeckErrorCode;
+  readonly summary?: string;
+  readonly output?: Record<string, unknown>;
+  readonly toolJournalRef?: string;
+  readonly fenceToken: number;
+  readonly deduped?: boolean;
+  readonly createdAt: string;
+  readonly settledAt?: string;
+  readonly durationMs?: number;
+}
+
+export interface DeckHandlerDescriptor {
+  readonly id: string;
+  readonly version: string;
+  readonly category: DeckHandlerCategory;
+  readonly executionKind: 'direct';
+  readonly description: string;
+  readonly riskTier: 1 | 2 | 3 | 4;
+  readonly exclusiveResourceLock?: boolean;
+  readonly defaultTimeoutMs: number;
+}
+
+export interface DeckHandlerContext {
+  readonly invocationId: string;
+  readonly action: DeckActionDefinition;
+  readonly principal: DeckPrincipal;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly signal: AbortSignal;
+}
+
+export interface DeckHandlerResult {
+  readonly summary: string;
+  readonly data?: Record<string, unknown>;
+  readonly toolJournalRef?: string;
+}
+
+export interface DeckHandlerAdapter {
+  readonly descriptor: DeckHandlerDescriptor;
+  validateInput?(input: Record<string, unknown>): { ok: true; value: Record<string, unknown> } | { ok: false; error: string };
+  execute(ctx: DeckHandlerContext): Promise<DeckHandlerResult>;
+}
