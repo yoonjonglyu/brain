@@ -76,6 +76,7 @@
 | **[`I18N.md`](./I18N.md)** · **[모듈형 설계서](../../../docs/I18N_ARCHITECTURE.md)** | **i18n** | UI 언어 결정, 세션별 설정, 독립 응답 언어 선호, React 대비 Pure JSON 모듈화 및 `audit:i18n` |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드 (`apps/api` 통합)** | [`apps/api`](../../../apps/api/README.md) 내 선택형 멀티테넌트 SaaS 서브시스템 참고 명세 (`bk_live_...`, `agent_jobs.db`, 분산 텔레메트리, RFC 6455 웹소켓) |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **인그레스 게이트웨이** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램 승인 연동 |
+| **[Action Deck 설계 초안](./ACTION_DECK_ARCHITECTURE.md)** | **후속 설계 (미구현)** | 등록·해제 가능한 무모델 직접 실행, 선택적 LLM 등록 보조와 명시적 모델 자동화, 메신저/콕핏 공유 덱 |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **24/7 자율 비서** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐(`tasks.db`), 자율 브리핑 원장 |
 | **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **음성 & 실시간 데스크톱 제어** | 1단계 로컬 음성/킬스위치 도구·스킬 및 2단계 Gemini Live 실시간 화면·음성 제어 프로토타입 |
 

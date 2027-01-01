@@ -17,6 +17,7 @@
 | [Getting Started (English)](GETTING_STARTED.md) | Active | 설치부터 REPL, Web Cockpit, 24/7 Gateway, 로컬 STT, 용연까지 2분 안내 |
 | [시작 가이드 (한국어)](GETTING_STARTED.ko.md) | Active | 한국어 온보딩 마법사·콕핏·게이트웨이·로컬 STT·용연 실행 안내 |
 | [Gateway Operations (EN)](../harness/brain/docs/GATEWAY_OPERATIONS.md) · [한국어](../harness/brain/docs/GATEWAY_OPERATIONS.ko.md) | Active | 24/7 Telegram/Slack/Discord 데몬 운영·복구·HITL 승인 |
+| [Action Deck architecture](../harness/brain/docs/ACTION_DECK_ARCHITECTURE.md) | Planned / Draft | 반복 액션 등록·해제와 무모델 직접 실행, 선택적 LLM 등록 보조 및 모델 자동화, 권한·메신저/콕핏 연결 |
 | [Configuration (`CONFIG.md`)](../harness/brain/docs/CONFIG.md) | Active | 5단계 계층형 설정 오버라이드, Zod 부팅 검증, 시크릿 마스킹 |
 | [MCP (`MCP.md`)](../harness/brain/docs/MCP.md) | Active | 카탈로그, stdio/HTTP 전송, 도구·리소스·프롬프트 진단 |
 | [i18n (`I18N.md`)](../harness/brain/docs/I18N.md) | Active | UI 로케일, 세션별 응답 언어 선호 및 적용 범위 |
