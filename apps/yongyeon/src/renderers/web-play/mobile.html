@@ -157,11 +157,13 @@
 
     <script type="module">
       import { createLipSyncController } from '/lipsync-engine.js';
+      import { createSpeechInputController, cancelActiveSpeechInput } from '/speech-input.js';
       import { getLang, t, applyI18n, toggleLang, onLangChange } from '/i18n.js';
 
       applyI18n(document, { titleKey: 'mobile.pageTitle' });
       document.getElementById('btn-mobile-lang')?.addEventListener('click', () => toggleLang());
       onLangChange(() => {
+        cancelActiveSpeechInput();
         applyI18n(document, { titleKey: 'mobile.pageTitle' });
         refresh();
       });
@@ -301,24 +303,21 @@
         if (document.hidden) { voiceTurn++; mobileSpeech.stop(); }
       });
       const voiceReply = document.getElementById('voice-reply');
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      document.getElementById('btn-mic').addEventListener('click', () => {
-        if (!SpeechRec) {
-          showToast(t('mobile.voiceUnsupported'));
-          return;
-        }
-        const rec = new SpeechRec();
-        rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
-        rec.onresult = (ev) => {
-          const text = ev.results?.[0]?.[0]?.transcript || '';
-          if (text) voiceInput.value = text;
-        };
-        rec.start();
-        showToast(t('mobile.voiceListening'));
+      const mobileMic = document.getElementById('btn-mic');
+      const mobileSpeechInput = createSpeechInputController({
+        getContext: () => JSON.stringify([voiceTurn, getLang(), voiceInput.value]),
+        onTranscript: (text) => { voiceInput.value = text; },
+        onStateChange: (active) => {
+          mobileMic.setAttribute('aria-pressed', String(active));
+          if (active) showToast(t('mobile.voiceListening'));
+        },
+        onUnsupported: () => showToast(t('mobile.voiceUnsupported')),
       });
+      mobileMic.addEventListener('click', () => mobileSpeechInput.toggle(getLang() === 'en' ? 'en-US' : 'ko-KR'));
 
       document.getElementById('voice-form').addEventListener('submit', async (ev) => {
         ev.preventDefault();
+        cancelActiveSpeechInput();
         const message = voiceInput.value.trim();
         if (!message) return;
         const turn = ++voiceTurn;

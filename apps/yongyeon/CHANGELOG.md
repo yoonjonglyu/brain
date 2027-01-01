@@ -8,6 +8,12 @@ link here, without duplicating this history.
 
 ## Unreleased
 
+### Voice input isolation
+
+- Share a single browser speech recognition owner across Sanctuary, Broadcast Booth, Live Studio and mobile; cancel stale capture on recipient, draft/context, shell, booth/session, visibility or page changes. A current final result is consumed at most once; cancelled speech is never auto-submitted. Add actual Sanctuary/Booth and shell router regression coverage (3 tests).
+
+See the [2027-01-02 voice checkpoint](../../harness/brain/docs/VOICE_STABILIZATION_2027-01-01.md#2027-01-02-stt-and-multi-channel-follow-up).
+
 ### Agent messaging and work recovery
 
 - Reconnects replay pending SQLite messages in creation order beyond the first polling page. Unread counts cover the full inbox. The MCP event loop awaits handlers and backs off on disconnect.

@@ -1,6 +1,8 @@
 // apps/yongyeon/src/renderers/web-play/shells/shell-router.js
 // 4-Shell navigation router (Play / Work / Live / Lab & Mods) with automatic last-tab persistence.
 
+import { cancelActiveSpeechInput } from '../speech-input.js';
+
 export const SHELL_STORAGE_KEY = 'yongyeon_active_shell_v2';
 export const VALID_SHELLS = Object.freeze(['play', 'work', 'live', 'lab']);
 
@@ -81,11 +83,13 @@ export function createShellRouter({
       labSubview = requestedSubview;
     }
 
+    const previousTab = state.activeTab;
     saveShell(shell);
     state.activeShell = shell;
     if (shell === 'work' && workSubview === 'feed') state.activeTab = 'feed';
     else if (shell === 'lab' && labSubview === 'mods') state.activeTab = 'mods';
     else state.activeTab = shell;
+    if (previousTab !== state.activeTab) cancelActiveSpeechInput();
 
     const appShellEl = document.querySelector('.app-shell');
     const sanctuaryEl = document.getElementById('view-sanctuary');

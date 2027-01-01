@@ -3,6 +3,7 @@
 // In-Game Graphics/Avatar Policy/Wardrobe Settings, and Sanctuary keyboard shortcuts.
 
 import { AGENT_ARCHETYPES, resolveAgentArchetype } from '../agent-avatars.js';
+import { createSpeechInputController, cancelActiveSpeechInput } from '../speech-input.js';
 
 const PHOTO_FILTER_CSS = {
   clean: 'none',
@@ -37,6 +38,7 @@ export function createBroadcastBoothController({
   getWorld,
   getStage,
   getActiveTab,
+  getChatTarget = () => '',
   getPreferredRenderer,
   setPreferredRenderer,
   setActiveCamPreset,
@@ -180,6 +182,7 @@ export function createBroadcastBoothController({
   };
 
   async function setInworldBroadcastBooth(enabled) {
+    cancelActiveSpeechInput();
     broadcastBoothActive = Boolean(enabled);
     if (broadcastBoothActive) {
       setRadialWheel(false);
@@ -407,34 +410,25 @@ export function createBroadcastBoothController({
       setTimeout(syncBoothVoiceUi, 0);
     });
 
-    btnBoothMic?.addEventListener('click', () => {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) {
-        showSpeech(getLang() === 'en' ? 'Speech recognition is not supported in this browser.' : '이 브라우저에서는 음성 인식을 지원하지 않습니다.');
-        return;
-      }
-      const rec = new SR();
-      rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
-      btnBoothMic.classList.add('listening');
-      btnBoothMic.textContent = t('booth.micListening');
-      rec.onresult = (e) => {
-        const transcript = (e.results?.[0]?.[0]?.transcript || '').trim();
-        if (!transcript) return;
+    const boothSpeechInput = createSpeechInputController({
+      getContext: () => broadcastBoothActive ? JSON.stringify([getActiveTab(),
+        getChatTarget(), getLang(), document.getElementById('stage-chat-input')?.value || '']) : null,
+      onTranscript: (transcript) => {
         const inp = document.getElementById('stage-chat-input');
         const form = document.getElementById('stage-chat-form');
         if (inp && form) {
           inp.value = transcript;
           form.requestSubmit();
         }
-      };
-      const restoreMic = () => {
-        btnBoothMic.classList.remove('listening');
-        btnBoothMic.textContent = t('booth.mic');
-      };
-      rec.onend = restoreMic;
-      rec.onerror = restoreMic;
-      rec.start();
+      },
+      onStateChange: (active) => {
+        btnBoothMic?.classList.toggle('listening', active);
+        if (btnBoothMic) btnBoothMic.textContent = t(active ? 'booth.micListening' : 'booth.mic');
+        btnBoothMic?.setAttribute('aria-pressed', String(active));
+      },
+      onUnsupported: () => showSpeech(t('chat.micUnsupported')),
     });
+    btnBoothMic?.addEventListener('click', () => boothSpeechInput.toggle(getLang() === 'en' ? 'en-US' : 'ko-KR'));
 
     document.querySelectorAll('[data-booth-cheer]').forEach((btn) => {
       btn.addEventListener('click', async () => {

@@ -4,6 +4,7 @@
 import { createLiveStudioStage } from './live-stage.js';
 import { createLipSyncController } from './lipsync-engine.js';
 import { resolveVoiceParams } from './voice-preferences.js';
+import { createSpeechInputController, cancelActiveSpeechInput } from './speech-input.js';
 import { getLang, t, applyI18n, toggleLang, onLangChange } from './i18n.js';
 
 function emotionLabel(emotion) {
@@ -140,6 +141,7 @@ function renderChatLog(turns = []) {
 function applyLiveState(next, { speakLatest = false } = {}) {
   if (!next) return;
   if (liveState?.sessionRevision > next.sessionRevision) return;
+  if (liveState?.sessionId !== next.sessionId || liveState?.config?.mode !== next.config?.mode) cancelActiveSpeechInput();
   liveState = next;
   voiceEnabled = next.config?.voiceEnabled === true;
   voiceName = next.config?.voice || 'browser:local';
@@ -218,6 +220,7 @@ function applyLiveState(next, { speakLatest = false } = {}) {
 }
 
 async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
+  if (!isIdleMonologue) cancelActiveSpeechInput();
   if (busy || document.hidden || !liveState?.sessionId) return;
   if (!isIdleMonologue) {
     lipSync.stop();
@@ -234,7 +237,7 @@ async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
 
   try {
     await pendingConfig;
-    if (revision !== requestRevision || sessionId !== liveState?.sessionId) return;
+    if (document.hidden || revision !== requestRevision || sessionId !== liveState?.sessionId) return;
     const res = await api('/api/live/chat', {
       method: 'POST',
       body: JSON.stringify(isIdleMonologue ? { isIdleMonologue: true, sessionId } : { message: clean, sessionId }),
@@ -251,6 +254,7 @@ async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
 }
 
 function updateLiveConfig(patch) {
+  if ('mode' in patch || 'topic' in patch) cancelActiveSpeechInput();
   const revision = ++configRevision;
   // Serialize changes so an in-flight voice/toggle update cannot select a stale provider for the next reply.
   pendingConfig = pendingConfig.catch(() => {}).then(async () => {
@@ -310,6 +314,7 @@ async function init() {
   applyI18n(document, { titleKey: 'live.pageTitle' });
   document.getElementById('btn-live-lang')?.addEventListener('click', () => toggleLang());
   onLangChange(() => {
+    cancelActiveSpeechInput();
     applyI18n(document, { titleKey: 'live.pageTitle' });
     updateVoiceOptionLabels();
     if (liveState) applyLiveState(liveState, { speakLatest: false });
@@ -394,6 +399,7 @@ async function init() {
   document.getElementById('btn-drawer-close')?.addEventListener('click', () => toggleDrawer(false));
 
   document.getElementById('btn-live-reset')?.addEventListener('click', async () => {
+    cancelActiveSpeechInput();
     lipSync.stop();
     requestRevision++;
     busy = true;
@@ -508,41 +514,25 @@ async function init() {
     if (topic) updateLiveConfig({ topic });
   });
 
-  // Web Speech mic input (PTT)
+  // One foreground capture; never auto-send after reset, navigation, cancellation or a new turn.
   const micBtn = document.getElementById('btn-live-mic');
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (micBtn && SpeechRec) {
-    let rec = null;
-    micBtn.addEventListener('click', () => {
-      if (rec) {
-        try { rec.stop(); } catch {}
-        rec = null;
-        micBtn.classList.remove('recording');
-        return;
-      }
-      rec = new SpeechRec();
-      rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      micBtn.classList.add('recording');
-      rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
-        if (transcript) {
-          const input = document.getElementById('live-chat-input');
-          if (input) input.value = transcript;
-          sendLiveMessage(transcript);
-        }
-      };
-      rec.onend = () => {
-        rec = null;
-        micBtn.classList.remove('recording');
-      };
-      rec.onerror = () => {
-        rec = null;
-        micBtn.classList.remove('recording');
-      };
-      rec.start();
-    });
+  const liveSpeechInput = createSpeechInputController({
+    getContext: () => busy || !liveState?.sessionId ? null : JSON.stringify([
+      liveState.sessionId, requestRevision, liveState.config?.mode, getLang(),
+      document.getElementById('live-chat-input')?.value || '',
+    ]),
+    onTranscript: (transcript) => {
+      const input = document.getElementById('live-chat-input');
+      if (input) input.value = transcript;
+      void sendLiveMessage(transcript).catch(() => {});
+    },
+    onStateChange: (active) => {
+      micBtn?.classList.toggle('recording', active);
+      micBtn?.setAttribute('aria-pressed', String(active));
+    },
+  });
+  if (micBtn && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    micBtn.addEventListener('click', () => liveSpeechInput.toggle(getLang() === 'en' ? 'en-US' : 'ko-KR'));
   } else if (micBtn) {
     micBtn.disabled = true;
     micBtn.title = t('live.micUnsupported');
@@ -550,7 +540,7 @@ async function init() {
 
   // Optional Idle Monologue (strictly OFF by default!)
   idleTimer = setInterval(() => {
-    if (document.hidden || !idleMonologue || busy || lipSync.isSpeaking()) return;
+    if (document.hidden || !idleMonologue || busy || liveSpeechInput.isRecording() || lipSync.isSpeaking()) return;
     if (Date.now() - lastIdleAt >= 42_000) {
       sendLiveMessage('', { isIdleMonologue: true });
     }

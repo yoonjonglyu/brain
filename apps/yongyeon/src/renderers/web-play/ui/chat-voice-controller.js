@@ -5,6 +5,7 @@ import { t, onLangChange } from '../i18n.js';
 import { createLipSyncController } from '../lipsync-engine.js';
 import { resolveVoiceParams, isVoiceAvailable } from '../voice-preferences.js';
 import { getMsgStatusLabel } from './state.js';
+import { createSpeechInputController, cancelActiveSpeechInput } from '../speech-input.js';
 
 function lifecycleLabel(st) {
   const key = `chat.lifecycle.${st}`;
@@ -124,6 +125,7 @@ export function createChatVoiceController({
       sel.innerHTML = html;
       if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
     }
+    if ((state.selectedChatTargetId || '') !== selects[0].value) cancelActiveSpeechInput();
     state.selectedChatTargetId = selects[0].value;
     const target = state.unifiedAgents.find((a) => a.id === state.selectedChatTargetId);
     const ph = state.selectedChatTargetId === '__all__'
@@ -137,6 +139,7 @@ export function createChatVoiceController({
   }
 
   function setChatTarget(botId) {
+    cancelActiveSpeechInput();
     sanctuaryChatRevision++;
     sanctuaryLipSync.stop();
     state.selectedChatTargetId = String(botId || '');
@@ -165,6 +168,7 @@ export function createChatVoiceController({
   }
 
   async function sendSanctuaryChat(text) {
+    cancelActiveSpeechInput();
     const revision = ++sanctuaryChatRevision;
     sanctuaryLipSync.stop();
     const targetId =
@@ -275,6 +279,7 @@ export function createChatVoiceController({
 
     document.querySelectorAll('.mode-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
+        cancelActiveSpeechInput();
         state.composerMode = btn.dataset.mode;
         document.querySelectorAll('.mode-pill').forEach((b) => b.classList.toggle('active', b === btn));
         const input = document.getElementById('composer-input');
@@ -296,6 +301,7 @@ export function createChatVoiceController({
 
     document.getElementById('stage-chat-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      cancelActiveSpeechInput();
       if (state.voiceReplyEnabled) void sanctuaryLipSync.unlockAudio();
       const input = document.getElementById('stage-chat-input');
       const text = input.value.trim();
@@ -306,6 +312,7 @@ export function createChatVoiceController({
 
     document.getElementById('composer-form')?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      cancelActiveSpeechInput();
       if (state.voiceReplyEnabled) void sanctuaryLipSync.unlockAudio();
       const input = document.getElementById('composer-input');
       const text = input.value.trim();
@@ -343,28 +350,25 @@ export function createChatVoiceController({
       await submitChat(input, text);
     });
 
-    // Opt-in local Web Speech dictation
-    document.getElementById('btn-mic')?.addEventListener('click', (ev) => {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) {
-        showSpeech(t('chat.micUnsupported'));
-        return;
-      }
-      const btn = ev.currentTarget;
-      const rec = new SR();
-      rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
-      btn.classList.add('active');
-      rec.onresult = (e) => {
-        const transcript = e.results?.[0]?.[0]?.transcript || '';
+    // Opt-in browser dictation. Capture belongs to the selected recipient, mode and draft.
+    const mic = document.getElementById('btn-mic');
+    const dictation = createSpeechInputController({
+      getContext: () => JSON.stringify([state.selectedChatTargetId || '', state.activeTab,
+        state.composerMode, getLang(), document.getElementById('composer-input')?.value || '']),
+      onTranscript: (transcript) => {
         const inp = document.getElementById('composer-input');
         if (inp) inp.value = transcript;
-      };
-      rec.onend = () => btn.classList.remove('active');
-      rec.onerror = () => btn.classList.remove('active');
-      rec.start();
+      },
+      onStateChange: (active) => {
+        mic?.classList.toggle('active', active);
+        mic?.setAttribute('aria-pressed', String(active));
+      },
+      onUnsupported: () => showSpeech(t('chat.micUnsupported')),
     });
+    mic?.addEventListener('click', () => dictation.toggle(getLang() === 'en' ? 'en-US' : 'ko-KR'));
 
     onLangChange(() => {
+      cancelActiveSpeechInput();
       renderChatTargetSelect();
     });
   }

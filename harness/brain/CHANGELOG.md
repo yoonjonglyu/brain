@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Queue long Yongyeon replies at speech boundaries, stop stale playback and HTTP synthesis, and apply configured Gemini TTS models and voices. Mobile playback now uses the same local-only browser voice selection.
 - Detect incoming voice messages and STT-transcribed voice requests across Telegram, Discord, and Slack in Gateway `replyWithVoiceIfEnabled()`, enforce `voice.channels.<platform>.inboundStt=false` before calling STT, and propagate `AbortSignal` across attachment download, cloud/local STT, video analysis, and all Slack external upload steps.
 - Isolate Web Cockpit `SpeechRecognition` by session and page visibility (canceling and discarding stale results on session switch or `document.hidden`), and unify TTS `disabled`/fallback policy so Cockpit never falls back to browser local voices when TTS is disabled or an explicit server provider fails.
+- See the separate [Yongyeon application changelog](../../apps/yongyeon/CHANGELOG.md#voice-input-isolation) for its shared browser microphone capture lifecycle and the [voice follow-up verification](docs/VOICE_STABILIZATION_2027-01-01.md#2027-01-02-stt-and-multi-channel-follow-up).
 
 ## [2.2.1] - 2026-12-31
 

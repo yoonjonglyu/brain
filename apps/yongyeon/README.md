@@ -262,6 +262,10 @@ Python 3.9+ and Pillow are required for generation. The command reuses a cached 
 ### Voice providers are independent of the chat model
 
 Enable voice explicitly in the Sanctuary or Aria Live Studio, then select a TTS voice; the real chat reply is read by that provider. The default remains local browser speech, and the two views maintain their own opt-in settings. Edge Neural (requires edge-tts) and Windows SAPI work even when the chat model is Claude, GPT, Ollama, OpenRouter, or another provider. Gemini TTS is an optional voice provider, not a requirement for the chat model.
+### Voice input safety
+
+Sanctuary composer, in-world Broadcast Booth, Live Studio and mobile share one browser speech-input controller per document. Click the microphone to start and again to cancel (a cancelled result is never submitted). A capture owns its original target, active view, language and draft or live session. Switching the recipient, composer mode or shell, closing the booth, resetting Live, submitting a new turn, hiding or leaving the page invalidates the capture; late final/end/error events cannot overwrite a replacement draft or send to another target. Sanctuary and mobile insert text for review; the explicitly activated Live/Booth microphones retain their one-final-result auto-submit behavior. Browser Web Speech recognition is provided by the browser and is not guaranteed to run offline; this path does not use Brain's selected file-STT provider. See [voice checkpoint](../../harness/brain/docs/VOICE_STABILIZATION_2027-01-01.md#2027-01-02-stt-and-multi-channel-follow-up).
+
 
 The operator can connect a separate speech service via Custom URL. Set the following in `BRAIN_HOME/.env` (or environment variables), restart Yongyeon, and explicitly choose Custom URL in the voice selector:
 

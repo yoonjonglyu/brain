@@ -202,6 +202,7 @@ broadcastBooth = createBroadcastBoothController({
   getWorld: () => state.world,
   getStage: () => state.stage,
   getActiveTab: () => state.activeTab,
+  getChatTarget: () => state.selectedChatTargetId || '',
   getPreferredRenderer: () => state.preferredRenderer,
   setPreferredRenderer: (v) => { state.preferredRenderer = v; },
   setActiveCamPreset: (v) => { state.activeCamPreset = v; },
