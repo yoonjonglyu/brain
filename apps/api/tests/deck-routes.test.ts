@@ -1,0 +1,162 @@
+// apps/api/tests/deck-routes.test.ts
+// Phase 4 Local API tests for /v1/deck/* endpoints (CRUD, invoke, approve/reject, bindings, HTTP status mapping).
+
+import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import url from 'url';
+import { Readable } from 'stream';
+import { test } from 'node:test';
+import {
+  ActionDeckService,
+  ActionDeckStore,
+  type DeckHandlerAdapter,
+} from 'ryuis-brain/runtime';
+import { handleDeckRoutes } from '../src/routes/deck-routes.js';
+
+function createMockReq(method: string, reqUrl: string, body?: unknown): any {
+  const payload = body !== undefined ? JSON.stringify(body) : '';
+  const stream = Readable.from(payload ? [Buffer.from(payload, 'utf8')] : []);
+  (stream as any).method = method;
+  (stream as any).url = reqUrl;
+  (stream as any).headers = { 'content-type': 'application/json' };
+  return stream;
+}
+
+function createMockRes() {
+  let statusCode = 200;
+  let body = '';
+  const headers: Record<string, string> = {};
+  const res: any = {
+    writeHead(code: number, hdrs?: Record<string, string>) {
+      statusCode = code;
+      if (hdrs) Object.assign(headers, hdrs);
+    },
+    setHeader(k: string, v: string) {
+      headers[k.toLowerCase()] = v;
+    },
+    end(chunk?: string | Buffer) {
+      if (chunk) body += chunk.toString();
+    },
+  };
+  return {
+    res,
+    getStatus: () => statusCode,
+    getJson: () => (body ? JSON.parse(body) : null),
+  };
+}
+
+async function callDeckApi(
+  deck: ActionDeckService,
+  method: string,
+  reqUrl: string,
+  body?: unknown
+): Promise<{ handled: boolean; status: number; json: any }> {
+  const parsed = url.parse(reqUrl, true);
+  const req = createMockReq(method, reqUrl, body);
+  const mock = createMockRes();
+  const handled = await handleDeckRoutes(req, mock.res, parsed.pathname || '/', method, parsed, {
+    actionDeck: deck,
+  });
+  return { handled, status: mock.getStatus(), json: mock.getJson() };
+}
+
+test('/v1/deck/* supports full CRUD, zero-LLM invoke, 202 approval flow, bindings, and strict error codes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-deck-api-'));
+  const store = new ActionDeckStore(path.join(tmpDir, 'action_deck.db'));
+  const deck = new ActionDeckService(store);
+  let runs = 0;
+
+  const sampleHandler: DeckHandlerAdapter = {
+    descriptor: {
+      id: 'builtin.read.api-test',
+      version: '1.0.0',
+      category: 'builtin.read',
+      executionKind: 'direct',
+      description: 'API test handler',
+      riskTier: 1,
+      defaultTimeoutMs: 5000,
+    },
+    async execute() {
+      runs += 1;
+      return { summary: `api-ok-${runs}`, data: { runs } };
+    },
+  };
+  deck.registerHandler(sampleHandler);
+
+  try {
+    // 1. GET /v1/deck/handlers
+    const hRes = await callDeckApi(deck, 'GET', '/v1/deck/handlers');
+    assert.strictEqual(hRes.handled, true);
+    assert.strictEqual(hRes.status, 200);
+    assert.strictEqual(hRes.json.handlers.length, 1);
+
+    // 2. POST /v1/deck/actions (422 on invalid input, 201 on valid)
+    const badReg = await callDeckApi(deck, 'POST', '/v1/deck/actions', { slug: '' });
+    assert.strictEqual(badReg.status, 422);
+    assert.strictEqual(badReg.json.errorCode, 'INVALID_INPUT');
+
+    const reg = await callDeckApi(deck, 'POST', '/v1/deck/actions', {
+      slug: 'api-check',
+      handlerId: 'builtin.read.api-test',
+      display: { label: 'API Check' },
+      approvalMode: 'always_confirm',
+      enableImmediately: true,
+    });
+    assert.strictEqual(reg.status, 201);
+    assert.strictEqual(reg.json.action.slug, 'api-check');
+    const actionId = reg.json.action.id;
+
+    // 3. POST /v1/deck/actions/:id/invocations -> 202 awaiting_approval
+    const inv = await callDeckApi(deck, 'POST', `/v1/deck/actions/${actionId}/invocations`, {
+      revision: 1,
+      clientIdempotencyKey: 'key-api-1',
+    });
+    assert.strictEqual(inv.status, 202);
+    assert.strictEqual(inv.json.invocation.status, 'awaiting_approval');
+    assert.strictEqual(runs, 0);
+
+    // 4. POST /v1/deck/invocations/:id/approve -> 200 succeeded
+    const invId = inv.json.invocation.invocationId;
+    const approved = await callDeckApi(deck, 'POST', `/v1/deck/invocations/${invId}/approve`, {});
+    assert.strictEqual(approved.status, 200);
+    assert.strictEqual(approved.json.invocation.status, 'succeeded');
+    assert.strictEqual(runs, 1);
+
+    // 5. Duplicate approve -> 409 INVALID_STATE_TRANSITION
+    const dup = await callDeckApi(deck, 'POST', `/v1/deck/invocations/${invId}/approve`, {});
+    assert.strictEqual(dup.status, 409);
+    assert.strictEqual(dup.json.errorCode, 'INVALID_STATE_TRANSITION');
+
+    // 6. Bindings CRUD
+    const bind = await callDeckApi(deck, 'POST', '/v1/deck/bindings', {
+      transport: 'slack',
+      actorId: 'U12345',
+      channelId: 'C999',
+      allowedRole: 'operator',
+    });
+    assert.strictEqual(bind.status, 201);
+    const bindingId = bind.json.binding.id;
+
+    const listB = await callDeckApi(deck, 'GET', '/v1/deck/bindings');
+    assert.strictEqual(listB.status, 200);
+    assert.strictEqual(listB.json.bindings.length, 1);
+
+    const delB = await callDeckApi(deck, 'DELETE', `/v1/deck/bindings/${bindingId}`);
+    assert.strictEqual(delB.status, 200);
+    assert.strictEqual(delB.json.revoked, true);
+
+    // 7. DELETE /v1/deck/actions/:id revokes permanently -> subsequent invoke returns 409 ACTION_REVOKED
+    const revoked = await callDeckApi(deck, 'DELETE', `/v1/deck/actions/${actionId}`);
+    assert.strictEqual(revoked.status, 200);
+    assert.strictEqual(revoked.json.action.state, 'revoked');
+
+    const invAfterRevoke = await callDeckApi(deck, 'POST', `/v1/deck/actions/${actionId}/invocations`, {});
+    assert.strictEqual(invAfterRevoke.status, 409);
+    assert.strictEqual(invAfterRevoke.json.errorCode, 'ACTION_REVOKED');
+  } finally {
+    deck.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

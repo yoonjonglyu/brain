@@ -1,6 +1,7 @@
 // apps/gateway/src/action-deck-adapter.ts
-// Gateway Telegram Action Deck adapter — explicit DeckPrincipal mapping, opaque callback tickets,
-// fast ACK, async status reply, and strict zero-LLM direct execution.
+// Gateway Multi-Platform Action Deck adapter (Telegram, Slack, Discord) —
+// explicit DeckPrincipal mapping, opaque callback tickets, fast ACK, async status reply,
+// and strict zero-LLM direct execution.
 
 import {
   DECK_CALLBACK_PREFIX,
@@ -9,11 +10,13 @@ import {
   type ActionDeckService,
   type DeckPrincipal,
   type DeckRole,
+  type GatewayPlatform,
   type IssuedDeckTicket,
   type SupportedLocale,
 } from 'ryuis-brain/runtime';
 
-export interface TelegramDeckCallbackContext {
+export interface GatewayDeckCallbackContext {
+  platform?: GatewayPlatform;
   token: string;
   callbackQueryId?: string;
   userId: string;
@@ -24,14 +27,18 @@ export interface TelegramDeckCallbackContext {
   locale?: SupportedLocale;
 }
 
-export interface TelegramDeckAdapterDeps {
+export type TelegramDeckCallbackContext = GatewayDeckCallbackContext;
+
+export interface GatewayDeckAdapterDeps {
   actionDeck?: ActionDeckService;
-  resolveRole?: (senderId: string | number, platform: 'telegram') => string;
+  resolveRole?: (senderId: string | number, platform: GatewayPlatform) => string;
   sendMessage: (text: string, options?: Record<string, any>) => Promise<any>;
-  answerCallbackQuery: (callbackQueryId: string, text?: string) => Promise<any>;
+  answerCallbackQuery?: (callbackQueryId: string, text?: string) => Promise<any>;
 }
 
-export interface TelegramDeckCommandResult {
+export type TelegramDeckAdapterDeps = GatewayDeckAdapterDeps;
+
+export interface GatewayDeckCommandResult {
   handled: boolean;
   output?: string;
   sent?: boolean;
@@ -39,7 +46,9 @@ export interface TelegramDeckCommandResult {
   ticketCount?: number;
 }
 
-const MAX_TELEGRAM_DECK_TILES = 20;
+export type TelegramDeckCommandResult = GatewayDeckCommandResult;
+
+const MAX_DECK_TILES = 20;
 const TELEGRAM_CALLBACK_DATA_MAX_BYTES = 64;
 
 export function mapGatewayRoleToDeckRole(rawRole: string): DeckRole {
@@ -50,7 +59,8 @@ export function mapGatewayRoleToDeckRole(rawRole: string): DeckRole {
   return 'viewer';
 }
 
-export function buildTelegramDeckPrincipal(params: {
+export function buildGatewayDeckPrincipal(params: {
+  platform: GatewayPlatform;
   userId: string | number;
   chatId: string | number;
   threadId?: string | number | null;
@@ -63,10 +73,19 @@ export function buildTelegramDeckPrincipal(params: {
   return {
     actorId: String(params.userId ?? '').trim(),
     role: mapGatewayRoleToDeckRole(params.role),
-    transport: 'telegram',
+    transport: params.platform,
     channelId: String(params.chatId ?? '').trim(),
     ...(threadStr ? { threadId: threadStr } : {}),
   };
+}
+
+export function buildTelegramDeckPrincipal(params: {
+  userId: string | number;
+  chatId: string | number;
+  threadId?: string | number | null;
+  role: string;
+}): DeckPrincipal {
+  return buildGatewayDeckPrincipal({ ...params, platform: 'telegram' });
 }
 
 export function isDeckSlashCommand(cmdInput: string): boolean {
@@ -80,7 +99,22 @@ export function parseDeckSlashArgs(cmdInput: string): string[] {
   return withoutCmd.split(/\s+/).filter(Boolean);
 }
 
-function buildThreadSendOptions(chatId: string | number, threadId?: string): Record<string, any> {
+function buildPlatformSendOptions(
+  platform: GatewayPlatform,
+  chatId: string | number,
+  threadId?: string
+): Record<string, any> {
+  if (platform === 'slack') {
+    return {
+      channel: String(chatId),
+      ...(threadId && threadId.trim() ? { thread_ts: threadId.trim() } : {}),
+    };
+  }
+  if (platform === 'discord') {
+    return {
+      channel_id: String(chatId),
+    };
+  }
   const opts: Record<string, any> = { chat_id: chatId };
   if (threadId && threadId.trim() !== '') {
     const num = Number(threadId);
@@ -119,25 +153,95 @@ export function buildTelegramDeckInlineKeyboard(
   return { inline_keyboard: rows };
 }
 
-export async function handleTelegramDeckCommand(
+export function buildSlackDeckBlocks(
+  panelText: string,
+  tickets: readonly IssuedDeckTicket[]
+): Array<Record<string, any>> {
+  const blocks: Array<Record<string, any>> = [
+    {
+      type: 'section',
+      text: { type: 'mrkdwn', text: panelText },
+    },
+  ];
+  for (let i = 0; i < tickets.length; i += 5) {
+    const slice = tickets.slice(i, i + 5);
+    blocks.push({
+      type: 'actions',
+      elements: slice.map((ticket, idx) => {
+        const cbData = ticket.callbackData.startsWith(DECK_CALLBACK_PREFIX)
+          ? ticket.callbackData
+          : `${DECK_CALLBACK_PREFIX}${ticket.token}`;
+        return {
+          type: 'button',
+          text: { type: 'plain_text', text: String(ticket.label || ticket.actionSlug).slice(0, 72) },
+          action_id: `deck_btn_${i + idx}`,
+          value: cbData,
+        };
+      }),
+    });
+  }
+  return blocks;
+}
+
+export function buildDiscordDeckComponents(
+  tickets: readonly IssuedDeckTicket[]
+): Array<{ type: 1; components: Array<{ type: 2; style: 1; label: string; custom_id: string }> }> {
+  const rows: Array<{ type: 1; components: Array<{ type: 2; style: 1; label: string; custom_id: string }> }> = [];
+  // Discord allows up to 5 ActionRows x 5 buttons = 25 buttons max
+  const capped = tickets.slice(0, 25);
+  for (let i = 0; i < capped.length; i += 5) {
+    const slice = capped.slice(i, i + 5);
+    rows.push({
+      type: 1,
+      components: slice.map((ticket) => {
+        const cbData = ticket.callbackData.startsWith(DECK_CALLBACK_PREFIX)
+          ? ticket.callbackData
+          : `${DECK_CALLBACK_PREFIX}${ticket.token}`;
+        return {
+          type: 2,
+          style: 1,
+          label: String(ticket.label || ticket.actionSlug).slice(0, 72),
+          custom_id: cbData.slice(0, 100),
+        };
+      }),
+    });
+  }
+  return rows;
+}
+
+function formatDeckErrorForPlatform(errorCode: string, message: string, principal: DeckPrincipal): string {
+  if (errorCode === 'ACTOR_UNBOUND') {
+    const threadFlag = principal.threadId ? ` --thread ${principal.threadId}` : '';
+    return [
+      `🔒 [ACTOR_UNBOUND] ${principal.transport} actor \`${principal.actorId}\` is not bound for Action Deck in channel \`${principal.channelId}\`.`,
+      'Bind locally on the host via:',
+      `\`brain deck bind ${principal.transport} ${principal.actorId} --channel ${principal.channelId}${threadFlag} --role operator\``,
+    ].join('\n');
+  }
+  return `❌ [${errorCode}] ${message}`;
+}
+
+export async function handleGatewayDeckCommand(
+  platform: GatewayPlatform,
   cmdInput: string,
   msg: any,
-  deps: TelegramDeckAdapterDeps
-): Promise<TelegramDeckCommandResult> {
+  deps: GatewayDeckAdapterDeps
+): Promise<GatewayDeckCommandResult> {
   const deck = deps.actionDeck || defaultActionDeck;
   const resolveRole = deps.resolveRole || resolveSenderRole;
 
-  const senderId = msg?.from?.id ?? msg?.userId ?? '';
-  const chatId = msg?.chat?.id ?? msg?.targetId ?? '';
+  const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? msg?.userId ?? '';
+  const chatId = msg?.chat?.id ?? msg?.channel ?? msg?.channel_id ?? msg?.targetId ?? '';
+  const rawThread =
+    msg?.message_thread_id ?? msg?.thread_ts ?? msg?.threadId ?? undefined;
   const threadId =
-    msg?.message_thread_id !== undefined && msg?.message_thread_id !== null
-      ? String(msg.message_thread_id)
-      : msg?.threadId !== undefined && msg?.threadId !== null
-        ? String(msg.threadId)
-        : undefined;
+    rawThread !== undefined && rawThread !== null && String(rawThread).trim() !== ''
+      ? String(rawThread).trim()
+      : undefined;
 
-  const rawRole = resolveRole(senderId, 'telegram');
-  const principal = buildTelegramDeckPrincipal({
+  const rawRole = resolveRole(senderId, platform);
+  const principal = buildGatewayDeckPrincipal({
+    platform,
     userId: senderId,
     chatId,
     threadId,
@@ -151,9 +255,9 @@ export async function handleTelegramDeckCommand(
     return {
       handled: false,
       output: [
-        '=== 🎛️ Telegram Action Deck (Zero-LLM) ===',
+        `=== 🎛️ ${platform.toUpperCase()} Action Deck (Zero-LLM) ===`,
         '• /deck               Open interactive Action Deck buttons',
-        '• /deck list          List enabled actions for this chat',
+        '• /deck list          List enabled actions for this channel',
         '• /deck history [N]   Show recent invocation history',
         '• /deck status <id>   Inspect a specific invocation',
         'Note: Action registration & actor bindings are managed locally via `brain deck`.',
@@ -180,7 +284,7 @@ export async function handleTelegramDeckCommand(
   if (sub === 'list') {
     const res = deck.listActions(principal, { includeRevoked: false });
     if (!res.ok) {
-      return { handled: false, output: formatDeckErrorForTelegram(res.errorCode, res.message, principal) };
+      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal) };
     }
     const enabled = res.data.filter((a) => a.state === 'enabled');
     if (enabled.length === 0) {
@@ -200,7 +304,7 @@ export async function handleTelegramDeckCommand(
     const limit = args[1] && /^\d+$/.test(args[1]) ? Math.min(20, Math.max(1, Number(args[1]))) : 10;
     const res = deck.listInvocations(principal, { limit });
     if (!res.ok) {
-      return { handled: false, output: formatDeckErrorForTelegram(res.errorCode, res.message, principal) };
+      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal) };
     }
     if (res.data.length === 0) {
       return { handled: false, output: 'No Action Deck invocations recorded yet.' };
@@ -220,7 +324,7 @@ export async function handleTelegramDeckCommand(
     }
     const res = deck.getInvocation(principal, invocationId);
     if (!res.ok) {
-      return { handled: false, output: formatDeckErrorForTelegram(res.errorCode, res.message, principal) };
+      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal) };
     }
     const inv = res.data;
     return {
@@ -240,11 +344,11 @@ export async function handleTelegramDeckCommand(
     if (!listRes.ok) {
       return {
         handled: false,
-        output: formatDeckErrorForTelegram(listRes.errorCode, listRes.message, principal),
+        output: formatDeckErrorForPlatform(listRes.errorCode, listRes.message, principal),
       };
     }
 
-    const enabled = listRes.data.filter((a) => a.state === 'enabled').slice(0, MAX_TELEGRAM_DECK_TILES);
+    const enabled = listRes.data.filter((a) => a.state === 'enabled').slice(0, MAX_DECK_TILES);
     if (enabled.length === 0) {
       return {
         handled: false,
@@ -270,18 +374,21 @@ export async function handleTelegramDeckCommand(
       };
     }
 
-    const replyMarkup = buildTelegramDeckInlineKeyboard(issuedTickets, 2);
     const panelText = [
       '🎛️ **Action Deck** (Zero-LLM Direct Execution)',
       `Select an action below (${issuedTickets.length} tile${issuedTickets.length > 1 ? 's' : ''}). Buttons expire in 15m.`,
     ].join('\n');
 
-    const sent = await deps.sendMessage(panelText, {
-      ...buildThreadSendOptions(chatId, threadId),
-      reply_markup: replyMarkup,
-    });
+    const baseSendOpts = buildPlatformSendOptions(platform, chatId, threadId);
+    const sendOpts: Record<string, any> =
+      platform === 'slack'
+        ? { ...baseSendOpts, blocks: buildSlackDeckBlocks(panelText, issuedTickets) }
+        : platform === 'discord'
+          ? { ...baseSendOpts, components: buildDiscordDeckComponents(issuedTickets) }
+          : { ...baseSendOpts, reply_markup: buildTelegramDeckInlineKeyboard(issuedTickets, 2) };
 
-    const sentMessageId = sent?.result?.message_id ?? sent?.message_id;
+    const sent = await deps.sendMessage(panelText, sendOpts);
+    const sentMessageId = sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id;
     if (sentMessageId !== undefined && sentMessageId !== null) {
       const msgRef = String(sentMessageId);
       for (const ticket of issuedTickets) {
@@ -303,21 +410,17 @@ export async function handleTelegramDeckCommand(
   };
 }
 
-function formatDeckErrorForTelegram(errorCode: string, message: string, principal: DeckPrincipal): string {
-  if (errorCode === 'ACTOR_UNBOUND') {
-    const threadFlag = principal.threadId ? ` --thread ${principal.threadId}` : '';
-    return [
-      `🔒 [ACTOR_UNBOUND] Telegram actor \`${principal.actorId}\` is not bound for Action Deck in chat \`${principal.channelId}\`.`,
-      'Bind locally on the host via:',
-      `\`brain deck bind telegram ${principal.actorId} --channel ${principal.channelId}${threadFlag} --role operator\``,
-    ].join('\n');
-  }
-  return `❌ [${errorCode}] ${message}`;
+export async function handleTelegramDeckCommand(
+  cmdInput: string,
+  msg: any,
+  deps: TelegramDeckAdapterDeps
+): Promise<TelegramDeckCommandResult> {
+  return handleGatewayDeckCommand('telegram', cmdInput, msg, deps);
 }
 
-export async function handleTelegramDeckCallback(
-  ctx: TelegramDeckCallbackContext,
-  deps: TelegramDeckAdapterDeps
+export async function handleGatewayDeckCallback(
+  ctx: GatewayDeckCallbackContext,
+  deps: GatewayDeckAdapterDeps
 ): Promise<{
   ok: boolean;
   errorCode?: string;
@@ -325,19 +428,21 @@ export async function handleTelegramDeckCallback(
   status?: string;
   deduped?: boolean;
 }> {
+  const platform: GatewayPlatform = ctx.platform || 'telegram';
   const deck = deps.actionDeck || defaultActionDeck;
   const resolveRole = deps.resolveRole || resolveSenderRole;
 
-  const rawRole = resolveRole(ctx.userId, 'telegram');
-  const principal = buildTelegramDeckPrincipal({
+  const rawRole = resolveRole(ctx.userId, platform);
+  const principal = buildGatewayDeckPrincipal({
+    platform,
     userId: ctx.userId,
     chatId: ctx.chatId,
     threadId: ctx.threadId,
     role: rawRole,
   });
 
-  // Fast ACK immediately so Telegram clears the button spinner before execution completes.
-  if (ctx.callbackQueryId) {
+  // Fast ACK immediately on Telegram so the button spinner clears before execution completes.
+  if (ctx.callbackQueryId && typeof deps.answerCallbackQuery === 'function') {
     try {
       await deps.answerCallbackQuery(ctx.callbackQueryId, '⚡ Running Action Deck...');
     } catch {
@@ -351,10 +456,10 @@ export async function handleTelegramDeckCallback(
     messageRef: ctx.messageId,
   });
 
-  const sendOpts = buildThreadSendOptions(ctx.chatId, ctx.threadId);
+  const sendOpts = buildPlatformSendOptions(platform, ctx.chatId, ctx.threadId);
 
   if (!res.ok) {
-    const errText = formatDeckErrorForTelegram(res.errorCode, res.message, principal);
+    const errText = formatDeckErrorForPlatform(res.errorCode, res.message, principal);
     await deps.sendMessage(errText, sendOpts).catch(() => {});
     return { ok: false, errorCode: res.errorCode };
   }
@@ -373,4 +478,17 @@ export async function handleTelegramDeckCallback(
     status: inv.status,
     deduped: inv.deduped,
   };
+}
+
+export async function handleTelegramDeckCallback(
+  ctx: TelegramDeckCallbackContext,
+  deps: TelegramDeckAdapterDeps
+): Promise<{
+  ok: boolean;
+  errorCode?: string;
+  invocationId?: string;
+  status?: string;
+  deduped?: boolean;
+}> {
+  return handleGatewayDeckCallback({ ...ctx, platform: 'telegram' }, deps);
 }

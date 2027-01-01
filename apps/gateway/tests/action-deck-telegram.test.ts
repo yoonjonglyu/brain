@@ -429,3 +429,113 @@ test('HarnessGateway.handleTelegramCallback isolates deck: callbacks from HITL a
   assert.strictEqual(markupCleared, 2);
   assert.strictEqual(ackCount, 2); // HITL + kill_switch ACKed by GatewayCore; deck ACKed by adapter
 });
+
+test('Slack and Discord /deck render platform buttons and route deck: callbacks through HarnessGateway.handleCallbackEvent', async () => {
+  const { handleGatewayDeckCommand, handleGatewayDeckCallback } = await import('../src/action-deck-adapter.js');
+  const env = createTempDeckEnv();
+  try {
+    const reg = env.service.registerAction(env.localOwner, {
+      slug: 'ping',
+      handlerId: 'builtin.read.test-ping',
+      display: { label: 'Ping Host' },
+      enableImmediately: true,
+    });
+    assert.ok(reg.ok);
+
+    assert.ok(
+      env.service.bindActor(env.localOwner, {
+        actorId: 'U_SLACK_1',
+        transport: 'slack',
+        channelId: 'C_OPS',
+        allowedRole: 'operator',
+      }).ok
+    );
+    assert.ok(
+      env.service.bindActor(env.localOwner, {
+        actorId: 'D_USER_1',
+        transport: 'discord',
+        channelId: 'CH_OPS',
+        allowedRole: 'operator',
+      }).ok
+    );
+
+    const slackSent: any[] = [];
+    const slackCmd = await handleGatewayDeckCommand(
+      'slack',
+      '/deck',
+      { user: 'U_SLACK_1', channel: 'C_OPS' },
+      {
+        actionDeck: env.service,
+        resolveRole: () => 'operator',
+        sendMessage: async (text, opts) => {
+          slackSent.push({ text, opts });
+          return { ok: true, ts: '1700000000.000100' };
+        },
+      }
+    );
+    assert.strictEqual(slackCmd.handled, true);
+    const slackVal: string = slackSent[0].opts.blocks[1].elements[0].value;
+    assert.ok(slackVal.startsWith(DECK_CALLBACK_PREFIX));
+
+    const slackCb = await handleGatewayDeckCallback(
+      {
+        platform: 'slack',
+        token: slackVal.slice(DECK_CALLBACK_PREFIX.length),
+        callbackQueryId: 'slack_evt_1',
+        userId: 'U_SLACK_1',
+        userName: 'ops',
+        chatId: 'C_OPS',
+        messageId: '1700000000.000100',
+      },
+      {
+        actionDeck: env.service,
+        resolveRole: () => 'operator',
+        sendMessage: async (text, opts) => {
+          slackSent.push({ text, opts });
+          return { ok: true };
+        },
+      }
+    );
+    assert.strictEqual(slackCb.ok, true);
+    assert.strictEqual(slackCb.status, 'succeeded');
+
+    const discordSent: any[] = [];
+    const discordCmd = await handleGatewayDeckCommand(
+      'discord',
+      '/deck',
+      { author: { id: 'D_USER_1' }, channel_id: 'CH_OPS' },
+      {
+        actionDeck: env.service,
+        resolveRole: () => 'operator',
+        sendMessage: async (text, opts) => {
+          discordSent.push({ text, opts });
+          return { id: '999001' };
+        },
+      }
+    );
+    assert.strictEqual(discordCmd.handled, true);
+    const discordCustomId: string = discordSent[0].opts.components[0].components[0].custom_id;
+    assert.ok(discordCustomId.startsWith(DECK_CALLBACK_PREFIX));
+
+    const gw = new HarnessGateway({});
+    let routedCtx: any = null;
+    gw.setDeckCallbackHandler(async (ctx) => {
+      routedCtx = ctx;
+      return { ok: true };
+    });
+    await gw.handleCallbackEvent({
+      platform: 'discord',
+      action: 'deck',
+      gateId: discordCustomId.slice(DECK_CALLBACK_PREFIX.length),
+      userId: 'D_USER_1',
+      userName: 'ops',
+      targetId: 'CH_OPS',
+      messageId: '999001',
+      interactionId: 'int_disc_1',
+    });
+    assert.strictEqual(routedCtx?.platform, 'discord');
+    assert.strictEqual(routedCtx?.chatId, 'CH_OPS');
+  } finally {
+    env.cleanup();
+  }
+});

@@ -653,6 +653,23 @@ export class HarnessGateway {
   async handleCallbackEvent(event: GatewayCallbackEvent): Promise<any> {
     const { action, gateId, userId, userName, targetId, platform } = event;
 
+    if (action === 'deck') {
+      if (this._deckCallbackHandler) {
+        return await this._deckCallbackHandler({
+          platform,
+          token: gateId,
+          callbackQueryId: event.interactionId,
+          userId,
+          userName,
+          chatId: targetId,
+          threadId: event.threadId,
+          messageId: event.messageId,
+          locale: event.locale,
+        });
+      }
+      return { ok: false, error: 'Action Deck callback handler not registered', platform };
+    }
+
     if (action === 'kill_switch') {
       if (this._killSwitchHandler) {
         return await this._killSwitchHandler(gateId, userName, targetId, platform, { userId, userName,
@@ -724,6 +741,7 @@ export class HarnessGateway {
     if (action === 'deck') {
       if (this._deckCallbackHandler) {
         return await this._deckCallbackHandler({
+          platform: 'telegram',
           token: gateId,
           callbackQueryId: callbackQueryId || (callback.id ? String(callback.id) : undefined),
           userId: String(callback.from?.id ?? userId ?? ''),

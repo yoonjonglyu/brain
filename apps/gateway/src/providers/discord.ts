@@ -551,14 +551,21 @@ export class DiscordBotProvider implements GatewayProvider {
     }
 
     try {
-      const prevContent = String(interaction.message?.content || '').slice(0, 1800);
-      await this._callApi('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, {
-        type: 7,
-        data: {
-          content: `${prevContent}\n\n⏳ **${action}** triggered by @${userName}`.trim(),
-          components: [],
-        },
-      });
+      if (action === 'deck') {
+        // Type 6 = DEFERRED_UPDATE_MESSAGE: fast ACK without destroying the Action Deck button panel
+        await this._callApi('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, {
+          type: 6,
+        });
+      } else {
+        const prevContent = String(interaction.message?.content || '').slice(0, 1800);
+        await this._callApi('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, {
+          type: 7,
+          data: {
+            content: `${prevContent}\n\n⏳ **${action}** triggered by @${userName}`.trim(),
+            components: [],
+          },
+        });
+      }
     } catch (_) {}
 
     if (this.onCallbackEvent) {

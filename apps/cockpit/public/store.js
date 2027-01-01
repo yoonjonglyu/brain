@@ -269,7 +269,7 @@
 
   function setActiveView(view) {
     const normalized =
-      view === 'overview' || view === 'rsi' || view === 'dolls' ? view : 'chat';
+      view === 'overview' || view === 'rsi' || view === 'dolls' || view === 'deck' ? view : 'chat';
     setState('activeView', normalized);
     const targetHash = `#/${normalized}`;
     if (window.location.hash !== targetHash) {
@@ -285,6 +285,8 @@
       refreshRsi();
     } else if (normalized === 'dolls') {
       refreshDoll();
+    } else if (normalized === 'deck') {
+      window.BrainDeckView?.refreshDeck?.();
     }
   }
 

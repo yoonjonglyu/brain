@@ -357,7 +357,7 @@ export class SlackBotProvider implements GatewayProvider {
       return;
     }
 
-    if (channelId && messageTs) {
+    if (channelId && messageTs && action !== 'deck') {
       try {
         const originalText = String(payload.message?.text || 'Action processed').slice(0, 2800);
         await this.updateMessage(channelId, messageTs, `${originalText}\n\n⏳ *${action}* triggered by @${userName}`, []);

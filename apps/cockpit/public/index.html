@@ -57,6 +57,10 @@
               <span class="nav-icon">💬</span>
               <span class="nav-label" data-i18n-target="navChat">Agent Chat</span>
             </button>
+            <button id="nav-view-deck" class="nav-item" type="button">
+              <span class="nav-icon">🎛️</span>
+              <span class="nav-label">Action Deck</span>
+            </button>
             <button id="nav-view-rsi" class="nav-item" type="button">
               <span class="nav-icon">🧬</span>
               <span class="nav-label" data-i18n-target="navRsi">RSI Console</span>
@@ -255,6 +259,45 @@
               <div class="bento-card" id="ov-rsi-sessions-card"></div>
               <div class="bento-card bento-span-2" id="ov-crons-card"></div>
               <div class="bento-card bento-span-2" id="ov-decision-card"></div>
+            </div>
+          </section>
+
+          <!-- Action Deck (Zero-LLM Direct Execution) -->
+          <section class="cockpit-view" id="view-deck" style="display: none;">
+            <div class="cockpit-view-header">
+              <div>
+                <h2>🎛️ Action Deck</h2>
+                <p class="cockpit-view-sub">Deterministic zero-LLM direct actions, approvals, cancellation &amp; execution ledger</p>
+              </div>
+              <div class="inline-controls">
+                <input id="deck-search-input" type="search" placeholder="Filter actions..." aria-label="Filter Action Deck tiles" style="padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); background: var(--bg-elevated, #18181b); color: inherit;" />
+                <button type="button" class="btn-pill" id="btn-deck-refresh">↻ Refresh</button>
+              </div>
+            </div>
+            <div id="deck-status-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px;"></div>
+            <div id="deck-tiles-grid" class="bento-grid" style="margin-bottom: 18px;"></div>
+            <div class="bento-grid">
+              <div class="bento-card">
+                <h3 style="margin-top: 0;">Register Action</h3>
+                <form id="deck-register-form" style="display: flex; flex-direction: column; gap: 8px;">
+                  <input id="deck-reg-slug" type="text" placeholder="slug (e.g. sys-health)" required />
+                  <input id="deck-reg-label" type="text" placeholder="Button label (e.g. System Health)" />
+                  <select id="deck-reg-handler" required></select>
+                  <select id="deck-reg-approval">
+                    <option value="policy">Approval: Policy default</option>
+                    <option value="always_confirm">Approval: Always confirm (HITL)</option>
+                  </select>
+                  <textarea id="deck-reg-input" rows="2" placeholder='Optional JSON input (e.g. {"platform":"telegram","inboundStt":true})'></textarea>
+                  <label style="display: flex; align-items: center; gap: 6px; font-size: 13px;">
+                    <input id="deck-reg-enable" type="checkbox" checked /> Enable immediately
+                  </label>
+                  <button type="submit" class="btn-pill">＋ Register Action</button>
+                </form>
+              </div>
+              <div class="bento-card">
+                <h3 style="margin-top: 0;">Recent Invocations</h3>
+                <div id="deck-history-list"></div>
+              </div>
             </div>
           </section>
 
@@ -1033,6 +1076,7 @@
   <script src="./modals-profiles.js"></script>
   <script src="./resource-monitor.js"></script>
   <script src="./remote-desktop.js"></script>
+  <script src="./cockpit-deck.js"></script>
   <script src="./cockpit-rsi.js"></script>
   <script src="./cockpit-inspector.js"></script>
   <script src="./cockpit-views.js"></script>

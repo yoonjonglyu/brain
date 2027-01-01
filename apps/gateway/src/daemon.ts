@@ -26,8 +26,8 @@ import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 import { GatewayProgressStreamer } from './progress-updater.js';
 import { createGatewayDollCompanionHook } from './doll-companion-hook.js';
 import {
-  handleTelegramDeckCallback,
-  handleTelegramDeckCommand,
+  handleGatewayDeckCallback,
+  handleGatewayDeckCommand,
   isDeckSlashCommand,
 } from './action-deck-adapter.js';
 import { triggerKillSwitchAsync } from 'ryuis-brain/runtime';
@@ -380,16 +380,19 @@ export async function main(): Promise<void> {
       }
     );
 
-    // Dedicated Telegram Action Deck callback handler (zero-LLM, opaque ticket validation)
+    // Dedicated Multi-Platform Action Deck callback handler (Telegram, Slack, Discord — zero-LLM)
     gateway.setDeckCallbackHandler(async (deckCtx) => {
-      const tgProvider = gateway.Providers.telegram;
-      if (!tgProvider) {
+      const targetPlatform = deckCtx.platform || 'telegram';
+      const prov: any = gateway.getProvider(targetPlatform);
+      if (!prov) {
         return { ok: false, errorCode: 'ACTOR_UNBOUND' };
       }
-      return handleTelegramDeckCallback(deckCtx, {
+      return handleGatewayDeckCallback({ ...deckCtx, platform: targetPlatform }, {
         resolveRole: (senderId, p) => resolveSenderRole(senderId, p),
-        sendMessage: (text, opts) => tgProvider.sendMessage(text, opts),
-        answerCallbackQuery: (cbId, text) => tgProvider.answerCallbackQuery(cbId, text),
+        sendMessage: (text, opts) => prov.sendMessage(text, opts),
+        ...(typeof prov.answerCallbackQuery === 'function'
+          ? { answerCallbackQuery: (cbId: string, text?: string) => prov.answerCallbackQuery(cbId, text) }
+          : {}),
       });
     });
 
@@ -674,14 +677,18 @@ export async function main(): Promise<void> {
             decision: 'allow',
           });
 
-          // Dedicated Telegram /deck ingress (explicit DeckPrincipal + inline keyboard + opaque tickets)
-          if (platform === 'telegram' && isDeckSlashCommand(cmdInput) && gateway.Providers.telegram) {
-            const tgProvider = gateway.Providers.telegram;
-            return await handleTelegramDeckCommand(cmdInput, msg, {
-              resolveRole: (id, p) => resolveSenderRole(id, p),
-              sendMessage: (text, opts) => tgProvider.sendMessage(text, opts),
-              answerCallbackQuery: (cbId, text) => tgProvider.answerCallbackQuery(cbId, text),
-            });
+          // Dedicated Multi-Platform /deck ingress (Telegram, Slack, Discord — explicit DeckPrincipal + opaque tickets)
+          if (isDeckSlashCommand(cmdInput)) {
+            const prov: any = gateway.getProvider(platform);
+            if (prov) {
+              return await handleGatewayDeckCommand(platform, cmdInput, msg, {
+                resolveRole: (id, p) => resolveSenderRole(id, p),
+                sendMessage: (text, opts) => prov.sendMessage(text, opts),
+                ...(typeof prov.answerCallbackQuery === 'function'
+                  ? { answerCallbackQuery: (cbId: string, text?: string) => prov.answerCallbackQuery(cbId, text) }
+                  : {}),
+              });
+            }
           }
 
           // Invoke global slash command handler (/model, /profile, /switch, /status, /help, etc.)

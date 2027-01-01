@@ -47,16 +47,18 @@
     return '🕸️';
   }
 
-  // ── 1. View Routing (Overview / Chat / RSI / Dolls) ─────────────────────────
+  // ── 1. View Routing (Overview / Chat / Deck / RSI / Dolls) ──────────────────
   function renderActiveView(view) {
     const ovEl = document.getElementById('view-overview');
     const chatEl = document.getElementById('chat-workspace');
+    const deckEl = document.getElementById('view-deck');
     const rsiEl = document.getElementById('view-rsi');
     const dollsEl = document.getElementById('view-dolls');
     const dockEl = document.getElementById('prompt-dock');
     const compStrip = document.getElementById('companion-strip');
 
     if (ovEl) ovEl.style.display = view === 'overview' ? 'block' : 'none';
+    if (deckEl) deckEl.style.display = view === 'deck' ? 'block' : 'none';
     if (rsiEl) rsiEl.style.display = view === 'rsi' ? 'block' : 'none';
     if (dollsEl) dollsEl.style.display = view === 'dolls' ? 'block' : 'none';
     if (chatEl) chatEl.style.display = view === 'chat' ? 'flex' : 'none';
@@ -75,6 +77,7 @@
     const navMap = {
       overview: document.getElementById('nav-view-overview'),
       chat: document.getElementById('nav-view-chat'),
+      deck: document.getElementById('nav-view-deck'),
       rsi: document.getElementById('nav-view-rsi'),
       dolls: document.getElementById('nav-view-dolls'),
     };
@@ -518,10 +521,12 @@
     // Navigation click bindings
     document.getElementById('nav-view-overview')?.addEventListener('click', () => store.setActiveView('overview'));
     document.getElementById('nav-view-chat')?.addEventListener('click', () => store.setActiveView('chat'));
+    document.getElementById('nav-view-deck')?.addEventListener('click', () => store.setActiveView('deck'));
     document.getElementById('nav-view-rsi')?.addEventListener('click', () => store.setActiveView('rsi'));
     document.getElementById('nav-view-dolls')?.addEventListener('click', () => store.setActiveView('dolls'));
 
     document.getElementById('btn-ov-refresh')?.addEventListener('click', () => store.refreshOverview());
+    window.BrainDeckView?.initBindings?.(store);
     window.BrainRsiView?.initBindings?.(store);
     window.BrainInspectorView?.initBindings?.(store);
 

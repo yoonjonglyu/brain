@@ -12,6 +12,7 @@ import { handleDesktopRoutes } from './routes/desktop-routes.js';
 import { handleDashboardRoutes, closeDashboardStreams } from './routes/dashboard-routes.js';
 import { handleRsiRoutes } from './routes/rsi-routes.js';
 import { handleDollRoutes } from './routes/doll-routes.js';
+import { handleDeckRoutes } from './routes/deck-routes.js';
 import { createSaasEndpointGroup, type SaasEndpointOptions } from './saas/endpoint.js';
 
 export interface BuiltinEndpointFactoryOptions {
@@ -114,6 +115,13 @@ export function createBuiltinEndpoints(options: BuiltinEndpointFactoryOptions = 
       prefixes: ['/v1/rsi'],
       order: 90,
       handle: (ctx) => handleRsiRoutes(ctx.req, ctx.res, ctx.pathname, ctx.method, ctx.parsedUrl),
+    },
+    {
+      name: 'deck',
+      description: 'Zero-LLM Action Deck direct execution, approval, cancel, reconcile & bindings',
+      prefixes: ['/v1/deck'],
+      order: 95,
+      handle: (ctx) => handleDeckRoutes(ctx.req, ctx.res, ctx.pathname, ctx.method, ctx.parsedUrl),
     },
     {
       name: 'dolls',
