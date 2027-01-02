@@ -1,9 +1,9 @@
 ---
 name: brain-self-guide
 version: 2.2.1
-description: Query Brain's live runtime state, latest docs/changelog, commands, tools, and safely inspect or update harness settings with rollback support.
-tools: [self]
-tags: [self, brain, harness, config, settings, version, commands, routing, doll, yongyeon, backup, rsi, docs]
+description: Query Brain's live runtime state, capability snapshots, Action Deck (read/draft-only), voice readiness, latest docs/changelog, commands, tools, and safely inspect or update harness settings with rollback support.
+tools: [self, deck, voice]
+tags: [self, brain, harness, config, settings, version, commands, routing, doll, yongyeon, backup, rsi, docs, voice, deck, action-deck]
 ---
 
 # Brain Live Self-Knowledge & Configuration Guide
@@ -13,12 +13,18 @@ tags: [self, brain, harness, config, settings, version, commands, routing, doll,
 ## 1. Discovering Live Facts About Brain
 Use the `self` tool instead of guessing:
 - **Full live snapshot or targeted scope**: `self.inspectSelfAsync({"scope": "<scope>"})`
-  - Valid scopes: `all`, `cron`, `gateway`, `eval`, `incidents`, `boundary`, `architecture`, `models`, `config`, `security`, `capabilities`, `doll`, `storage`, `methodology`
-- **Live catalog of tools, skills, slash commands, controllable settings, plugins, MCP servers, and docs**:
-  - `self.describeCapabilitiesAsync({"category": "all|tools|skills|commands|config|plugins|mcp|docs"})`
-- **Latest bundled documentation / changelog** (works even inside an external `-C` project workspace):
+  - Valid scopes: `all`, `cron`, `gateway`, `eval`, `incidents`, `boundary`, `architecture`, `models`, `config`, `security`, `capabilities`, `doll`, `storage`, `methodology`, `voice`, `deck`
+- **Normalized JIT capability snapshots (strictly secret-free)**:
+  - `self.getSelfCapabilitiesAsync({"channel": "desktop|telegram|slack|discord|cockpit|yongyeon"})`
+- **Live catalog of tools, skills, slash commands, controllable settings, plugins, MCP servers, voice readiness, Action Deck summary, and docs**:
+  - `self.describeCapabilitiesAsync({"category": "all|tools|skills|commands|config|plugins|mcp|docs|voice|deck"})`
+- **Read-only Action Deck inspection** (zero-LLM; no draft assist, registration, execution, binding, or approval mutations):
+  - `deck.getDeckSummaryAsync()`, `deck.listHandlersAsync()`, `deck.listActionsAsync()`, `deck.getActionAsync()`, `deck.listInvocationsAsync()`, `deck.getInvocationAsync()`
+  - Local owner setup & draft preview: `brain deck setup`, `brain deck assist`, `brain deck register`, `brain deck bind`, or Cockpit UI.
+- **Latest bundled documentation / changelog** (works even inside an external `-C` project workspace; also supports `docs/methodology/*` and `docs/doll-bot/*`):
   - `self.readHarnessDocAsync({"topic": "list"})`
   - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.2.1"})`
+  - `self.readHarnessDocAsync({"topic": "docs/methodology/09-self-awareness-and-rsi"})`
   - `self.readHarnessDocAsync({"topic": "docs/COGNITIVE_METHODOLOGY"})`
   - `self.readHarnessDocAsync({"topic": "docs/CORE_ARCHITECTURE"})`
   - `self.readHarnessDocAsync({"topic": "docs/MEMORY_AND_METHODOLOGY_TAXONOMY"})`

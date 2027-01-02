@@ -52,8 +52,16 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     'clarify', 'question', 'confirm', 'choice', 'choose',
   ],
   voice: [
-    '음성', '말해', '읽어줘', '듣기', '마이크', '보이스', '킬스위치', '비상정지', '스카이다이브',
-    'voice', 'speak', 'tts', 'stt', 'listen', 'microphone', 'killswitch', 'barge-in', 'hands-free',
+    '음성', '목소리', '음성답장', '음성메시지', '음성설정', '오디오', '비디오', '전사', '발화', '말해', '읽어줘', '듣기', '마이크', '보이스', '킬스위치', '비상정지', '스카이다이브',
+    'voice', 'speak', 'tts', 'stt', 'audio', 'video', 'transcribe', 'listen', 'microphone', 'killswitch', 'barge-in', 'hands-free', 'outboundVoiceReply', 'inboundStt',
+  ],
+  self: [
+    '자기', '자신', '자기인식', '설정', '환경설정', '하네스', '역량', '가능여부', '진단', '버전', '문서', '방법론', '상태확인',
+    'self', 'self-awareness', 'config', 'settings', 'capabilities', 'harness', 'version', 'diagnostics', 'boundary', 'rsi', 'changelog',
+  ],
+  deck: [
+    '액션덱', '덱', '단축버튼', '원클릭', '타일', '핸들러', '실행기록', '액션초안',
+    'deck', 'action-deck', 'action deck', 'tiles', 'handlers', 'invocations', 'assist draft',
   ],
 };
 

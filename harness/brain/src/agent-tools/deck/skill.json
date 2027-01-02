@@ -1,0 +1,100 @@
+{
+  "name": "deck",
+  "version": "1.0.0",
+  "category": "automation",
+  "description": "Read-only zero-LLM Action Deck inspection (handlers, registered actions, invocation ledger, and summary). Draft assist, registration, execution, bindings, and approvals remain local owner CLI/API operations (`brain deck setup`, `brain deck assist`, `brain deck register`, or Cockpit UI).",
+  "keywords": [
+    "액션덱", "덱", "단축버튼", "원클릭", "핸들러", "실행기록",
+    "deck", "action-deck", "action deck", "handlers", "invocations", "tiles"
+  ],
+  "functions": [
+    {
+      "name": "listHandlersAsync",
+      "description": "List installed typed Action Deck handlers (id, version, category, executionKind, riskTier, descriptions).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "listActionsAsync",
+      "description": "List registered Action Deck actions (read-only viewer scope).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "includeRevoked": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include permanently revoked actions."
+          }
+        }
+      }
+    },
+    {
+      "name": "getActionAsync",
+      "description": "Inspect a single Action Deck action definition by ID or slug.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idOrSlug": {
+            "type": "string",
+            "description": "Action ID or slug."
+          }
+        },
+        "required": ["idOrSlug"]
+      }
+    },
+    {
+      "name": "listInvocationsAsync",
+      "description": "List recent Action Deck invocations from the execution ledger (limit 1..50).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "default": 15,
+            "description": "Maximum number of invocations to return (1..50)."
+          },
+          "actionId": {
+            "type": "string",
+            "description": "Optional action ID filter."
+          }
+        }
+      }
+    },
+    {
+      "name": "getInvocationAsync",
+      "description": "Inspect a single Action Deck invocation record by invocationId.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "invocationId": {
+            "type": "string",
+            "description": "Invocation ID to inspect."
+          }
+        },
+        "required": ["invocationId"]
+      }
+    },
+    {
+      "name": "getDeckSummaryAsync",
+      "description": "Return high-level counts of installed handlers, actions by state, recent invocation statuses, and binding count (no raw actor/channel IDs).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

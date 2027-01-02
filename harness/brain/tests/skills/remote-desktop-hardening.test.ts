@@ -579,7 +579,7 @@ async function runHardeningTests() {
           profile: { profileId: 'developer', skills: ['file'] },
           context: { role: 'developer', skills: ['file'], workspaceRoot: customWs },
         };
-        const scopedPrompt = promptBook.compose('developer', '', ['agent'], 'check workspace', {
+        const scopedPrompt = promptBook.compose('developer', '', ['agent'], 'list files in workspace', {
           session: scopedSession,
         });
         assert.ok(

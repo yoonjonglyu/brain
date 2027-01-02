@@ -20,7 +20,8 @@
     "skill",
     "self",
     "clarify",
-    "voice"
+    "voice",
+    "deck"
   ],
   "skills": [
     "file",
@@ -35,7 +36,8 @@
     "skill",
     "self",
     "clarify",
-    "voice"
+    "voice",
+    "deck"
   ],
   "standardSkills": [
     "code-edit",

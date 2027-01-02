@@ -11,8 +11,10 @@ import { PACKAGE_VERSION, PROTOCOL_VERSION } from '../../infra/version.js';
 import dataManager from '../../infra/data-manager.js';
 import { listBackupArchives } from '../../infra/backup/index.js';
 import { getSelfIntrospectionHooks } from './introspection-hooks.js';
+import { getVoiceStatusAsync } from '../voice/index.js';
+import { projectDeckCapability, projectSelfCapabilities } from '../../core/self-awareness/index.js';
 
-export type CapabilityCategory = 'all' | 'tools' | 'skills' | 'commands' | 'config' | 'plugins' | 'mcp' | 'docs';
+export type CapabilityCategory = 'all' | 'tools' | 'skills' | 'commands' | 'config' | 'plugins' | 'mcp' | 'docs' | 'voice' | 'deck';
 
 function listAllowlistedHarnessDocs(): Array<{ id: string; relPath: string; absPath: string; bytes: number }> {
   const pkgRoot = PATHS.packageRoot;
@@ -31,6 +33,16 @@ function listAllowlistedHarnessDocs(): Array<{ id: string; relPath: string; absP
       const absPath = path.join(docsDir, entry.name);
       const relPath = `docs/${entry.name}`;
       results.push({ id: `docs/${entry.name.replace(/\.md$/i, '').toLowerCase()}`, relPath, absPath, bytes: fs.statSync(absPath).size });
+    }
+    for (const sub of ['methodology', 'doll-bot']) {
+      const subDir = path.join(docsDir, sub);
+      if (!fs.existsSync(subDir) || !fs.statSync(subDir).isDirectory()) continue;
+      for (const entry of fs.readdirSync(subDir, { withFileTypes: true })) {
+        if (!entry.isFile() || !/\.md$/i.test(entry.name)) continue;
+        const absPath = path.join(subDir, entry.name);
+        const relPath = `docs/${sub}/${entry.name}`;
+        results.push({ id: `docs/${sub}/${entry.name.replace(/\.md$/i, '').toLowerCase()}`, relPath, absPath, bytes: fs.statSync(absPath).size });
+      }
     }
   }
   return results.sort((a, b) => a.relPath.localeCompare(b.relPath));
@@ -97,6 +109,7 @@ export async function collectConfigDiagnostics() {
       default: masked.default || {},
       harness: masked.harness || {},
       server: masked.server || {},
+      voice: masked.voice || {},
     },
     envSummary,
     controllableSettingsCount: schemas.length,
@@ -199,7 +212,59 @@ export async function collectCapabilitiesDiagnostics(category: CapabilityCategor
     out.docs = listAllowlistedHarnessDocs().map((d) => ({ id: d.id, path: d.relPath, bytes: d.bytes }));
   }
 
+  if (include('voice')) {
+    out.voice = await collectVoiceDiagnostics();
+  }
+
+  if (include('deck')) {
+    out.deck = await collectDeckDiagnostics();
+  }
+
   return out;
+}
+
+export async function collectVoiceDiagnostics() {
+  const status = await getVoiceStatusAsync();
+  return {
+    ...status,
+    capabilitySnapshots: status.capabilitySnapshots,
+  };
+}
+
+export async function collectDeckDiagnostics() {
+  const deck = getSelfIntrospectionHooks().getActionDeck?.();
+  const snapshot = projectDeckCapability({ transport: 'cli' });
+  if (!deck || typeof deck.listHandlers !== 'function' || typeof deck.listActions !== 'function') {
+    return { available: false, snapshot, handlerIds: [], actions: [] };
+  }
+  const handlers = deck.listHandlers();
+  const actionsRes = deck.listActions({ actorId: 'agent-observer', role: 'viewer', transport: 'cli' }, { includeRevoked: false });
+  const actions: any[] = actionsRes?.ok && Array.isArray(actionsRes.data) ? actionsRes.data : [];
+  return {
+    available: true,
+    agentAccess: 'read_only',
+    snapshot,
+    handlerCount: handlers.length,
+    handlerIds: handlers.map((h: any) => h.id),
+    actionCount: actions.length,
+    enabledActionCount: actions.filter((a: any) => a.state === 'enabled').length,
+    actions: actions.slice(0, 20).map((a: any) => ({
+      slug: a.slug,
+      state: a.state,
+      revision: a.revision,
+      executionKind: a.executionKind,
+      handlerId: a.handlerId,
+    })),
+  };
+}
+
+export async function getSelfCapabilitiesSnapshot(channel?: string) {
+  return {
+    version: PACKAGE_VERSION,
+    protocolVersion: PROTOCOL_VERSION,
+    observedAt: new Date().toISOString(),
+    capabilities: projectSelfCapabilities({ channel }),
+  };
 }
 
 export async function collectDollDiagnostics() {

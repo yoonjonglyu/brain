@@ -114,7 +114,7 @@ async function run() {
   const ALLOWED_INTERNAL_TAIL_PARAMS = new Set(['redirectCount', 'legacyLimit']);
 
   // 1. Static 3-way contract parity across all built-in modules
-  assert.strictEqual(builtInToolModules.length, 13, 'Expected 13 built-in agent tool modules');
+  assert.strictEqual(builtInToolModules.length, 14, 'Expected 14 built-in agent tool modules');
   for (const mod of builtInToolModules) {
     const dir = path.join(process.cwd(), 'src', 'agent-tools', mod.name);
     const implParams = extractImplementedParamCounts(path.join(dir, 'index.ts'));

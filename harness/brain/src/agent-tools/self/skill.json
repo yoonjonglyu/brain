@@ -1,16 +1,16 @@
 {
   "name": "self",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "category": "diagnostics",
-  "description": "Live Brain self-awareness (state, models, config, security, capabilities, doll, storage, methodology, docs), safe reversible settings control, RSI diagnostics, and Tier 0-3 boundary checks.",
+  "description": "Live Brain self-awareness (state, models, config, security, capabilities, doll, storage, methodology, voice, deck, docs), safe reversible settings control, RSI diagnostics, and Tier 0-3 boundary checks.",
   "keywords": [
-    "자기", "자신", "설정", "환경설정", "음성", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단", "방법론",
-    "self", "config", "setting", "preferences", "voice", "tts", "stt", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage", "methodology"
+    "자기", "자신", "설정", "환경설정", "음성", "액션덱", "덱", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단", "방법론",
+    "self", "config", "setting", "preferences", "voice", "tts", "stt", "deck", "action-deck", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage", "methodology"
   ],
   "functions": [
     {
       "name": "inspectSelfAsync",
-      "description": "Inspect live Brain state across cron, gateway/app logs, evals, incidents, boundary, architecture, models, config, security, capabilities, doll, storage, and methodology (read-only, secrets masked).",
+      "description": "Inspect live Brain state across cron, gateway/app logs, evals, incidents, boundary, architecture, models, config, security, capabilities, doll, storage, methodology, voice, and deck (read-only, secrets masked).",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -18,7 +18,7 @@
         "properties": {
           "scope": {
             "type": "string",
-            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture", "models", "config", "security", "capabilities", "doll", "storage", "methodology"],
+            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture", "models", "config", "security", "capabilities", "doll", "storage", "methodology", "voice", "deck"],
             "default": "all",
             "description": "Diagnostic scope to inspect."
           },
@@ -31,8 +31,23 @@
       }
     },
     {
+      "name": "getSelfCapabilitiesAsync",
+      "description": "Return normalized JIT SelfCapabilitySnapshot entries for voice, Action Deck, approval policy, sandbox driver, and active model (strictly secret-free).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "Optional channel scope ('desktop' | 'telegram' | 'slack' | 'discord' | 'cockpit' | 'yongyeon')."
+          }
+        }
+      }
+    },
+    {
       "name": "describeCapabilitiesAsync",
-      "description": "Return live version, XML protocol version, registered tools, loaded skills, slash commands, controllable setting schemas, plugins, MCP servers, and harness docs.",
+      "description": "Return live version, XML protocol version, registered tools, loaded skills, slash commands, controllable setting schemas, plugins, MCP servers, voice readiness, Action Deck summary, and harness docs.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -40,7 +55,7 @@
         "properties": {
           "category": {
             "type": "string",
-            "enum": ["all", "tools", "skills", "commands", "config", "plugins", "mcp", "docs"],
+            "enum": ["all", "tools", "skills", "commands", "config", "plugins", "mcp", "docs", "voice", "deck"],
             "default": "all",
             "description": "Capability category to inspect."
           }

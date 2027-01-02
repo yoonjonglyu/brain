@@ -20,7 +20,11 @@ Brain features a two-tiered capability system designed after Google Research's *
 | **`memory`** | Long-Term Storage | `rememberAsync`, `recallAsync`, `forgetAsync`, `listAsync` | **Persistent Knowledge**: 사용자 선호도 및 프로젝트 제약조건 영구 저장/검색/삭제 |
 | **`cron`** | Scheduler | `createJobAsync`, `listJobsAsync`, `pauseJobAsync`, `resumeJobAsync`, `deleteJobAsync` | **Cron Task Engine**: 주기적 자동 실행 및 시스템 유휴 시간 태스크 제어 |
 | **`task`** | Queue / HITL | `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` | **Secretary Queue**: 24/7 우선순위 비서 큐 및 브리핑 관리 |
-| **`skill`** | Ecosystem | `listSkillsAsync`, `installSkillAsync`, `uninstallSkillAsync` | **Skill Package Registry**: Antigravity/Claude SKILL.md 패키지 동적 관리 |
+| **`skill`** | Ecosystem | `listSkillsAsync`, `getSkillAsync`, `hydrateToolsAsync`, `installSkillAsync`, `uninstallSkillAsync` | **Skill Package Registry**: Antigravity/Claude SKILL.md 패키지 및 온디맨드 도구 동적 관리 |
+| **`clarify`** | HITL | `askQuestionAsync` | **User Clarification**: 모호한 요구사항·비가역 결정의 구조화된 확인 요청 |
+| **`self`** | Diagnostics / Self-Awareness | `inspectSelfAsync`, `getSelfCapabilitiesAsync`, `describeCapabilitiesAsync`, `readHarnessDocAsync`, `getSettingAsync`, `applySettingAsync`, `revertSettingAsync`, RSI proposal/diagnosis tools | **Live Self-Awareness & Safe Config**: 실시간 상태·음성/덱 역량 스냅샷(`voice`/`deck` 포함), 중첩 문서(`docs/methodology/*`, `docs/doll-bot/*`), 롤백 가능한 설정 제어 |
+| **`voice`** | Voice I/O | `speakAsync`, `listenOnceAsync`, `transcribeAudioFileAsync`, `analyzeVideoFileAsync`, `synthesizeAudioFileAsync`, `getVoiceStatusAsync`, `triggerKillSwitchAsync` | **Unified Voice & Safety**: 로컬 우선 STT/TTS, 채널별 음성 준비 상태·capability 스냅샷, 비상 정지 킬스위치 |
+| **`deck`** | Action Deck (Read-Only) | `listHandlersAsync`, `listActionsAsync`, `getActionAsync`, `listInvocationsAsync`, `getInvocationAsync`, `getDeckSummaryAsync` | **Read-Only Action Deck**: 설치된 핸들러·등록 액션·실행 원장 조회 전용 (초안 assist·등록·실행·바인딩·승인은 로컬 `brain deck` CLI/API 전용) |
 
 ### Co-Located Directory Structure
 ```text

@@ -5,6 +5,7 @@ import type { ToolModule } from './tool-module.js';
 
 // ── Static JSON Manifests ────────────────────────────────────────────────────
 import cronManifest from './cron/skill.json' with { type: 'json' };
+import deckManifest from './deck/skill.json' with { type: 'json' };
 import editorManifest from './editor/skill.json' with { type: 'json' };
 import fileManifest from './file/skill.json' with { type: 'json' };
 import gitManifest from './git/skill.json' with { type: 'json' };
@@ -20,6 +21,7 @@ import clarifyManifest from './clarify/skill.json' with { type: 'json' };
 
 // ── Static Executable Modules ────────────────────────────────────────────────
 import * as cronExecute from './cron/index.js';
+import * as deckExecute from './deck/index.js';
 import * as editorExecute from './editor/index.js';
 import * as fileExecute from './file/index.js';
 import * as gitExecute from './git/index.js';
@@ -56,6 +58,16 @@ export function createBuiltInToolModules(): ToolModule[] {
       idOrName: ['jobId', 'id', 'cronId', 'name'],
       prompt: ['task', 'instruction', 'message', 'command', 'action'],
       name: ['jobName', 'title'],
+    },
+  },
+  {
+    name: 'deck',
+    manifest: deckManifest,
+    execute: deckExecute,
+    argAliases: {
+      idOrSlug: ['id', 'slug', 'actionId', 'action'],
+      invocationId: ['invId', 'id'],
+      limit: ['count', 'max'],
     },
   },
   {

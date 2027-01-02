@@ -21,6 +21,8 @@ import {
   detectConfiguredCloudSttProvider,
   transcribeAudioFilePathAsync,
 } from '../../infra/media-transcriber.js';
+import { projectVoiceCapability } from '../../core/self-awareness/index.js';
+import type { SelfCapabilitySnapshot } from '../../kernel/contracts/self-awareness.js';
 
 export { getActiveAbortSignal, registerLiveKillSwitchHook, runWithActiveAbortSignal };
 
@@ -738,9 +740,17 @@ export async function analyzeVideoFileAsync(
  */
 export async function getVoiceStatusAsync(): Promise<{
   platform: string;
+  voiceEnabled: boolean;
+  language: string;
   ttsProvider: string;
   sttProvider: string;
   fileSttProvider: string;
+  configuredSttProvider: string;
+  configuredTtsModel: string;
+  configuredTtsVoice: string;
+  configuredTtsProtocol: string;
+  hasCustomTtsUrl: boolean;
+  hasCustomTtsCmd: boolean;
   activeTrackedSessions: number;
   liveHooksRegistered: number;
   lastKillSwitch: KillSwitchRecord | null;
@@ -758,7 +768,10 @@ export async function getVoiceStatusAsync(): Promise<{
     discordOutboundVoiceReply: string;
     configuredTtsProvider: string;
     allowSilentCloudFallback: boolean;
+    webCockpit: { liveStudioEnabled: boolean; mode: string };
+    yongyeon: { voiceEnabled: boolean; idleMonologue: boolean; lipSyncEnabled: boolean };
   };
+  capabilitySnapshots: Record<'desktop' | 'telegram' | 'slack' | 'discord', SelfCapabilitySnapshot>;
 }> {
   const platform = os.platform();
   const ttsProvider = platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak';
@@ -773,9 +786,17 @@ export async function getVoiceStatusAsync(): Promise<{
 
   return {
     platform,
+    voiceEnabled: Boolean(config.get('voice.enabled', false)),
+    language: String(config.get('voice.language', 'ko-KR') || 'ko-KR'),
     ttsProvider,
     sttProvider,
     fileSttProvider,
+    configuredSttProvider: String(config.get('voice.stt.provider', 'auto') || 'auto'),
+    configuredTtsModel: String(config.get('voice.tts.model', '') || ''),
+    configuredTtsVoice: String(config.get('voice.tts.voice', 'default') || 'default'),
+    configuredTtsProtocol: String(config.get('voice.tts.protocol', 'generic') || 'generic'),
+    hasCustomTtsUrl: Boolean(String(config.get('voice.tts.url', '') || config.get('voice.tts.customUrl', '') || '').trim()),
+    hasCustomTtsCmd: Boolean(String(config.get('voice.tts.cmd', '') || config.get('voice.tts.customCmd', '') || '').trim()),
     activeTrackedSessions: activeSessionControllers.size,
     liveHooksRegistered: getLiveKillSwitchHooks().length,
     lastKillSwitch,
@@ -793,6 +814,21 @@ export async function getVoiceStatusAsync(): Promise<{
       discordOutboundVoiceReply: String(config.get('voice.channels.discord.outboundVoiceReply', 'disabled')),
       configuredTtsProvider: String(config.get('voice.tts.provider', 'browser:local')),
       allowSilentCloudFallback: Boolean(config.get('voice.safety.allowSilentCloudFallback', false)),
+      webCockpit: {
+        liveStudioEnabled: Boolean(config.get('voice.channels.webCockpit.liveStudioEnabled', false)),
+        mode: String(config.get('voice.channels.webCockpit.mode', 'ptt') || 'ptt'),
+      },
+      yongyeon: {
+        voiceEnabled: Boolean(config.get('voice.channels.yongyeon.voiceEnabled', false)),
+        idleMonologue: config.get('voice.channels.yongyeon.idleMonologue', true) !== false,
+        lipSyncEnabled: config.get('voice.channels.yongyeon.lipSyncEnabled', true) !== false,
+      },
+    },
+    capabilitySnapshots: {
+      desktop: projectVoiceCapability({ channel: 'desktop' }),
+      telegram: projectVoiceCapability({ channel: 'telegram' }),
+      slack: projectVoiceCapability({ channel: 'slack' }),
+      discord: projectVoiceCapability({ channel: 'discord' }),
     },
   };
 }

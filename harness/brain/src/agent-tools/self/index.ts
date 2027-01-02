@@ -24,11 +24,14 @@ import {
 import {
   collectCapabilitiesDiagnostics,
   collectConfigDiagnostics,
+  collectDeckDiagnostics,
   collectDollDiagnostics,
   collectMethodologyDiagnostics,
   collectModelsDiagnostics,
   collectSecurityDiagnostics,
   collectStorageDiagnostics,
+  collectVoiceDiagnostics,
+  getSelfCapabilitiesSnapshot,
   readHarnessDoc,
   type CapabilityCategory,
 } from './inspect-scopes.js';
@@ -47,12 +50,14 @@ export type InspectScope =
   | 'capabilities'
   | 'doll'
   | 'storage'
-  | 'methodology';
+  | 'methodology'
+  | 'voice'
+  | 'deck';
 
 export interface SelfFinding {
   code: string;
   severity: 'info' | 'warn' | 'critical';
-  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture' | 'models' | 'config' | 'security' | 'capabilities' | 'doll' | 'storage' | 'methodology';
+  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture' | 'models' | 'config' | 'security' | 'capabilities' | 'doll' | 'storage' | 'methodology' | 'voice' | 'deck';
   suggestedTier: RsiTier;
   summary: string;
   details?: Record<string, any>;
@@ -73,6 +78,8 @@ export const VALID_INSPECT_SCOPES: ReadonlyArray<InspectScope> = [
   'doll',
   'storage',
   'methodology',
+  'voice',
+  'deck',
 ];
 
 const VALID_SCOPES = new Set<InspectScope>(VALID_INSPECT_SCOPES);
@@ -571,6 +578,12 @@ export async function inspectSelfAsync(scope: InspectScope = 'all', lookbackHour
   if (include('methodology')) {
     sections.methodology = await collectMethodologyDiagnostics();
   }
+  if (include('voice')) {
+    sections.voice = await collectVoiceDiagnostics();
+  }
+  if (include('deck')) {
+    sections.deck = await collectDeckDiagnostics();
+  }
 
   const hasCritical = findings.some((f) => f.severity === 'critical');
   const hasWarn = findings.some((f) => f.severity === 'warn');
@@ -729,6 +742,13 @@ export async function describeCapabilitiesAsync(category: CapabilityCategory = '
 }
 
 /**
+ * Returns live JIT SelfCapabilitySnapshot entries for voice, Action Deck, approval, sandbox, and active model.
+ */
+export async function getSelfCapabilitiesAsync(channel?: string) {
+  return await getSelfCapabilitiesSnapshot(channel);
+}
+
+/**
  * Safely reads allowlisted harness documentation from PATHS.packageRoot even when operating in an external workspace.
  */
 export async function readHarnessDocAsync(topic: string = 'list', sectionQuery?: string, maxChars: number = 6000) {
@@ -781,6 +801,7 @@ export async function revertSettingAsync(changeId?: string) {
 
 const selfSkill = {
   inspectSelfAsync,
+  getSelfCapabilitiesAsync,
   describeCapabilitiesAsync,
   readHarnessDocAsync,
   getSettingAsync,

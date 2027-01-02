@@ -1,6 +1,6 @@
 # 09 — 자기 상태 인식·실행 증거·RSI 폐루프 고도화
 
-> Draft · 2027-01-02 · 기준 Brain 2.2.1 개발 HEAD `569de34` · 구현 전
+> Stage A/B/C foundation implemented in dev branch (2027-01-02) · Stage D/E remaining · 기준 Brain 2.2.1 개발 HEAD `a51f902`
 > 상위 규격: [RSI 아키텍처](../RSI_ARCHITECTURE.md), [인지 방법론](../COGNITIVE_METHODOLOGY.md), [04 런타임 조율](04-runtime-and-module-orchestration.md), [05 증거와 복구](05-working-memory-and-evidence.md).
 
 ## 1. 발견한 문제와 목표
@@ -118,3 +118,10 @@ Tier 0/경계·평가 기준·보안 규칙·권한을 모델이 자체 수정�
 우선순위: A → B → C → D. 전역 구조를 한 번에 갈아엎지 않는다. 동일 테스트 fixture로 disabled/ready, denied, synthesis-only, accepted, lost response, duplicate, cancel, stale snapshot, 다른 session, 실패 회복을 비교한다. 독립 suite로 false completion rate, 유효 관측 누락률, 불확실 전송 중복률, 단순 질의의 추가 비용 및 지연을 평가한다. 수치 목표는 기준선 측정 뒤 정한다.
 
 별개 장기 연구: [10 모델 학습 연구](10-model-training-research.md). 모델 학습과 하네스 변경은 서로 다른 수명주기이며, 어떠한 학습 모델도 실행 승인이나 사실 증거를 대체할 수 없다.
+
+## 8. 구현 현황 (2027-01-02)
+
+- **Stage A (음성 효과 정합)**: `kernel/contracts/self-awareness.ts` (`EffectOutcome`, `SelfCapabilitySnapshot`, `EffectClaimMismatchPayload`), Gateway `replyWithVoiceDetailed()`의 typed `reasonCode`, `apps/gateway/src/voice-effect-guard.ts`의 확정 안내(`gw.voice.policyDisabled` / `synthesisFailed` / `unconfirmed`) 및 `effect:claim_mismatch` 발행.
+- **Stage B (공통 투영)**: `core/self-awareness/capability-projector.ts` (`projectVoiceCapability`, `projectDeckCapability`, `projectSelfCapabilities`), `self.getSelfCapabilitiesAsync()`, `self.inspectSelfAsync('voice'|'deck')`, `voice.getVoiceStatusAsync()` 스냅샷, `PromptBook`의 `<system>` 불변 JIT `<runtime_environment>` 및 요청 시 `<self_awareness>` 지시.
+- **Stage C (진단 연결)**: `modules/rsi/diagnosis-observer.ts`가 `turn:completed` 성공 여부와 무관하게 `effect:claim_mismatch`를 구독하고 `operationId` 기반 중복 제거 후 `self-awareness:<hash>` 진단으로 큐잉.
+- **남은 범위**: Stage D(설정 preview/승인/롤백·RSI 격리 제안 자동 연계) 및 Stage E(파일/배포/결제/타 메시지 효과 영수증 확장), 실기기/실메신저 전송 검증.

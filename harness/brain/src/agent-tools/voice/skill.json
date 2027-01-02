@@ -1,7 +1,12 @@
 {
   "name": "voice",
-  "version": "1.0.0",
-  "description": "Local voice I/O (TTS/STT) and kill-switch controls. Use voice I/O only on explicit user request; never auto-record or auto-speak.",
+  "version": "2.0.0",
+  "category": "voice",
+  "description": "Local voice I/O (TTS/STT), media transcription, live voice capability readiness, and emergency kill-switch controls. Use voice I/O only on explicit user request; never auto-record, auto-speak, or enable channel voice policies silently.",
+  "keywords": [
+    "음성", "목소리", "음성답장", "음성메시지", "음성설정", "읽어줘", "말해줘", "듣기", "마이크", "보이스", "오디오", "비디오", "전사", "킬스위치", "비상정지",
+    "voice", "speak", "tts", "stt", "audio", "video", "transcribe", "listen", "microphone", "killswitch", "barge-in", "hands-free", "outboundVoiceReply", "inboundStt"
+  ],
   "functions": [
     {
       "name": "speakAsync",
@@ -135,7 +140,7 @@
     },
     {
       "name": "getVoiceStatusAsync",
-      "description": "Inspect available local TTS/STT providers, active kill-switch status, and registered live/external hook count.",
+      "description": "Inspect live TTS/STT providers, custom endpoint readiness (secret-free), Web Cockpit/Yongyeon/messenger voice policies, capability snapshots, active kill-switch status, and registered live/external hook count.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
