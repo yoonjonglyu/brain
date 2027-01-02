@@ -29,6 +29,7 @@ const WEB_JS_FILES = [
   'cockpit-views.js',
   'cockpit-deck.js',
   'doll-view.js',
+  'doll-bots-panel.js',
 ];
 
 function rawGet(port, reqPath) {

@@ -68,6 +68,7 @@ const BUILT_WEB_ASSETS = [
   'remote-desktop.js',
   'cockpit-views.js',
   'doll-view.js',
+  'doll-bots-panel.js',
 ];
 
 // These entries must resolve the single published package, without a workspace junction.

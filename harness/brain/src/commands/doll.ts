@@ -4,6 +4,7 @@
 import { t } from '../infra/i18n/index.js';
 import dollManager from '../modules/dolls/index.js';
 import type { BeliefCategory, DollInteractionDensity, DriveId } from '../modules/dolls/types.js';
+import { DOLL_BOT_HELP_LINES, executeDollBotSubcommand } from './doll-bot-subcommands.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 const VALID_DRIVES = new Set<DriveId>(['curiosity', 'care', 'craft', 'order']);
@@ -40,6 +41,7 @@ export function buildDollHelpText(): string {
     '  • /doll channel [shared|dedicated] [ENV_KEY] - View or switch proactive channel mode',
     '  • /doll channel target <telegram|slack|discord|all|platform:id> - Route proactive heartbeat messages',
     '  • /doll density [telegram|slack|discord] [quiet|milestone|expressive] [stickers:on|off] [quiet:HH-HH] - Configure reaction density & quiet hours',
+    ...DOLL_BOT_HELP_LINES,
     '  • /doll help                     - Display this command guide',
   ].join('\n');
 }
@@ -445,6 +447,11 @@ export const dollHandler: SlashCommandHandler = {
           `(Stickers/Cards: \`${updated.channel.sendStickers !== false ? 'on' : 'off'}\`)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
+    }
+
+    const botSubRes = await executeDollBotSubcommand(sub, args);
+    if (botSubRes) {
+      return botSubRes;
     }
 
     return {
