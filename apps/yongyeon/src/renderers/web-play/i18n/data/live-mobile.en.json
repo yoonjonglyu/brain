@@ -139,5 +139,12 @@
   "mobile.handoverSummaryPlaceholder": "Reason/summary (e.g. 2FA check)",
   "mobile.handoverRequestedToast": "Handover requested & synced to desktop.",
   "mobile.handoverRequestFail": "Failed to request handover",
-  "mobile.syncedAt": "Synced {time}"
+  "mobile.syncedAt": "Synced {time}",
+  "mobile.companionHeading": "🤝 Companion Mode",
+  "mobile.companionDoll": "Mounted: {name}",
+  "mobile.companionUnmounted": "No Doll mounted",
+  "mobile.incognitoOff": "Incognito",
+  "mobile.incognitoOn": "Incognito ON",
+  "mobile.incognitoOnToast": "Incognito enabled for mobile turns.",
+  "mobile.incognitoOffToast": "Incognito disabled."
 }

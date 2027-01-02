@@ -117,6 +117,17 @@
       </div>
     </header>
 
+    <section class="card" id="companion-bar" style="display:none">
+      <h2>
+        <span data-i18n="mobile.companionHeading">🤝 Companion</span>
+        <span class="pill" id="companion-mode-pill">OFF</span>
+      </h2>
+      <div class="btn-row" style="align-items:center">
+        <span class="note" id="companion-doll-label" style="flex:1;margin:0"></span>
+        <button type="button" id="btn-mobile-incognito" aria-pressed="false" data-i18n="mobile.incognitoOff" style="flex:0 0 auto;min-width:112px">Incognito</button>
+      </div>
+    </section>
+
     <section class="card">
       <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
       <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p></div>
@@ -304,6 +315,43 @@
       });
       const voiceReply = document.getElementById('voice-reply');
       const mobileMic = document.getElementById('btn-mic');
+      let mobileIncognito = false;
+      const syncMobileIncognitoBtn = () => {
+        const btn = document.getElementById('btn-mobile-incognito');
+        if (!btn) return;
+        btn.setAttribute('aria-pressed', String(mobileIncognito));
+        btn.classList.toggle('warn', mobileIncognito);
+        btn.textContent = t(mobileIncognito ? 'mobile.incognitoOn' : 'mobile.incognitoOff');
+      };
+      document.getElementById('btn-mobile-incognito')?.addEventListener('click', () => {
+        mobileIncognito = !mobileIncognito;
+        syncMobileIncognitoBtn();
+        showToast(t(mobileIncognito ? 'mobile.incognitoOnToast' : 'mobile.incognitoOffToast'));
+      });
+      async function refreshCompanionBar() {
+        const bar = document.getElementById('companion-bar');
+        if (!bar) return;
+        try {
+          const res = await fetch('/v1/dolls/companion');
+          if (!res.ok) { bar.style.display = 'none'; return; }
+          const data = await res.json().catch(() => null);
+          if (!data || !data.config) { bar.style.display = 'none'; return; }
+          bar.style.display = 'block';
+          const pill = document.getElementById('companion-mode-pill');
+          if (pill) {
+            pill.textContent = data.config.enabled ? 'ON' : 'OFF';
+            pill.classList.toggle('pill-warn', !data.config.enabled);
+          }
+          const lbl = document.getElementById('companion-doll-label');
+          if (lbl) lbl.textContent = data.dollName ? t('mobile.companionDoll', { name: data.dollName }) : t('mobile.companionUnmounted');
+          if (data.config.enabled && data.config.incognitoDefault && !mobileIncognito) {
+            mobileIncognito = true;
+          }
+          syncMobileIncognitoBtn();
+        } catch {
+          bar.style.display = 'none';
+        }
+      }
       const mobileSpeechInput = createSpeechInputController({
         getContext: () => JSON.stringify([voiceTurn, getLang(), voiceInput.value]),
         onTranscript: (text) => { voiceInput.value = text; },
@@ -326,7 +374,7 @@
         voiceReply.textContent = t('mobile.voiceWaiting');
         const r = await api('/api/world/chat', {
           method: 'POST',
-          body: JSON.stringify({ message }),
+          body: JSON.stringify({ message, ...(mobileIncognito ? { incognito: true } : {}) }),
         }).catch(() => null);
         if (turn !== voiceTurn || document.hidden) return;
         const replyText = r?.reply || r?.error || t('mobile.voiceNoReply');
@@ -363,6 +411,7 @@
       es.addEventListener('work.event', () => refresh());
       es.addEventListener('delta', () => refresh());
       refresh();
+      refreshCompanionBar();
     </script>
   </body>
 </html>

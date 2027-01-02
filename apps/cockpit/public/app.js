@@ -210,6 +210,9 @@ async function loadSessionIntoChat(sessionId) {
     if (sessData.companionState && window.BrainCompanion?.updateFromState) {
       window.BrainCompanion.updateFromState(sessData.companionState);
     }
+    if (typeof window.BrainCompanionConfig?.syncSessionIncognito === 'function') {
+      window.BrainCompanionConfig.syncSessionIncognito(Boolean(sessData.incognito ?? sessData.companionState?.incognito));
+    }
     if (window.BrainStore) {
       window.BrainStore.setState('currentLedger', sessData.ledger || null);
     }
@@ -485,6 +488,7 @@ async function sendMessage() {
           body: JSON.stringify({
             message: nextText,
             locale: currentLocale,
+            ...(window.BrainCompanionConfig?.isIncognito?.() ? { incognito: true } : {}),
             ...(nextImages.length > 0 ? { images: nextImages } : {}),
           }),
         });

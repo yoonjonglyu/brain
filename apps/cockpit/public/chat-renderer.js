@@ -180,6 +180,10 @@ function renderFormattedAgentXml(text) {
   });
 
   sanitized = sanitized.replace(/<tool_call\b([^>]*)>([\s\S]*?)<\/tool_call>/gi, (_m, _attrs, body) => {
+    const collapse = Boolean(window.BrainCompanionConfig?.shouldCollapseToolLogs?.());
+    if (collapse) {
+      return stashBlock(`<details class="tool-card tool-card-collapsed"><summary class="tool-title">${escapeHtml(t('toolCallTitle'))}</summary><code>${escapeHtml(body.trim())}</code></details>`);
+    }
     return stashBlock(`<div class="tool-card"><div class="tool-title">${escapeHtml(t('toolCallTitle'))}</div><code>${escapeHtml(body.trim())}</code></div>`);
   });
 

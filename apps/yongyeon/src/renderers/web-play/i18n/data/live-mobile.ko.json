@@ -139,5 +139,12 @@
   "mobile.handoverSummaryPlaceholder": "사유/요약 (예: 2FA 확인)",
   "mobile.handoverRequestedToast": "핸드오버를 요청해 데스크톱과 동기화했어요.",
   "mobile.handoverRequestFail": "핸드오버 요청 실패",
-  "mobile.syncedAt": "동기화 {time}"
+  "mobile.syncedAt": "동기화 {time}",
+  "mobile.companionHeading": "🤝 컴패니언 모드",
+  "mobile.companionDoll": "장착됨: {name}",
+  "mobile.companionUnmounted": "장착된 Doll 없음",
+  "mobile.incognitoOff": "인코그니토",
+  "mobile.incognitoOn": "인코그니토 ON",
+  "mobile.incognitoOnToast": "모바일 턴 인코그니토를 켰어요.",
+  "mobile.incognitoOffToast": "인코그니토를 껐어요."
 }

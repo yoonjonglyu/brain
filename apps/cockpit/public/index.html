@@ -236,7 +236,10 @@
             </div>
           </div>
         </div>
-        <button type="button" class="btn-pill btn-xs" id="btn-doll-motion" aria-pressed="false" data-i18n-target="dollMotionOff">Motion</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="btn-pill btn-xs" id="btn-incognito-toggle" aria-pressed="false" data-i18n-target="compIncognitoOff">Incognito</button>
+          <button type="button" class="btn-pill btn-xs" id="btn-doll-motion" aria-pressed="false" data-i18n-target="dollMotionOff">Motion</button>
+        </div>
       </div>
 
       <!-- Multi-View Stage + Right Inspector -->
@@ -400,7 +403,8 @@
               </div>
             </div>
             <div id="doll-export-drawer" class="doll-export-drawer" style="display: none;"></div>
-            <div id="doll-view-root"></div>
+          <div id="doll-view-root"></div>
+          <div id="doll-companion-panel-root"></div>
           <div id="doll-bots-panel-root"></div>
           </section>
 
@@ -1145,6 +1149,7 @@
   <script src="./cockpit-inspector.js"></script>
   <script src="./cockpit-views.js"></script>
   <script src="./doll-view.js"></script>
+  <script src="./companion-settings.js"></script>
   <script src="./doll-bots-panel.js"></script>
 </body>
 </html>
