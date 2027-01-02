@@ -108,6 +108,9 @@ export function loadModelRegistryIntoState(ctx: RegistryLoadContext): void {
             ...(typeof registry.routing.allowPreview === 'boolean'
               ? { allowPreview: registry.routing.allowPreview }
               : {}),
+            ...(registry.routing.advisorMeta && typeof registry.routing.advisorMeta === 'object'
+              ? { advisorMeta: registry.routing.advisorMeta }
+              : {}),
           }
         : { strategy: 'balanced', autoSpecialized: true };
     const cfgDefaults = config.get('models.defaults', {});

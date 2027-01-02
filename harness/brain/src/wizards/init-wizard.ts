@@ -7,7 +7,7 @@ import path from 'path';
 import readline from 'readline';
 import config from '../infra/config/index.js';
 import PATHS, { isBrainHomeOverridden, isDataDirOverridden, isTestEnvironment } from '../infra/paths.js';
-import modelManager from '../models/index.js';
+import modelManager, { formatRoutingAdvisorResult } from '../models/index.js';
 import approvalGrants, { type ApprovalMode } from '../guards/approval-grants.js';
 import { verifyGatewayConnection } from './gateway-wizard.js';
 import type { GatewayPlatform } from '../kernel/contracts/gateway.js';
@@ -237,18 +237,29 @@ export async function runInteractiveEnvWizard(
       );
     }
     const effectiveEndpoint = chosenEndpoint || modelManager.resolveConfiguredProvider();
+    const endpointsToSync = Array.from(
+      new Set([
+        ...configuredProviders
+          .map((pid) => {
+            const found = aiEntries.find((e) => e.id === pid);
+            return found?.endpoint || pid;
+          })
+          .filter(Boolean),
+        effectiveEndpoint,
+      ])
+    );
     if (!isTestEnvironment() && (configuredProviders.length > 0 || effectiveEndpoint !== 'ollama' || localOllamaModels.length > 0)) {
       try {
         say(
           t(
-            `\n🔄 '${effectiveEndpoint}' 최신 모델 카탈로그 동기화 및 검증 중...`,
-            `\n🔄 Syncing & probing latest models for '${effectiveEndpoint}'...`
+            `\n🔄 '${endpointsToSync.join(', ')}' 최신 모델 카탈로그 동기화 및 검증 중...`,
+            `\n🔄 Syncing & probing latest models for '${endpointsToSync.join(', ')}'...`
           )
         );
         const syncReport = await modelManager.syncVendorCatalog({
-          endpoints: [effectiveEndpoint],
+          endpoints: endpointsToSync,
           probe: true,
-          probeLimit: 4,
+          probeLimit: Math.max(4, endpointsToSync.length * 3),
           autoEnrich: true,
           autoHealSlots: true,
           timeoutMs: 6000,
@@ -266,12 +277,19 @@ export async function runInteractiveEnvWizard(
     }
     const epDefaults = modelManager.getProviderDefaults(effectiveEndpoint);
     const featureBindings = typeof modelManager.getFeatureModels === 'function' ? modelManager.getFeatureModels() : {};
+    const hasMultiOrHybrid = endpointsToSync.length > 1 || (localOllamaModels.length > 0 && effectiveEndpoint !== 'ollama');
     say(`\n[Step 2/5] ${t(`모델 파이프라인 & 승인 모드 (감지: ${effectiveEndpoint})`, `Model Pipeline & Approval Mode (detected: ${effectiveEndpoint})`)}`);
     say(
       `  [1] ${t('3단계 협업 파이프라인 [권장]', '3-Stage Pipeline [Recommended]')} (${epDefaults.planner} -> ${epDefaults.worker} -> ${epDefaults.verifier})`
     );
     say(`  [2] ${t('단일 기본 모델', 'Single default model')} (${epDefaults.default})`);
     say(`  [3] ${t('로컬 오프라인 Ollama 파이프라인 (키 불필요)', 'Local Offline Ollama pipeline (zero key)')}`);
+    say(
+      `  [4] ${t(
+        `AI 라우팅 어드바이저 (${hasMultiOrHybrid ? '복수 프로바이더·로컬 통합 분석' : '실측 기반 추천'})`,
+        `AI Routing Advisor (${hasMultiOrHybrid ? 'analyze all configured providers + local' : 'telemetry-backed advice'})`
+      )}`
+    );
     say(`  [s] ${t(`현재 설정 유지 (${modelManager.defaultModelId})`, `Keep current (${modelManager.defaultModelId})`)}`);
     if (Object.keys(featureBindings).length > 0) {
       const featSummary = Object.entries(featureBindings)
@@ -283,10 +301,41 @@ export async function runInteractiveEnvWizard(
 
     const modelChoice = await askQuestion(
       rl,
-      t('\n모델 구성을 선택하세요 (1~3, Enter 유지): ', '\nSelect model setup (1~3, Enter to keep): '),
+      t('\n모델 구성을 선택하세요 (1~4, Enter 유지): ', '\nSelect model setup (1~4, Enter to keep): '),
       say
     );
-    if (modelChoice === '1') {
+    if (modelChoice === '4') {
+      try {
+        const advisorScope = localOllamaModels.length > 0 && effectiveEndpoint !== 'ollama' ? 'hybrid' : 'multi';
+        say(t(`\n🧠 AI 라우팅 어드바이저 실행 중 (scope=${advisorScope})...`, `\n🧠 Running AI Routing Advisor (scope=${advisorScope})...`));
+        const preview = await modelManager.adviseRoutingAsync({ scope: advisorScope, goal: 'balanced', apply: false });
+        say(formatRoutingAdvisorResult(preview));
+        const confirmApply = await askQuestion(
+          rl,
+          t('\n이 추천 구성을 적용할까요? (Y/n): ', '\nApply this recommendation? (Y/n): '),
+          say
+        );
+        if (isYes(confirmApply, true)) {
+          await modelManager.adviseRoutingAsync({
+            scope: advisorScope,
+            goal: 'balanced',
+            apply: true,
+            judgeModel: preview.judgeModel || undefined,
+            invokeJudge: async () =>
+              JSON.stringify({
+                defaultModel: preview.recommendation.defaultModel,
+                stages: preview.recommendation.stages,
+                specialized: preview.recommendation.specialized,
+                rationale: preview.recommendation.rationale,
+                summary: preview.recommendation.summary,
+              }),
+          });
+          say(t('  -> AI 라우팅 어드바이저 추천 적용 완료.', '  -> Applied AI Routing Advisor recommendation.'));
+        }
+      } catch (err: any) {
+        say(t(`  -> 어드바이저 실행 실패: ${err?.message || err}`, `  -> Advisor failed: ${err?.message || err}`));
+      }
+    } else if (modelChoice === '1') {
       try {
         const applied = modelManager.applyProviderDefaults(effectiveEndpoint);
         say(

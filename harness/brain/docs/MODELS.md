@@ -340,3 +340,20 @@ See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for exp
 - **정렬 기준 (`compareCatalogModels`)**: `listModels()`, `/model list`, `GET /v1/models`, `models.json` 저장 순서가 모두 **`kind` (`chat`→`realtime`→`tts`→`stt`→...) → 활성 → `verified` → `stable`(preview 후순위) → 최신 세대순 → `tier` 오름차순**으로 통일됩니다. `/model list`는 종류별 섹션 헤더와 `[T#]`/`[preview]` 배지를 표시하며 번호 전환(`/model <n>`)도 동일 순서를 사용합니다.
 - **동적 기본값 병합 (`resolveMergedProviderDefaults`)**: 정상·동일 메이저 세대의 큐레이션 슬롯은 유지하고, `deprecated`/누락/구세대 슬롯만 라이브 후보로 자동 대체합니다. 정적 기본값의 `gemini-3.1-pro`도 `gemini-pro-latest`로 갱신되었습니다.
 - **온보딩·키 등록 자동 연동**: `/key <provider> <KEY>` 및 `brain init`(Step 1→2 사이)가 테스트 환경을 제외하고 해당 엔드포인트에 `sync + enrich + probe`를 자동 실행한 뒤 라이브 파이프라인을 제안합니다(오프라인 시 기존 카탈로그 폴백).
+
+### 11.4 멀티벤더·로컬 통합 AI 라우팅 어드바이저 (`src/models/routing-advisor.ts`)
+정적 스크립트 라우팅(0토큰·즉시·오프라인 기본값)만으로 판단하기 어려운 **작업당 출력 토큰 효율, 실측 응답 지연·도구 스키마 준수율, 복수 클라우드+로컬 조합**을 위해 옵트인 에이전트 판단 계층을 제공합니다.
+
+- **증거 자료 수집 (`buildAdvisorCandidateDossier`)**:
+  - `scope`: `multi`(설정된 모든 클라우드 + 설치된 로컬 Ollama), `hybrid`(클라우드 추론 + 로컬 경량/프라이버시), `single`(단일 엔드포인트)
+  - 수집 항목: 카탈로그 스펙(`pricing`, `contextWindow`, `maxOutputTokens`, `vision`/`tools`/`reasoning`, `preview`, `generationScore`) + `model-health.json` 실측 텔레메트리(`avgLatencyMs`, `breakerState`, `failureCount`, `okCount`, `schemaBreachStreak`, `tpmLimit`)
+  - 선택적 웹 검색(`--web` / `useWeb: true`, 기본 `false`): `getWebEnrichHooks()?.searchWeb`로 공식 문서(`OFFICIAL_MODEL_DOC_DOMAINS`) 우선 스니펫을 수집해 판단 근거에 포함
+- **판단 모델(Judge) 선정 & 결정적 가드레일**:
+  - 연결된 `verified`·`CLOSED` 최상위 모델을 Judge로 자동 선정(`--judge <id>`로 수동 지정 가능)
+  - Judge가 반환한 JSON의 모든 슬롯을 후보 목록·단일 스코프·`image` 비전 지원 여부로 결정적 검증하여 환각 ID/비호환 모델을 즉시 거부하고 베이스라인으로 복구
+  - Judge 호출 실패나 파싱 실패 시에도 결정적 베이스라인으로 안전하게 폴백(`fallbackUsed: true`)
+- **크로스 프로바이더 경계**: `multi`/`hybrid` 역할 배정은 자유롭게 벤더를 섞어 구성할 수 있지만, 런타임 장애 시 타 벤더로 데이터가 넘어가는 자동 폴백(`models.allowCrossProviderFallback`)은 기본 `false`(fail-closed)를 유지하고 안내 경고만 출력합니다.
+- **진입점 (기본 dry-run 미리보기 → 명시적 적용)**:
+  - CLI/메신저: `/model advise [--scope multi|hybrid|single] [--goal balanced|coding|economy|flagship|privacy] [--web] [--judge <id>] [--apply]` (별칭: `/model auto --ai ...`)
+  - 위자드: `brain init` Step 2의 **`[4] AI 라우팅 어드바이저`** (미리보기 확인 후 적용)
+  - REST API: `POST /v1/models/routing/advise` (`scope`, `goal`, `endpoint`, `judgeModel`, `useWeb`, `apply`)

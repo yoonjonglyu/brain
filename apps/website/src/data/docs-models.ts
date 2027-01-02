@@ -130,7 +130,43 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
       },
     },
     {
-      heading: { ko: '6. 주요 CLI & REST API 레퍼런스', en: '6. CLI & REST API reference' },
+      heading: { ko: '6. 멀티벤더 · 로컬 통합 AI 라우팅 어드바이저', en: '6. Multi-vendor & local AI Routing Advisor' },
+      body: {
+        ko: '정적 스크립트 라우팅(0토큰·즉시·오프라인 기본값) 위에 옵트인 에이전트 판단 계층을 추가했습니다. 작업당 출력 토큰 효율, 실측 지연시간, 도구 스키마 준수율, 복수 클라우드와 로컬 Ollama 조합까지 한꺼번에 고려해 추천안과 슬롯별 근거를 제시합니다.',
+        en: 'Layered on top of instant zero-token script routing, the opt-in AI Routing Advisor evaluates per-task token efficiency, live latency and tool-compliance telemetry, and cross-vendor or hybrid cloud+local combinations — returning a diff and per-slot rationale.',
+      },
+      table: {
+        headers: { ko: ['옵션', '동작'], en: ['Option', 'Behavior'] },
+        rows: {
+          ko: [
+            ['--scope multi (기본)', '설정된 모든 클라우드 프로바이더와 설치된 로컬 Ollama를 자유롭게 역할별로 조합'],
+            ['--scope hybrid', '고난도 추론·코딩은 클라우드, 빠른 요약·프라이버시 작업은 로컬 Ollama 우선 조합'],
+            ['--scope single', '단일 엔드포인트 내부 모델만으로 모든 역할 구성'],
+            ['--goal balanced|coding|economy|flagship|privacy', '판단 목표 지정 (기본 balanced)'],
+            ['--web (기본 OFF)', '공식 문서·벤치마크 검색 스니펫을 판단 근거에 추가 포함'],
+            ['--apply (기본 dry-run)', '미리보기 diff 확인 후 실제 models.json에 strategy: "advisor"로 저장'],
+          ],
+          en: [
+            ['--scope multi (Default)', 'Freely mixes all configured cloud providers and installed local Ollama models across roles'],
+            ['--scope hybrid', 'Assigns heavy reasoning/coding to cloud and fast/private tasks to local Ollama when available'],
+            ['--scope single', 'Restricts every role to a single endpoint'],
+            ['--goal balanced|coding|economy|flagship|privacy', 'Guides the judge objective (default balanced)'],
+            ['--web (Default OFF)', 'Adds official-doc and benchmark web snippets to the judge dossier'],
+            ['--apply (Default dry-run)', 'Persists strategy: "advisor" + advisorMeta only after explicit confirmation'],
+          ],
+        },
+      },
+      callout: {
+        variant: 'water',
+        title: { ko: '결정적 가드레일 & 크로스 프로바이더 경계', en: 'Deterministic guardrails & cross-provider boundary' },
+        text: {
+          ko: 'Judge가 존재하지 않는 모델 ID나 비전 미지원 모델을 image 슬롯에 추천하면 결정적으로 거부·복구합니다. 또한 역할 배정은 벤더를 섞어 구성해도, 런타임 장애 시 다른 벤더로 데이터가 넘어가는 자동 폴백(models.allowCrossProviderFallback)은 기본 false(fail-closed)를 유지하고 안내 경고만 표시합니다.',
+          en: 'Hallucinated IDs and non-vision picks for the image slot are deterministically rejected and healed from baseline. Cross-vendor role assignments are allowed in multi/hybrid scopes, while runtime cross-provider failover (models.allowCrossProviderFallback) stays fail-closed (false) by default with an advisory warning.',
+        },
+      },
+    },
+    {
+      heading: { ko: '7. 주요 CLI & REST API 레퍼런스', en: '7. CLI & REST API reference' },
       code: {
         label: 'CLI / Slash Commands',
         content: `# View kind-grouped catalog (newest stable verified models at the top)
@@ -146,6 +182,10 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
 /model routing auto <on|off>
 /model auto [balanced|economy|flagship|local] [--dry-run]
 
+# Opt-in Multi-Vendor + Local AI Routing Advisor (dry-run by default)
+/model advise [--scope multi|hybrid|single] [--goal balanced|coding|economy|flagship|privacy] [--web] [--judge ID] [--apply]
+/model auto --ai [goal] [--scope multi|hybrid|single] [--apply]
+
 # Inspect/reset runtime health & manage endpoints / overrides
 /model health [reset [modelId]]
 /model endpoint [list|add <name> <type> [baseURL]|remove <name>]
@@ -160,6 +200,7 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
             ['GET /v1/models[?kind=...]', '정렬된 모델 카탈로그·엔드포인트·기능 슬롯·활성 모델 조회'],
             ['GET /v1/models/routing', '활성 전략, allowPreview 정책, 3단계 역할, 특화 슬롯 및 동적 프로필 요약'],
             ['POST /v1/models/routing', '전략 자동 배정(strategy), allowPreview(true|false|"auto"), autoSpecialized 변경'],
+            ['POST /v1/models/routing/advise', '멀티벤더·로컬 AI 라우팅 어드바이저 실행 (미리보기 기본, apply=true 저장)'],
             ['POST /v1/models/sync', '벤더 동기화 + autoEnrich + 스마트 probe + autoHealSlots 실행'],
             ['POST /v1/models/enrich', '멀티 카탈로그 및 선택적 공식 문서 웹 검색(--web) 메타데이터 보강'],
           ],
@@ -167,6 +208,7 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
             ['GET /v1/models[?kind=...]', 'Sorted model catalog, endpoints, feature bindings, and active model'],
             ['GET /v1/models/routing', 'Active strategy, allowPreview policy, stages, specialized slots & dynamic profiles'],
             ['POST /v1/models/routing', 'Apply strategy, toggle allowPreview (true|false|"auto") or autoSpecialized'],
+            ['POST /v1/models/routing/advise', 'Run multi-vendor + local AI Routing Advisor (dry-run default, apply=true persists)'],
             ['POST /v1/models/sync', 'Run vendor discovery + autoEnrich + smart probe + autoHealSlots'],
             ['POST /v1/models/enrich', 'Enrich missing specs via multi-catalog cache or opt-in official docs search'],
           ],

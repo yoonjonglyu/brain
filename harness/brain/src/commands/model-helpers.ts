@@ -72,7 +72,8 @@ export function formatModelHelpText(): string {
     cliMessage("• /model routing                       - 활성 전략, 3단계 파이프라인, 특화 슬롯 및 트리거 확인\n")`• /model routing                       - Inspect active strategy, 3-stage pipeline, specialized slots & triggers\n` +
     cliMessage("• /model routing auto <on|off>         - 특화 작업 자동 라우팅 전환\n")`• /model routing auto <on|off>         - Toggle heuristic auto-routing for specialized tasks\n` +
     cliMessage("• /model routing preview <auto|on|off> - 프리뷰 모델 자동 라우팅 정책 전환\n")`• /model routing preview <auto|on|off> - Configure preview/experimental model routing policy\n` +
-    cliMessage("• /model auto [balanced|economy|flagship|local] [--dry-run] - 현재 사용 가능한 모델에서 역할 자동 배정\n\n")`• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n\n` +
+    cliMessage("• /model auto [balanced|economy|flagship|local] [--dry-run] - 현재 사용 가능한 모델에서 역할 자동 배정\n")`• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n` +
+    cliMessage("• /model advise [--scope multi|hybrid|single] [--goal balanced|coding|economy|flagship|privacy] [--web] [--judge ID] [--apply] - 연결된 모든 프로바이더·로컬을 분석하는 AI 라우팅 어드바이저\n\n")`• /model advise [--scope multi|hybrid|single] [--goal balanced|coding|economy|flagship|privacy] [--web] [--judge ID] [--apply] - Multi-vendor + local AI Routing Advisor (also /model auto --ai)\n\n` +
     cliMessage("3) 런타임 상태 및 공급자 카탈로그 동기화 (사용자 모델·설정 유지):\n")`3) Runtime Health & Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
     cliMessage("• /model health [reset [id]]           - 모델 런타임 상태 및 회로 차단기 확인·초기화\n")`• /model health [reset [id]]           - Inspect or reset runtime model health & circuit breaker state\n` +
     cliMessage("• /model sync [vendor] [flags]         - 공급자 API에서 실제 사양과 사용 가능 상태 가져오기\n")`• /model sync [vendor] [flags]         - Fetch live specs & availability from vendor APIs\n` +

@@ -16,6 +16,11 @@ import {
   type RoutingConfig,
   type RoutingResolverInput,
 } from './routing-profiles.js';
+import {
+  runRoutingAdvisor,
+  type RoutingAdvisorOptions,
+  type RoutingAdvisorResult,
+} from './routing-advisor.js';
 import { compareCatalogModels } from './model-scoring.js';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
 import tpmPacer, { TpmPacer } from './tpm-pacer.js';
@@ -99,6 +104,7 @@ export * from './metadata-enricher.js';
 export * from './rate-limit-observer.js';
 export * from './vendor-sync.js';
 export * from './routing-profiles.js';
+export * from './routing-advisor.js';
 export * from './model-scoring.js';
 export * from './task-classifier.js';
 export * from './model-health.js';
@@ -403,6 +409,57 @@ export class ModelManager {
     const next: RoutingConfig = { ...(this.routing || { strategy: 'balanced' }) };
     if (typeof allowPreview === 'boolean') next.allowPreview = allowPreview; else delete next.allowPreview;
     this.routing = next; this.saveRegistry(); return this.routing;
+  }
+
+  async adviseRoutingAsync(options: RoutingAdvisorOptions = {}): Promise<RoutingAdvisorResult> {
+    return runRoutingAdvisor(
+      {
+        modelSettings: this.modelSettings,
+        endpoints: this.endpoints || {},
+        defaultModelId: this.defaultModelId,
+        stages: this.stages,
+        specialized: this.specialized,
+        routing: this.routing,
+        isEndpointConfigured: (id, includeLocal) => this._isModelEndpointConfigured(id, includeLocal),
+        isLocalInstalled: (modelName) => this._isLocalModelInstalled(modelName),
+        isModelEligible: (id) => this.isModelAutoRoutingEligible(id),
+        isCrossProviderFallbackAllowed: () =>
+          process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK === 'true' ||
+          (process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK === undefined &&
+            config.get('models.allowCrossProviderFallback') === true),
+        getCapabilities: (id) => this.getModelCapabilities(id),
+        getCombinedCost: (id) => {
+          const s = this.modelSettings[id];
+          const has = Boolean(s?.pricing && (Number.isFinite(Number(s.pricing.inputPer1M)) || Number.isFinite(Number(s.pricing.outputPer1M))));
+          if (!has) return Number.POSITIVE_INFINITY;
+          const r = resolveModelPricingRates(id, s.pricing);
+          return r.input + r.output;
+        },
+        getHealthRecord: (id) => modelHealthStore.getRecord(id),
+        getRuntimeStatus: (id) => this.getModelRuntimeStatus(id),
+        getCircuitState: (id) => this.circuitBreaker.getState(id),
+        getDynamicRoutingProfiles: () => this.getDynamicRoutingProfiles(),
+        invokeModelForJudge: async (judgeId, prompt, opts) => {
+          const provider = this.models.get(judgeId);
+          if (!provider) throw new Error(`Judge model '${judgeId}' is not registered.`);
+          const res = await provider.generate(prompt, {
+            system: opts.system,
+            config: { temperature: 0.1, maxOutputTokens: 1200, maxTokens: 1200 },
+            timeoutMs: opts.timeoutMs,
+          });
+          return typeof res === 'string' ? res : String(res?.text || '');
+        },
+        applyAdvisorSelection: (rec, meta) => {
+          this.defaultModelId = rec.defaultModel;
+          this.activeModelId = rec.defaultModel;
+          this.stages = { ...rec.stages };
+          this.specialized = { ...rec.specialized };
+          this.routing = { ...(this.routing || {}), strategy: 'advisor', advisorMeta: meta };
+          this.saveRegistry();
+        },
+      },
+      options
+    );
   }
 
   applyRoutingStrategy(

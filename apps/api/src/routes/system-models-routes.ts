@@ -174,6 +174,29 @@ export async function handleSystemModelRoutes(
     return true;
   }
 
+  // POST /v1/models/routing/advise (Opt-in multi-vendor + local AI Routing Advisor)
+  if (pathname === '/v1/models/routing/advise' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const advisor = await modelManager.adviseRoutingAsync({
+        scope: typeof body.scope === 'string' ? body.scope : undefined,
+        goal: typeof body.goal === 'string' ? body.goal : undefined,
+        endpoint: typeof body.endpoint === 'string' && body.endpoint.trim() ? body.endpoint.trim() : undefined,
+        judgeModel: typeof body.judgeModel === 'string' && body.judgeModel.trim() ? body.judgeModel.trim() : undefined,
+        useWeb: Boolean(body.useWeb),
+        apply: Boolean(body.apply),
+      });
+      sendJson(res, 200, {
+        success: true,
+        advisor,
+        routing: modelManager.getRoutingSummary(),
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
   // GET /v1/models/routing
   if (pathname === '/v1/models/routing' && method === 'GET') {
     sendJson(res, 200, {

@@ -7,6 +7,7 @@ import modelManager, {
   formatVendorSyncReport,
   formatRoutingOverview,
   formatAutoAssignResult,
+  formatRoutingAdvisorResult,
   isPreviewOrExperimentalModel,
   SPECIALIZED_TASK_CRITERIA,
 } from '../models/index.js';
@@ -260,6 +261,41 @@ export const modelHandler: SlashCommandHandler = {
         output: formatRoutingOverview(modelManager.getRoutingSummary()),
         stats: { apiCalls: 0, tokens: 0 },
       };
+    }
+
+    if (sub === 'advise' || sub === 'advisor' || ((sub === 'auto' || sub === 'strategy') && (ctx.flags?.ai || ctx.flags?.advisor))) {
+      const flags = ctx.flags || {};
+      const positionalGoal = args.slice(1).find((a) => !a.startsWith('-'));
+      const scope = typeof flags.scope === 'string' ? flags.scope : undefined;
+      const goal = typeof flags.goal === 'string' ? flags.goal : positionalGoal;
+      const endpoint = typeof flags.endpoint === 'string' ? flags.endpoint : undefined;
+      const judgeModel = typeof flags.judge === 'string' ? flags.judge : undefined;
+      const useWeb = Boolean(flags.web);
+      const apply = Boolean(flags.apply);
+      try {
+        const res = await modelManager.adviseRoutingAsync({
+          scope,
+          goal,
+          endpoint,
+          judgeModel,
+          useWeb,
+          apply,
+        });
+        if (res.applied && session?.context) {
+          session.context.model = res.recommendation.defaultModel;
+          delete session.context.modelPinExplicit;
+          session.context.activeModel = res.recommendation.defaultModel;
+        }
+        return {
+          output: formatRoutingAdvisorResult(res),
+          stats: { apiCalls: res.fallbackUsed ? 0 : 1, tokens: 0 },
+        };
+      } catch (err: any) {
+        return {
+          output: cliMessage("❌ AI 라우팅 어드바이저 실패: {0}")`❌ AI Routing Advisor failed: ${err?.message || err}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
     }
 
     if (sub === 'auto' || sub === 'strategy') {

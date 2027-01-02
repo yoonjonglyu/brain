@@ -12,9 +12,16 @@ import {
 export type RoutingStrategyId = 'balanced' | 'economy' | 'flagship' | 'local';
 
 export interface RoutingConfig {
-  strategy?: RoutingStrategyId | 'custom';
+  strategy?: RoutingStrategyId | 'custom' | 'advisor';
   autoSpecialized?: boolean;
   allowPreview?: boolean;
+  advisorMeta?: {
+    judgeModel: string;
+    scope: string;
+    goal: string;
+    updatedAt: string;
+    summary?: string;
+  };
 }
 
 export interface DynamicRoutingProfile {
