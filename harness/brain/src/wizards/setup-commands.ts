@@ -3,6 +3,7 @@
 
 import os from 'os';
 import config from '../infra/config/index.js';
+import { executeVoiceSetupCommand } from './voice-setup.js';
 import { OUTBOUND_VOICE_REPLY_MODES, STT_PROVIDERS, TTS_PROVIDERS } from '../infra/config/schema.js';
 import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/paths.js';
 import modelManager from '../models/index.js';
@@ -279,104 +280,7 @@ export const setupHandler: SlashCommandHandler = {
     }
 
     if (step === '10' || step === 'voice' || step === 'tts' || step === 'stt') {
-      const sub = (args[1] || '').toLowerCase();
-      const val = (args[2] || '').trim();
-      const extra = (args[3] || '').trim().toLowerCase();
-      if (sub === 'set' && val) {
-        const key = val.startsWith('voice.') ? val : `voice.${val}`;
-        const restVal = args.slice(3).join(' ').trim();
-        return runner.handleSlashCommand(session, restVal ? `/config set ${key} ${restVal}` : `/config get ${key}`);
-      }
-      if (sub === 'tts' && val) {
-        const allowedTts = new Set<string>(TTS_PROVIDERS);
-        if (!allowedTts.has(val)) {
-          return {
-            output: `❌ ${cliLabel(`Invalid TTS provider '${val}'. Allowed:`, `잘못된 TTS 제공자 '${val}'. 허용 값:`)} ${TTS_PROVIDERS.join(' | ')}`,
-            stats: { apiCalls: 0, tokens: 0 },
-          };
-        }
-        config.setPersistent('voice.tts.provider', val);
-        return {
-          output: `✅ ${cliLabel('Unified TTS provider saved:', '통합 TTS 제공자 저장:')} voice.tts.provider = '${val}'`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      if (sub === 'stt' && val) {
-        const allowedStt = new Set<string>(STT_PROVIDERS);
-        if (!allowedStt.has(val)) {
-          return {
-            output: `❌ ${cliLabel(`Invalid STT provider '${val}'. Allowed:`, `잘못된 STT 제공자 '${val}'. 허용 값:`)} ${STT_PROVIDERS.join(' | ')}`,
-            stats: { apiCalls: 0, tokens: 0 },
-          };
-        }
-        config.setPersistent('voice.stt.provider', val);
-        return {
-          output: `✅ ${cliLabel('Unified STT provider saved:', '통합 STT 제공자 저장:')} voice.stt.provider = '${val}'`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      if ((sub === 'telegram' || sub === 'slack' || sub === 'discord') && val) {
-        if (val.toLowerCase() === 'stt' && extra) {
-          if (!['on', 'off', 'true', 'false'].includes(extra)) {
-            return {
-              output: `❌ ${cliLabel(`Invalid inbound STT flag '${extra}'. Allowed: on | off | true | false`, `잘못된 수신 STT 값 '${extra}'. 허용 값: on | off | true | false`)}`,
-              stats: { apiCalls: 0, tokens: 0 },
-            };
-          }
-          const enabled = extra === 'on' || extra === 'true';
-          config.setPersistent(`voice.channels.${sub}.inboundStt`, enabled);
-          return {
-            output: `✅ ${cliLabel('Inbound STT policy saved:', '수신 STT 정책 저장:')} voice.channels.${sub}.inboundStt = ${enabled}`,
-            stats: { apiCalls: 0, tokens: 0 },
-          };
-        }
-        if (!(OUTBOUND_VOICE_REPLY_MODES as readonly string[]).includes(val)) {
-          return {
-            output: `❌ ${cliLabel(`Invalid voice reply mode '${val}'. Allowed: ${OUTBOUND_VOICE_REPLY_MODES.join(' | ')} (or '${sub} stt on|off')`, `잘못된 음성 응답 모드 '${val}'. 허용 값: ${OUTBOUND_VOICE_REPLY_MODES.join(' | ')} (또는 '${sub} stt on|off')`)}`,
-            stats: { apiCalls: 0, tokens: 0 },
-          };
-        }
-        config.setPersistent(`voice.channels.${sub}.outboundVoiceReply`, val);
-        return {
-          output: `✅ ${cliLabel('Outbound voice reply policy saved:', '발신 음성 응답 정책 저장:')} voice.channels.${sub}.outboundVoiceReply = '${val}'`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-
-      const ttsProv = config.get('voice.tts.provider', 'browser:local');
-      const ttsVoice = config.get('voice.tts.voice', 'default');
-      const ttsModel = String(config.get('voice.tts.model', '') || '').trim();
-      const ttsProtocol = String(config.get('voice.tts.protocol', 'generic') || 'generic');
-      const ttsUrl = String(config.get('voice.tts.url', '') || '').trim();
-      const sttProv = config.get('voice.stt.provider', 'auto');
-      const tgMode = config.get('voice.channels.telegram.outboundVoiceReply', 'disabled');
-      const tgStt = config.get('voice.channels.telegram.inboundStt', true) !== false;
-      const slMode = config.get('voice.channels.slack.outboundVoiceReply', 'disabled');
-      const slStt = config.get('voice.channels.slack.inboundStt', true) !== false;
-      const dcMode = config.get('voice.channels.discord.outboundVoiceReply', 'disabled');
-      const dcStt = config.get('voice.channels.discord.inboundStt', true) !== false;
-      const silentCloud = config.get('voice.safety.allowSilentCloudFallback', false);
-      const customTtsLines = [
-        ttsModel ? `• TTS Model          : ${ttsModel}` : '',
-        ttsUrl ? `• TTS Custom URL     : ${cliLabel('configured', '설정됨')} (protocol: ${ttsProtocol})` : '',
-      ].filter(Boolean).join('\n');
-      return {
-        output: `${cliLabel('=== 🎙️ Unified Voice & Outbound Reply Settings ===', '=== 🎙️ 통합 음성 및 채널 응답 설정 ===')}\n` +
-          `• TTS Provider       : ${ttsProv} (voice: ${ttsVoice})\n` +
-          (customTtsLines ? `${customTtsLines}\n` : '') +
-          `• STT Provider       : ${sttProv}\n` +
-          `• Telegram           : reply=${tgMode}, inboundStt=${tgStt ? 'ON' : 'OFF'}\n` +
-          `• Slack              : reply=${slMode}, inboundStt=${slStt ? 'ON' : 'OFF'}\n` +
-          `• Discord            : reply=${dcMode}, inboundStt=${dcStt ? 'ON' : 'OFF'}\n` +
-          `• Silent Cloud FB    : ${silentCloud ? 'ON' : cliLabel('OFF (Protected)', 'OFF (보호됨)')}\n\n` +
-          `${cliLabel('👉 Quick update (also available via /voice ... or /config set voice.*):', '👉 빠른 변경 (/voice ... 또는 /config set voice.* 사용 가능):')}\n` +
-          `  • /voice tts <${TTS_PROVIDERS.join('|')}>\n` +
-          `  • /voice stt <${STT_PROVIDERS.join('|')}>\n` +
-          `  • /voice <telegram|slack|discord> <${OUTBOUND_VOICE_REPLY_MODES.join('|')}>\n` +
-          `  • /voice <telegram|slack|discord> stt <on|off>\n` +
-          `  • /voice set <key> <value>`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
+      return executeVoiceSetupCommand(args.slice(1), ctx);
     }
 
     return {
@@ -392,9 +296,9 @@ export const setupHandler: SlashCommandHandler = {
 export const voiceHandler: SlashCommandHandler = {
   name: 'voice',
   descriptionKo: "음성 설정 및 상태 확인",
-  description: 'Inspect and configure voice TTS/STT and per-channel policies (/voice [tts|stt|telegram|slack|discord|set])',
+  description: 'Inspect and configure voice TTS/STT, presets, fallback & auto-install (/voice [tts <provider> [voice]|voices|fallback|install|test|stt|telegram|slack|discord|set])',
   category: 'system',
-  usage: '[tts|stt|telegram|slack|discord|set]',
+  usage: '[tts <provider> [voice]|voices|fallback|install|test|stt|telegram|slack|discord|set]',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     return setupHandler.execute(['10', ...args], ctx);
   },

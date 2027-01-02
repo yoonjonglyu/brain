@@ -130,6 +130,7 @@ export const AppConfigSchema = z.object({
       protocol: z.enum(TTS_PROTOCOLS).default('generic'),
       model: z.string().optional(),
       cmd: z.string().optional(),
+      fallbackToLocal: z.boolean().default(false),
     }).passthrough().default({} as any),
     channels: z.object({
       desktop: z.object({

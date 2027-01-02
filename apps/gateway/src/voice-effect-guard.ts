@@ -35,18 +35,20 @@ export function handlePostTurnVoiceEffect(params: {
     return { notice: null, mismatchDetected: false };
   }
 
+  const mismatchDetected = !turnFailedOrAborted && detectVoiceDeliveryClaim(runOutput);
   let notice: string | null = null;
-  if (!turnFailedOrAborted && requested) {
+  if (!turnFailedOrAborted && (requested || incomingVoice || mismatchDetected)) {
     if (outcome.reasonCode === 'policy_disabled') {
       notice = gt(locale, 'gw.voice.policyDisabled', { channel: platform });
     } else if (outcome.reasonCode === 'tts_disabled' || outcome.reasonCode === 'synthesis_failed') {
       notice = gt(locale, 'gw.voice.synthesisFailed', { channel: platform });
     } else if (outcome.state === 'uncertain') {
       notice = gt(locale, 'gw.voice.unconfirmed', { channel: platform });
+    } else if (mismatchDetected) {
+      notice = gt(locale, 'gw.voice.synthesisFailed', { channel: platform });
     }
   }
 
-  const mismatchDetected = !turnFailedOrAborted && detectVoiceDeliveryClaim(runOutput);
   if (mismatchDetected) {
     const summary = `Model claimed voice delivery on ${platform} while actual outcome was ${outcome.state}${outcome.reasonCode ? ` (${outcome.reasonCode})` : ''}.`;
     logger.warn(`[Gateway Voice Guard] Claim mismatch detected: ${summary}`);

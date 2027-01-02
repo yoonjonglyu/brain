@@ -484,3 +484,52 @@ test('P1 #1 & #3: inboundStt=false blocks STT before external fetch, and AbortSi
     try { fs.unlinkSync(tmpFile); } catch {}
   }
 });
+
+test('handlePostTurnVoiceEffect emits failure notice for failed incomingVoice and false voice-delivery claims', () => {
+  const incomingFail = handlePostTurnVoiceEffect({
+    platform: 'telegram',
+    sessionId: 'telegram-123',
+    turnId: 'inc-fail-1',
+    locale: 'ko',
+    runOutput: '답변 텍스트입니다.',
+    requested: false,
+    incomingVoice: true,
+    outcome: {
+      operationId: 'op-1',
+      idempotencyKey: 'idem-1',
+      turnId: 'inc-fail-1',
+      capabilityId: 'voice.outbound',
+      scopeRef: 'telegram:123',
+      runtimeRevision: 'rev-1',
+      state: 'failed',
+      reasonCode: 'synthesis_failed',
+      evidenceRefs: [],
+      observedAt: new Date().toISOString(),
+    },
+  });
+  assert.ok(incomingFail.notice && incomingFail.notice.includes('음성'), 'Failed incomingVoice must emit a warning notice');
+
+  const falseClaim = handlePostTurnVoiceEffect({
+    platform: 'telegram',
+    sessionId: 'telegram-123',
+    turnId: 'false-claim-1',
+    locale: 'ko',
+    runOutput: '음성 메시지를 보내드렸습니다.',
+    requested: false,
+    incomingVoice: false,
+    outcome: {
+      operationId: 'op-2',
+      idempotencyKey: 'idem-2',
+      turnId: 'false-claim-1',
+      capabilityId: 'voice.outbound',
+      scopeRef: 'telegram:123',
+      runtimeRevision: 'rev-1',
+      state: 'skipped',
+      reasonCode: 'policy_not_matched',
+      evidenceRefs: [],
+      observedAt: new Date().toISOString(),
+    },
+  });
+  assert.equal(falseClaim.mismatchDetected, true);
+  assert.ok(falseClaim.notice && falseClaim.notice.includes('음성'), 'False delivery claim must emit a warning notice');
+});

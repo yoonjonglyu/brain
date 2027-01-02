@@ -181,6 +181,7 @@ The Web Cockpit Gemini Live protocol is optional and is not a generic realtime p
   - `webCockpit`은 활성 채팅의 정상 최종 응답만 로컬에서 읽는다. `/v1/live/*`와 Gemini Live WebSocket은 독립 `apps/live-control` 서비스에서 제공한다.
   - `yongyeon`: 공용 `voice.tts.*` 백엔드를 사용하는 신사 음성 출력·립싱크·독백 토글
 - **안전 원칙 (`voice.safety`)**: `explicitOptInOnly: true`, `allowSilentCloudFallback: false` (API 키 존재만으로 외부 클라우드 TTS/STT 자동 전송 금지; 활성화 시 Tier 4 HITL 승인 필요), 킬스위치 및 Barge-in 키워드(`["stop", "cancel", "멈춰"]`).
+- **편의 설정 & 자동 설치 (`/voice`)**: `/voice` 화면에서 `gemini`/`edge-tts`/`openai` 준비 상태와 추천 목소리 프리셋을 한 번에 확인하고 `/voice tts gemini Leda`, `/voice tts edge-tts`(미설치 시 자동 설치, `install.ps1`/`install.sh`에도 best-effort 포함), `/voice voices`, `/voice fallback on|off`(`voice.tts.fallbackToLocal`, 기본 `false`로 fail-closed 유지), `/voice test`로 즉시 검증합니다.
 - **모델 레지스트리 v2 연계 (`models.json` `schemaVersion: 2`)**: `features.{stt, tts, embedding, imageGen, video, realtime}` 슬롯과 `kind`/`modalities` 메타데이터로 비채팅 모델을 분리 관리합니다. 원격 오픈 카탈로그(`models.dev/api.json`) 조회는 기본 활성화되어 있으며 오프라인 시 내장 시드(`BUILTIN_SEED_RULES`)로 자동 폴백됩니다(상세 내용은 [MODELS.md](MODELS.md#10-model-taxonomy-v2-4-tier-multi-modal-vendor-sync--feature-slots-srcmodelstaxonomyts) 참고).
 
 ---

@@ -430,6 +430,20 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     },
   },
   {
+    key: 'voice.tts.fallbackToLocal',
+    category: 'voice',
+    description: 'Automatically fall back to local OS/browser TTS when the configured TTS provider fails.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: Boolean(config.get('voice.tts.fallbackToLocal', false)), source: config.getValueSource('voice.tts.fallbackToLocal') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('voice.tts.fallbackToLocal', Boolean(v));
+      else config.set('voice.tts.fallbackToLocal', Boolean(v));
+    },
+  },
+  {
     key: 'voice.stt.provider',
     category: 'voice',
     description: `Primary Brain STT provider (${STT_PROVIDERS.join(' | ')}).`,

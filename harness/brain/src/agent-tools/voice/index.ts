@@ -23,8 +23,22 @@ import {
 } from '../../infra/media-transcriber.js';
 import { projectVoiceCapability } from '../../core/self-awareness/index.js';
 import type { SelfCapabilitySnapshot } from '../../kernel/contracts/self-awareness.js';
+import {
+  ensureEdgeTtsInstalledAsync,
+  probeEdgeTtsAsync,
+  type EdgeTtsEnsureResult,
+  type EdgeTtsProbeResult,
+} from './edge-tts-installer.js';
 
-export { getActiveAbortSignal, registerLiveKillSwitchHook, runWithActiveAbortSignal };
+export {
+  ensureEdgeTtsInstalledAsync,
+  getActiveAbortSignal,
+  probeEdgeTtsAsync,
+  registerLiveKillSwitchHook,
+  runWithActiveAbortSignal,
+  type EdgeTtsEnsureResult,
+  type EdgeTtsProbeResult,
+};
 
 export type VoiceCommandRunner = (
   command: string,
@@ -239,6 +253,70 @@ export interface SynthesizeAudioResult {
   buffer?: Buffer;
   spokenChars: number;
   error?: string;
+  fallbackUsed?: boolean;
+  fallbackFrom?: string;
+  originalError?: string;
+}
+
+async function synthesizeOsLocalAsync(
+  clean: string,
+  effectiveLang: string,
+  clampedRate: number,
+  tmpBase: string,
+  signal?: AbortSignal
+): Promise<SynthesizeAudioResult> {
+  if (isTestEnvironment() && !customCommandRunner) {
+    return {
+      success: true,
+      provider: `mock-${os.platform()}`,
+      mimeType: 'audio/wav',
+      filename: 'reply.wav',
+      buffer: wrapPcm16ToWav(Buffer.alloc(32)),
+      spokenChars: clean.length,
+    };
+  }
+  const platform = os.platform();
+  const outPath = `${tmpBase}-local.wav`;
+  try {
+    if (platform === 'win32') {
+      const safeText = clean.replace(/'/g, "''");
+      const safeOut = outPath.replace(/'/g, "''");
+      const langHint = effectiveLang.replace(/[^a-zA-Z0-9-]/g, '');
+      const psScript = [
+        'Add-Type -AssemblyName System.Speech;',
+        '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+        `$s.Rate = ${clampedRate};`,
+        langHint
+          ? `$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like '${langHint}*' } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) };`
+          : '',
+        `$s.SetOutputToWaveFile('${safeOut}');`,
+        `$s.Speak('${safeText}');`,
+        '$s.Dispose();',
+      ].filter(Boolean).join(' ');
+      await runVoiceCommand(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(psScript)],
+        30_000,
+        signal
+      );
+    } else if (platform === 'darwin') {
+      const wpm = Math.max(120, Math.min(280, 180 + clampedRate * 15));
+      await runVoiceCommand('say', ['-r', String(wpm), '-o', outPath, '--data-format=LEI16@22050', clean], 30_000, signal);
+    } else {
+      await runVoiceCommand('espeak', ['-w', outPath, clean], 30_000, signal);
+    }
+    const buf = fs.readFileSync(outPath);
+    return {
+      success: buf.length > 0,
+      provider: platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak',
+      mimeType: 'audio/wav',
+      filename: 'reply.wav',
+      buffer: buf,
+      spokenChars: clean.length,
+    };
+  } finally {
+    try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
+  }
 }
 
 /**
@@ -255,6 +333,7 @@ export async function synthesizeAudioFileAsync(
     rate?: number;
     language?: string;
     signal?: AbortSignal;
+    fallbackToLocal?: boolean;
   } = {}
 ): Promise<SynthesizeAudioResult> {
   const clean = sanitizeSpokenText(text);
@@ -288,63 +367,41 @@ export async function synthesizeAudioFileAsync(
   if (signal?.aborted) return { success: false, provider: effectiveProvider, spokenChars: 0, error: 'Speech cancelled' };
   const requestSignal = () => signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000);
   const effectiveModel = String(options.model || config.get('voice.tts.model', '') || '').trim();
-
-  if (isTestEnvironment() && !customCommandRunner && effectiveProvider === 'os:local') {
-    return {
-      success: true,
-      provider: `mock-${os.platform()}`,
-      mimeType: 'audio/wav',
-      filename: 'reply.wav',
-      buffer: wrapPcm16ToWav(Buffer.alloc(32)),
-      spokenChars: clean.length,
-    };
-  }
+  const allowLocalFallback =
+    options.fallbackToLocal !== undefined
+      ? Boolean(options.fallbackToLocal)
+      : config.get('voice.tts.fallbackToLocal', false) === true;
 
   const tmpBase = path.join(os.tmpdir(), `brain-tts-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
+  const maybeFallbackToLocal = async (primary: SynthesizeAudioResult): Promise<SynthesizeAudioResult> => {
+    if (
+      primary.success ||
+      !allowLocalFallback ||
+      effectiveProvider === 'os:local' ||
+      effectiveProvider === 'disabled' ||
+      signal?.aborted
+    ) {
+      return primary;
+    }
+    try {
+      const localRes = await synthesizeOsLocalAsync(clean, effectiveLang, clampedRate, tmpBase, signal);
+      if (localRes.success && localRes.buffer?.length) {
+        logger.warn(`[VoiceTool] TTS provider '${effectiveProvider}' failed; fell back to local (${localRes.provider}).`);
+        return {
+          ...localRes,
+          fallbackUsed: true,
+          fallbackFrom: effectiveProvider,
+          originalError: primary.error,
+        };
+      }
+    } catch {}
+    return primary;
+  };
+
   try {
     if (effectiveProvider === 'os:local') {
-      const platform = os.platform();
-      const outPath = `${tmpBase}.wav`;
-      try {
-        if (platform === 'win32') {
-          const safeText = clean.replace(/'/g, "''");
-          const safeOut = outPath.replace(/'/g, "''");
-          const langHint = effectiveLang.replace(/[^a-zA-Z0-9-]/g, '');
-          const psScript = [
-            'Add-Type -AssemblyName System.Speech;',
-            '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
-            `$s.Rate = ${clampedRate};`,
-            langHint
-              ? `$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like '${langHint}*' } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) };`
-              : '',
-            `$s.SetOutputToWaveFile('${safeOut}');`,
-            `$s.Speak('${safeText}');`,
-            '$s.Dispose();',
-          ].filter(Boolean).join(' ');
-          await runVoiceCommand(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(psScript)],
-            30_000, signal
-          );
-        } else if (platform === 'darwin') {
-          const wpm = Math.max(120, Math.min(280, 180 + clampedRate * 15));
-          await runVoiceCommand('say', ['-r', String(wpm), '-o', outPath, '--data-format=LEI16@22050', clean], 30_000, signal);
-        } else {
-          await runVoiceCommand('espeak', ['-w', outPath, clean], 30_000, signal);
-        }
-        const buf = fs.readFileSync(outPath);
-        return {
-          success: buf.length > 0,
-          provider: platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak',
-          mimeType: 'audio/wav',
-          filename: 'reply.wav',
-          buffer: buf,
-          spokenChars: clean.length,
-        };
-      } finally {
-        try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
-      }
+      return await synthesizeOsLocalAsync(clean, effectiveLang, clampedRate, tmpBase, signal);
     }
 
     if (effectiveProvider === 'edge-tts') {
@@ -352,16 +409,56 @@ export async function synthesizeAudioFileAsync(
       const voiceName = effectiveVoice || (effectiveLang.toLowerCase().startsWith('ko') ? 'ko-KR-SunHiNeural' : 'en-US-AriaNeural');
       const ratePct = `${clampedRate >= 0 ? '+' : ''}${clampedRate * 10}%`;
       try {
-        await runVoiceCommand('edge-tts', ['--voice', voiceName, `--rate=${ratePct}`, '--text', clean, '--write-media', outPath], 30_000, signal);
+        let cmd = 'edge-tts';
+        let prefixArgs: string[] = [];
+        if (!customCommandRunner) {
+          let probe = await probeEdgeTtsAsync(signal);
+          if (!probe.installed && !isTestEnvironment()) {
+            const ensured = await ensureEdgeTtsInstalledAsync({ signal });
+            probe = ensured.probe;
+            if (!ensured.ok) {
+              return await maybeFallbackToLocal({
+                success: false,
+                provider: 'edge-tts',
+                spokenChars: 0,
+                error: ensured.error || 'edge-tts is not installed.',
+              });
+            }
+          }
+          if (!probe.installed || !probe.command) {
+            return await maybeFallbackToLocal({
+              success: false,
+              provider: 'edge-tts',
+              spokenChars: 0,
+              error: 'edge-tts is not installed. Run: pip install "edge-tts>=6.1.0"',
+            });
+          }
+          cmd = probe.command;
+          prefixArgs = probe.prefixArgs || [];
+        }
+        await runVoiceCommand(
+          cmd,
+          [...prefixArgs, '--voice', voiceName, `--rate=${ratePct}`, '--text', clean, '--write-media', outPath],
+          30_000,
+          signal
+        );
         const buf = fs.readFileSync(outPath);
-        return {
-          success: buf.length > 0,
+        if (buf.length > 0) {
+          return {
+            success: true,
+            provider: 'edge-tts',
+            mimeType: 'audio/mpeg',
+            filename: 'reply.mp3',
+            buffer: buf,
+            spokenChars: clean.length,
+          };
+        }
+        return await maybeFallbackToLocal({
+          success: false,
           provider: 'edge-tts',
-          mimeType: 'audio/mpeg',
-          filename: 'reply.mp3',
-          buffer: buf,
-          spokenChars: clean.length,
-        };
+          spokenChars: 0,
+          error: 'edge-tts returned an empty audio file.',
+        });
       } finally {
         try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
       }
@@ -370,7 +467,7 @@ export async function synthesizeAudioFileAsync(
     if (effectiveProvider === 'openai') {
       const apiKey = (process.env.OPENAI_API_KEY || String(config.get('OPENAI_API_KEY', '') || '')).trim();
       if (!apiKey) {
-        return { success: false, provider: 'openai', spokenChars: 0, error: 'OPENAI_API_KEY is required when voice.tts.provider=openai.' };
+        return await maybeFallbackToLocal({ success: false, provider: 'openai', spokenChars: 0, error: 'OPENAI_API_KEY is required when voice.tts.provider=openai.' });
       }
       const model = effectiveModel || 'gpt-4o-mini-tts';
       const voice = effectiveVoice || 'alloy';
@@ -389,7 +486,7 @@ export async function synthesizeAudioFileAsync(
         signal: requestSignal(), redirect: 'error',
       });
       if (!res.ok) {
-        return { success: false, provider: 'openai', spokenChars: 0, error: `OpenAI TTS HTTP ${res.status}` };
+        return await maybeFallbackToLocal({ success: false, provider: 'openai', spokenChars: 0, error: `OpenAI TTS HTTP ${res.status}` });
       }
       if (!/^audio\//i.test(res.headers.get('content-type') || '')) throw new Error('Expected audio');
       const buf = Buffer.from(await res.arrayBuffer());
@@ -407,7 +504,7 @@ export async function synthesizeAudioFileAsync(
     if (effectiveProvider === 'gemini') {
       const apiKey = (process.env.GEMINI_API_KEY || String(config.get('GEMINI_API_KEY', '') || '')).trim();
       if (!apiKey) {
-        return { success: false, provider: 'gemini', spokenChars: 0, error: 'GEMINI_API_KEY is required when voice.tts.provider=gemini.' };
+        return await maybeFallbackToLocal({ success: false, provider: 'gemini', spokenChars: 0, error: 'GEMINI_API_KEY is required when voice.tts.provider=gemini.' });
       }
       const model = (effectiveModel || 'gemini-2.5-flash-preview-tts').replace(/^models\//, '');
       const voice = effectiveVoice || 'Kore';
@@ -429,14 +526,14 @@ export async function synthesizeAudioFileAsync(
         signal: requestSignal(), redirect: 'error',
       });
       if (!res.ok) {
-        return { success: false, provider: 'gemini', spokenChars: 0, error: `Gemini TTS HTTP ${res.status}` };
+        return await maybeFallbackToLocal({ success: false, provider: 'gemini', spokenChars: 0, error: `Gemini TTS HTTP ${res.status}` });
       }
       const data: any = await res.json();
       signal?.throwIfAborted();
       const part = data?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data &&
         /^audio\/(L16|pcm|wav|ogg|mpeg)(;|$)/i.test(p.inlineData.mimeType || ''));
       if (!part?.inlineData?.data) {
-        return { success: false, provider: 'gemini', spokenChars: 0, error: 'Gemini TTS returned no inline audio data.' };
+        return await maybeFallbackToLocal({ success: false, provider: 'gemini', spokenChars: 0, error: 'Gemini TTS returned no inline audio data.' });
       }
       const rawMime = String(part.inlineData.mimeType || 'audio/L16;rate=24000');
       const rawBuf = Buffer.from(part.inlineData.data, 'base64');
@@ -532,13 +629,13 @@ export async function synthesizeAudioFileAsync(
       return { success: false, provider: 'custom', spokenChars: 0, error: 'Check voice.tts.url or voice.tts.cmd for the selected custom TTS provider.' };
     }
 
-    return { success: false, provider: effectiveProvider, spokenChars: 0, error: `Unsupported TTS provider '${effectiveProvider}'.` };
+    return await maybeFallbackToLocal({ success: false, provider: effectiveProvider, spokenChars: 0, error: `Unsupported TTS provider '${effectiveProvider}'.` });
   } catch {
     // Provider exceptions may contain URLs, credentials or spoken text.
-    return {
+    return await maybeFallbackToLocal({
       success: false, provider: effectiveProvider, spokenChars: 0,
       error: signal?.aborted ? 'Speech cancelled' : 'TTS synthesis failed. Check the selected provider and audio format.',
-    };
+    });
   }
 }
 

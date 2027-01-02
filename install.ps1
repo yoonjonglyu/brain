@@ -199,6 +199,19 @@ try {
 
 $targetHome = if ($env:BRAIN_HOME) { $env:BRAIN_HOME } else { $defaultHome }
 $targetEnvFile = Join-Path $targetHome '.env'
+# Best-effort optional edge-tts install when Python 3 is available
+try {
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pyCmd) {
+        & python -c "import edge_tts" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  ℹ️ Installing optional neural TTS package (edge-tts>=6.1.0)..." -ForegroundColor Cyan
+            & python -m pip install --quiet "edge-tts>=6.1.0" 2>$null
+        }
+    }
+} catch {
+    # Optional dependency — never fail installation
+}
 if ($isInteractive -and (-not (Test-Path -LiteralPath $targetEnvFile))) {
     $runWizard = Read-Host "`n🧙 No .env detected yet at '$targetEnvFile'. Run onboarding wizard now ($brainBin init)? (Y/n)"
     if (-not $runWizard -or $runWizard.Trim().ToLower() -eq 'y' -or $runWizard.Trim().ToLower() -eq 'yes') {

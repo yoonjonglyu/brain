@@ -124,9 +124,11 @@ export async function handleSystemRoutes(
       });
       if (controller.signal.aborted || res.destroyed) return true;
       if (!tts.success || !tts.buffer?.length) {
+        const allowBrowserFallback =
+          configuredProvider === 'browser:local' || config.get('voice.tts.fallbackToLocal', false) === true;
         sendJson(res, 200, {
           success: false,
-          fallback: configuredProvider === 'browser:local' ? 'browser-local' : 'silent',
+          fallback: allowBrowserFallback ? 'browser-local' : 'silent',
           provider: tts.provider,
           error: tts.error || 'TTS synthesis unavailable',
         });

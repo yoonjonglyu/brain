@@ -207,6 +207,14 @@ if [ -n "$BRAIN_WORKSPACE_ARG" ]; then
     persist_shell_env "BRAIN_WORKSPACE" "$RESOLVED_WS"
 fi
 
+# Best-effort optional edge-tts install when Python 3 is available
+if command -v python3 >/dev/null 2>&1; then
+    if ! python3 -c "import edge_tts" >/dev/null 2>&1; then
+        echo -e "${COLOR_CYAN}  ℹ️ Installing optional neural TTS package (edge-tts>=6.1.0)...${COLOR_RESET}"
+        python3 -m pip install --quiet "edge-tts>=6.1.0" >/dev/null 2>&1 || true
+    fi
+fi
+
 # 5. Initialize ~/.brain and run diagnostics
 echo -e "🩺 [5/5] Verifying installation & running diagnostics..."
 if command -v brain >/dev/null 2>&1; then

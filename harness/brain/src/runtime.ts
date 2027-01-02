@@ -145,7 +145,9 @@ import { inspectSelfAsync } from './agent-tools/self/index.js';
 import {
   abortActiveSession,
   analyzeVideoFileAsync,
+  ensureEdgeTtsInstalledAsync,
   getVoiceStatusAsync,
+  probeEdgeTtsAsync,
   registerSessionAbortController,
   synthesizeAudioFileAsync,
   transcribeAudioFileAsync,
@@ -392,6 +394,8 @@ export {
   analyzeVideoFileAsync,
   getVoiceStatusAsync,
   registerSessionAbortController,
+  ensureEdgeTtsInstalledAsync,
+  probeEdgeTtsAsync,
   synthesizeAudioFileAsync,
   transcribeAudioFileAsync,
   triggerKillSwitchAsync,
