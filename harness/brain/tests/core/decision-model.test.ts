@@ -19,6 +19,7 @@ import {
   AdaptiveExecutionPolicy,
   evaluateAdaptiveDecisionAsync,
 } from '../../src/core/engine/adaptive-execution.js';
+import { resolveFeatureModelId } from '../../src/models/routing-controls.js';
 
 process.env.BRAIN_TEST_RUN = '1';
 
@@ -199,6 +200,62 @@ async function runTests() {
   );
   assert.strictEqual(keptExplicit, null, 'explicitModel must never be overridden by System 1');
   console.log('  ✅ 7. evaluateAdaptiveDecisionAsync verified');
+
+  // 9. CompositeDecisionEngine.hasModelBackend() & resolveFeatureModelId('decision') auto priority
+  const heuristicOnly = createDecisionEngine();
+  assert.strictEqual(heuristicOnly.hasModelBackend(), false);
+  heuristicOnly.setSmallLlmAdapter(
+    new SmallLlmDecisionAdapter({
+      completeJson: async () => JSON.stringify({ value: true, confidence: 0.9 }),
+    })
+  );
+  assert.strictEqual(heuristicOnly.hasModelBackend(), true);
+  heuristicOnly.setSmallLlmAdapter(null);
+  assert.strictEqual(heuristicOnly.hasModelBackend(), false);
+
+  const mkCtx = (modelSettings: Record<string, any>, specialized: Record<string, string>) => ({
+    models: new Map(Object.keys(modelSettings).map((k) => [k, {}])),
+    defaultModelId: 'flagship-chat',
+    getActiveModelId: () => 'flagship-chat',
+    getDefaultModelId: () => 'flagship-chat',
+    resolveHealthyModelId: (id: string) => id,
+    stages: { planner: 'flagship-chat', worker: 'flagship-chat', verifier: 'flagship-chat' },
+    getSpecialized: () => specialized,
+    features: {
+      stt: 'auto',
+      tts: 'auto',
+      embedding: 'auto',
+      imageGen: 'auto',
+      video: 'auto',
+      realtime: 'auto',
+      decision: 'auto',
+      worldModel: 'auto',
+    },
+    modelSettings,
+    normalizeModelId: (id: string) => id,
+    isModelVendorAvailable: () => true,
+    saveRegistry: () => {},
+  });
+
+  const autoFastCtx = mkCtx(
+    {
+      'flagship-chat': { kind: 'chat', modalities: { input: ['text'], output: ['text'] } },
+      'local-fast': { kind: 'chat', modalities: { input: ['text'], output: ['text'] } },
+    },
+    { fast: 'local-fast' }
+  );
+  assert.strictEqual(resolveFeatureModelId(autoFastCtx as any, 'decision'), 'local-fast');
+
+  const autoDedicatedCtx = mkCtx(
+    {
+      'flagship-chat': { kind: 'chat', modalities: { input: ['text'], output: ['text'] } },
+      'local-fast': { kind: 'chat', modalities: { input: ['text'], output: ['text'] } },
+      'jev-router': { kind: 'decision', modalities: { input: ['text'], output: ['decision'] } },
+    },
+    { fast: 'local-fast' }
+  );
+  assert.strictEqual(resolveFeatureModelId(autoDedicatedCtx as any, 'decision'), 'jev-router');
+  console.log('  ✅ 9. hasModelBackend() & decision auto-resolution priority verified\n');
 
   // HTTP /v1/models/decision/metrics & /v1/world-model/dry-run moved to apps/api/tests/routes-integration.test.ts
   console.log('  ✅ 8. Dashboard System 1 metrics & dry-run HTTP routes verified\n');

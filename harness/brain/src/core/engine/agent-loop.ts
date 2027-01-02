@@ -3,7 +3,12 @@
 
 import { t, withLocale } from '../../infra/i18n/index.js';
 import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
-import { AdaptiveExecutionPolicy, type BasicExecutionConfig } from './adaptive-execution.js';
+import {
+  AdaptiveExecutionPolicy,
+  evaluateAdaptiveDecisionAsync,
+  type BasicExecutionConfig,
+} from './adaptive-execution.js';
+import { defaultDecisionEngine } from '../../models/decision/index.js';
 import logger from '../../infra/log/index.js';
 import harness, { HarnessGuardrailError } from '../../harness/index.js';
 import contextManager from '../context/context.js';
@@ -282,7 +287,23 @@ export class AgentLoop {
         const loopLayer = { ...baseLayer, ...(loopCompactedSummary ? {chat_summary: loopCompactedSummary} : {}), ...(originalGoal ? {user_answer: originalGoal} : {}) };
         const rawPendingImages = getPendingVisionImages(session).slice(-2);
         const baseModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
-        const quality = adaptive?.select({ iteration, hasImages: rawPendingImages.length > 0, repeatedFailure: toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2, repeatedSuccess: toolGuardrailTracker.identicalSuccessStreak >= 2 || ((toolGuardrailTracker as any).batchSuccessStreak || 0) >= 2 || Object.values((toolGuardrailTracker as any).successSignatureCounts || {}).some(n => Number(n) >= 2), baseline: baseModel, manager: modelManager, excluded: excludedSchemaModels });
+        const adaptiveInput = {
+          iteration,
+          hasImages: rawPendingImages.length > 0,
+          repeatedFailure: toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2,
+          repeatedSuccess:
+            toolGuardrailTracker.identicalSuccessStreak >= 2 ||
+            ((toolGuardrailTracker as any).batchSuccessStreak || 0) >= 2 ||
+            Object.values((toolGuardrailTracker as any).successSignatureCounts || {}).some((n) => Number(n) >= 2),
+          baseline: baseModel,
+          manager: modelManager,
+          excluded: excludedSchemaModels,
+        };
+        const quality = adaptive
+          ? defaultDecisionEngine.hasModelBackend()
+            ? await evaluateAdaptiveDecisionAsync(adaptive, adaptiveInput, defaultDecisionEngine)
+            : adaptive.select(adaptiveInput)
+          : null;
         if (quality) {
           if (quality.modelId) activeStepModel = quality.modelId;
           logger.info('[Engine] Adaptive BASIC quality decision', {stage: quality.stage, reason: quality.reason, model: quality.modelId || baseModel, switched: Boolean(quality.modelId)});

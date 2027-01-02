@@ -161,11 +161,16 @@ export async function autoCompactProfileAsyncOp(
         .join('\n');
       const prompt = `Summarize these completed past episodes into a single concise milestone sentence (under 120 characters) describing the cumulative accomplishments:\n${episodesList}`;
 
+      const fastModel = modelManager.getSpecializedModel
+        ? modelManager.getSpecializedModel('fast')
+        : undefined;
       const rollupTimeoutMs = config.get('memory.rollupTimeoutMs', 10000);
       const res = await runWithAbortTimeout(
         (signal) =>
           modelManager.generate(prompt, {
             system: 'You are an autobiographical memory synthesizer. Distill past work into a concise milestone statement.',
+            modelOverride: fastModel,
+            roleHint: 'summary',
             sessionId: `profile-rollup:${profileId}`,
             signal,
           }),

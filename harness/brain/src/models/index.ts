@@ -483,6 +483,8 @@ export class ModelManager {
       allowPreview: this.routing?.allowPreview, reasoningEffort: this.getReasoningEffort(),
       defaultModel: this.defaultModelId, activeModel: this.activeModelId,
       stages: this.getStageModels(), specialized: this.getSpecializedModels(),
+      features: this.getFeatureModels(),
+      resolvedFeatures: { decision: this.resolveFeatureModel('decision') },
       fallbackPreview: this.getFallbackChainPreview(this.activeModelId),
       profiles: this.getDynamicRoutingProfiles(), criteria: SPECIALIZED_TASK_CRITERIA,
     };

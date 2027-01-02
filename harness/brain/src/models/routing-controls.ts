@@ -433,6 +433,24 @@ export function resolveFeatureModelId(ctx: SlotAssignmentContext, slot: FeatureS
     const entry = ctx.modelSettings[id];
     return entry && isModelCompatibleWithFeature(entry, slot) && ctx.isModelVendorAvailable(id);
   });
+  if (slot === 'decision') {
+    const dedicated = candidates.find((id) => {
+      const entry = ctx.modelSettings[id];
+      return (
+        entry?.kind === 'decision' ||
+        (Array.isArray(entry?.modalities?.output) && entry.modalities.output.includes('decision'))
+      );
+    });
+    if (dedicated) return dedicated;
+    const fastId = getSpecializedModelId(ctx, 'fast');
+    if (fastId) {
+      const normFast = ctx.normalizeModelId(fastId);
+      const fastEntry = ctx.modelSettings[normFast];
+      if (fastEntry && isModelCompatibleWithFeature(fastEntry, 'decision') && ctx.isModelVendorAvailable(normFast)) {
+        return normFast;
+      }
+    }
+  }
   return candidates[0] || null;
 }
 

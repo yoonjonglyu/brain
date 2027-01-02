@@ -32,8 +32,8 @@ export class CompositeDecisionEngine implements DecisionModelAdapter {
   public readonly thresholds: DecisionThresholds;
   private readonly enabled: boolean;
   private readonly maxCallsPerTurn: number;
-  private readonly jevAdapter: JevDecisionAdapter | null;
-  private readonly smallLlmAdapter: SmallLlmDecisionAdapter | null;
+  private jevAdapter: JevDecisionAdapter | null;
+  private smallLlmAdapter: SmallLlmDecisionAdapter | null;
   private readonly heuristicAdapter: HeuristicDecisionAdapter;
   private callsThisTurn = 0;
 
@@ -49,6 +49,18 @@ export class CompositeDecisionEngine implements DecisionModelAdapter {
     this.smallLlmAdapter = config.smallLlm
       ? new SmallLlmDecisionAdapter({ timeoutMs: config.timeoutMs, ...config.smallLlm })
       : null;
+  }
+
+  public setSmallLlmAdapter(adapter: SmallLlmDecisionAdapter | null): void {
+    this.smallLlmAdapter = adapter;
+  }
+
+  public setJevAdapter(adapter: JevDecisionAdapter | null): void {
+    this.jevAdapter = adapter;
+  }
+
+  public hasModelBackend(): boolean {
+    return Boolean((this.jevAdapter && this.jevAdapter.isAvailable()) || this.smallLlmAdapter);
   }
 
   public resetTurnBudget(): void {

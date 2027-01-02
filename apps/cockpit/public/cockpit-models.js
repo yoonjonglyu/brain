@@ -6,6 +6,7 @@
 (function () {
   var lastAdvisorResult = null;
   var lastCatalogModels = [];
+  var lastRouting = null;
   var activeKindFilter = 'all';
 
   function esc(val) {
@@ -74,9 +75,44 @@
     }
   }
 
+  function syncDecisionSelect(models, routing) {
+    var sel = document.getElementById('routing-decision-select');
+    if (!sel) return;
+    var selected = (routing && routing.features && routing.features.decision) || sel.value || 'auto';
+    var opts = ['<option value="auto">decision: auto</option>'];
+    var list = Array.isArray(models) ? models : [];
+    var dedicated = list.filter(function (m) {
+      return m.vendorStatus !== 'deprecated' && (
+        m.kind === 'decision' ||
+        (m.modalities && Array.isArray(m.modalities.output) && m.modalities.output.indexOf('decision') >= 0)
+      );
+    });
+    var chats = list.filter(function (m) {
+      return m.vendorStatus !== 'deprecated' && (!m.kind || m.kind === 'chat') && dedicated.indexOf(m) < 0;
+    });
+    if (dedicated.length > 0) {
+      opts.push('<optgroup label="decision">' + dedicated.map(function (m) {
+        return '<option value="' + esc(m.id) + '">' + esc(m.id) + '</option>';
+      }).join('') + '</optgroup>');
+    }
+    if (chats.length > 0) {
+      opts.push('<optgroup label="chat">' + chats.map(function (m) {
+        var tier = m.tier ? ' [T' + m.tier + ']' : '';
+        return '<option value="' + esc(m.id) + '">' + esc(m.id + tier) + '</option>';
+      }).join('') + '</optgroup>');
+    }
+    sel.innerHTML = opts.join('');
+    if (selected && Array.prototype.some.call(sel.options, function (o) { return o.value === selected; })) {
+      sel.value = selected;
+    } else {
+      sel.value = 'auto';
+    }
+  }
+
   function renderRoutingSummary(routing) {
     var box = document.getElementById('routing-current-summary');
     if (!box || !routing) return;
+    lastRouting = routing;
 
     var strategy = routing.strategy || 'balanced';
     document.querySelectorAll('#routing-strategy-bar button[data-routing-strategy]').forEach(function (btn) {
@@ -91,9 +127,13 @@
     if (effSel) {
       effSel.value = routing.reasoningEffort || 'auto';
     }
+    syncDecisionSelect(lastCatalogModels, routing);
 
     var stages = routing.stages || {};
     var spec = routing.specialized || {};
+    var decCfg = (routing.features && routing.features.decision) || 'auto';
+    var decRes = routing.resolvedFeatures && routing.resolvedFeatures.decision;
+    var decDisplay = decCfg === 'auto' && decRes ? 'auto → ' + decRes : decCfg;
     var rows = [
       ['strategy', strategy],
       ['default', routing.defaultModel || '-'],
@@ -101,6 +141,7 @@
       ['worker', stages.worker || '-'],
       ['verifier', stages.verifier || '-'],
       ['fast', spec.fast || '-'],
+      ['decision', decDisplay],
       ['coding', spec.coding || '-'],
       ['image', spec.image || '-'],
     ];
@@ -228,6 +269,7 @@
       lastCatalogModels = details;
       renderCatalog(details, data && data.activeModel);
       syncSidebarSelect(details);
+      syncDecisionSelect(details, lastRouting);
     } catch (err) {
       setStatus(String(err.message || err));
     }
@@ -263,6 +305,24 @@
       if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
       renderRoutingSummary(data.routing);
       setStatus(tr('modelsAppliedOk', 'Routing updated.'));
+    } catch (err) {
+      setStatus(String(err.message || err));
+    }
+  }
+
+  async function updateDecisionModel(modelId) {
+    setStatus(tr('modelsApplying', 'Updating routing...'));
+    try {
+      var res = await fetch('/v1/models/features', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slot: 'decision', modelId: modelId }),
+      });
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      await refreshRouting();
+      setStatus(tr('modelsAppliedOk', 'Routing updated.'));
+      notify(tr('modelsAppliedOk', 'Routing updated.'));
     } catch (err) {
       setStatus(String(err.message || err));
     }
@@ -356,6 +416,11 @@
     var effSel = document.getElementById('routing-effort-select');
     if (effSel) effSel.addEventListener('change', function () {
       updateRoutingOption({ reasoningEffort: effSel.value });
+    });
+
+    var decSel = document.getElementById('routing-decision-select');
+    if (decSel) decSel.addEventListener('change', function () {
+      updateDecisionModel(decSel.value);
     });
 
     var advPreview = document.getElementById('btn-advisor-preview');

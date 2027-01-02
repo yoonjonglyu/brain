@@ -23,6 +23,7 @@ import { craftDrive } from './drives/craft-drive.js';
 import { orderDrive } from './drives/order-drive.js';
 import { DollChannelBridge } from './channel-bridge.js';
 import { DollHeartbeatEngine, isInQuietHours, type HeartbeatTickOptions } from './heartbeat-engine.js';
+import { defaultDecisionEngine } from '../../models/decision/index.js';
 import { DollEvolutionEngine } from './evolution-engine.js';
 import { classifyTurnCompletedEvent, type TurnEventSourceClass } from './event-classifier.js';
 import {
@@ -294,7 +295,13 @@ export class DollManager {
   }
 
   public async tickHeartbeatIfDueAsync(opts: HeartbeatTickOptions = {}): Promise<HeartbeatResult> {
-    return this.heartbeat.tickIfDueAsync(opts);
+    const effectiveOpts =
+      opts.decisionEngine !== undefined
+        ? opts
+        : defaultDecisionEngine.hasModelBackend()
+          ? { ...opts, decisionEngine: defaultDecisionEngine }
+          : opts;
+    return this.heartbeat.tickIfDueAsync(effectiveOpts);
   }
 
   public runEvolutionCycle(

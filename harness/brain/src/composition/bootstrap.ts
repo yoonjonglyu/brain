@@ -3,6 +3,8 @@
 // prompt contributors, and cross-module event listeners in ONE explicit place.
 
 import { registerCompositionBootstrapper } from '../kernel/bootstrap.js';
+import config from '../infra/config/index.js';
+import { isTestEnvironment } from '../infra/paths.js';
 import { registerSelfConfigAdapters } from '../infra/config/self-registry.js';
 import { registerUpdaterHooks } from '../infra/updater.js';
 import {
@@ -21,6 +23,10 @@ import {
   registerTokenEstimator,
   registerTaskClassifierHooks,
 } from '../models/runtime-hooks.js';
+import {
+  defaultDecisionEngine,
+  SmallLlmDecisionAdapter,
+} from '../models/decision/index.js';
 import { sandboxManager } from '../core/sandbox/index.js';
 import { defaultSessionRuntime } from '../core/session/index.js';
 import skills from '../agent-tools/index.js';
@@ -174,6 +180,44 @@ export function bootstrapBrainComposition(): void {
     lookupIntent: (category, text) => intentDictionary.lookup(category, text),
     matchSemanticAsync: (userInput) => semanticMatcher.matchSpecializedModelAsync(userInput),
   });
+
+  // 6b. Wire System 1 Decision Engine to configured features.decision (fallback: specialized.fast)
+  if (!isTestEnvironment()) {
+    defaultDecisionEngine.setSmallLlmAdapter(
+      new SmallLlmDecisionAdapter({
+        timeoutMs: Number(config.get('decision.timeoutMs', 4000)) || 4000,
+        completeJson: async (prompt, signal) => {
+          const candidate = modelManager.resolveFeatureModel?.('decision') || null;
+          const fastFallback = modelManager.getSpecializedModel?.('fast') || null;
+          const isUsableChat = (id: string | null): id is string =>
+            Boolean(
+              id &&
+                modelManager.models?.has(id) &&
+                !modelManager.isCircuitOpen?.(id) &&
+                (!modelManager.modelSettings?.[id]?.kind || modelManager.modelSettings[id].kind === 'chat')
+            );
+          const decisionModel = isUsableChat(candidate)
+            ? candidate
+            : isUsableChat(fastFallback)
+              ? fastFallback
+              : null;
+          if (!decisionModel) {
+            throw new Error('No healthy chat-compatible decision model available');
+          }
+          const res: any = await modelManager.generate(prompt, {
+            modelOverride: decisionModel,
+            roleHint: 'fast',
+            system: 'Return ONLY compact valid JSON matching the requested schema. No markdown or prose.',
+            config: { temperature: 0, maxTokens: 160, reasoningEffort: 'minimal' },
+            sessionId: 'system1-decision',
+            signal,
+            disableRetries: true,
+          });
+          return typeof res === 'string' ? res : String(res?.text || '');
+        },
+      })
+    );
+  }
 
   // 7. Read-only self-introspection & core engine downward-inverted hooks (Zero Core -> modules/* coupling)
   registerSelfIntrospectionHooks({

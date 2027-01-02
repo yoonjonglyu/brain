@@ -144,12 +144,18 @@ export class SemanticMatcher {
       return null;
     }
 
-    const timeoutMs = config.get('intent.llmTimeoutMs', 2500);
+    const fastModel = modelMgr.getSpecializedModel ? modelMgr.getSpecializedModel('fast') : undefined;
+    const isLocalFast = Boolean(
+      fastModel && (modelMgr.modelSettings?.[fastModel]?.isLocal || modelMgr.modelSettings?.[fastModel]?.endpoint === 'ollama')
+    );
+    const timeoutMs = config.get('intent.llmTimeoutMs', isLocalFast ? 4000 : 2500);
     let raw: any = null;
     try {
       raw = await runWithAbortTimeout(
         (signal) => modelMgr.generate(userPrompt, {
           system: systemPrompt,
+          modelOverride: fastModel,
+          roleHint: 'fast',
           config: { temperature: 0.0 },
           sessionId: 'semantic-matcher',
           signal,
