@@ -398,5 +398,110 @@ export async function handleDollRoutes(
     return true;
   }
 
+  // ── Dolls R3 (Role Model Shadow) local-admin metadata & read-only shadow routes ──
+  if (pathname === '/v1/dolls/roles' && method === 'GET') {
+    const dollId = typeof parsedUrl.query?.dollId === 'string' ? parsedUrl.query.dollId : undefined;
+    const roles = dollManager.botRoles.listRoles(dollId ? { dollId } : undefined);
+    sendJson(res, 200, { success: true, roles });
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/roles' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const resRole = dollManager.botRoles.createRole(body || {});
+    if (!resRole.ok) {
+      const code = resRole.code === 'DOLL_NOT_FOUND' ? 404 : resRole.code === 'PRINCIPLE_CONFLICT' ? 403 : 400;
+      sendJson(res, code, { success: false, code: resRole.code, error: resRole.error });
+      return true;
+    }
+    sendJson(res, 201, { success: true, role: resRole.data });
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/roles/shadow-evaluate' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const comparison = dollManager.botRoles.evaluateShadowRoute(
+      body?.incoming || {},
+      String(body?.legacySessionId || ''),
+      {
+        installationId: typeof body?.installationId === 'string' ? body.installationId : undefined,
+        ownerAllowedTools: Array.isArray(body?.ownerAllowedTools) ? body.ownerAllowedTools : undefined,
+        featureEnabled: typeof body?.featureEnabled === 'boolean' ? body.featureEnabled : undefined,
+      }
+    );
+    sendJson(res, 200, { success: true, comparison });
+    return true;
+  }
+
+  const rolePreviewMatch = pathname.match(/^\/v1\/dolls\/roles\/([^/]+)\/preview$/);
+  if (rolePreviewMatch && method === 'POST') {
+    const botId = decodeURIComponent(rolePreviewMatch[1]);
+    const proj = dollManager.botRoles.projectRoleIdentity(botId, { preview: true });
+    if (!proj.ok) {
+      const code = proj.code === 'ROLE_NOT_FOUND' ? 404 : proj.code === 'DOLL_MOUNT_MISMATCH' ? 409 : 400;
+      sendJson(res, code, { success: false, code: proj.code, error: proj.error });
+      return true;
+    }
+    sendJson(res, 200, { success: true, projection: proj.data });
+    return true;
+  }
+
+  const roleStatusMatch = pathname.match(/^\/v1\/dolls\/roles\/([^/]+)\/status$/);
+  if (roleStatusMatch && method === 'POST') {
+    const botId = decodeURIComponent(roleStatusMatch[1]);
+    const body = await parseJsonBody(req);
+    const resStatus = dollManager.botRoles.setRoleStatus(botId, body?.status);
+    if (!resStatus.ok) {
+      sendJson(res, resStatus.code === 'ROLE_NOT_FOUND' ? 404 : 400, { success: false, code: resStatus.code, error: resStatus.error });
+      return true;
+    }
+    sendJson(res, 200, { success: true, role: resStatus.data });
+    return true;
+  }
+
+  const roleMatch = pathname.match(/^\/v1\/dolls\/roles\/([^/]+)$/);
+  if (roleMatch) {
+    const botId = decodeURIComponent(roleMatch[1]);
+    if (method === 'GET') {
+      const role = dollManager.botRoles.getRole(botId);
+      if (!role) {
+        sendJson(res, 404, { success: false, error: `BotRole '${botId}' not found.` });
+        return true;
+      }
+      sendJson(res, 200, { success: true, role });
+      return true;
+    }
+    if (method === 'PATCH') {
+      const body = await parseJsonBody(req);
+      const updated = dollManager.botRoles.updateRole(botId, body || {});
+      if (!updated.ok) {
+        const code = updated.code === 'ROLE_NOT_FOUND' ? 404 : updated.code === 'PRINCIPLE_CONFLICT' ? 403 : 400;
+        sendJson(res, code, { success: false, code: updated.code, error: updated.error });
+        return true;
+      }
+      sendJson(res, 200, { success: true, role: updated.data });
+      return true;
+    }
+  }
+
+  if (pathname === '/v1/dolls/bindings' && method === 'GET') {
+    const botId = typeof parsedUrl.query?.botId === 'string' ? parsedUrl.query.botId : undefined;
+    const bindings = dollManager.botRoles.listBindings(botId ? { botId } : undefined);
+    sendJson(res, 200, { success: true, bindings });
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/bindings' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const created = dollManager.botRoles.createBinding(body || {});
+    if (!created.ok) {
+      const code = created.code === 'DUPLICATE_CREDENTIAL_REF' ? 409 : created.code === 'RAW_SECRET_FORBIDDEN' ? 422 : 400;
+      sendJson(res, code, { success: false, code: created.code, error: created.error });
+      return true;
+    }
+    sendJson(res, 201, { success: true, binding: created.data });
+    return true;
+  }
+
   return false;
 }

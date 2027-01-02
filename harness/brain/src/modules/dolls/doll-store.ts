@@ -271,6 +271,10 @@ export class DollStore {
     ensureIntegritySchemaAndMigrate(db);
   }
 
+  public getSharedDb(): Database.Database {
+    return this._ensureOpen();
+  }
+
   public touchDriveTriggered(dollId: string, driveId: DriveId, triggeredAt: string): DollIdentityGenome | null {
     return this.transaction(() => {
       const genome = this.getDoll(dollId);
