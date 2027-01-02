@@ -6,10 +6,10 @@
 // - T12: per-connection failure isolation, 429 rate-limit backoff, circuit open, no false green status, process restart dedup recovery
 // - T16: global & per-role budget caps, idempotent settlement, unobserved cost tracking
 
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   DollManager,
   canRoleAccessMemoryScope,
@@ -99,28 +99,28 @@ function setupThreeRoles(mgr: DollManager) {
   mgr.botRoles.verifyBinding('slack-dev-1', 'T-WORKSPACE-1');
 }
 
-describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Control', () => {
-  let dbPath: string;
-  let mgr: DollManager;
-
-  beforeEach(() => {
-    dbPath = createTempDbPath();
-    mgr = new DollManager(dbPath);
-    setupThreeRoles(mgr);
-  });
-
-  afterEach(async () => {
+async function withFixture(fn: (mgr: DollManager, dbPath: string) => Promise<void> | void) {
+  const dbPath = createTempDbPath();
+  const mgr = new DollManager(dbPath);
+  setupThreeRoles(mgr);
+  try {
+    await fn(mgr, dbPath);
+  } finally {
     await mgr.botConnections.stopAll();
-    try {
-      fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
-    } catch {}
+    mgr.store.close();
+    fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
+  }
+}
+
+async function runTests() {
+  console.log('🧪 [Dolls R5 Suite] Verifying Multi-Role Registry, Failure Isolation & Dual Budget Control...\n');
+
+  await withFixture(() => {
+    assert.strictEqual(isBotMultiRoleFeatureEnabled(), false);
+    console.log('  ✅ 1. multi-role feature flag defaults to OFF');
   });
 
-  it('keeps multi-role feature flag disabled by default', () => {
-    expect(isBotMultiRoleFeatureEnabled()).toBe(false);
-  });
-
-  it('rejects duplicate connectionId and duplicate credentialRef ownership', () => {
+  await withFixture((mgr) => {
     const sent: string[] = [];
     const p1: BotConnectionProvider = {
       connectionId: 'tg-personal-1',
@@ -132,14 +132,12 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
         return { messageId: 'm-1' };
       },
     };
-    expect(mgr.botConnections.registerConnection(p1).ok).toBe(true);
+    assert.strictEqual(mgr.botConnections.registerConnection(p1).ok, true);
 
-    // Duplicate connectionId rejected
     const dupConn = mgr.botConnections.registerConnection(p1);
-    expect(dupConn.ok).toBe(false);
-    expect(dupConn.code).toBe('DUPLICATE_CONNECTION_ID');
+    assert.strictEqual(dupConn.ok, false);
+    assert.strictEqual(dupConn.code, 'DUPLICATE_CONNECTION_ID');
 
-    // Duplicate credentialRef in BotRoleStore is also rejected
     const dupBinding = mgr.botRoles.createBinding({
       connectionId: 'tg-hijack-3',
       botId: 'aria-community',
@@ -148,11 +146,14 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       credentialRef: 'ENV_TG_PERSONAL_TOKEN',
       allowedTargetIds: ['chat-shared-999'],
     });
-    expect(dupBinding.ok).toBe(false);
-    expect(dupBinding.code).toBe('DUPLICATE_CREDENTIAL_REF');
+    assert.strictEqual(dupBinding.ok, false);
+    if (!dupBinding.ok) {
+      assert.strictEqual(dupBinding.code, 'DUPLICATE_CREDENTIAL_REF');
+    }
+    console.log('  ✅ 2. duplicate connectionId & credentialRef ownership rejected');
   });
 
-  it('isolates 3 roles (including 2 Telegram bots on same chatId) with distinct sessions, memory, policies & per-session FIFO (T09)', async () => {
+  await withFixture(async (mgr) => {
     const delivered: Array<{ conn: string; text: string }> = [];
     const makeProvider = (
       connectionId: string,
@@ -170,9 +171,18 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       },
     });
 
-    expect(mgr.botConnections.registerConnection(makeProvider('tg-personal-1', 'telegram', 'tg-bot-1001', 'ENV_TG_PERSONAL_TOKEN')).ok).toBe(true);
-    expect(mgr.botConnections.registerConnection(makeProvider('tg-community-2', 'telegram', 'tg-bot-2002', 'ENV_TG_COMMUNITY_TOKEN')).ok).toBe(true);
-    expect(mgr.botConnections.registerConnection(makeProvider('slack-dev-1', 'slack', 'T-WORKSPACE-1', 'ENV_SLACK_DEV_TOKEN')).ok).toBe(true);
+    assert.strictEqual(
+      mgr.botConnections.registerConnection(makeProvider('tg-personal-1', 'telegram', 'tg-bot-1001', 'ENV_TG_PERSONAL_TOKEN')).ok,
+      true
+    );
+    assert.strictEqual(
+      mgr.botConnections.registerConnection(makeProvider('tg-community-2', 'telegram', 'tg-bot-2002', 'ENV_TG_COMMUNITY_TOKEN')).ok,
+      true
+    );
+    assert.strictEqual(
+      mgr.botConnections.registerConnection(makeProvider('slack-dev-1', 'slack', 'T-WORKSPACE-1', 'ENV_SLACK_DEV_TOKEN')).ok,
+      true
+    );
 
     const seenPolicies = new Map<string, string[]>();
     const seenSessions = new Map<string, string>();
@@ -251,31 +261,29 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       ),
     ]);
 
-    expect(rP1.ok && rP1.delivered).toBe(true);
-    expect(rP2.ok && rP2.delivered).toBe(true);
-    expect(rC1.ok && rC1.delivered).toBe(true);
-    expect(rS1.ok && rS1.delivered).toBe(true);
+    assert.strictEqual(Boolean(rP1.ok && rP1.delivered), true);
+    assert.strictEqual(Boolean(rP2.ok && rP2.delivered), true);
+    assert.strictEqual(Boolean(rC1.ok && rC1.delivered), true);
+    assert.strictEqual(Boolean(rS1.ok && rS1.delivered), true);
 
-    // Per-session FIFO ordering preserved for tg-personal-1
-    expect(fifoOrder).toEqual(['p1', 'p2']);
+    assert.deepStrictEqual(fifoOrder, ['p1', 'p2']);
 
-    // Distinct session keys even for identical Telegram chatId
-    expect(seenSessions.get('aria-personal')).not.toBe(seenSessions.get('aria-community'));
-    expect(seenSessions.get('aria-personal')).not.toBe(seenSessions.get('aria-dev'));
+    assert.notStrictEqual(seenSessions.get('aria-personal'), seenSessions.get('aria-community'));
+    assert.notStrictEqual(seenSessions.get('aria-personal'), seenSessions.get('aria-dev'));
 
-    // Effective policies & memory scopes isolated
-    expect(seenPolicies.get('aria-personal')).toEqual(['read_file', 'run_command', 'search_web']);
-    expect(seenPolicies.get('aria-community')).toEqual(['search_web']);
-    expect(seenPolicies.get('aria-dev')).toEqual(['read_file', 'search_web']);
+    assert.deepStrictEqual(seenPolicies.get('aria-personal'), ['read_file', 'run_command', 'search_web']);
+    assert.deepStrictEqual(seenPolicies.get('aria-community'), ['search_web']);
+    assert.deepStrictEqual(seenPolicies.get('aria-dev'), ['read_file', 'search_web']);
 
     const rolePersonal = mgr.botRoles.getRole('aria-personal')!;
     const roleCommunity = mgr.botRoles.getRole('aria-community')!;
-    expect(canRoleAccessMemoryScope(rolePersonal, 'doll:aria:owner:private')).toBe(true);
-    expect(canRoleAccessMemoryScope(roleCommunity, 'doll:aria:owner:private')).toBe(false);
-    expect(canRoleAccessMemoryScope(roleCommunity, rolePersonal.memoryScopeId)).toBe(false);
+    assert.strictEqual(canRoleAccessMemoryScope(rolePersonal, 'doll:aria:owner:private'), true);
+    assert.strictEqual(canRoleAccessMemoryScope(roleCommunity, 'doll:aria:owner:private'), false);
+    assert.strictEqual(canRoleAccessMemoryScope(roleCommunity, rolePersonal.memoryScopeId), false);
+    console.log('  ✅ 3. 3-role isolation & per-session FIFO verified (T09)');
   });
 
-  it('isolates connection failures & 429 rate-limits without false green status and deduplicates across restart (T12)', async () => {
+  await withFixture(async (mgr, dbPath) => {
     let tg1Should429 = true;
     mgr.botConnections.registerConnection({
       connectionId: 'tg-personal-1',
@@ -314,16 +322,14 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       async () => ({ reply: 'pong', usage: { tokens: 50, costUsd: 0.001 } }),
       { multiRoleEnabled: true, nowMs: baseNow }
     );
-    expect(failRes.ok).toBe(false);
-    expect(failRes.code).toBe('PROVIDER_RATE_LIMITED');
-    expect(failRes.connectionStatus).toBe('rate_limited');
+    assert.strictEqual(failRes.ok, false);
+    assert.strictEqual(failRes.code, 'PROVIDER_RATE_LIMITED');
+    assert.strictEqual(failRes.connectionStatus, 'rate_limited');
 
-    // Status must NOT falsely report healthy (green) during backoff
     const h1 = mgr.botConnections.getConnectionHealth('tg-personal-1', baseNow + 1000)!;
-    expect(h1.status).toBe('rate_limited');
-    expect(h1.consecutiveFailures).toBe(1);
+    assert.strictEqual(h1.status, 'rate_limited');
+    assert.strictEqual(h1.consecutiveFailures, 1);
 
-    // Immediate retry on tg-personal-1 is blocked by per-connection backoff
     const blockedRetry = await mgr.botConnections.dispatchInbound(
       {
         connectionId: 'tg-personal-1',
@@ -337,10 +343,9 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       async () => ({ reply: 'should-not-run' }),
       { multiRoleEnabled: true, nowMs: baseNow + 1000 }
     );
-    expect(blockedRetry.ok).toBe(false);
-    expect(blockedRetry.code).toBe('CONNECTION_RATE_LIMITED');
+    assert.strictEqual(blockedRetry.ok, false);
+    assert.strictEqual(blockedRetry.code, 'CONNECTION_RATE_LIMITED');
 
-    // Meanwhile tg-community-2 on the SAME platform continues unaffected and healthy!
     const commRes = await mgr.botConnections.dispatchInbound(
       {
         connectionId: 'tg-community-2',
@@ -354,43 +359,47 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       async () => ({ reply: 'hi!', usage: { tokens: 40, costUsd: 0.001 } }),
       { multiRoleEnabled: true, nowMs: baseNow + 1000 }
     );
-    expect(commRes.ok).toBe(true);
-    expect(commRes.delivered).toBe(true);
-    expect(mgr.botConnections.getConnectionHealth('tg-community-2', baseNow + 1000)?.status).toBe('healthy');
+    assert.strictEqual(commRes.ok, true);
+    assert.strictEqual(commRes.delivered, true);
+    assert.strictEqual(mgr.botConnections.getConnectionHealth('tg-community-2', baseNow + 1000)?.status, 'healthy');
 
-    // Simulated process restart: fresh DollManager against same SQLite DB deduplicates ev-comm-healthy
     const restartedMgr = new DollManager(dbPath);
-    restartedMgr.botConnections.registerConnection({
-      connectionId: 'tg-community-2',
-      platform: 'telegram',
-      installationRef: 'tg-bot-2002',
-      credentialRef: 'ENV_TG_COMMUNITY_TOKEN',
-      sendReply: async () => ({ messageId: 'should-not-resend' }),
-    });
-    let runnerCalledAfterRestart = false;
-    const dupAfterRestart = await restartedMgr.botConnections.dispatchInbound(
-      {
+    try {
+      restartedMgr.botConnections.registerConnection({
         connectionId: 'tg-community-2',
-        providerEventId: 'ev-comm-healthy',
-        installationId: 'tg-bot-2002',
-        targetId: 'chat-shared-999',
-        verifiedActorId: 'user-7',
-        kind: 'human_message',
-      },
-      'hello community',
-      async () => {
-        runnerCalledAfterRestart = true;
-        return { reply: 'duplicate' };
-      },
-      { multiRoleEnabled: true }
-    );
-    expect(dupAfterRestart.deduplicated).toBe(true);
-    expect(runnerCalledAfterRestart).toBe(false);
-    await restartedMgr.botConnections.stopAll();
+        platform: 'telegram',
+        installationRef: 'tg-bot-2002',
+        credentialRef: 'ENV_TG_COMMUNITY_TOKEN',
+        sendReply: async () => ({ messageId: 'should-not-resend' }),
+      });
+      let runnerCalledAfterRestart = false;
+      const dupAfterRestart = await restartedMgr.botConnections.dispatchInbound(
+        {
+          connectionId: 'tg-community-2',
+          providerEventId: 'ev-comm-healthy',
+          installationId: 'tg-bot-2002',
+          targetId: 'chat-shared-999',
+          verifiedActorId: 'user-7',
+          kind: 'human_message',
+        },
+        'hello community',
+        async () => {
+          runnerCalledAfterRestart = true;
+          return { reply: 'duplicate' };
+        },
+        { multiRoleEnabled: true }
+      );
+      assert.strictEqual(dupAfterRestart.deduplicated, true);
+      assert.strictEqual(runnerCalledAfterRestart, false);
+    } finally {
+      await restartedMgr.botConnections.stopAll();
+      restartedMgr.store.close();
+    }
     tg1Should429 = false;
+    console.log('  ✅ 4. per-connection failure/429 isolation & restart dedup verified (T12)');
   });
 
-  it('enforces per-role and global budgets, prevents double-settlement, and tracks unobserved costs (T16)', async () => {
+  await withFixture(async (mgr) => {
     mgr.botBudgets.setRoleBudgetLimit('aria-community', 'aria', {
       dailyMaxRuns: 2,
       dailyMaxTokens: 1000,
@@ -406,32 +415,28 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       kind: 'human_message',
     });
 
-    // Turn 1: unknown/unobserved usage -> flagged as unobservedCost, still counts against budget
     const t1 = await mgr.botInbound.handleInboundTurn(
       env('ev-b1'),
       'q1',
-      async () => ({ reply: 'a1' }), // omits usage
+      async () => ({ reply: 'a1' }),
       { inboundEnabled: true, estimatedTokens: 300, estimatedCostUsd: 0.05 }
     );
-    expect(t1.ok).toBe(true);
-    expect(t1.unobservedCost).toBe(true);
+    assert.strictEqual(t1.ok, true);
+    assert.strictEqual(t1.unobservedCost, true);
 
-    // Double-settlement on the same reservationId is a no-op (no double billing)
     const doubleSettle = mgr.botBudgets.settle(t1.budgetReservationId!, { actualTokens: 999, actualCostUsd: 9.99 });
-    expect(doubleSettle.ok).toBe(true);
-    expect(doubleSettle.deduplicated).toBe(true);
+    assert.strictEqual(doubleSettle.ok, true);
+    assert.strictEqual(doubleSettle.deduplicated, true);
 
-    // Turn 2: observed usage
     const t2 = await mgr.botInbound.handleInboundTurn(
       env('ev-b2'),
       'q2',
       async () => ({ reply: 'a2', usage: { tokens: 250, costUsd: 0.04 } }),
       { inboundEnabled: true, estimatedTokens: 300, estimatedCostUsd: 0.05 }
     );
-    expect(t2.ok).toBe(true);
-    expect(t2.unobservedCost).toBe(false);
+    assert.strictEqual(t2.ok, true);
+    assert.strictEqual(t2.unobservedCost, false);
 
-    // Turn 3: exceeds per-role dailyMaxRuns (2) -> blocked before runTurn
     let ranT3 = false;
     const t3 = await mgr.botInbound.handleInboundTurn(
       env('ev-b3'),
@@ -442,11 +447,10 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
       },
       { inboundEnabled: true, estimatedTokens: 100, estimatedCostUsd: 0.01 }
     );
-    expect(t3.ok).toBe(false);
-    expect(t3.code).toBe('ROLE_BUDGET_EXCEEDED');
-    expect(ranT3).toBe(false);
+    assert.strictEqual(t3.ok, false);
+    assert.strictEqual(t3.code, 'ROLE_BUDGET_EXCEEDED');
+    assert.strictEqual(ranT3, false);
 
-    // Global budget ceiling blocks another role when global cap is reached
     const tGlobal = await mgr.botInbound.handleInboundTurn(
       {
         connectionId: 'tg-personal-1',
@@ -465,14 +469,21 @@ describe('Dolls R5 — Multi-Role Registry, Failure Isolation & Dual Budget Cont
         globalLimitOverride: { dailyMaxRuns: 2 },
       }
     );
-    expect(tGlobal.ok).toBe(false);
-    expect(tGlobal.code).toBe('GLOBAL_BUDGET_EXCEEDED');
+    assert.strictEqual(tGlobal.ok, false);
+    assert.strictEqual(tGlobal.code, 'GLOBAL_BUDGET_EXCEEDED');
 
     const snap = mgr.botBudgets.getSnapshot('aria');
-    expect(snap.globalUsage.runsUsed).toBe(2);
-    expect(snap.globalUsage.unobservedCostCount).toBe(1);
-    // Turn 1 retained conservative estimate (300 tokens, $0.05) + Turn 2 actual (250 tokens, $0.04)
-    expect(snap.globalUsage.tokensUsed).toBe(550);
-    expect(snap.globalUsage.costUsdUsed).toBeCloseTo(0.09, 5);
+    assert.strictEqual(snap.globalUsage.runsUsed, 2);
+    assert.strictEqual(snap.globalUsage.unobservedCostCount, 1);
+    assert.strictEqual(snap.globalUsage.tokensUsed, 550);
+    assert.ok(Math.abs(snap.globalUsage.costUsdUsed - 0.09) < 1e-5);
+    console.log('  ✅ 5. dual global+role budgets, idempotent settlement & unobserved cost verified (T16)');
   });
+
+  console.log('\n🎉 All Dolls R5 multi-role tests passed!');
+}
+
+runTests().catch((err) => {
+  console.error('❌ Dolls R5 test failed:', err);
+  process.exit(1);
 });

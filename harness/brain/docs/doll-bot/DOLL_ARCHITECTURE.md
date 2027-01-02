@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Bot](BOT_ARCHITECTURE.md) · [Roadmap](ROADMAP.md)
 
-> 설계 초안. 기준: 97d33d7. 기존 Doll v2를 폐기하거나 재작성하지 않는다.
+> 구현 반영 (R1–R2 무결성 및 R7 검증된 경험 반영 완료; 초기 기준점: `97d33d7`). 기존 Doll v2를 폐기하거나 재작성하지 않는다.
 
 ## 1. 현행 구현과 목적
 

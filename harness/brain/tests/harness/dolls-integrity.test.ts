@@ -58,9 +58,60 @@ async function runTests() {
         assert.strictEqual(mgr.getMountedDoll(), null);
         assert.strictEqual(a.id, 'doll-a');
       } finally {
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T01: Mount singleton & monotonic epoch verified');
+    }
+
+    // ── T02: Turn-scoped pinned identity continuity across mid-turn mount changes ──
+    {
+      const promptBook = (await import('../../src/prompts/index.js')).default;
+      const mgr = new DollManager(path.join(tmpDir, 't02.db'));
+      const { clearSessionDollPin } = await import('../../src/modules/dolls/index.js');
+      try {
+        const a = mgr.initDefaultDoll({ id: 'pin-a', name: 'PinA' });
+        const b = createDefaultDollGenome({ id: 'pin-b', name: 'PinB', enabled: true });
+        mgr.store.saveDoll(b);
+
+        // Pin via compile/registerIdentityProvider contract on a single session
+        const session: any = { sessionId: 't02-sess', profile: { profileId: 'chat' }, context: { role: 'chat' }, history: [] };
+        const globalDoll = (await import('../../src/modules/dolls/index.js')).default;
+        const origMounted = globalDoll.getMountedDoll.bind(globalDoll);
+        const origGetState = globalDoll.store.getState.bind(globalDoll.store);
+        const origListBeliefs = globalDoll.store.listBeliefs.bind(globalDoll.store);
+        const origListJournal = globalDoll.store.listJournal.bind(globalDoll.store);
+        const origMountState = globalDoll.store.getMountState.bind(globalDoll.store);
+        try {
+          let activeDoll = a;
+          let activeEpoch = 1;
+          globalDoll.getMountedDoll = () => activeDoll;
+          globalDoll.store.getMountState = () => ({ mountedDollId: activeDoll?.id ?? null, mountEpoch: activeEpoch, ambiguous: false, ambiguousCandidateIds: [], updatedAt: '' });
+          globalDoll.store.getState = (id, now, tz, ro) => mgr.store.getState(id, now, tz, ro);
+          globalDoll.store.listBeliefs = (id, st) => mgr.store.listBeliefs(id, st);
+          globalDoll.store.listJournal = (id, lim) => mgr.store.listJournal(id, lim);
+
+          const p0 = promptBook.compose('chat', '', [], 'hi', { session, iteration: 0 });
+          assert.ok(p0.user.includes('id="pin-a"'), 'iteration 0 must pin pin-a');
+
+          // Switch mount mid-turn; iteration 1 must stay pinned to pin-a
+          activeDoll = b;
+          activeEpoch = 2;
+          const p1 = promptBook.compose('chat', '', [], 'hi', { session, iteration: 1 });
+          assert.ok(p1.user.includes('id="pin-a"'), 'iteration 1 must remain pinned to pin-a despite mid-turn mount switch');
+          assert.ok(!p1.user.includes('id="pin-b"'));
+
+          clearSessionDollPin(session);
+        } finally {
+          globalDoll.getMountedDoll = origMounted;
+          globalDoll.store.getState = origGetState;
+          globalDoll.store.listBeliefs = origListBeliefs;
+          globalDoll.store.listJournal = origListJournal;
+          globalDoll.store.getMountState = origMountState;
+        }
+      } finally {
+        mgr.store.close();
+      }
+      console.log('  ✅ T02: Mid-turn identity pinning continuity verified');
     }
 
     // ── T03: Channel patch-preserve + fail-closed dedicated dispatch ──
@@ -72,16 +123,19 @@ async function runTests() {
           ...g,
           channel: {
             ...g.channel,
-            interactionDensity: 'minimal',
+            interactionDensity: 'quiet',
             sendStickers: false,
             proactiveTarget: 'slack',
           },
         });
 
         process.env.TEST_DOLL_BOT_TOKEN = 'synthetic-token-value';
-        const switched = mgr.channelBridge.configureChannel(g.id, 'dedicated', 'TEST_DOLL_BOT_TOKEN', []);
+        const switched = mgr.channelBridge.setChannelMode(g.id, 'dedicated', {
+          botTokenEnvKey: 'TEST_DOLL_BOT_TOKEN',
+          allowedChatIds: [],
+        });
         assert.strictEqual(switched.channel.mode, 'dedicated');
-        assert.strictEqual(switched.channel.interactionDensity, 'minimal');
+        assert.strictEqual(switched.channel.interactionDensity, 'quiet');
         assert.strictEqual(switched.channel.sendStickers, false);
         assert.strictEqual(switched.channel.proactiveTarget, 'slack');
 
@@ -91,8 +145,11 @@ async function runTests() {
         assert.strictEqual(noTargetReceipt.status, 'definitively_rejected');
         assert.strictEqual(noTargetReceipt.errorCode, 'DEDICATED_TARGET_MISSING');
 
-        // With explicit chatId, HTTP 500 -> uncertain (never silent shared fallback)
-        const withTarget = mgr.channelBridge.configureChannel(g.id, 'dedicated', 'TEST_DOLL_BOT_TOKEN', ['12345']);
+        // With explicit chatId, HTTP 503 -> uncertain (never silent shared fallback)
+        const withTarget = mgr.channelBridge.setChannelMode(g.id, 'dedicated', {
+          botTokenEnvKey: 'TEST_DOLL_BOT_TOKEN',
+          allowedChatIds: ['12345'],
+        });
         const uncertainReceipt = await mgr.channelBridge.dispatchProactiveMessageDetailed(withTarget, 'Ping', {
           fetchFn: (async () => ({ ok: false, status: 503, json: async () => ({}) })) as any,
         });
@@ -101,7 +158,7 @@ async function runTests() {
         assert.strictEqual(uncertainReceipt.errorCode, 'HTTP_503');
       } finally {
         delete process.env.TEST_DOLL_BOT_TOKEN;
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T03: Channel patch-preserve & fail-closed dedicated dispatch verified');
     }
@@ -122,7 +179,7 @@ async function runTests() {
         });
 
         const evolved = mgr.evolution.runEvolutionCycle(g.id, {
-          traitDeltas: { rigor: 0.04 },
+          traitDeltas: { directness: 0.04 },
           now: new Date('2027-01-02T10:00:00Z'),
         });
         assert.strictEqual(evolved.evolved, true);
@@ -134,17 +191,17 @@ async function runTests() {
         mgr.store.saveDoll({
           ...liveAfterEvo,
           autonomy: { ...liveAfterEvo.autonomy, maxDailyAutonomousRuns: 1 },
-          channel: { ...liveAfterEvo.channel, interactionDensity: 'off' },
+          channel: { ...liveAfterEvo.channel, interactionDensity: 'quiet' },
         });
 
-        const rb = mgr.evolution.rollbackToVersion(g.id, g.version);
+        const rb = mgr.evolution.rollback(g.id, g.version);
         assert.strictEqual(rb.success, true);
         const restored = mgr.store.getDoll(g.id)!;
         assert.strictEqual(restored.autonomy.maxDailyAutonomousRuns, 1, 'Rollback must preserve live autonomy policy');
-        assert.strictEqual(restored.channel.interactionDensity, 'off', 'Rollback must preserve live channel policy');
+        assert.strictEqual(restored.channel.interactionDensity, 'quiet', 'Rollback must preserve live channel policy');
         assert.strictEqual(mgr.store.getBelief(cand.id)?.status, 'candidate', 'Rollback must restore belief snapshot');
       } finally {
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T04: Atomic evolution & policy-preserving rollback verified');
     }
@@ -193,7 +250,7 @@ async function runTests() {
         assert.strictEqual(rec.entry?.providerMessageId, 'msg-99');
         assert.strictEqual(mgr.store.hasUnresolvedUncertainOutbox(g.id, 'curiosity'), false);
       } finally {
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T05/T06: Fenced lease generations & outbox uncertain/reconcile verified');
     }
@@ -205,9 +262,9 @@ async function runTests() {
         const g = mgr.initDefaultDoll({ id: 'json-doll', name: 'Juno' });
         mgr.store.saveDoll({
           ...g,
-          autonomy: { ...g.autonomy, quietHoursStart: 0, quietHoursEnd: 0, minCooldownMinutes: 0 },
+          autonomy: { ...g.autonomy, quietHours: { start: 0, end: 0 } },
         });
-        const tick = await mgr.heartbeat.tick({
+        const tick = await mgr.heartbeat.tickIfDueAsync({
           force: true,
           now: new Date('2027-01-02T12:00:00Z'),
           runner: {
@@ -220,7 +277,7 @@ async function runTests() {
         assert.strictEqual(tick.failed, true);
         assert.strictEqual(tick.sharedWithUser, false);
       } finally {
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T07: Malformed autonomous JSON fails closed without false completion');
     }
@@ -264,7 +321,7 @@ async function runTests() {
         assert.strictEqual(replay.deduplicated, true);
         assert.strictEqual(mgr.store.getState(g.id).attachment, afterFirst);
       } finally {
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T08: Event source classification & turn replay dedup verified');
     }
@@ -290,7 +347,7 @@ async function runTests() {
         assert.strictEqual(mgr.getMountedDoll(), null);
 
         // Heartbeat & evolution must block while ambiguous
-        const hb = await mgr.heartbeat.tick({ force: true });
+        const hb = await mgr.heartbeat.tickIfDueAsync({ force: true });
         assert.strictEqual(hb.executed, false);
         assert.strictEqual(hb.skippedReason, 'mount_ambiguous');
 
@@ -305,7 +362,7 @@ async function runTests() {
         assert.strictEqual(resolved!.mountState.mountedDollId, 'legacy-a');
         assert.ok(mgr.store.getDoll('legacy-b'), 'Unselected legacy candidate must be preserved');
       } finally {
-        mgr.close();
+        mgr.store.close();
       }
       console.log('  ✅ T17: Legacy multi-enabled migration ambiguity gate & resolution verified');
     }

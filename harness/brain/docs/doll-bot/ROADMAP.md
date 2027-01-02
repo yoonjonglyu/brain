@@ -2,13 +2,13 @@
 
 [Overview](README.md) · [Doll architecture](DOLL_ARCHITECTURE.md) · [Bot architecture](BOT_ARCHITECTURE.md)
 
-> 상태: 계획 단계. 이 문서에는 구현, 배포, Gateway 재시작이 포함되지 않는다.
+> 상태: **R0–R7 구현 완료** (R1–R2 및 R7 기본 활성, R3–R6 기본 OFF opt-in feature flags). 실제 프로덕션 토큰 연결 및 공개 배포는 별도 사용자 승인 후 진행한다.
 
 ## 1. 단계별 게이트
 
 | 단계 | 작업 | 종료 기준 |
 | --- | --- | --- |
-| R0 계약 및 재현 고정 | Doll 현행 5 suites, 4 추가 재현 회귀로 고정. gateway 모드·세션·HITL baseline, schema/export fixture 작성. | 기존 동작 회귀 + 문제 재현 테스트가 안정적으로 repeatable. 변경 영향 목록과 migration/rollback 정책 확정. |
+| R0 계약 및 재현 고정 (구현 완료) | Doll 현행 5 suites, 4 추가 재현 회귀로 고정. gateway 모드·세션·HITL baseline, schema/export fixture 작성. | 기존 동작 회귀 + 문제 재현 테스트가 안정적으로 repeatable. 변경 영향 목록과 migration/rollback 정책 확정. |
 | R1 단일 자아·정책 안정화 (구현 완료) | D-01/02/03: mount singleton + epoch, pinned projection, channel patch + strict route, revision/evidence rollback. | 두 후보 수정이 mount 변경하지 않기, 동일 턴 자기 연속성, 타겟 mismatch 차단, rollback 정책 권한 불변. |
 | R2 자율 실행 신뢰성 (구현 완료) | D-04/05/06/08: fenced lease + renew/CAS, typed receipt/outcome, 이벤트 분류, durable event/outbox, 비용 예약. | 시간 만료와 재시작/중복 crash 시험 통과, 불확실 외부 효과는 재전송 없음, owner 관계 지표 정확성. |
 | R3 역할 모델 shadow (구현 완료, 기본 OFF) | BotRole 및 ChannelBinding metadata, projection/ACL, 기존 Runner context binding. 수신/발신은 기존 경로와 비교만. | 한 identity revision을 여러 역할로 표시, 서로 기억/권한 접근 못함, 기존 사용자 migration no-op, no runtime external effects. |

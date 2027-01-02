@@ -20,7 +20,6 @@ const LOCAL_OWNER: DeckPrincipal = {
   ownerId: 'local-owner',
   role: 'owner',
   transport: 'cli',
-  isLocal: true,
 };
 
 async function runTests() {
@@ -220,6 +219,7 @@ async function runTests() {
     console.log('✅ action-deck-sequences.test.ts passed all assertions');
   } finally {
     deck.close();
+    journal.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }

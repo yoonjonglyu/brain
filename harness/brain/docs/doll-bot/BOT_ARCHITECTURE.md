@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Doll](DOLL_ARCHITECTURE.md) · [Roadmap](ROADMAP.md)
 
-> 설계 초안. 현재 Brain에는 Telegram·Slack·Discord gateway와 Doll 전용 outbound bridge가 존재하나, 아래의 다중 Bot 역할 런타임은 아직 없다.
+> 구현 반영 (R3–R6 다중 역할·연결·예산·제한된 Proactivity 구현 완료, 기본 OFF opt-in feature flags). 실제 멀티 봇 운영 전 명시적 플래그 활성화와 채널/대상 승인이 필요하다.
 
 ## 1. 기존 기능과 문제
 

@@ -6,10 +6,10 @@
 // - Role pause / binding revoke fail-closed & privacy-safe audit trail
 // - Structured Bot-to-Bot handoff guard (T13)
 
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   DollManager,
   isBotProactiveFeatureEnabled,
@@ -20,18 +20,19 @@ function createTempDbPath(): string {
   return path.join(dir, 'dolls.db');
 }
 
-describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff Guard', () => {
-  let dbPath: string;
-  let mgr: DollManager;
+interface FixtureState {
+  mgr: DollManager;
+  getSentCount: () => number;
+  setBehavior: (b: 'ok' | 'timeout' | 'reject') => void;
+}
+
+async function withFixture(fn: (fx: FixtureState) => Promise<void> | void) {
+  const dbPath = createTempDbPath();
+  const mgr = new DollManager(dbPath);
   let sendBehavior: 'ok' | 'timeout' | 'reject' = 'ok';
   let sentCount = 0;
 
-  beforeEach(() => {
-    dbPath = createTempDbPath();
-    mgr = new DollManager(dbPath);
-    sendBehavior = 'ok';
-    sentCount = 0;
-
+  try {
     const doll = mgr.initDefaultDoll({ id: 'aria', name: 'Aria' });
     doll.autonomy.quietHours = { start: 23, end: 8 };
     doll.autonomy.timezone = 'UTC';
@@ -89,17 +90,24 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
         return { messageId: `prov-${sentCount}` };
       },
     });
-  });
 
-  afterEach(async () => {
+    await fn({
+      mgr,
+      getSentCount: () => sentCount,
+      setBehavior: (b) => { sendBehavior = b; },
+    });
+  } finally {
     await mgr.botConnections.stopAll();
-    try {
-      fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
-    } catch {}
-  });
+    mgr.store.close();
+    fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
+  }
+}
 
-  it('keeps proactive feature flag disabled by default and requires explicit owner opt-in', async () => {
-    expect(isBotProactiveFeatureEnabled()).toBe(false);
+async function runTests() {
+  console.log('🧪 [Dolls R6 Suite] Verifying Bounded Proactivity, Uncertain Fencing, Audit & Handoff Guard...\n');
+
+  await withFixture(async ({ mgr, getSentCount }) => {
+    assert.strictEqual(isBotProactiveFeatureEnabled(), false);
 
     const noOptIn = await mgr.botProactive.dispatchProactiveIntention(
       {
@@ -112,12 +120,13 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T14:00:00Z') }
     );
-    expect(noOptIn.ok).toBe(false);
-    expect(noOptIn.code).toBe('PROACTIVE_OPT_IN_REQUIRED');
-    expect(sentCount).toBe(0);
+    assert.strictEqual(noOptIn.ok, false);
+    assert.strictEqual(noOptIn.code, 'PROACTIVE_OPT_IN_REQUIRED');
+    assert.strictEqual(getSentCount(), 0);
+    console.log('  ✅ 1. default-OFF feature flag & explicit owner opt-in enforced');
   });
 
-  it('enforces quiet hours, cooldown, deduplication, and privacy-safe audit trail', async () => {
+  await withFixture(async ({ mgr, getSentCount }) => {
     mgr.botProactive.setPolicy('aria-ops', {
       enabled: true,
       quietHours: { start: 22, end: 7 },
@@ -127,7 +136,6 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       allowedProactiveTargets: ['chat-owner-1'],
     });
 
-    // 1. Blocked during quiet hours (02:00 UTC)
     const quietRes = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-quiet',
@@ -139,10 +147,9 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T02:00:00Z') }
     );
-    expect(quietRes.ok).toBe(false);
-    expect(quietRes.code).toBe('QUIET_HOURS_ACTIVE');
+    assert.strictEqual(quietRes.ok, false);
+    assert.strictEqual(quietRes.code, 'QUIET_HOURS_ACTIVE');
 
-    // 2. Allowed during daytime (14:00 UTC)
     const okRes = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-day-1',
@@ -154,11 +161,10 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T14:00:00Z') }
     );
-    expect(okRes.ok).toBe(true);
-    expect(okRes.status).toBe('sent');
-    expect(sentCount).toBe(1);
+    assert.strictEqual(okRes.ok, true);
+    assert.strictEqual(okRes.status, 'sent');
+    assert.strictEqual(getSentCount(), 1);
 
-    // 3. Duplicate operationKey returns deduplicated without resending
     const dupRes = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-day-1',
@@ -170,11 +176,10 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T14:00:10Z') }
     );
-    expect(dupRes.ok).toBe(true);
-    expect(dupRes.deduplicated).toBe(true);
-    expect(sentCount).toBe(1);
+    assert.strictEqual(dupRes.ok, true);
+    assert.strictEqual(dupRes.deduplicated, true);
+    assert.strictEqual(getSentCount(), 1);
 
-    // 4. New operationKey within cooldown is blocked
     const coolRes = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-day-2',
@@ -186,17 +191,17 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T14:00:30Z') }
     );
-    expect(coolRes.ok).toBe(false);
-    expect(coolRes.code).toBe('COOLDOWN_ACTIVE');
+    assert.strictEqual(coolRes.ok, false);
+    assert.strictEqual(coolRes.code, 'COOLDOWN_ACTIVE');
 
-    // 5. Privacy-safe audit trail records trace IDs, never raw message text
     const audit = mgr.botProactive.listAudit('aria');
-    expect(audit.length).toBeGreaterThanOrEqual(3);
-    expect(JSON.stringify(audit)).not.toContain('Secret personal note');
-    expect(JSON.stringify(audit)).not.toContain('Build green on main');
+    assert.ok(audit.length >= 3);
+    assert.ok(!JSON.stringify(audit).includes('Secret personal note'));
+    assert.ok(!JSON.stringify(audit).includes('Build green on main'));
+    console.log('  ✅ 2. quiet hours, cooldown, dedup & privacy-safe audit verified');
   });
 
-  it('locks uncertain external sends against auto-retry until manually reconciled and blocks on revoke (T06/T11)', async () => {
+  await withFixture(async ({ mgr, getSentCount, setBehavior }) => {
     mgr.botProactive.setPolicy('aria-ops', {
       enabled: true,
       quietHours: { start: 23, end: 8 },
@@ -206,8 +211,7 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       allowedProactiveTargets: ['chat-owner-1'],
     });
 
-    // Timeout produces 'uncertain' status
-    sendBehavior = 'timeout';
+    setBehavior('timeout');
     const unc = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-unc-1',
@@ -219,12 +223,11 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T15:00:00Z') }
     );
-    expect(unc.ok).toBe(false);
-    expect(unc.status).toBe('uncertain');
-    expect(sentCount).toBe(1);
+    assert.strictEqual(unc.ok, false);
+    assert.strictEqual(unc.status, 'uncertain');
+    assert.strictEqual(getSentCount(), 1);
 
-    // Retry of same operationKey is strictly blocked (0 auto-retries)
-    sendBehavior = 'ok';
+    setBehavior('ok');
     const retrySame = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-unc-1',
@@ -236,11 +239,10 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T15:05:00Z') }
     );
-    expect(retrySame.ok).toBe(false);
-    expect(retrySame.code).toBe('OUTBOX_UNCERTAIN_LOCKED');
-    expect(sentCount).toBe(1);
+    assert.strictEqual(retrySame.ok, false);
+    assert.strictEqual(retrySame.code, 'OUTBOX_UNCERTAIN_LOCKED');
+    assert.strictEqual(getSentCount(), 1);
 
-    // New operationKey to the same target is also fenced until reconciled
     const fencedNew = await mgr.botProactive.dispatchProactiveIntention(
       {
         operationKey: 'op-unc-2',
@@ -252,15 +254,13 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T15:05:00Z') }
     );
-    expect(fencedNew.ok).toBe(false);
-    expect(fencedNew.code).toBe('UNRESOLVED_UNCERTAIN_OUTBOX');
+    assert.strictEqual(fencedNew.ok, false);
+    assert.strictEqual(fencedNew.code, 'UNRESOLVED_UNCERTAIN_OUTBOX');
 
-    // Manual reconciliation clears the fence
     const rec = mgr.botProactive.reconcileOutbox('op-unc-1', 'confirmed', { providerMessageId: 'prov-late-ack' });
-    expect(rec.updated).toBe(true);
-    expect(rec.entry?.status).toBe('confirmed');
+    assert.strictEqual(rec.updated, true);
+    assert.strictEqual(rec.entry?.status, 'confirmed');
 
-    // Revoking binding blocks subsequent proactive sends fail-closed
     mgr.botRoles.disableBinding('tg-ops-1');
     const afterRevoke = await mgr.botProactive.dispatchProactiveIntention(
       {
@@ -273,11 +273,12 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       { proactiveEnabled: true, now: new Date('2027-01-02T15:10:00Z') }
     );
-    expect(afterRevoke.ok).toBe(false);
-    expect(afterRevoke.code).toBe('BINDING_NOT_VERIFIED');
+    assert.strictEqual(afterRevoke.ok, false);
+    assert.strictEqual(afterRevoke.code, 'BINDING_NOT_VERIFIED');
+    console.log('  ✅ 3. uncertain lock, manual reconcile & revoke fail-closed verified (T06/T11)');
   });
 
-  it('validates structured Bot-to-Bot handoffs against loops, hop limits, and missing approval (T13)', () => {
+  await withFixture(({ mgr }) => {
     const future = '2027-01-03T00:00:00Z';
     const selfLoop = mgr.botProactive.validateRoleHandoff(
       {
@@ -292,8 +293,8 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       new Date('2027-01-02T12:00:00Z')
     );
-    expect(selfLoop.ok).toBe(false);
-    expect(selfLoop.code).toBe('HANDOFF_SELF_LOOP');
+    assert.strictEqual(selfLoop.ok, false);
+    assert.strictEqual(selfLoop.code, 'HANDOFF_SELF_LOOP');
 
     const tooManyHops = mgr.botProactive.validateRoleHandoff(
       {
@@ -309,8 +310,8 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       new Date('2027-01-02T12:00:00Z')
     );
-    expect(tooManyHops.ok).toBe(false);
-    expect(tooManyHops.code).toBe('HANDOFF_HOP_LIMIT_EXCEEDED');
+    assert.strictEqual(tooManyHops.ok, false);
+    assert.strictEqual(tooManyHops.code, 'HANDOFF_HOP_LIMIT_EXCEEDED');
 
     const unapproved = mgr.botProactive.validateRoleHandoff(
       {
@@ -325,8 +326,8 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       new Date('2027-01-02T12:00:00Z')
     );
-    expect(unapproved.ok).toBe(false);
-    expect(unapproved.code).toBe('HANDOFF_APPROVAL_REQUIRED');
+    assert.strictEqual(unapproved.ok, false);
+    assert.strictEqual(unapproved.code, 'HANDOFF_APPROVAL_REQUIRED');
 
     const valid = mgr.botProactive.validateRoleHandoff(
       {
@@ -342,6 +343,14 @@ describe('Dolls R6 — Bounded Proactivity, Uncertain Fencing, Audit & Handoff G
       },
       new Date('2027-01-02T12:00:00Z')
     );
-    expect(valid.ok).toBe(true);
+    assert.strictEqual(valid.ok, true);
+    console.log('  ✅ 4. structured Bot-to-Bot handoff guards verified (T13)');
   });
+
+  console.log('\n🎉 All Dolls R6 proactive tests passed!');
+}
+
+runTests().catch((err) => {
+  console.error('❌ Dolls R6 test failed:', err);
+  process.exit(1);
 });

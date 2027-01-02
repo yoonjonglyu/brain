@@ -7,10 +7,10 @@
 // - Non-destructive user correction & approval revocation preserve full evidence history
 // - Deterministic methodology gate contracts (evidence / action / completion gates)
 
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   DollManager,
   evaluateActionGate,
@@ -23,24 +23,22 @@ function createTempDbPath(): string {
   return path.join(dir, 'dolls.db');
 }
 
-describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (T14)', () => {
-  let dbPath: string;
-  let mgr: DollManager;
+function withFixture(fn: (mgr: DollManager) => void) {
+  const dbPath = createTempDbPath();
+  const mgr = new DollManager(dbPath);
+  mgr.initDefaultDoll({ id: 'aria', name: 'Aria' });
+  try {
+    fn(mgr);
+  } finally {
+    mgr.store.close();
+    fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
+  }
+}
 
-  beforeEach(() => {
-    dbPath = createTempDbPath();
-    mgr = new DollManager(dbPath);
-    mgr.initDefaultDoll({ id: 'aria', name: 'Aria' });
-  });
+async function runTests() {
+  console.log('🧪 [Dolls R7 Suite] Verifying Verified Experience, Typed Evidence & Methodology Gates (T14)...\n');
 
-  afterEach(() => {
-    try {
-      fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
-    } catch {}
-  });
-
-  it('prevents source replay, same-independenceKey retries, and untrusted provenance from inflating confidence (T14)', () => {
-    // 1. Untrusted model_inference & external_audience do NOT count toward independent trusted support
+  withFixture((mgr) => {
     const rUntrusted1 = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'habit',
@@ -50,10 +48,10 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       independenceKey: 'run-llm-1',
       scopeId: 'doll:aria:owner:private',
     });
-    expect(rUntrusted1.ok).toBe(true);
-    expect(rUntrusted1.trustedProvenance).toBe(false);
-    expect(rUntrusted1.countedAsIndependent).toBe(false);
-    expect(rUntrusted1.candidate?.independentSupportCount).toBe(0);
+    assert.strictEqual(rUntrusted1.ok, true);
+    assert.strictEqual(rUntrusted1.trustedProvenance, false);
+    assert.strictEqual(rUntrusted1.countedAsIndependent, false);
+    assert.strictEqual(rUntrusted1.candidate?.independentSupportCount, 0);
 
     const rUntrusted2 = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
@@ -64,17 +62,15 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       independenceKey: 'ext-user-9',
       scopeId: 'doll:aria:role:community',
     });
-    expect(rUntrusted2.countedAsIndependent).toBe(false);
-    expect(rUntrusted2.candidate?.independentSupportCount).toBe(0);
+    assert.strictEqual(rUntrusted2.countedAsIndependent, false);
+    assert.strictEqual(rUntrusted2.candidate?.independentSupportCount, 0);
 
-    // Promotion blocked while support is unknown/untrusted
     const blockedUntrusted = mgr.experience.approveCandidateEvolution(rUntrusted1.candidate!.candidateId, {
       approvedBy: 'owner-1',
     });
-    expect(blockedUntrusted.ok).toBe(false);
-    expect(blockedUntrusted.code).toBe('EVIDENCE_INSUFFICIENT_OR_UNKNOWN');
+    assert.strictEqual(blockedUntrusted.ok, false);
+    assert.strictEqual(blockedUntrusted.code, 'EVIDENCE_INSUFFICIENT_OR_UNKNOWN');
 
-    // 2. Trusted verified_tool_result #1 increments independentSupportCount to 1
     const rTrusted1 = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'habit',
@@ -84,10 +80,9 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       independenceKey: 'session-1',
       scopeId: 'doll:aria:owner:private',
     });
-    expect(rTrusted1.countedAsIndependent).toBe(true);
-    expect(rTrusted1.candidate?.independentSupportCount).toBe(1);
+    assert.strictEqual(rTrusted1.countedAsIndependent, true);
+    assert.strictEqual(rTrusted1.candidate?.independentSupportCount, 1);
 
-    // Exact sourceId replay -> deduplicated, count stays 1
     const rReplay = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'habit',
@@ -97,10 +92,9 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       independenceKey: 'session-1',
       scopeId: 'doll:aria:owner:private',
     });
-    expect(rReplay.deduplicated).toBe(true);
-    expect(rReplay.candidate?.independentSupportCount).toBe(1);
+    assert.strictEqual(rReplay.deduplicated, true);
+    assert.strictEqual(rReplay.candidate?.independentSupportCount, 1);
 
-    // Different sourceId but SAME independenceKey (retry of same session) -> NOT counted as independent
     const rSameIndep = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'habit',
@@ -110,11 +104,10 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       independenceKey: 'session-1',
       scopeId: 'doll:aria:owner:private',
     });
-    expect(rSameIndep.inserted).toBe(true);
-    expect(rSameIndep.countedAsIndependent).toBe(false);
-    expect(rSameIndep.candidate?.independentSupportCount).toBe(1);
+    assert.strictEqual(rSameIndep.inserted, true);
+    assert.strictEqual(rSameIndep.countedAsIndependent, false);
+    assert.strictEqual(rSameIndep.candidate?.independentSupportCount, 1);
 
-    // 3. Second INDEPENDENT trusted source -> reaches 'supported' and passes approval
     const rTrusted2 = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'habit',
@@ -124,20 +117,21 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       independenceKey: 'session-2',
       scopeId: 'doll:aria:owner:private',
     });
-    expect(rTrusted2.countedAsIndependent).toBe(true);
-    expect(rTrusted2.candidate?.independentSupportCount).toBe(2);
-    expect(rTrusted2.candidate?.supportStatus).toBe('supported');
+    assert.strictEqual(rTrusted2.countedAsIndependent, true);
+    assert.strictEqual(rTrusted2.candidate?.independentSupportCount, 2);
+    assert.strictEqual(rTrusted2.candidate?.supportStatus, 'supported');
 
     const approved = mgr.experience.approveCandidateEvolution(rTrusted2.candidate!.candidateId, {
       approvedBy: 'owner-1',
       reason: 'Verified across two independent sessions',
     });
-    expect(approved.ok).toBe(true);
-    expect(approved.belief?.status).toBe('active');
-    expect(mgr.store.listSnapshots('aria').length).toBeGreaterThanOrEqual(1);
+    assert.strictEqual(approved.ok, true);
+    assert.strictEqual(approved.belief?.status, 'active');
+    assert.ok(mgr.store.listSnapshots('aria').length >= 1);
+    console.log('  ✅ 1. replay, retry & untrusted provenance blocking verified (T14)');
   });
 
-  it('blocks promotion when independent conflicting evidence is recorded', () => {
+  withFixture((mgr) => {
     const e1 = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'opinion',
@@ -167,21 +161,22 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
       polarity: 'contradicts',
     });
 
-    expect(conflict.candidate?.supportStatus).toBe('conflicting');
+    assert.strictEqual(conflict.candidate?.supportStatus, 'conflicting');
     const gate = evaluateEvidenceGate(conflict.candidate!);
-    expect(gate.passed).toBe(false);
-    expect(gate.code).toBe('EVIDENCE_CONFLICTING');
+    assert.strictEqual(gate.passed, false);
+    assert.strictEqual(gate.code, 'EVIDENCE_CONFLICTING');
 
     const res = mgr.experience.approveCandidateEvolution(e1.candidate!.candidateId, { approvedBy: 'owner-1' });
-    expect(res.ok).toBe(false);
-    expect(res.code).toBe('EVIDENCE_CONFLICTING');
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(res.code, 'EVIDENCE_CONFLICTING');
+    console.log('  ✅ 2. conflicting independent evidence blocks promotion');
   });
 
-  it('supports non-destructive user correction and approval revocation while preserving history (T14)', () => {
+  withFixture((mgr) => {
     const e1 = mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'interest',
-      statement: 'Uses Vitest with verbose reporter',
+      statement: 'Uses Node test runner with concise output',
       sourceKind: 'verified_tool_result',
       sourceId: 'vt-1',
       independenceKey: 'indep-a',
@@ -190,7 +185,7 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
     mgr.experience.recordTypedEvidence({
       dollId: 'aria',
       category: 'interest',
-      statement: 'Uses Vitest with verbose reporter',
+      statement: 'Uses Node test runner with concise output',
       sourceKind: 'owner_interaction',
       sourceId: 'vt-2',
       independenceKey: 'indep-b',
@@ -198,59 +193,65 @@ describe('Dolls R7 — Verified Experience, Typed Evidence & Methodology Gates (
     });
 
     const approved = mgr.experience.approveCandidateEvolution(e1.candidate!.candidateId, { approvedBy: 'owner-1' });
-    expect(approved.ok).toBe(true);
+    assert.strictEqual(approved.ok, true);
     const beliefId = approved.belief!.id;
 
-    // Revoke approval -> supersedes belief, preserves all evidence rows
     const revoked = mgr.experience.revokeCandidateApproval(e1.candidate!.candidateId, {
       revokedBy: 'owner-1',
       reason: 'Changed preference',
     });
-    expect(revoked.ok).toBe(true);
-    expect(revoked.candidate?.approvalStatus).toBe('revoked');
-    expect(mgr.store.getBelief(beliefId)?.status).toBe('superseded');
-    expect(mgr.experience.listEvidenceForCandidate(e1.candidate!.candidateId).length).toBe(2);
+    assert.strictEqual(revoked.ok, true);
+    assert.strictEqual(revoked.candidate?.approvalStatus, 'revoked');
+    assert.strictEqual(mgr.store.getBelief(beliefId)?.status, 'superseded');
+    assert.strictEqual(mgr.experience.listEvidenceForCandidate(e1.candidate!.candidateId).length, 2);
 
-    // User correction creates a new owner_correction candidate linked to prior candidate without deleting history
     const corrected = mgr.experience.correctCandidate(e1.candidate!.candidateId, {
-      correctedStatement: 'Uses Vitest with compact dot reporter',
+      correctedStatement: 'Uses Node test runner with TAP output',
       actorId: 'owner-1',
       reason: 'Prefer minimal CI output',
     });
-    expect(corrected.ok).toBe(true);
-    expect(corrected.previousCandidate?.supportStatus).toBe('corrected');
-    expect(corrected.previousCandidate?.correctedByCandidateId).toBe(corrected.correctedCandidate?.candidateId);
-    expect(corrected.correctedCandidate?.supportStatus).toBe('supported');
-    expect(mgr.experience.listEvidenceForCandidate(e1.candidate!.candidateId).length).toBe(2);
+    assert.strictEqual(corrected.ok, true);
+    assert.strictEqual(corrected.previousCandidate?.supportStatus, 'corrected');
+    assert.strictEqual(corrected.previousCandidate?.correctedByCandidateId, corrected.correctedCandidate?.candidateId);
+    assert.strictEqual(corrected.correctedCandidate?.supportStatus, 'supported');
+    assert.strictEqual(mgr.experience.listEvidenceForCandidate(e1.candidate!.candidateId).length, 2);
 
-    // Owner-corrected candidate can be approved immediately
     const approvedCorrected = mgr.experience.approveCandidateEvolution(corrected.correctedCandidate!.candidateId, {
       approvedBy: 'owner-1',
     });
-    expect(approvedCorrected.ok).toBe(true);
-    expect(approvedCorrected.belief?.statement).toBe('Uses Vitest with compact dot reporter');
+    assert.strictEqual(approvedCorrected.ok, true);
+    assert.strictEqual(approvedCorrected.belief?.statement, 'Uses Node test runner with TAP output');
+    console.log('  ✅ 3. non-destructive correction & approval revocation verified (T14)');
   });
 
-  it('enforces deterministic action and completion gate contracts', () => {
-    expect(
-      evaluateActionGate({
-        evidenceGatePassed: true,
-        policyAllowed: true,
-        requiresOwnerApproval: true,
-        ownerApproved: false,
-      }).passed
-    ).toBe(false);
-    expect(
-      evaluateActionGate({
-        evidenceGatePassed: true,
-        policyAllowed: true,
-        requiresOwnerApproval: true,
-        ownerApproved: true,
-      }).passed
-    ).toBe(true);
+  assert.strictEqual(
+    evaluateActionGate({
+      evidenceGatePassed: true,
+      policyAllowed: true,
+      requiresOwnerApproval: true,
+      ownerApproved: false,
+    }).passed,
+    false
+  );
+  assert.strictEqual(
+    evaluateActionGate({
+      evidenceGatePassed: true,
+      policyAllowed: true,
+      requiresOwnerApproval: true,
+      ownerApproved: true,
+    }).passed,
+    true
+  );
 
-    expect(evaluateCompletionGate({ hasVerifiedReceipt: false, outcome: 'completed' }).passed).toBe(false);
-    expect(evaluateCompletionGate({ hasVerifiedReceipt: true, outcome: 'uncertain' }).passed).toBe(false);
-    expect(evaluateCompletionGate({ hasVerifiedReceipt: true, outcome: 'completed' }).passed).toBe(true);
-  });
+  assert.strictEqual(evaluateCompletionGate({ hasVerifiedReceipt: false, outcome: 'completed' }).passed, false);
+  assert.strictEqual(evaluateCompletionGate({ hasVerifiedReceipt: true, outcome: 'uncertain' }).passed, false);
+  assert.strictEqual(evaluateCompletionGate({ hasVerifiedReceipt: true, outcome: 'completed' }).passed, true);
+  console.log('  ✅ 4. deterministic action & completion gate contracts verified');
+
+  console.log('\n🎉 All Dolls R7 verified experience tests passed!');
+}
+
+runTests().catch((err) => {
+  console.error('❌ Dolls R7 test failed:', err);
+  process.exit(1);
 });
