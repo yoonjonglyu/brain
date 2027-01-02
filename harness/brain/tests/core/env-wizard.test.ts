@@ -144,7 +144,7 @@ test('/setup 10, /setup wizards, and /env check work cleanly', async () => {
 
   const voiceView = await setupHandler.execute(['10'], dummyCtx);
   assert.ok(voiceView, 'Expected /setup 10 response');
-  assert.match(voiceView.output, /Unified Voice & Outbound Reply Settings/);
+  assert.match(voiceView.output, /Unified Voice & Channel Reply Settings/);
 
   const envCheck = await envHandler.execute(['check'], dummyCtx);
   assert.ok(envCheck, 'Expected /env check response');
