@@ -487,7 +487,9 @@ export const DOC_PAGES: DocPage[] = [
           ko: 'R1–R2 무결성과 R7 검증된 경험 계층은 기본 탑재되어 있으며, R3–R6 다중 봇 기능은 기본 OFF 환경 변수로 단계별 활성화합니다. 활성화 전까지는 기존 사용자 환경에 아무런 외부 효과를 일으키지 않습니다.',
           en: 'R1–R2 integrity and R7 verified experience are built in, while R3–R6 multi-bot features stay disabled by default until explicitly enabled step by step.',
         },
-        code: `# 1) R3 Role model & read-only shadow evaluation
+        code: {
+          label: 'Feature Flags (.env)',
+          content: `# 1) R3 Role model & read-only shadow evaluation
 BRAIN_DOLL_BOT_ROLES_ENABLED=true
 
 # 2) R4 Authenticated single-connection inbound & dollcb: callbacks
@@ -498,6 +500,7 @@ BRAIN_DOLL_BOT_MULTI_ENABLED=true
 
 # 4) R6 Bounded proactive outbox (also requires per-role owner opt-in)
 BRAIN_DOLL_BOT_PROACTIVE_ENABLED=true`,
+        },
       },
       {
         heading: { ko: '4. 역할·바인딩·예산·Proactive 설정 흐름', en: '4. Configuring roles, bindings, budgets & proactivity' },
@@ -505,7 +508,9 @@ BRAIN_DOLL_BOT_PROACTIVE_ENABLED=true`,
           ko: '모든 역할은 draft 및 deny-all 상태로 시작합니다. credentialRef에는 실제 API 토큰 평문이 아닌 환경 변수/시크릿 참조 키만 넣어야 하며, 평문 토큰을 전달하면 즉시 거절됩니다.',
           en: 'Every role starts in draft and deny-all mode. credentialRef must hold a secret or environment reference name — raw provider tokens are rejected fail-closed.',
         },
-        code: `# 1. Create a public community role bound to mounted Doll 'aria'
+        code: {
+          label: 'Role & Budget API (curl)',
+          content: `# 1. Create a public community role bound to mounted Doll 'aria'
 curl -X POST "$BRAIN_API_URL/v1/dolls/roles" \\
   -H "Content-Type: application/json" \\
   -d '{"botId":"aria-community","dollId":"aria","profileRef":"community","publicAlias":"Aria Community","purpose":"Public FAQ helper","audienceKind":"public_community","allowedTools":["search_web"]}'
@@ -520,6 +525,7 @@ curl -X POST "$BRAIN_API_URL/v1/dolls/roles/aria-community/status" \\
 curl -X PUT "$BRAIN_API_URL/v1/dolls/roles/aria-community/budget" \\
   -H "Content-Type: application/json" \\
   -d '{"dailyMaxRuns":30,"dailyMaxTokens":50000,"dailyMaxCostUsd":0.5}'`,
+        },
       },
       {
         heading: { ko: '5. 검증된 경험(R7)과 비파괴 교정·취소', en: '5. Verified experience (R7) & non-destructive correction' },
@@ -527,7 +533,9 @@ curl -X PUT "$BRAIN_API_URL/v1/dolls/roles/aria-community/budget" \\
           ko: '모델의 추측이나 외부 사용자 발언은 신뢰 근거로 집계되지 않으며, 동일 세션의 재시도나 상충하는 독립 근거가 있는 후보는 승격이 차단됩니다. 사용자가 승인한 뒤에도 교정이나 승인 취소를 실행하면 과거 근거 기록을 지우지 않고 상태를 전이해 감사 추적성을 유지합니다.',
           en: 'Model guesses and external audience messages never count as trusted evidence, and retries or conflicting independent evidence block promotion. Even after approval, user corrections and revocations transition status without deleting historical evidence records.',
         },
-        code: `# Record verified evidence
+        code: {
+          label: 'Verified Experience API (curl)',
+          content: `# Record verified evidence
 curl -X POST "$BRAIN_API_URL/v1/dolls/experience/evidence" \\
   -H "Content-Type: application/json" \\
   -d '{"dollId":"aria","category":"habit","statement":"Prefer concise bullet reports","sourceKind":"owner_interaction","sourceId":"msg-101","independenceKey":"session-101","scopeId":"doll:aria:owner:private"}'
@@ -535,6 +543,7 @@ curl -X POST "$BRAIN_API_URL/v1/dolls/experience/evidence" \\
 # Approve, correct, or revoke a candidate
 curl -X POST "$BRAIN_API_URL/v1/dolls/experience/candidates/<candidateId>/approve" \\
   -H "Content-Type: application/json" -d '{"approvedBy":"owner"}'`,
+        },
       },
       {
         heading: { ko: '6. 로컬 REST API 요약 (/v1/dolls/*)', en: '6. Local REST API summary (/v1/dolls/*)' },

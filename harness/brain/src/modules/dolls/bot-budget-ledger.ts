@@ -217,11 +217,11 @@ export class BotBudgetLedger {
 
   public resolveGlobalLimit(dollId: string, override?: Partial<GlobalBudgetLimit>): GlobalBudgetLimit {
     const genome = this.dollStore.getDoll(dollId);
-    const baseRuns = genome?.autonomy?.dailyBudget?.maxAutonomousRuns
-      ? Math.max(genome.autonomy.dailyBudget.maxAutonomousRuns, DEFAULT_GLOBAL_MAX_RUNS)
+    const baseRuns = genome?.autonomy?.maxDailyAutonomousRuns
+      ? Math.max(genome.autonomy.maxDailyAutonomousRuns, DEFAULT_GLOBAL_MAX_RUNS)
       : DEFAULT_GLOBAL_MAX_RUNS;
-    const baseTokens = genome?.autonomy?.dailyBudget?.maxTokensPerDay
-      ? Math.max(genome.autonomy.dailyBudget.maxTokensPerDay, DEFAULT_GLOBAL_MAX_TOKENS)
+    const baseTokens = genome?.autonomy?.dailyTokenBudget
+      ? Math.max(genome.autonomy.dailyTokenBudget, DEFAULT_GLOBAL_MAX_TOKENS)
       : DEFAULT_GLOBAL_MAX_TOKENS;
 
     return {

@@ -13,7 +13,7 @@ export type DollActivity =
 
 export type ExpressionIntensity = 'low' | 'medium' | 'full';
 
-export type BeliefCategory = 'value' | 'interest' | 'habit' | 'opinion';
+export type BeliefCategory = 'value' | 'interest' | 'habit' | 'opinion' | 'relationship' | 'craft';
 export type BeliefStatus = 'candidate' | 'active' | 'superseded' | 'pending_hitl';
 
 export interface NonNegotiablePrinciple {

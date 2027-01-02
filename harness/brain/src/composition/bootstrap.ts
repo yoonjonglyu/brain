@@ -302,7 +302,7 @@ export function bootstrapBrainComposition(): void {
     if (req.actionId) {
       const invRes = await defaultActionDeck.invoke(schedulerPrincipal, {
         actionId: req.actionId,
-        expectedRevision: req.expectedRevision,
+        revision: req.expectedRevision,
         clientIdempotencyKey: idempotencyKey,
       });
       if (!invRes.ok) {

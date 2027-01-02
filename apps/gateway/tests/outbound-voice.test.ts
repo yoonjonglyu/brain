@@ -169,7 +169,9 @@ test('replyWithVoiceDetailed and voice-effect-guard emit typed outcomes, localiz
   gw.registerProvider(tg);
   const originalFetch = globalThis.fetch;
   const mismatched: EffectClaimMismatchPayload[] = [];
-  const off = globalEventBus.on<EffectClaimMismatchPayload>('effect:claim_mismatch', (p) => mismatched.push(p));
+  const off = globalEventBus.on<EffectClaimMismatchPayload>('effect:claim_mismatch', (p) => {
+    mismatched.push(p);
+  });
 
   try {
     const controller = new AbortController();

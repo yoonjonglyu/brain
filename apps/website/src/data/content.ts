@@ -198,7 +198,7 @@ export const RELEASE_HIGHLIGHTS: Array<{
   {
     id: 'dolls-r1-r7',
     tag: 'Dolls R1–R7',
-    variant: 'metal',
+    variant: 'water',
     title: { ko: '단일 자아 · 다중 역할 Bot & 검증된 경험', en: 'Single Self, Many Bounded Roles & Verified Experience' },
     summary: {
       ko: '단일 Mounted Doll 아래 개인·커뮤니티·개발 등 여러 Bot 역할을 세션·기억·권한·예산·연결 장애까지 완전 격리해 운영합니다. R3–R6 기본 OFF 플래그, 제한된 proactive outbox·감사, R7 타입 근거 게이트를 완성했습니다.',
