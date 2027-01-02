@@ -259,5 +259,18 @@
   "deckReenableAfterEdit": "저장 후 바로 다시 활성화",
   "deckAdvancedSummary": "⚙️ 고급 액션 등록 (전체 핸들러 및 JSON)",
   "deckPresetHint": "추천 프리셋 (입력칸만 채움):",
-  "deckEasyMissingTarget": "앱 이름 또는 웹사이트 주소를 먼저 입력하세요."
+  "deckEasyMissingTarget": "앱 이름 또는 웹사이트 주소를 먼저 입력하세요.",
+  "deckDraftAssistTitle": "✨ AI 초안 보조 (읽기 전용)",
+  "deckDraftReadOnlyHint": "읽기 전용 미리보기 — 직접 등록하기 전까지 저장·실행되지 않습니다.",
+  "deckDraftPromptPlaceholder": "원하는 액션을 설명하세요 (예: 텔레그램 음성 상태 확인)",
+  "deckDraftModeAuto": "모드: 자동",
+  "deckDraftModeDirect": "모드: 직접 실행 (Zero-LLM)",
+  "deckDraftModeModel": "모드: 모델 변환",
+  "deckDraftModeAgent": "모드: 에이전트 작업 (승인 필요)",
+  "deckDraftGenerate": "✨ 초안 미리보기",
+  "deckDraftApply": "등록 폼에 적용",
+  "deckDraftMissingPrompt": "초안 보조 설명을 먼저 입력하세요.",
+  "deckDraftApplied": "✅ 초안 '{slug}'을 고급 액션 폼에 적용했습니다. 확인 후 등록하세요.",
+  "deckProfileAll": "프로필: 전체 액션",
+  "deckLiveConnected": "실시간"
 }

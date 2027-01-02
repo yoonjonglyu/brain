@@ -40,8 +40,12 @@
 
   let cachedHandlers = [];
   let cachedActions = [];
+  let cachedProfiles = [];
   let cachedInvocations = [];
   let filterQuery = '';
+  let selectedProfileId = '';
+  let lastDraftProposal = null;
+  let deckEventSource = null;
   let editingAction = null;
   let easyMode = 'app';
   let easyEditing = null;
@@ -237,12 +241,39 @@
     document.getElementById('deck-reg-label')?.focus?.();
   }
 
+  function renderProfileSelect() {
+    const sel = document.getElementById('deck-profile-select');
+    if (!sel) return;
+    const options = [`<option value="">${esc(t('deckProfileAll'))}</option>`];
+    for (const p of cachedProfiles) {
+      options.push(`<option value="${esc(p.id)}">${esc(p.label)} (r${esc(p.revision)})</option>`);
+    }
+    sel.innerHTML = options.join('');
+    if (selectedProfileId && cachedProfiles.some((p) => p.id === selectedProfileId)) {
+      sel.value = selectedProfileId;
+    } else {
+      selectedProfileId = '';
+      sel.value = '';
+    }
+  }
+
   function renderDeckTiles() {
     const grid = document.getElementById('deck-tiles-grid');
     if (!grid) return;
 
+    let sourceActions = cachedActions;
+    if (selectedProfileId) {
+      const activeProfile = cachedProfiles.find((p) => p.id === selectedProfileId);
+      if (activeProfile && Array.isArray(activeProfile.tiles)) {
+        const byId = new Map(cachedActions.map((a) => [a.id, a]));
+        sourceActions = activeProfile.tiles
+          .map((tile) => byId.get(tile.actionId))
+          .filter(Boolean);
+      }
+    }
+
     const q = filterQuery.trim().toLowerCase();
-    const visible = cachedActions.filter((a) => {
+    const visible = sourceActions.filter((a) => {
       if (!q) return true;
       return (
         String(a.slug || '').toLowerCase().includes(q) ||
@@ -358,22 +389,157 @@
     if (prev) sel.value = prev;
   }
 
+  function upsertByKey(list, item, keyField, prepend = false) {
+    if (!item || !item[keyField]) return list;
+    const idx = list.findIndex((x) => x[keyField] === item[keyField]);
+    if (idx >= 0) {
+      const copy = list.slice();
+      copy[idx] = item;
+      return copy;
+    }
+    return prepend ? [item, ...list].slice(0, 50) : [...list, item];
+  }
+
+  function setLiveBadgeVisible(visible) {
+    const badge = document.getElementById('deck-live-badge');
+    if (badge) badge.style.display = visible ? 'inline-flex' : 'none';
+  }
+
+  function connectDeckEvents() {
+    if (typeof EventSource === 'undefined' || deckEventSource) return;
+    try {
+      const es = new EventSource('/v1/deck/events');
+      deckEventSource = es;
+      es.addEventListener('open', () => setLiveBadgeVisible(true));
+      es.addEventListener('snapshot', (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (Array.isArray(data.actions)) cachedActions = data.actions;
+          if (Array.isArray(data.profiles)) cachedProfiles = data.profiles;
+          if (Array.isArray(data.invocations)) cachedInvocations = data.invocations;
+          renderProfileSelect();
+          renderDeckTiles();
+          renderDeckHistory();
+        } catch {}
+      });
+      es.addEventListener('action_updated', (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.action) {
+            cachedActions = upsertByKey(cachedActions, data.action, 'id', false);
+            renderDeckTiles();
+          }
+        } catch {}
+      });
+      es.addEventListener('invocation_updated', (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.invocation) {
+            cachedInvocations = upsertByKey(cachedInvocations, data.invocation, 'invocationId', true);
+            renderDeckHistory();
+          }
+        } catch {}
+      });
+      es.addEventListener('profile_updated', (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.profile) {
+            cachedProfiles = upsertByKey(cachedProfiles, data.profile, 'id', false);
+            renderProfileSelect();
+            renderDeckTiles();
+          }
+        } catch {}
+      });
+      es.addEventListener('profile_deleted', (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.profileId) {
+            cachedProfiles = cachedProfiles.filter((p) => p.id !== data.profileId);
+            renderProfileSelect();
+            renderDeckTiles();
+          }
+        } catch {}
+      });
+      es.addEventListener('error', () => {
+        setLiveBadgeVisible(false);
+      });
+    } catch {
+      setLiveBadgeVisible(false);
+    }
+  }
+
+  function renderDraftPreview(data) {
+    const box = document.getElementById('deck-draft-preview');
+    if (!box) return;
+    if (!data || !data.draft) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+    const d = data.draft;
+    const warningsHtml = Array.isArray(data.warnings) && data.warnings.length > 0
+      ? `<div style="color: var(--accent-warn, #f59e0b); margin-top: 6px;">${data.warnings.map((w) => `⚠️ ${esc(w)}`).join('<br/>')}</div>`
+      : '';
+    const diffRows = Array.isArray(data.diff)
+      ? data.diff.map((entry) => `<div><code>${esc(entry.field)}</code>: ${esc(JSON.stringify(entry.after))}</div>`).join('')
+      : '';
+    box.style.display = 'block';
+    box.innerHTML = `
+      <div class="field-label-row" style="margin-bottom: 6px;">
+        <strong>${esc(d.display?.label || d.slug)}</strong>
+        <span class="bento-pill">${esc(d.executionKind)} · ${esc(data.source || 'heuristic')}</span>
+      </div>
+      <div style="margin-bottom: 6px;"><code>${esc(d.slug)}</code> → <code>${esc(d.handlerId)}</code> (${esc(d.approvalMode)})</div>
+      <div style="opacity: 0.85; font-size: 11px; margin-bottom: 8px;">${diffRows}</div>
+      ${warningsHtml}
+      <div class="inline-controls" style="margin-top: 8px;">
+        <button type="button" id="btn-deck-draft-apply" class="btn-pill btn-xs">${esc(t('deckDraftApply'))}</button>
+      </div>
+    `;
+  }
+
+  function applyDraftToAdvancedForm() {
+    if (!lastDraftProposal) return;
+    const d = lastDraftProposal;
+    exitEditMode(false);
+    exitEasyEditMode(false);
+    const adv = document.getElementById('deck-advanced-details');
+    if (adv) adv.open = true;
+    const slugEl = document.getElementById('deck-reg-slug');
+    const labelEl = document.getElementById('deck-reg-label');
+    const handlerEl = document.getElementById('deck-reg-handler');
+    const approvalEl = document.getElementById('deck-reg-approval');
+    const inputEl = document.getElementById('deck-reg-input');
+    if (slugEl) slugEl.value = d.slug || '';
+    if (labelEl) labelEl.value = d.display?.label || d.slug || '';
+    if (handlerEl) handlerEl.value = d.handlerId || '';
+    if (approvalEl) approvalEl.value = d.approvalMode === 'always_confirm' ? 'always_confirm' : 'policy';
+    if (inputEl) inputEl.value = d.input && Object.keys(d.input).length > 0 ? JSON.stringify(d.input) : '';
+    renderHandlerHint();
+    showDeckNotice('deckDraftApplied', false, { slug: d.slug });
+    slugEl?.focus?.();
+  }
+
   async function refreshDeck() {
     try {
-      const [hRes, aRes, iRes] = await Promise.all([
+      const [hRes, aRes, pRes, iRes] = await Promise.all([
         deckFetch('/v1/deck/handlers'),
         deckFetch('/v1/deck/actions'),
+        deckFetch('/v1/deck/profiles'),
         deckFetch('/v1/deck/invocations?limit=25'),
       ]);
       if (hRes.data?.ok) cachedHandlers = hRes.data.handlers || [];
       if (aRes.data?.ok) cachedActions = aRes.data.actions || [];
+      if (pRes.data?.ok) cachedProfiles = pRes.data.profiles || [];
       if (iRes.data?.ok) cachedInvocations = iRes.data.invocations || [];
       renderHandlerSelect();
       renderHandlerHint();
+      renderProfileSelect();
       renderDeckTiles();
       renderDeckHistory();
       syncEasyModeUi();
       syncFormModeUi();
+      connectDeckEvents();
     } catch (err) {
       showDeckNotice('deckLoadFailed', true, { message: err?.message || err });
     }
@@ -468,6 +634,7 @@
     window.BrainI18n?.onLocaleChange(() => {
       renderHandlerSelect();
       renderHandlerHint();
+      renderProfileSelect();
       renderDeckTiles();
       renderDeckHistory();
       syncEasyModeUi();
@@ -476,6 +643,32 @@
     });
     document.getElementById('btn-deck-refresh')?.addEventListener('click', () => {
       void refreshDeck();
+    });
+    document.getElementById('deck-profile-select')?.addEventListener('change', (e) => {
+      selectedProfileId = String(e.target.value || '');
+      renderDeckTiles();
+    });
+    document.getElementById('deck-draft-assist-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const prompt = String(document.getElementById('deck-draft-prompt')?.value || '').trim();
+      if (!prompt) {
+        showDeckNotice('deckDraftMissingPrompt', true);
+        return;
+      }
+      const preferredExecutionKind = String(document.getElementById('deck-draft-exec-kind')?.value || '').trim();
+      const res = await deckFetch('/v1/deck/action-drafts/assist', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt,
+          ...(preferredExecutionKind ? { preferredExecutionKind } : {}),
+        }),
+      });
+      if (!res.data?.ok) {
+        showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckOperationFailed') });
+        return;
+      }
+      lastDraftProposal = res.data.draft;
+      renderDraftPreview(res.data);
     });
     document.getElementById('btn-deck-mode-app')?.addEventListener('click', () => {
       easyMode = 'app';
@@ -652,6 +845,10 @@
         const labelEl = document.getElementById('deck-easy-label');
         if (appEl) appEl.value = name;
         if (labelEl && !String(labelEl.value || '').trim()) labelEl.value = name;
+        return;
+      }
+      if (e.target.closest('#btn-deck-draft-apply')) {
+        applyDraftToAdvancedForm();
         return;
       }
       const tileBtn = e.target.closest('[data-deck-op]');

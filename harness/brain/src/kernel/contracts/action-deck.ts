@@ -292,3 +292,34 @@ export interface DeckDraftAssistProvider {
     warnings?: readonly string[];
   }>;
 }
+
+export interface DeckTileInput {
+  readonly id?: string;
+  readonly actionId: string;
+  readonly actionRevision?: number;
+  readonly row: number;
+  readonly col: number;
+}
+
+export interface SaveDeckProfileInput {
+  readonly id: string;
+  readonly label: string;
+  readonly expectedRevision?: number;
+  readonly tiles: readonly DeckTileInput[];
+}
+
+export type DeckEventType =
+  | 'snapshot'
+  | 'action_updated'
+  | 'invocation_updated'
+  | 'profile_updated'
+  | 'profile_deleted';
+
+export interface DeckEventPayload {
+  readonly type: DeckEventType;
+  readonly timestamp: string;
+  readonly action?: DeckActionDefinition;
+  readonly invocation?: DeckInvocationRecord;
+  readonly profile?: DeckProfile;
+  readonly profileId?: string;
+}

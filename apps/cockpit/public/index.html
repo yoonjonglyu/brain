@@ -270,7 +270,11 @@
                 <p class="cockpit-view-sub" data-i18n-target="deckSubtitle">Deterministic zero-LLM direct actions, approvals, cancellation &amp; execution ledger</p>
               </div>
               <div class="inline-controls">
+                <select id="deck-profile-select" aria-label="Action Deck profile" style="padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); background: var(--bg-elevated, #18181b); color: inherit;">
+                  <option value="" data-i18n-target="deckProfileAll">Profile: All Actions</option>
+                </select>
                 <input id="deck-search-input" type="search" data-i18n-placeholder="deckFilter" data-i18n-aria="deckFilterAria" placeholder="Filter actions..." aria-label="Filter Action Deck tiles" style="padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); background: var(--bg-elevated, #18181b); color: inherit;" />
+                <span id="deck-live-badge" class="bento-pill" style="display: none;">🟢 <span data-i18n-target="deckLiveConnected">Live</span></span>
                 <button type="button" class="btn-pill" id="btn-deck-refresh" data-i18n-target="deckRefresh">↻ Refresh</button>
               </div>
             </div>
@@ -307,6 +311,26 @@
                     </div>
                   </form>
                 </div>
+
+                <details id="deck-draft-assist-details" class="bento-card">
+                  <summary style="cursor: pointer; font-weight: 600;" data-i18n-target="deckDraftAssistTitle">✨ AI Draft Assist (Read-Only)</summary>
+                  <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+                    <div style="font-size: 11px; opacity: 0.8;" data-i18n-target="deckDraftReadOnlyHint">Read-only preview — nothing is saved or executed until you submit.</div>
+                    <form id="deck-draft-assist-form" style="display: flex; flex-direction: column; gap: 8px;">
+                      <textarea id="deck-draft-prompt" data-i18n-placeholder="deckDraftPromptPlaceholder" rows="2" placeholder="Describe the action you want (e.g. Check voice status for telegram)"></textarea>
+                      <div class="inline-controls" style="gap: 6px;">
+                        <select id="deck-draft-exec-kind" style="flex: 1;">
+                          <option value="" data-i18n-target="deckDraftModeAuto">Mode: Auto</option>
+                          <option value="direct" data-i18n-target="deckDraftModeDirect">Mode: Direct (Zero-LLM)</option>
+                          <option value="model" data-i18n-target="deckDraftModeModel">Mode: Model Transform</option>
+                          <option value="agent" data-i18n-target="deckDraftModeAgent">Mode: Agent Task (HITL)</option>
+                        </select>
+                        <button id="btn-deck-draft-generate" type="submit" class="btn-pill" data-i18n-target="deckDraftGenerate">✨ Preview Draft</button>
+                      </div>
+                    </form>
+                    <div id="deck-draft-preview" style="display: none; padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); font-size: 12px;"></div>
+                  </div>
+                </details>
 
                 <details id="deck-advanced-details" class="bento-card">
                   <summary style="cursor: pointer; font-weight: 600;" data-i18n-target="deckAdvancedSummary">⚙️ Advanced Action (All Handlers &amp; JSON)</summary>

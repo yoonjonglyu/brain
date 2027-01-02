@@ -187,3 +187,137 @@ test('/v1/deck/* supports full CRUD, zero-LLM invoke, 202 approval flow, binding
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('/v1/deck/profiles CRUD, revision conflict, duplicate cell guard, Draft Assist & /v1/deck/events SSE stream', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-deck-api-sse-'));
+  const store = new ActionDeckStore(path.join(tmpDir, 'action_deck.db'));
+  const deck = new ActionDeckService(store);
+
+  deck.registerHandler({
+    descriptor: {
+      id: 'builtin.read.system-status',
+      version: '1.0.0',
+      category: 'builtin.read',
+      executionKind: 'direct',
+      description: 'Read system status',
+      riskTier: 1,
+      defaultTimeoutMs: 5000,
+    },
+    async execute() {
+      return { summary: 'healthy' };
+    },
+  });
+
+  try {
+    // 1. Register an action
+    const reg = await callDeckApi(deck, 'POST', '/v1/deck/actions', {
+      slug: 'sys-status',
+      handlerId: 'builtin.read.system-status',
+      display: { label: 'System Status' },
+      enableImmediately: true,
+    });
+    assert.strictEqual(reg.status, 201);
+    const actionId = reg.json.action.id;
+
+    // 2. Duplicate tile cell coordinates -> 422 INVALID_INPUT
+    const dupCell = await callDeckApi(deck, 'PUT', '/v1/deck/profiles/work-main', {
+      label: 'Work Main',
+      tiles: [
+        { actionId, row: 0, col: 0 },
+        { actionId, row: 0, col: 0 },
+      ],
+    });
+    assert.strictEqual(dupCell.status, 422);
+    assert.strictEqual(dupCell.json.errorCode, 'INVALID_INPUT');
+
+    // 3. Create profile -> rev 1
+    const created = await callDeckApi(deck, 'PUT', '/v1/deck/profiles/work-main', {
+      label: 'Work Main',
+      tiles: [{ actionId, row: 0, col: 0 }],
+    });
+    assert.strictEqual(created.status, 200);
+    assert.strictEqual(created.json.profile.revision, 1);
+    assert.strictEqual(created.json.profile.tiles.length, 1);
+
+    // 4. Stale expectedRevision -> 409 REVISION_CONFLICT
+    const stale = await callDeckApi(deck, 'PUT', '/v1/deck/profiles/work-main', {
+      label: 'Work Main v2',
+      expectedRevision: 99,
+      tiles: [{ actionId, row: 0, col: 1 }],
+    });
+    assert.strictEqual(stale.status, 409);
+    assert.strictEqual(stale.json.errorCode, 'REVISION_CONFLICT');
+
+    // 5. Valid revision update -> rev 2
+    const updated = await callDeckApi(deck, 'PUT', '/v1/deck/profiles/work-main', {
+      label: 'Work Main v2',
+      expectedRevision: 1,
+      tiles: [{ actionId, row: 0, col: 1 }],
+    });
+    assert.strictEqual(updated.status, 200);
+    assert.strictEqual(updated.json.profile.revision, 2);
+
+    const listP = await callDeckApi(deck, 'GET', '/v1/deck/profiles');
+    assert.strictEqual(listP.status, 200);
+    assert.strictEqual(listP.json.profiles.length, 1);
+
+    // 6. Read-only Draft Assist -> 200 with diff, 0 DB mutations
+    const assist = await callDeckApi(deck, 'POST', '/v1/deck/action-drafts/assist', {
+      prompt: 'Check system status',
+    });
+    assert.strictEqual(assist.status, 200);
+    assert.strictEqual(assist.json.readOnly, true);
+    assert.strictEqual(assist.json.draft.handlerId, 'builtin.read.system-status');
+
+    // 7. GET /v1/deck/events SSE streams initial snapshot + live invocation_updated event
+    const sseChunks: string[] = [];
+    const closeListeners: Array<() => void> = [];
+    const sseReq: any = {
+      method: 'GET',
+      url: '/v1/deck/events',
+      headers: {},
+      on(ev: string, fn: () => void) {
+        if (ev === 'close') closeListeners.push(fn);
+      },
+    };
+    let sseStatus = 0;
+    const sseHeaders: Record<string, string> = {};
+    const sseRes: any = {
+      writableEnded: false,
+      destroyed: false,
+      writeHead(code: number, hdrs: Record<string, string>) {
+        sseStatus = code;
+        Object.assign(sseHeaders, hdrs);
+      },
+      write(chunk: string) {
+        sseChunks.push(chunk);
+        return true;
+      },
+      on() {},
+    };
+    const sseParsed = url.parse('/v1/deck/events', true);
+    const sseHandled = await handleDeckRoutes(sseReq, sseRes, '/v1/deck/events', 'GET', sseParsed, {
+      actionDeck: deck,
+    });
+    assert.strictEqual(sseHandled, true);
+    assert.strictEqual(sseStatus, 200);
+    assert.ok(String(sseHeaders['Content-Type']).includes('text/event-stream'));
+    assert.ok(sseChunks.some((c) => c.includes('event: snapshot')));
+
+    // Trigger an invocation -> should push invocation_updated to SSE stream
+    const inv = await callDeckApi(deck, 'POST', `/v1/deck/actions/${actionId}/invocations`, {});
+    assert.strictEqual(inv.status, 200);
+    assert.ok(sseChunks.some((c) => c.includes('event: invocation_updated')));
+
+    // Cleanup SSE subscription
+    for (const fn of closeListeners) fn();
+
+    // 8. Delete profile
+    const delP = await callDeckApi(deck, 'DELETE', '/v1/deck/profiles/work-main');
+    assert.strictEqual(delP.status, 200);
+    assert.strictEqual(delP.json.deleted, true);
+  } finally {
+    deck.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

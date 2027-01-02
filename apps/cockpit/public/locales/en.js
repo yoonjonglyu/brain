@@ -724,6 +724,19 @@
     "deckReenableAfterEdit": "Re-enable immediately after saving",
     "deckAdvancedSummary": "⚙️ Advanced Action (All Handlers & JSON)",
     "deckPresetHint": "Quick presets (fills form only):",
-    "deckEasyMissingTarget": "Enter an app name or website URL first."
+    "deckEasyMissingTarget": "Enter an app name or website URL first.",
+    "deckDraftAssistTitle": "✨ AI Draft Assist (Read-Only)",
+    "deckDraftReadOnlyHint": "Read-only preview — nothing is saved or executed until you submit.",
+    "deckDraftPromptPlaceholder": "Describe the action you want (e.g. Check voice status for telegram)",
+    "deckDraftModeAuto": "Mode: Auto",
+    "deckDraftModeDirect": "Mode: Direct (Zero-LLM)",
+    "deckDraftModeModel": "Mode: Model Transform",
+    "deckDraftModeAgent": "Mode: Agent Task (HITL)",
+    "deckDraftGenerate": "✨ Preview Draft",
+    "deckDraftApply": "Apply to Form",
+    "deckDraftMissingPrompt": "Enter a description for Draft Assist first.",
+    "deckDraftApplied": "✅ Applied draft '{slug}' to Advanced Action form. Review and click Register.",
+    "deckProfileAll": "Profile: All Actions",
+    "deckLiveConnected": "Live"
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

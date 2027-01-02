@@ -23,17 +23,20 @@ import {
   type DeckDraftDiffEntry,
   type DeckDraftProposal,
   type DeckErrorCode,
+  type DeckEventPayload,
   type DeckExecutionKind,
   type DeckHandlerAdapter,
   type DeckHandlerDescriptor,
   type DeckInvocationRecord,
   type DeckInvokeRequest,
   type DeckPrincipal,
+  type DeckProfile,
   type DeckRole,
   type DeckTicketInvokeRequest,
   type DeckTransport,
   type IssueDeckTicketRequest,
   type IssuedDeckTicket,
+  type SaveDeckProfileInput,
 } from '../../kernel/contracts/action-deck.js';
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -140,6 +143,7 @@ export class ActionDeckService {
   private readonly journal: ToolExecutionJournal;
   private readonly handlers = new Map<string, DeckHandlerAdapter>();
   private readonly activeControllers = new Map<string, AbortController>();
+  private readonly eventListeners = new Set<(event: DeckEventPayload) => void>();
   private draftAssistProvider: DeckDraftAssistProvider | null = null;
 
   constructor(store?: ActionDeckStore, journal?: ToolExecutionJournal) {
@@ -149,6 +153,23 @@ export class ActionDeckService {
 
   public setDraftAssistProvider(provider: DeckDraftAssistProvider | null): void {
     this.draftAssistProvider = provider;
+  }
+
+  public subscribeEvents(listener: (event: DeckEventPayload) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => {
+      this.eventListeners.delete(listener);
+    };
+  }
+
+  private emitEvent(event: DeckEventPayload): void {
+    for (const listener of Array.from(this.eventListeners)) {
+      try {
+        listener(event);
+      } catch {
+        // Never allow an SSE/observer error to disrupt deterministic execution
+      }
+    }
   }
 
   public getStore(): ActionDeckStore {
@@ -395,6 +416,7 @@ export class ActionDeckService {
         state,
       });
       this.safeAudit(principal, 'register', 'allow', `Registered ${created.slug} (${created.id} rev=${created.revision} state=${created.state})`);
+      this.emitEvent({ type: 'action_updated', timestamp: new Date().toISOString(), action: created });
       return { ok: true, data: created };
     } catch (err: any) {
       const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
@@ -446,6 +468,7 @@ export class ActionDeckService {
     try {
       const updated = this.store.updateAction(idOrSlug, expectedRevision, normalizedPatch);
       this.safeAudit(principal, 'update', 'allow', `Updated ${updated.slug} rev=${updated.revision} state=${updated.state}`);
+      this.emitEvent({ type: 'action_updated', timestamp: new Date().toISOString(), action: updated });
       return { ok: true, data: updated };
     } catch (err: any) {
       const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
@@ -466,6 +489,7 @@ export class ActionDeckService {
     try {
       const updated = this.store.setActionState(idOrSlug, nextState);
       this.safeAudit(principal, nextState, 'allow', `Action ${updated.slug} -> ${nextState}`);
+      this.emitEvent({ type: 'action_updated', timestamp: new Date().toISOString(), action: updated });
       return { ok: true, data: updated };
     } catch (err: any) {
       const code: DeckErrorCode = err?.code || 'ACTION_NOT_FOUND';
@@ -688,6 +712,7 @@ export class ActionDeckService {
         this.journal.markAwaitingApproval(reserved.record.invocationId, reserved.record.invocationId);
       } catch {}
       this.safeAudit(principal, `invoke:${preAction.slug}`, 'allow', `Queued awaiting_approval (${reserved.record.invocationId})`);
+      this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: reserved.record });
       return { ok: true, data: reserved.record };
     }
 
@@ -739,6 +764,7 @@ export class ActionDeckService {
       } catch {}
 
       this.safeAudit(principal, `invoke:${action.slug}`, 'allow', `Succeeded (${settled.invocationId}, ${durationMs}ms)`);
+      this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: settled });
       return { ok: true, data: settled };
     } catch (err: any) {
       const durationMs = Date.now() - startedAt;
@@ -783,6 +809,7 @@ export class ActionDeckService {
         'error',
         `${finalStatus.toUpperCase()} ${errorCode} (${settled.invocationId}): ${scrubbedMsg}`
       );
+      this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: settled });
       return { ok: true, data: settled };
     } finally {
       this.activeControllers.delete(record.invocationId);
@@ -866,6 +893,7 @@ export class ActionDeckService {
       this.journal.markApprovalDecision(invocationId, false, 'once', cleanReason);
     } catch {}
     this.safeAudit(principal, `reject:${res.record.actionSlug}`, 'allow', `Rejected ${invocationId}: ${cleanReason}`);
+    this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: res.record });
     return { ok: true, data: res.record };
   }
 
@@ -907,6 +935,7 @@ export class ActionDeckService {
       'allow',
       `${res.immediate ? 'Cancelled' : 'Cancel requested'} (${invocationId}): ${cleanReason}`
     );
+    this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: res.record });
     return { ok: true, data: res.record };
   }
 
@@ -939,6 +968,7 @@ export class ActionDeckService {
       'allow',
       `Reconciled ${invocationId} -> ${finalStatus}: ${cleanNote}`
     );
+    this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: res.record });
     return { ok: true, data: res.record };
   }
 
@@ -1415,6 +1445,131 @@ export class ActionDeckService {
       }
     }
     return diff;
+  }
+
+  public listProfiles(principal: DeckPrincipal): DeckOperationResult<DeckProfile[]> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const profiles = this.store.listProfiles(
+      auth.role === 'owner' || auth.role === 'admin' ? undefined : auth.ownerId
+    );
+    return { ok: true, data: profiles };
+  }
+
+  public getProfile(principal: DeckPrincipal, profileId: string): DeckOperationResult<DeckProfile> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const profile = this.store.getProfile(String(profileId || '').trim());
+    if (!profile) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Profile not found: ${profileId}` };
+    }
+    if (auth.role !== 'owner' && auth.role !== 'admin' && profile.ownerId !== auth.ownerId) {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to access this profile.' };
+    }
+    return { ok: true, data: profile };
+  }
+
+  public saveProfile(
+    principal: DeckPrincipal,
+    input: SaveDeckProfileInput
+  ): DeckOperationResult<DeckProfile> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) {
+      this.safeAudit(principal, 'profile:save', 'deny', admin.message);
+      return admin;
+    }
+
+    const id = String(input?.id || '').trim().toLowerCase();
+    if (!SLUG_REGEX.test(id)) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_INPUT',
+        message: 'Profile id must be 2–64 chars of lowercase alphanumeric, dot, underscore, or hyphen.',
+      };
+    }
+
+    const label = String(input?.label || '').trim().slice(0, 80);
+    if (!label) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Profile label is required.' };
+    }
+
+    if (!Array.isArray(input?.tiles) || input.tiles.length > 64) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Profile tiles must be an array of at most 64 items.' };
+    }
+
+    const occupiedCells = new Set<string>();
+    const normalizedTiles: Array<{ id: string; actionId: string; actionRevision: number; row: number; col: number }> = [];
+    for (let i = 0; i < input.tiles.length; i += 1) {
+      const rawTile = input.tiles[i];
+      const action = this.store.getActionByIdOrSlug(String(rawTile?.actionId || '').trim());
+      if (!action) {
+        return {
+          ok: false,
+          errorCode: 'ACTION_NOT_FOUND',
+          message: `Tile #${i + 1} references unknown action '${rawTile?.actionId}'.`,
+        };
+      }
+      if (action.state === 'revoked') {
+        return {
+          ok: false,
+          errorCode: 'ACTION_REVOKED',
+          message: `Tile #${i + 1} references revoked action '${action.slug}'.`,
+        };
+      }
+      const row = Number(rawTile?.row);
+      const col = Number(rawTile?.col);
+      if (!Number.isInteger(row) || row < 0 || row > 32 || !Number.isInteger(col) || col < 0 || col > 12) {
+        return {
+          ok: false,
+          errorCode: 'INVALID_INPUT',
+          message: `Tile #${i + 1} has invalid grid coordinates (row=${rawTile?.row}, col=${rawTile?.col}).`,
+        };
+      }
+      const cellKey = `${row}:${col}`;
+      if (occupiedCells.has(cellKey)) {
+        return {
+          ok: false,
+          errorCode: 'INVALID_INPUT',
+          message: `Duplicate tile coordinates (${row}, ${col}) in profile '${id}'.`,
+        };
+      }
+      occupiedCells.add(cellKey);
+      normalizedTiles.push({
+        id: String(rawTile?.id || `tile_${crypto.randomBytes(4).toString('hex')}`).trim(),
+        actionId: action.id,
+        actionRevision: rawTile?.actionRevision !== undefined ? Number(rawTile.actionRevision) : action.revision,
+        row,
+        col,
+      });
+    }
+
+    try {
+      const saved = this.store.upsertProfile({
+        id,
+        ownerId: admin.ownerId,
+        label,
+        expectedRevision: input.expectedRevision,
+        tiles: normalizedTiles,
+      });
+      this.safeAudit(principal, `profile:save:${saved.id}`, 'allow', `Saved profile ${saved.id} rev=${saved.revision} tiles=${saved.tiles.length}`);
+      this.emitEvent({ type: 'profile_updated', timestamp: new Date().toISOString(), profile: saved });
+      return { ok: true, data: saved };
+    } catch (err: any) {
+      const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
+      return { ok: false, errorCode: code, message: err?.message || 'Failed to save profile.' };
+    }
+  }
+
+  public deleteProfile(principal: DeckPrincipal, profileId: string): DeckOperationResult<{ deleted: boolean }> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) return admin;
+    const id = String(profileId || '').trim();
+    const deleted = this.store.deleteProfile(id);
+    if (deleted) {
+      this.safeAudit(principal, `profile:delete:${id}`, 'allow', `Deleted profile ${id}`);
+      this.emitEvent({ type: 'profile_deleted', timestamp: new Date().toISOString(), profileId: id });
+    }
+    return { ok: true, data: { deleted } };
   }
 }
 

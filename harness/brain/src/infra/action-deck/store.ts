@@ -16,8 +16,10 @@ import type {
   DeckExecutionKind,
   DeckInvocationRecord,
   DeckInvocationStatus,
+  DeckProfile,
   DeckRole,
   DeckTicketRecord,
+  DeckTile,
   DeckTransport,
 } from '../../kernel/contracts/action-deck.js';
 
@@ -1257,6 +1259,102 @@ export class ActionDeckStore {
       `)
       .run(now);
     return Number(res.changes || 0);
+  }
+  public listProfiles(ownerId?: string): DeckProfile[] {
+    const db = this.ensureDb();
+    const rows = ownerId
+      ? (db.prepare('SELECT * FROM deck_profiles WHERE owner_id = ? ORDER BY updated_at DESC').all(ownerId) as any[])
+      : (db.prepare('SELECT * FROM deck_profiles ORDER BY updated_at DESC').all() as any[]);
+    return rows.map((row) => this.hydrateProfileRow(db, row));
+  }
+
+  public getProfile(id: string): DeckProfile | null {
+    const db = this.ensureDb();
+    const row = db.prepare('SELECT * FROM deck_profiles WHERE id = ? LIMIT 1').get(id) as any;
+    return row ? this.hydrateProfileRow(db, row) : null;
+  }
+
+  private hydrateProfileRow(db: SqliteDatabase, row: any): DeckProfile {
+    const tileRows = db
+      .prepare('SELECT * FROM deck_tiles WHERE profile_id = ? ORDER BY row_idx ASC, col_idx ASC, id ASC')
+      .all(String(row.id)) as any[];
+    const tiles: DeckTile[] = tileRows.map((t) => ({
+      id: String(t.id),
+      actionId: String(t.action_id),
+      actionRevision: Number(t.action_revision),
+      row: Number(t.row_idx),
+      col: Number(t.col_idx),
+    }));
+    return {
+      id: String(row.id),
+      ownerId: String(row.owner_id),
+      revision: Number(row.revision),
+      label: String(row.label),
+      tiles,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public upsertProfile(input: {
+    id: string;
+    ownerId: string;
+    label: string;
+    expectedRevision?: number;
+    tiles: ReadonlyArray<{ id: string; actionId: string; actionRevision: number; row: number; col: number }>;
+  }): DeckProfile {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const tx = db.transaction((): DeckProfile => {
+      const existing = db.prepare('SELECT * FROM deck_profiles WHERE id = ? LIMIT 1').get(input.id) as any;
+      let nextRevision = 1;
+      if (existing) {
+        const currentRev = Number(existing.revision);
+        if (input.expectedRevision !== undefined && input.expectedRevision !== currentRev) {
+          const err: any = new Error(
+            `Profile '${input.id}' revision conflict: expected ${input.expectedRevision}, current ${currentRev}.`
+          );
+          err.code = 'REVISION_CONFLICT';
+          throw err;
+        }
+        nextRevision = currentRev + 1;
+        db.prepare('UPDATE deck_profiles SET revision = ?, label = ?, updated_at = ? WHERE id = ?').run(
+          nextRevision,
+          input.label,
+          now,
+          input.id
+        );
+      } else {
+        if (input.expectedRevision !== undefined && input.expectedRevision !== 0) {
+          const err: any = new Error(
+            `Profile '${input.id}' does not exist yet (expected revision ${input.expectedRevision}).`
+          );
+          err.code = 'REVISION_CONFLICT';
+          throw err;
+        }
+        db.prepare(
+          'INSERT INTO deck_profiles (id, owner_id, revision, label, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)'
+        ).run(input.id, input.ownerId, input.label, now, now);
+      }
+
+      db.prepare('DELETE FROM deck_tiles WHERE profile_id = ?').run(input.id);
+      const insertTile = db.prepare(`
+        INSERT INTO deck_tiles (id, profile_id, action_id, action_revision, row_idx, col_idx)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      for (const tile of input.tiles) {
+        insertTile.run(tile.id, input.id, tile.actionId, tile.actionRevision, tile.row, tile.col);
+      }
+
+      return this.getProfile(input.id)!;
+    });
+    return tx();
+  }
+
+  public deleteProfile(id: string): boolean {
+    const db = this.ensureDb();
+    const res = db.prepare('DELETE FROM deck_profiles WHERE id = ?').run(id);
+    return Number(res.changes || 0) > 0;
   }
 }
 

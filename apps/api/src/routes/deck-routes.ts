@@ -389,6 +389,112 @@ export async function handleDeckRoutes(
     return true;
   }
 
+  // GET /v1/deck/profiles
+  if (pathname === '/v1/deck/profiles' && method === 'GET') {
+    const result = deck.listProfiles(principal);
+    if (!result.ok) {
+      sendDeckError(res, result.errorCode, result.message);
+      return true;
+    }
+    sendJson(res, 200, { ok: true, profiles: result.data });
+    return true;
+  }
+
+  // GET / PUT / DELETE /v1/deck/profiles/:id
+  const profileMatch = pathname.match(/^\/v1\/deck\/profiles\/([^/]+)$/);
+  if (profileMatch) {
+    const profileId = decodeURIComponent(profileMatch[1]);
+    if (method === 'GET') {
+      const result = deck.getProfile(principal, profileId);
+      if (!result.ok) {
+        sendDeckError(res, result.errorCode, result.message);
+        return true;
+      }
+      sendJson(res, 200, { ok: true, profile: result.data });
+      return true;
+    }
+    if (method === 'PUT') {
+      const body = await parseJsonBody(req);
+      const label = String(body?.label || '').trim();
+      const tiles = Array.isArray(body?.tiles) ? body.tiles : null;
+      if (!label || !tiles) {
+        sendDeckError(res, 'INVALID_INPUT', 'label (string) and tiles (array) are required.');
+        return true;
+      }
+      const result = deck.saveProfile(principal, {
+        id: profileId,
+        label,
+        expectedRevision: typeof body?.expectedRevision === 'number' ? body.expectedRevision : undefined,
+        tiles,
+      });
+      if (!result.ok) {
+        sendDeckError(res, result.errorCode, result.message);
+        return true;
+      }
+      sendJson(res, 200, { ok: true, profile: result.data });
+      return true;
+    }
+    if (method === 'DELETE') {
+      const result = deck.deleteProfile(principal, profileId);
+      if (!result.ok) {
+        sendDeckError(res, result.errorCode, result.message);
+        return true;
+      }
+      sendJson(res, 200, { ok: true, ...result.data });
+      return true;
+    }
+  }
+
+  // GET /v1/deck/events — real-time SSE status stream with initial snapshot
+  if (pathname === '/v1/deck/events' && method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+
+    const writeEvent = (eventName: string, payload: unknown) => {
+      if (res.writableEnded || res.destroyed) return;
+      try {
+        res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+      } catch {}
+    };
+
+    const actionsRes = deck.listActions(principal);
+    const profilesRes = deck.listProfiles(principal);
+    const invsRes = deck.listInvocations(principal, { limit: 30 });
+    writeEvent('snapshot', {
+      type: 'snapshot',
+      timestamp: new Date().toISOString(),
+      actions: actionsRes.ok ? actionsRes.data : [],
+      profiles: profilesRes.ok ? profilesRes.data : [],
+      invocations: invsRes.ok ? invsRes.data : [],
+    });
+
+    const unsubscribe = deck.subscribeEvents((ev) => {
+      writeEvent(ev.type, ev);
+    });
+
+    const keepAlive = setInterval(() => {
+      if (res.writableEnded || res.destroyed) return;
+      try {
+        res.write(': keepalive\n\n');
+      } catch {}
+    }, 15_000);
+    if (typeof keepAlive.unref === 'function') {
+      keepAlive.unref();
+    }
+
+    const cleanup = () => {
+      unsubscribe();
+      clearInterval(keepAlive);
+    };
+    req.on?.('close', cleanup);
+    res.on?.('close', cleanup);
+    return true;
+  }
+
   // DELETE /v1/deck/bindings/:id
   const bindMatch = pathname.match(/^\/v1\/deck\/bindings\/([^/]+)$/);
   if (bindMatch && method === 'DELETE') {
