@@ -20,6 +20,7 @@ import dollManager, {
   MAX_RECALL_CUE_CHARS,
   buildConversationalHeartbeatAddon,
   buildConversationalRecallCue,
+  buildDriveTaskPrompt,
   buildLiveCompanionInstruction,
   buildMemoryDrawerSnapshot,
   getCompanionConfig,
@@ -127,7 +128,24 @@ async function run() {
         const addon = buildConversationalHeartbeatAddon(genome, oldInteraction, { ...def, enabled: true, openingStyle: style });
         assert.ok(addon.includes(`Companion Conversational Style: ${style}`));
         assert.ok(addon.includes('15 hours'));
+        assert.ok(addon.includes('keep shareWithUser=false'), 'Unanswered ping must advise caution');
       }
+      const responsiveAddon = buildConversationalHeartbeatAddon(
+        genome,
+        { ...oldInteraction, unansweredPingCount: 0 },
+        { ...def, enabled: true, openingStyle: 'warm' }
+      );
+      assert.ok(responsiveAddon.includes('prefer shareWithUser=true'), 'Zero unanswered pings should favor thoughtful sharing');
+
+      const drivePrompt = buildDriveTaskPrompt(
+        'Care & Presence',
+        { driveId: 'care', urgency: 0.7, focus: 'Check in', reason: '6h idle', journalKind: 'care' },
+        { genome, state, beliefs: [], recentJournal: [], now: new Date(), workspaceDir: '/tmp/ws', idleHours: 6 },
+        'Share a thoughtful check-in when natural.'
+      );
+      assert.ok(drivePrompt.includes('"shareWithUser": <true|false>'));
+      assert.ok(!drivePrompt.includes('"shareWithUser": false'));
+
       assert.equal(
         buildConversationalHeartbeatAddon(genome, oldInteraction, { ...def, enabled: false }),
         ''

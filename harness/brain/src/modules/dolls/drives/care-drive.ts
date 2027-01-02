@@ -33,7 +33,7 @@ export const careDrive: DrivePlugin = {
       this.label,
       candidate,
       ctx,
-      'Review recent commitments or schedule context read-only via memory/cron tools. Draft a gentle, non-intrusive check-in if helpful, or keep a quiet reflection note without pinging.'
+      'Review recent commitments or schedule context read-only via memory/cron tools. When a thoughtful check-in or reminder feels natural (especially after hours away or with an open thread), set shareWithUser=true with a brief, warm shareMessage; otherwise keep shareWithUser=false and record a quiet reflection note.'
     );
   },
 };

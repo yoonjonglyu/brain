@@ -85,6 +85,6 @@ export function buildDriveTaskPrompt(
     `Objective: ${objectiveInstruction}`,
     '',
     'Respond concisely in JSON or short summary:',
-    '{"summary": "<1-2 sentence journal note of what you observed/created>", "shareWithUser": false, "shareMessage": "<optional warm natural message if genuinely worth sharing>", "artifacts": []}',
+    '{"summary": "<1-2 sentence journal note of what you observed/created>", "shareWithUser": <true|false>, "shareMessage": "<warm natural 1-2 sentence message when shareWithUser is true, else empty string>", "artifacts": []}',
   ].join('\n');
 }

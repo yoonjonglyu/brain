@@ -277,10 +277,14 @@ export function buildConversationalHeartbeatAddon(
     elapsedHours !== null && elapsedHours >= 12
       ? ` It has been about ${Math.floor(elapsedHours)} hours since the last chat; acknowledge the gap gently if relevant.`
       : '';
+  const responsivenessHint =
+    state.unansweredPingCount === 0
+      ? ' If you have a thoughtful check-in, helpful finding, or open thread follow-up worth sharing, prefer shareWithUser=true with a natural shareMessage rather than staying silent.'
+      : ' Because an earlier message is still unanswered, keep shareWithUser=false unless genuinely urgent.';
 
   return (
     `\n[Companion Conversational Style: ${cfg.openingStyle}] ` +
-    `${styleGuide} Avoid status-report headers or bullet checklists.${gapHint}`
+    `${styleGuide} Avoid status-report headers or bullet checklists.${gapHint}${responsivenessHint}`
   );
 }
 
