@@ -3,8 +3,8 @@
 
 export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
   file: [
-    '파일', '디렉터리', '폴더', '경로', '파일읽기', '파일쓰기', '파일목록',
-    'file', 'dir', 'directory', 'folder', 'read', 'write', 'create', 'delete', 'list', 'path',
+    '파일', '디렉터리', '폴더', '경로', '워크스페이스', '작업공간', '파일읽기', '파일쓰기', '파일목록',
+    'file', 'dir', 'directory', 'folder', 'workspace', 'read', 'write', 'create', 'delete', 'list', 'path',
   ],
   editor: [
     '수정', '편집', '패치', '코드', '교체', '함수', '클래스', '라인', '버그',

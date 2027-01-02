@@ -7,7 +7,7 @@ import path from 'node:path';
 import '../../src/composition/bootstrap.js';
 import PATHS from '../../src/infra/paths.js';
 import { ensureDir, writeJsonAtomic, readJson } from '../../src/infra/fs-utils.js';
-import {
+import brainUpdater, {
   BrainUpdater,
   assertUserDataOutsideTarget,
   isPathInside,
@@ -226,17 +226,36 @@ async function runCleanUpdateTests() {
       flags: {},
       session: { id: 's1', history: [] },
     };
-    const warnOutEn = await withLocale('en', () => updateHandler.execute(['clean'], dummyCtx));
-    assert.ok(warnOutEn);
-    assert.match(warnOutEn.output, /Confirmation Required/i);
-    assert.match(warnOutEn.output, /\/update clean --confirm/);
-    assert.match(warnOutEn.output, /BRAIN_HOME/);
-    assert.match(warnOutEn.output, /dataDir/);
+    const origCleanUpdate = brainUpdater.cleanUpdateAsync.bind(brainUpdater);
+    brainUpdater.cleanUpdateAsync = async () => ({
+      clean: true,
+      success: true,
+      dryRun: true,
+      installMode: 'git',
+      previousVersion: '2.2.2',
+      newVersion: '2.2.2',
+      targetCodePath: codeDir,
+      preservedPaths: { userHome: safeHome, dataDir: safeData },
+      dirtyWorkingTree: false,
+      steps: [],
+      restartRequired: false,
+      gatewayRestarted: false,
+    });
+    try {
+      const warnOutEn = await withLocale('en', () => updateHandler.execute(['clean'], dummyCtx));
+      assert.ok(warnOutEn);
+      assert.match(warnOutEn.output, /Confirmation Required/i);
+      assert.match(warnOutEn.output, /\/update clean --confirm/);
+      assert.match(warnOutEn.output, /BRAIN_HOME/);
+      assert.match(warnOutEn.output, /dataDir/);
 
-    const warnOutKo = await withLocale('ko', () => updateHandler.execute(['clean'], dummyCtx));
-    assert.ok(warnOutKo);
-    assert.match(warnOutKo.output, /확인 필요/);
-    assert.match(warnOutKo.output, /\/update clean --confirm/);
+      const warnOutKo = await withLocale('ko', () => updateHandler.execute(['clean'], dummyCtx));
+      assert.ok(warnOutKo);
+      assert.match(warnOutKo.output, /확인 필요/);
+      assert.match(warnOutKo.output, /\/update clean --confirm/);
+    } finally {
+      brainUpdater.cleanUpdateAsync = origCleanUpdate;
+    }
 
     const helpOut = await withLocale('en', () => updateHandler.execute(['help'], { ...dummyCtx, rawInput: '/update help' }));
     assert.ok(helpOut);
