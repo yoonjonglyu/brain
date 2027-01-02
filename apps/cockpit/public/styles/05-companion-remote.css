@@ -118,7 +118,7 @@
 
 .mood-warm { color: #fbbf24; border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.12); }
 .mood-playful { color: #c084fc; border-color: rgba(192, 132, 252, 0.35); background: rgba(192, 132, 252, 0.12); }
-.mood-concerned { color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12); }
+.mood-concerned { color: var(--signal-sky); border-color: color-mix(in srgb, var(--signal-sky) 35%, transparent); background: var(--cyan-soft); }
 .mood-touched { color: #f472b6; border-color: rgba(244, 114, 182, 0.35); background: rgba(244, 114, 182, 0.12); }
 .mood-excited { color: #fb7185; border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.12); }
 .mood-calm { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.12); }
@@ -548,9 +548,9 @@
 
 .desk-mode-btn.is-active,
 #desk-btn-live.is-active {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.55);
-  color: #38bdf8;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .desk-hotkey-custom {

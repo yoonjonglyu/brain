@@ -91,8 +91,8 @@
         </div>
 
         <!-- Active Persona & Model Section -->
-        <div class="sidebar-section">
-          <div class="sidebar-section-label">Workspace Runtime</div>
+        <details class="sidebar-section sidebar-disclosure" open>
+          <summary class="sidebar-section-label">Workspace Runtime</summary>
 
           <div class="field-block">
             <div class="field-label-row">
@@ -112,9 +112,9 @@
           </div>
 
           <div class="field-block">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <label for="model-select" id="lbl-model" class="field-label" style="margin:0;">Model</label>
-              <button id="btn-open-model-routing" type="button" class="btn-pill" data-i18n-target="modelsRoutingBtn" data-i18n-title="modelsRoutingTitle" title="Model Routing, Advisor &amp; Catalog">🧭 Routing</button>
+            <div class="field-label-row">
+              <label for="model-select" id="lbl-model" class="field-label">Model</label>
+              <button id="btn-open-model-routing" type="button" class="btn-pill btn-pill-sm" data-i18n-target="modelsRoutingBtn" data-i18n-title="modelsRoutingTitle" title="Model Routing, Advisor &amp; Catalog">🧭 Routing</button>
             </div>
             <div class="select-wrapper">
               <select id="model-select">
@@ -122,11 +122,11 @@
               </select>
             </div>
           </div>
-        </div>
+        </details>
 
-        <!-- Cockpit Modules Navigation -->
-        <div class="sidebar-section">
-          <div class="sidebar-section-label">Cockpit Modules</div>
+        <!-- Cockpit Modules Navigation (collapsed by default for minimal rail) -->
+        <details class="sidebar-section sidebar-disclosure">
+          <summary class="sidebar-section-label" data-i18n-target="sidebarModules">Modules &amp; Settings</summary>
           <nav class="sidebar-nav">
             <button id="btn-open-harness2" class="nav-item" title="Memory Hub & Domain Library" data-i18n-title="memoryHubTitle">
               <span class="nav-icon">🧠</span>
@@ -149,7 +149,7 @@
               <span class="nav-label" data-i18n-target="btnEnv">Settings (.env)</span>
             </button>
           </nav>
-        </div>
+        </details>
       </div>
 
       <!-- Sidebar Footer: Session Telemetry & Utilities -->
@@ -216,18 +216,23 @@
           <button class="btn-topbar-ghost" id="btn-topbar-inspector" type="button" title="Live Agent Inspector (Ctrl+I)" data-i18n-title="liveInspectorTitle">
             <span>🔬</span><span class="hide-xs" data-i18n-target="btnInspectorLabel">Inspector</span>
           </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-desktop" title="Remote Desktop Cockpit" data-i18n-title="deskModalTitle">
-            <span>🖥️</span><span id="btn-topbar-desktop-label" class="hide-xs">Remote</span>
-          </button>
-          <button class="btn-topbar-ghost" id="btn-voice-toggle" title="Toggle Web Speech Voice Mode" data-i18n-title="voiceLocalOnly">
-            <span class="voice-icon">🔇</span><span class="hide-xs voice-label">Voice</span>
-          </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-studio" title="Character & Profile Studio" data-i18n-title="profileStudioTitle">
-            <span>🎭</span><span class="hide-xs">Studio</span>
-          </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-memory" title="Memory Hub" data-i18n-title="btnHarness2">
-            <span>🧠</span><span class="hide-xs">Memory</span>
-          </button>
+          <details class="topbar-tools-menu" data-auto-close>
+            <summary class="btn-topbar-ghost" aria-label="Tools"><span data-i18n-target="topbarTools">Tools</span> <span aria-hidden="true">▾</span></summary>
+            <div class="topbar-tools-popover">
+              <button class="btn-topbar-ghost" id="btn-voice-toggle" type="button" title="Toggle Web Speech Voice Mode" data-i18n-title="voiceLocalOnly">
+                <span class="voice-icon">🔇</span><span class="voice-label">Voice</span>
+              </button>
+              <button class="btn-topbar-ghost" id="btn-topbar-desktop" type="button" title="Remote Desktop Cockpit" data-i18n-title="deskModalTitle">
+                <span>🖥️</span><span id="btn-topbar-desktop-label">Remote</span>
+              </button>
+              <button class="btn-topbar-ghost" id="btn-topbar-studio" type="button" title="Character & Profile Studio" data-i18n-title="profileStudioTitle">
+                <span>🎭</span><span>Studio</span>
+              </button>
+              <button class="btn-topbar-ghost" id="btn-topbar-memory" type="button" title="Memory Hub" data-i18n-title="btnHarness2">
+                <span>🧠</span><span>Memory</span>
+              </button>
+            </div>
+          </details>
         </div>
       </header>
 
@@ -284,10 +289,10 @@
                 <p class="cockpit-view-sub" data-i18n-target="deckSubtitle">Deterministic zero-LLM direct actions, approvals, cancellation &amp; execution ledger</p>
               </div>
               <div class="inline-controls">
-                <select id="deck-profile-select" aria-label="Action Deck profile" style="padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); background: var(--bg-elevated, #18181b); color: inherit;">
+                <select id="deck-profile-select" aria-label="Action Deck profile" class="select-input select-input-sm">
                   <option value="" data-i18n-target="deckProfileAll">Profile: All Actions</option>
                 </select>
-                <input id="deck-search-input" type="search" data-i18n-placeholder="deckFilter" data-i18n-aria="deckFilterAria" placeholder="Filter actions..." aria-label="Filter Action Deck tiles" style="padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); background: var(--bg-elevated, #18181b); color: inherit;" />
+                <input id="deck-search-input" type="search" data-i18n-placeholder="deckFilter" data-i18n-aria="deckFilterAria" placeholder="Filter actions..." aria-label="Filter Action Deck tiles" class="form-input form-input-sm" />
                 <span id="deck-live-badge" class="bento-pill" style="display: none;">🟢 <span data-i18n-target="deckLiveConnected">Live</span></span>
                 <button type="button" class="btn-pill" id="btn-deck-refresh" data-i18n-target="deckRefresh">↻ Refresh</button>
               </div>
@@ -342,7 +347,7 @@
                         <button id="btn-deck-draft-generate" type="submit" class="btn-pill" data-i18n-target="deckDraftGenerate">✨ Preview Draft</button>
                       </div>
                     </form>
-                    <div id="deck-draft-preview" style="display: none; padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle, #333); font-size: 12px;"></div>
+                    <div id="deck-draft-preview" class="deck-draft-preview" style="display: none;"></div>
                   </div>
                 </details>
 

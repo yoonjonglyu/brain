@@ -64,7 +64,7 @@
 
 .modal-icon {
   background: var(--accent-soft);
-  border: 1px solid rgba(129, 140, 248, 0.25);
+  border: 1px solid var(--border-subtle);
 }
 
 .warning-icon {
@@ -126,7 +126,7 @@
 .modal-footer {
   padding: 14px 22px;
   border-top: 1px solid var(--border-subtle);
-  background: rgba(9, 11, 16, 0.45);
+  background: var(--bg-input);
   display: flex;
   gap: 10px;
   flex-shrink: 0;
@@ -177,9 +177,9 @@
 }
 
 .mem-tab-btn.active {
-  background: rgba(99, 102, 241, 0.22);
-  border-color: rgba(129, 140, 248, 0.35);
-  color: #e0e7ff;
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -265,7 +265,21 @@
 
 .feedback-text {
   font-size: 0.8rem;
-  color: #38bdf8;
+  color: var(--accent);
+}
+
+.form-input-sm {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+.deck-draft-preview {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  font-size: 0.78rem;
 }
 
 .truncate {
@@ -292,7 +306,7 @@
 .subpanel {
   padding: 12px;
   border-radius: var(--radius-md);
-  background: rgba(9, 11, 16, 0.5);
+  background: var(--bg-input);
   border: 1px solid var(--border-subtle);
 }
 
@@ -329,8 +343,8 @@
   align-items: center;
   padding: 12px;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, rgba(139, 92, 246, 0.12) 100%);
-  border: 1px solid rgba(129, 140, 248, 0.3);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-subtle);
 }
 
 .forge-actions {
@@ -371,7 +385,7 @@
 
 .meta-val.highlight {
   font-weight: 600;
-  color: #38bdf8;
+  color: var(--accent);
   font-family: var(--font-mono);
 }
 
@@ -426,7 +440,7 @@
 }
 
 .skill-card:hover {
-  border-color: rgba(129, 140, 248, 0.4);
+  border-color: var(--border-strong);
 }
 
 .skill-card-header,
@@ -443,7 +457,7 @@
 .domain-title {
   font-weight: 600;
   font-size: 0.9rem;
-  color: #a5b4fc;
+  color: var(--accent);
 }
 
 .skill-category {
@@ -524,7 +538,7 @@
   text-transform: uppercase;
 }
 .task-status-completed { background: rgba(16, 185, 129, 0.16); color: #34d399; }
-.task-status-running { background: var(--cyan-soft); color: #38bdf8; }
+.task-status-running { background: var(--cyan-soft); color: var(--signal-sky); }
 .task-status-pending { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
 .task-status-failed { background: var(--danger-soft); color: #fda4af; }
 
@@ -600,7 +614,7 @@
 .env-group-title {
   font-size: 0.86rem;
   font-weight: 600;
-  color: #38bdf8;
+  color: var(--accent);
   margin-bottom: 10px;
 }
 

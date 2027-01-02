@@ -239,6 +239,18 @@ function initShellUiBindings() {
     });
   });
 
+  document.querySelectorAll('details[data-auto-close] button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.closest('details[data-auto-close]')?.removeAttribute('open');
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details[data-auto-close][open]').forEach((d) => {
+      if (!d.contains(e.target)) d.removeAttribute('open');
+    });
+  });
+
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     if (backdrop.id === 'hitl-modal') return;
     backdrop.addEventListener('click', (e) => {
@@ -248,6 +260,7 @@ function initShellUiBindings() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    document.querySelectorAll('details[data-auto-close][open]').forEach((d) => d.removeAttribute('open'));
     closeMobileDrawer();
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
       if (backdrop.id !== 'hitl-modal' && backdrop.style.display === 'flex') {

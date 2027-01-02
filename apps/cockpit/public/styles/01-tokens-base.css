@@ -10,23 +10,30 @@
   --bg-surface: var(--asharyu-color-semantic-scale-deep, #1a1a1a);
   --bg-surface-elevated: #22242a;
   --bg-input: #14161b;
+  --bg-topbar: color-mix(in srgb, var(--bg-base) 88%, transparent);
+  --bg-subtle: color-mix(in srgb, var(--text-primary) 4%, transparent);
   --bg-hover: rgba(253, 250, 244, 0.06);
 
   /* Borders */
   --border-subtle: rgba(253, 250, 244, 0.10);
   --border-strong: rgba(253, 250, 244, 0.18);
   --border-focus: var(--asharyu-color-semantic-action-primary, #AEC6D7);
+  --focus-ring: color-mix(in srgb, var(--border-focus) 24%, transparent);
 
   /* Wu Xing Semantic Accents */
   --accent: var(--asharyu-color-semantic-action-primary, #AEC6D7);
-  --accent-soft: rgba(123, 162, 190, 0.18);
+  --accent-fg: #0c0c0c;
+  --accent-soft: rgba(123, 162, 190, 0.16);
   --cyan: var(--asharyu-color-semantic-status-action-focus-primary, #CEDAE3);
   --cyan-soft: rgba(174, 198, 215, 0.14);
-  --primary-gradient: linear-gradient(135deg, #5C83A2 0%, #3E6586 100%);
+  --primary-gradient: var(--accent);
   --danger: var(--asharyu-color-semantic-danger-primary, #DDA8A8);
   --danger-soft: rgba(167, 78, 78, 0.22);
   --success: var(--asharyu-color-semantic-status-success-primary, #CDDAC9);
   --warning: var(--asharyu-color-semantic-status-sub-surface-primary, #AFA895);
+  --shadow-sm: var(--asharyu-elevation-dam-muk);
+  --shadow-md: var(--asharyu-elevation-jung-muk);
+  --shadow-lg: var(--asharyu-elevation-nong-muk);
 
   /* Typography */
   --text-main: var(--asharyu-color-semantic-text, #fdfaf4);
@@ -62,17 +69,21 @@
   --bg-surface: var(--asharyu-color-semantic-scale-soft, #fefdfa);
   --bg-surface-elevated: var(--asharyu-color-semantic-scale-subtle, #ffffff);
   --bg-input: var(--asharyu-color-semantic-scale-subtle, #ffffff);
+  --bg-topbar: color-mix(in srgb, var(--bg-base) 90%, transparent);
+  --bg-subtle: color-mix(in srgb, var(--text-primary) 4%, transparent);
   --bg-hover: rgba(12, 12, 12, 0.05);
 
   --border-subtle: var(--asharyu-color-semantic-border-primary, #E2E2E2);
   --border-strong: var(--asharyu-color-semantic-border-deep, #C2C2C2);
   --border-focus: var(--asharyu-color-semantic-action-sharp, #3E6586);
+  --focus-ring: color-mix(in srgb, var(--border-focus) 20%, transparent);
 
   --accent: var(--asharyu-color-semantic-action-sharp, #3E6586);
+  --accent-fg: #fdfaf4;
   --accent-soft: var(--asharyu-color-semantic-action-subtle, #ECF2F6);
   --cyan: var(--asharyu-color-semantic-action-deep, #5C83A2);
   --cyan-soft: var(--asharyu-color-semantic-status-action-focus-subtle, #E6EEF4);
-  --primary-gradient: linear-gradient(135deg, #3E6586 0%, #5C83A2 100%);
+  --primary-gradient: var(--accent);
   --danger: var(--asharyu-color-semantic-danger-sharp, #853131);
   --danger-soft: var(--asharyu-color-semantic-danger-subtle, #F4E7E7);
   --success: var(--asharyu-color-semantic-status-success-sharp, #698C64);
@@ -127,23 +138,9 @@ body {
   background: rgba(148, 163, 184, 0.45);
 }
 
-/* Subtle Ambient Top Gradient */
+/* Subtle Ambient Surface (restrained per Asharyu Mode C) */
 .ambient-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(ellipse 60% 40% at 50% -10%, rgba(92, 131, 162, 0.14), transparent 70%),
-    radial-gradient(ellipse 40% 35% at 88% 100%, rgba(174, 198, 215, 0.08), transparent 70%);
-}
-
-/* Yang (Light) mode surface refinements for high readability */
-[data-theme='light'] .ambient-bg,
-[data-theme='yang'] .ambient-bg {
-  background:
-    radial-gradient(ellipse 65% 40% at 50% -10%, rgba(217, 197, 143, 0.18), transparent 70%),
-    radial-gradient(ellipse 40% 35% at 88% 100%, rgba(123, 162, 190, 0.10), transparent 70%);
+  display: none;
 }
 
 [data-theme='light'] .app-sidebar,
