@@ -111,3 +111,34 @@ export function registerProactiveAssistantBridge(bridge: ProactiveAssistantBridg
 export function getProactiveAssistantBridge(): ProactiveAssistantBridge | null {
   return _proactiveBridge;
 }
+
+export interface DeckTaskTriggerInput {
+  taskId: string;
+  generation: number;
+  actionId?: string;
+  sequenceId?: string;
+  expectedRevision?: number;
+  signal?: AbortSignal;
+}
+
+export interface DeckTaskTriggerResult {
+  ok: boolean;
+  output: string;
+  status: string;
+  invocationId?: string;
+  error?: string;
+  llmCalls?: number;
+  tokens?: number;
+}
+
+export type DeckTaskTriggerHook = (input: DeckTaskTriggerInput) => Promise<DeckTaskTriggerResult>;
+
+let _deckTaskTriggerHook: DeckTaskTriggerHook | null = null;
+
+export function registerDeckTaskTriggerHook(hook: DeckTaskTriggerHook | null): void {
+  _deckTaskTriggerHook = hook;
+}
+
+export function getDeckTaskTriggerHook(): DeckTaskTriggerHook | null {
+  return _deckTaskTriggerHook;
+}

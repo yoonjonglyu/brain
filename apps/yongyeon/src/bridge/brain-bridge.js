@@ -387,4 +387,105 @@ export class BrainBridgeClient {
       bridgeStatus: this.getStatus(),
     });
   }
+
+  async listWorkDeck() {
+    if (!this.enableApi) {
+      return { available: false, reason: 'bridge_disabled', actions: [], sequences: [] };
+    }
+    try {
+      const [actionsRes, sequencesRes] = await Promise.all([
+        this._fetchJson('/v1/deck/actions', 3000),
+        this._fetchJson('/v1/deck/sequences', 3000).catch(() => ({ sequences: [] })),
+      ]);
+      this.mode = 'brain-api';
+      return {
+        available: true,
+        actions: Array.isArray(actionsRes?.actions) ? actionsRes.actions : [],
+        sequences: Array.isArray(sequencesRes?.sequences) ? sequencesRes.sequences : [],
+      };
+    } catch (err) {
+      return {
+        available: false,
+        reason: err?.message || 'brain-api-unreachable',
+        actions: [],
+        sequences: [],
+      };
+    }
+  }
+
+  async invokeWorkDeckAction(actionId, { expectedRevision, clientIdempotencyKey } = {}) {
+    if (!this.enableApi) {
+      return { ok: false, statusCode: 503, error: 'Brain API bridge disabled' };
+    }
+    const cleanId = String(actionId || '').trim();
+    if (!cleanId) {
+      return { ok: false, statusCode: 400, error: 'actionId is required' };
+    }
+    try {
+      const payload = {
+        ...(typeof expectedRevision === 'number' ? { expectedRevision } : {}),
+        ...(typeof clientIdempotencyKey === 'string' && clientIdempotencyKey.trim()
+          ? { clientIdempotencyKey: clientIdempotencyKey.trim() }
+          : {}),
+      };
+      const res = await fetch(`${this.apiUrl}/v1/deck/actions/${encodeURIComponent(cleanId)}/invocations`, {
+        method: 'POST',
+        headers: this._headers(),
+        body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          statusCode: res.status,
+          error: data?.message || data?.error || `HTTP ${res.status}`,
+          errorCode: data?.errorCode,
+        };
+      }
+      this.mode = 'brain-api';
+      return { ok: true, statusCode: res.status, invocation: data?.invocation || null };
+    } catch (err) {
+      return { ok: false, statusCode: 502, error: err?.message || 'deck-invoke-failed' };
+    }
+  }
+
+  async runWorkDeckSequence(sequenceId, { expectedRevision, clientIdempotencyKey } = {}) {
+    if (!this.enableApi) {
+      return { ok: false, statusCode: 503, error: 'Brain API bridge disabled' };
+    }
+    const cleanId = String(sequenceId || '').trim();
+    if (!cleanId) {
+      return { ok: false, statusCode: 400, error: 'sequenceId is required' };
+    }
+    try {
+      const payload = {
+        ...(typeof expectedRevision === 'number' ? { expectedRevision } : {}),
+        ...(typeof clientIdempotencyKey === 'string' && clientIdempotencyKey.trim()
+          ? { clientIdempotencyKey: clientIdempotencyKey.trim() }
+          : {}),
+      };
+      const res = await fetch(`${this.apiUrl}/v1/deck/sequences/${encodeURIComponent(cleanId)}/runs`, {
+        method: 'POST',
+        headers: this._headers(),
+        body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: AbortSignal.timeout(60_000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          statusCode: res.status,
+          error: data?.message || data?.error || `HTTP ${res.status}`,
+          errorCode: data?.errorCode,
+        };
+      }
+      this.mode = 'brain-api';
+      return { ok: true, statusCode: res.status, run: data?.run || null };
+    } catch (err) {
+      return { ok: false, statusCode: 502, error: err?.message || 'deck-sequence-failed' };
+    }
+  }
 }

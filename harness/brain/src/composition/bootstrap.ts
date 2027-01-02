@@ -63,7 +63,7 @@ import {
   registerExplicitLlmDeckHandlers,
 } from '../modules/action-deck/index.js';
 import runner from '../core/engine/runner.js';
-import assistant from '../modules/tasks/index.js';
+import assistant, { registerDeckTaskTriggerHook } from '../modules/tasks/index.js';
 
 var _bootstrapped = false;
 
@@ -256,6 +256,86 @@ export function bootstrapBrainComposition(): void {
         iterations: Number(result?.stats?.apiCalls || 0) || undefined,
       };
     },
+  });
+
+  // 8c. Cron/Task -> Action Deck deterministic trigger bridge (zero LLM for direct actions, no second scheduler)
+  registerDeckTaskTriggerHook(async (req) => {
+    const schedulerPrincipal = {
+      actorId: 'local-scheduler',
+      ownerId: 'local-owner',
+      role: 'owner' as const,
+      transport: 'cli' as const,
+      isLocal: true,
+    };
+    const idempotencyKey = `task:${req.taskId}:${req.generation}`;
+
+    if (req.sequenceId) {
+      const seqRes = await defaultActionDeck.runSequence(schedulerPrincipal, req.sequenceId, {
+        expectedRevision: req.expectedRevision,
+        clientIdempotencyKey: idempotencyKey,
+      });
+      if (!seqRes.ok) {
+        return {
+          ok: false,
+          status: 'failed',
+          output: `❌ Deck sequence '${req.sequenceId}' failed: ${seqRes.message}`,
+          error: seqRes.message,
+          llmCalls: 0,
+          tokens: 0,
+        };
+      }
+      const run = seqRes.data;
+      const stepLines = run.steps.map(
+        (s) => `#${s.stepIndex + 1} ${s.actionId}: ${s.status}${s.summary ? ` — ${s.summary}` : ''}`
+      );
+      return {
+        ok: run.status === 'succeeded' || run.status === 'paused_for_approval',
+        status: run.status,
+        invocationId: run.steps[run.steps.length - 1]?.invocationId,
+        output: `[Deck Sequence: ${run.sequenceId} (${run.status})]\n${stepLines.join('\n')}`,
+        error: run.status === 'failed' || run.status === 'uncertain' ? `Sequence ended with status '${run.status}'` : undefined,
+        llmCalls: 0,
+        tokens: 0,
+      };
+    }
+
+    if (req.actionId) {
+      const invRes = await defaultActionDeck.invoke(schedulerPrincipal, {
+        actionId: req.actionId,
+        expectedRevision: req.expectedRevision,
+        clientIdempotencyKey: idempotencyKey,
+      });
+      if (!invRes.ok) {
+        return {
+          ok: false,
+          status: 'failed',
+          output: `❌ Deck action '${req.actionId}' failed: ${invRes.message}`,
+          error: invRes.message,
+          llmCalls: 0,
+          tokens: 0,
+        };
+      }
+      const rec = invRes.data;
+      const isOk = rec.status === 'succeeded' || rec.status === 'awaiting_approval';
+      return {
+        ok: isOk,
+        status: rec.status,
+        invocationId: rec.invocationId,
+        output: rec.summary || `[Deck Action: ${rec.actionSlug}] status=${rec.status}`,
+        error: isOk ? undefined : rec.summary || rec.errorCode || `Action ended with status '${rec.status}'`,
+        llmCalls: 0,
+        tokens: 0,
+      };
+    }
+
+    return {
+      ok: false,
+      status: 'failed',
+      output: '❌ Neither deckActionId nor deckSequenceId was specified.',
+      error: 'INVALID_INPUT',
+      llmCalls: 0,
+      tokens: 0,
+    };
   });
 
   // 9. Unified BrainRuntime disposal services (lazy dispose-only; no eager start side-effects)

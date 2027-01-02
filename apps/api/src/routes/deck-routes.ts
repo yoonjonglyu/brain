@@ -445,6 +445,82 @@ export async function handleDeckRoutes(
     }
   }
 
+  // GET /v1/deck/sequences
+  if (pathname === '/v1/deck/sequences' && method === 'GET') {
+    const result = deck.listSequences(principal);
+    if (!result.ok) {
+      sendDeckError(res, result.errorCode, result.message);
+      return true;
+    }
+    sendJson(res, 200, { ok: true, sequences: result.data });
+    return true;
+  }
+
+  // POST /v1/deck/sequences/:id/runs
+  const seqRunMatch = pathname.match(/^\/v1\/deck\/sequences\/([^/]+)\/runs$/);
+  if (seqRunMatch && method === 'POST') {
+    const sequenceId = decodeURIComponent(seqRunMatch[1]);
+    const body = await parseJsonBody(req);
+    const result = await deck.runSequence(principal, sequenceId, {
+      expectedRevision: typeof body?.expectedRevision === 'number' ? body.expectedRevision : undefined,
+      clientIdempotencyKey: typeof body?.clientIdempotencyKey === 'string' ? body.clientIdempotencyKey : undefined,
+      eventKey: typeof body?.eventKey === 'string' ? body.eventKey : undefined,
+    });
+    if (!result.ok) {
+      sendDeckError(res, result.errorCode, result.message);
+      return true;
+    }
+    const statusCode = result.data.status === 'paused_for_approval' ? 202 : 200;
+    sendJson(res, statusCode, { ok: true, run: result.data });
+    return true;
+  }
+
+  // GET / PUT / DELETE /v1/deck/sequences/:id
+  const seqMatch = pathname.match(/^\/v1\/deck\/sequences\/([^/]+)$/);
+  if (seqMatch) {
+    const sequenceId = decodeURIComponent(seqMatch[1]);
+    if (method === 'GET') {
+      const result = deck.getSequence(principal, sequenceId);
+      if (!result.ok) {
+        sendDeckError(res, result.errorCode, result.message);
+        return true;
+      }
+      sendJson(res, 200, { ok: true, sequence: result.data });
+      return true;
+    }
+    if (method === 'PUT') {
+      const body = await parseJsonBody(req);
+      const label = String(body?.label || '').trim();
+      const steps = Array.isArray(body?.steps) ? body.steps : null;
+      if (!label || !steps) {
+        sendDeckError(res, 'INVALID_INPUT', 'label (string) and steps (array) are required.');
+        return true;
+      }
+      const result = deck.saveSequence(principal, {
+        id: sequenceId,
+        label,
+        description: typeof body?.description === 'string' ? body.description : undefined,
+        expectedRevision: typeof body?.expectedRevision === 'number' ? body.expectedRevision : undefined,
+        steps,
+      });
+      if (!result.ok) {
+        sendDeckError(res, result.errorCode, result.message);
+        return true;
+      }
+      sendJson(res, 200, { ok: true, sequence: result.data });
+      return true;
+    }
+    if (method === 'DELETE') {
+      const result = deck.deleteSequence(principal, sequenceId);
+      if (!result.ok) {
+        sendDeckError(res, result.errorCode, result.message);
+        return true;
+      }
+      sendJson(res, 200, { ok: true, ...result.data });
+      return true;
+    }
+  }
+
   // GET /v1/deck/events — real-time SSE status stream with initial snapshot
   if (pathname === '/v1/deck/events' && method === 'GET') {
     res.writeHead(200, {
@@ -463,12 +539,14 @@ export async function handleDeckRoutes(
 
     const actionsRes = deck.listActions(principal);
     const profilesRes = deck.listProfiles(principal);
+    const sequencesRes = deck.listSequences(principal);
     const invsRes = deck.listInvocations(principal, { limit: 30 });
     writeEvent('snapshot', {
       type: 'snapshot',
       timestamp: new Date().toISOString(),
       actions: actionsRes.ok ? actionsRes.data : [],
       profiles: profilesRes.ok ? profilesRes.data : [],
+      sequences: sequencesRes.ok ? sequencesRes.data : [],
       invocations: invsRes.ok ? invsRes.data : [],
     });
 

@@ -15,4 +15,11 @@ export { default as projectOrchestrator, ProjectOrchestrator } from './project-o
 export { default as proactiveSensor, ProactiveSensorHub } from './proactive-sensor.js';
 export { default as incidentManager, IncidentManager } from './incident-manager.js';
 export { validateLifecycleSafety, LifecycleGuardError } from './lifecycle-guard.js';
+export {
+  registerDeckTaskTriggerHook,
+  getDeckTaskTriggerHook,
+  type DeckTaskTriggerInput,
+  type DeckTaskTriggerResult,
+  type DeckTaskTriggerHook,
+} from './types.js';
 export { default } from './assistant.js';

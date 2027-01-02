@@ -172,6 +172,61 @@ export function createWorkOpsRouter(ctx) {
       return true;
     }
 
+    // Action Deck (Work-only surface, strictly isolated from Play/Doll persona)
+    if (pathname === '/api/work/deck' && method === 'GET') {
+      if (!ctx.brainBridge || typeof ctx.brainBridge.listWorkDeck !== 'function') {
+        sendJson(res, 200, { ok: true, available: false, reason: 'bridge_unavailable', actions: [], sequences: [] });
+        return true;
+      }
+      const deckData = await ctx.brainBridge.listWorkDeck();
+      sendJson(res, 200, { ok: true, ...deckData });
+      return true;
+    }
+
+    const deckActionRunMatch = pathname.match(/^\/api\/work\/deck\/actions\/([^/]+)\/run$/);
+    if (deckActionRunMatch && method === 'POST') {
+      ctx.touchUserActivity();
+      if (!ctx.brainBridge || typeof ctx.brainBridge.invokeWorkDeckAction !== 'function') {
+        sendJson(res, 503, { ok: false, error: 'Brain Action Deck bridge unavailable' });
+        return true;
+      }
+      const actionId = decodeURIComponent(deckActionRunMatch[1]);
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await ctx.brainBridge.invokeWorkDeckAction(actionId, {
+        expectedRevision: typeof body?.expectedRevision === 'number' ? body.expectedRevision : undefined,
+        clientIdempotencyKey: typeof body?.clientIdempotencyKey === 'string' ? body.clientIdempotencyKey : undefined,
+      });
+      if (!result.ok) {
+        sendJson(res, result.statusCode || 502, result);
+        return true;
+      }
+      broadcast('work_deck', { kind: 'action_invoked', actionId, invocation: result.invocation || null });
+      sendJson(res, result.statusCode || 200, result);
+      return true;
+    }
+
+    const deckSeqRunMatch = pathname.match(/^\/api\/work\/deck\/sequences\/([^/]+)\/run$/);
+    if (deckSeqRunMatch && method === 'POST') {
+      ctx.touchUserActivity();
+      if (!ctx.brainBridge || typeof ctx.brainBridge.runWorkDeckSequence !== 'function') {
+        sendJson(res, 503, { ok: false, error: 'Brain Action Deck bridge unavailable' });
+        return true;
+      }
+      const sequenceId = decodeURIComponent(deckSeqRunMatch[1]);
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await ctx.brainBridge.runWorkDeckSequence(sequenceId, {
+        expectedRevision: typeof body?.expectedRevision === 'number' ? body.expectedRevision : undefined,
+        clientIdempotencyKey: typeof body?.clientIdempotencyKey === 'string' ? body.clientIdempotencyKey : undefined,
+      });
+      if (!result.ok) {
+        sendJson(res, result.statusCode || 502, result);
+        return true;
+      }
+      broadcast('work_deck', { kind: 'sequence_run', sequenceId, run: result.run || null });
+      sendJson(res, result.statusCode || 200, result);
+      return true;
+    }
+
     return false;
   };
 }

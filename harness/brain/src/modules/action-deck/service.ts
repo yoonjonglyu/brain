@@ -32,11 +32,16 @@ import {
   type DeckPrincipal,
   type DeckProfile,
   type DeckRole,
+  type DeckSequenceDefinition,
+  type DeckSequenceRunResult,
+  type DeckSequenceStep,
+  type DeckSequenceStepResult,
   type DeckTicketInvokeRequest,
   type DeckTransport,
   type IssueDeckTicketRequest,
   type IssuedDeckTicket,
   type SaveDeckProfileInput,
+  type SaveDeckSequenceInput,
 } from '../../kernel/contracts/action-deck.js';
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -1570,6 +1575,252 @@ export class ActionDeckService {
       this.emitEvent({ type: 'profile_deleted', timestamp: new Date().toISOString(), profileId: id });
     }
     return { ok: true, data: { deleted } };
+  }
+
+  public listSequences(principal: DeckPrincipal): DeckOperationResult<DeckSequenceDefinition[]> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const sequences = this.store.listSequences(
+      auth.role === 'owner' || auth.role === 'admin' ? undefined : auth.ownerId
+    );
+    return { ok: true, data: sequences };
+  }
+
+  public getSequence(principal: DeckPrincipal, sequenceId: string): DeckOperationResult<DeckSequenceDefinition> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) return auth;
+    const seq = this.store.getSequence(String(sequenceId || '').trim());
+    if (!seq) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Sequence not found: ${sequenceId}` };
+    }
+    if (auth.role !== 'owner' && auth.role !== 'admin' && seq.ownerId !== auth.ownerId) {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to access this sequence.' };
+    }
+    return { ok: true, data: seq };
+  }
+
+  public saveSequence(
+    principal: DeckPrincipal,
+    input: SaveDeckSequenceInput
+  ): DeckOperationResult<DeckSequenceDefinition> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) {
+      this.safeAudit(principal, 'sequence:save', 'deny', admin.message);
+      return admin;
+    }
+
+    const id = String(input?.id || '').trim().toLowerCase();
+    if (!SLUG_REGEX.test(id)) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_INPUT',
+        message: 'Sequence id must be 2–64 chars of lowercase alphanumeric, dot, underscore, or hyphen.',
+      };
+    }
+
+    const label = String(input?.label || '').trim().slice(0, 80);
+    if (!label) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Sequence label is required.' };
+    }
+
+    if (!Array.isArray(input?.steps) || input.steps.length === 0 || input.steps.length > 20) {
+      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Sequence steps must be a non-empty array of at most 20 items.' };
+    }
+
+    const normalizedSteps: DeckSequenceStep[] = [];
+    for (let i = 0; i < input.steps.length; i += 1) {
+      const rawStep = input.steps[i];
+      const action = this.store.getActionByIdOrSlug(String(rawStep?.actionId || '').trim());
+      if (!action) {
+        return {
+          ok: false,
+          errorCode: 'ACTION_NOT_FOUND',
+          message: `Step #${i + 1} references unknown action '${rawStep?.actionId}'.`,
+        };
+      }
+      if (action.state === 'revoked') {
+        return {
+          ok: false,
+          errorCode: 'ACTION_REVOKED',
+          message: `Step #${i + 1} references revoked action '${action.slug}'.`,
+        };
+      }
+      normalizedSteps.push({
+        actionId: action.id,
+        ...(rawStep?.actionRevision !== undefined ? { actionRevision: Number(rawStep.actionRevision) } : {}),
+        ...(typeof rawStep?.label === 'string' && rawStep.label.trim() ? { label: rawStep.label.trim().slice(0, 80) } : {}),
+        ...(rawStep?.continueOnError === true ? { continueOnError: true } : {}),
+      });
+    }
+
+    const description = typeof input?.description === 'string' && input.description.trim()
+      ? input.description.trim().slice(0, 240)
+      : undefined;
+
+    try {
+      const saved = this.store.upsertSequence({
+        id,
+        ownerId: admin.ownerId,
+        label,
+        description,
+        expectedRevision: input.expectedRevision,
+        steps: normalizedSteps,
+      });
+      this.safeAudit(principal, `sequence:save:${saved.id}`, 'allow', `Saved sequence ${saved.id} rev=${saved.revision} steps=${saved.steps.length}`);
+      this.emitEvent({ type: 'sequence_updated', timestamp: new Date().toISOString(), sequence: saved });
+      return { ok: true, data: saved };
+    } catch (err: any) {
+      const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
+      return { ok: false, errorCode: code, message: err?.message || 'Failed to save sequence.' };
+    }
+  }
+
+  public deleteSequence(principal: DeckPrincipal, sequenceId: string): DeckOperationResult<{ deleted: boolean }> {
+    const admin = this.requireAdminPrincipal(principal);
+    if (!admin.ok) return admin;
+    const id = String(sequenceId || '').trim();
+    const deleted = this.store.deleteSequence(id);
+    if (deleted) {
+      this.safeAudit(principal, `sequence:delete:${id}`, 'allow', `Deleted sequence ${id}`);
+      this.emitEvent({ type: 'sequence_deleted', timestamp: new Date().toISOString(), sequenceId: id });
+    }
+    return { ok: true, data: { deleted } };
+  }
+
+  /**
+   * Executes a persisted multi-step DeckSequence sequentially.
+   * Direct steps remain strictly zero-LLM; explicit model/agent steps preserve full approval & fencing gates.
+   * Pauses immediately on `awaiting_approval` or `uncertain` (never bypassing HITL or fencing).
+   */
+  public async runSequence(
+    principal: DeckPrincipal,
+    sequenceId: string,
+    options?: {
+      clientIdempotencyKey?: string;
+      eventKey?: string;
+      expectedRevision?: number;
+    }
+  ): Promise<DeckOperationResult<DeckSequenceRunResult>> {
+    const auth = this.resolveEffectiveRole(principal);
+    if (!auth.ok) {
+      this.safeAudit(principal, `sequence:run:${sequenceId}`, 'deny', auth.message);
+      return auth;
+    }
+    const seq = this.store.getSequence(String(sequenceId || '').trim());
+    if (!seq) {
+      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Sequence not found: ${sequenceId}` };
+    }
+    if (auth.role !== 'owner' && auth.role !== 'admin' && seq.ownerId !== auth.ownerId) {
+      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to run this sequence.' };
+    }
+    if (options?.expectedRevision !== undefined && seq.revision !== options.expectedRevision) {
+      return {
+        ok: false,
+        errorCode: 'REVISION_CONFLICT',
+        message: `Sequence '${seq.id}' revision mismatch (expected ${options.expectedRevision}, current ${seq.revision}).`,
+      };
+    }
+
+    const startedMs = Date.now();
+    const stepResults: DeckSequenceStepResult[] = [];
+    let finalStatus: DeckSequenceRunResult['status'] = 'succeeded';
+    let pausedAtStepIndex: number | undefined;
+
+    for (let i = 0; i < seq.steps.length; i += 1) {
+      const step = seq.steps[i];
+      const invRes = await this.invoke(principal, {
+        actionId: step.actionId,
+        expectedRevision: step.actionRevision,
+        clientIdempotencyKey: options?.clientIdempotencyKey ? `${options.clientIdempotencyKey}:step:${i}` : undefined,
+        eventKey: options?.eventKey ? `${options.eventKey}:step:${i}` : undefined,
+      });
+
+      if (!invRes.ok) {
+        stepResults.push({
+          stepIndex: i,
+          actionId: step.actionId,
+          status: 'error',
+          errorCode: invRes.errorCode,
+          summary: invRes.message,
+        });
+        if (!step.continueOnError) {
+          finalStatus = 'failed';
+          break;
+        }
+        continue;
+      }
+
+      const rec = invRes.data;
+      if (rec.status === 'awaiting_approval') {
+        stepResults.push({
+          stepIndex: i,
+          actionId: step.actionId,
+          status: 'awaiting_approval',
+          invocationId: rec.invocationId,
+          summary: rec.summary,
+        });
+        finalStatus = 'paused_for_approval';
+        pausedAtStepIndex = i;
+        break;
+      }
+
+      if (rec.status === 'uncertain') {
+        stepResults.push({
+          stepIndex: i,
+          actionId: step.actionId,
+          status: 'uncertain',
+          invocationId: rec.invocationId,
+          errorCode: rec.errorCode,
+          summary: rec.summary,
+        });
+        finalStatus = 'uncertain';
+        break;
+      }
+
+      if (rec.status === 'failed' || rec.status === 'rejected' || rec.status === 'cancelled') {
+        stepResults.push({
+          stepIndex: i,
+          actionId: step.actionId,
+          status: rec.status,
+          invocationId: rec.invocationId,
+          errorCode: rec.errorCode,
+          summary: rec.summary,
+        });
+        if (!step.continueOnError) {
+          finalStatus = 'failed';
+          break;
+        }
+        continue;
+      }
+
+      stepResults.push({
+        stepIndex: i,
+        actionId: step.actionId,
+        status: 'succeeded',
+        invocationId: rec.invocationId,
+        summary: rec.summary,
+      });
+    }
+
+    const durationMs = Math.max(0, Date.now() - startedMs);
+    this.safeAudit(
+      principal,
+      `sequence:run:${seq.id}`,
+      finalStatus === 'succeeded' || finalStatus === 'paused_for_approval' ? 'allow' : 'deny',
+      `Sequence ${seq.id} rev=${seq.revision} -> ${finalStatus} (${stepResults.length}/${seq.steps.length} steps, ${durationMs}ms)`
+    );
+
+    return {
+      ok: true,
+      data: {
+        sequenceId: seq.id,
+        sequenceRevision: seq.revision,
+        status: finalStatus,
+        ...(pausedAtStepIndex !== undefined ? { pausedAtStepIndex } : {}),
+        steps: stepResults,
+        durationMs,
+      },
+    };
   }
 }
 

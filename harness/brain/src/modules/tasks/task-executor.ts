@@ -11,7 +11,7 @@ import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage, type DeliveryAttachment } from './delivery.js';
 import pathGuard from '../../guards/path-guard.js';
 import type { TaskStore } from './task-store.js';
-import type { AssistantTask, BriefingItem, TaskStatus } from './types.js';
+import { getDeckTaskTriggerHook, type AssistantTask, type BriefingItem, type TaskStatus } from './types.js';
 import type { EngineResult, Session, ConversationHistoryItem } from 'types';
 
 export interface TaskRunnerLike {
@@ -193,8 +193,45 @@ export async function executeAssistantTask(
     if (!checkLease()) return { cancelled: true };
     let res: EngineResult;
     let handledByRunner = false;
+    const deckActionId = typeof task.metadata?.deckActionId === 'string' && task.metadata.deckActionId.trim()
+      ? task.metadata.deckActionId.trim()
+      : undefined;
+    const deckSequenceId = typeof task.metadata?.deckSequenceId === 'string' && task.metadata.deckSequenceId.trim()
+      ? task.metadata.deckSequenceId.trim()
+      : undefined;
     const isNoAgent = Boolean(task.noAgent || task.metadata?.no_agent);
-    if (isNoAgent) {
+
+    if (deckActionId || deckSequenceId) {
+      const deckHook = getDeckTaskTriggerHook();
+      if (!deckHook) {
+        const err = new Error('DeckTaskTriggerUnavailableError: No Action Deck task trigger hook is registered.');
+        err.name = 'DeckTaskTriggerUnavailableError';
+        res = {
+          output: `❌ Action Deck trigger unavailable: ${err.message}`,
+          stats: { apiCalls: 0, tokens: 0 },
+          error: err,
+        };
+      } else {
+        const deckRes = await deckHook({
+          taskId: task.id,
+          generation,
+          actionId: deckActionId,
+          sequenceId: deckSequenceId,
+          expectedRevision: typeof task.metadata?.deckExpectedRevision === 'number'
+            ? task.metadata.deckExpectedRevision
+            : undefined,
+          signal: leaseAbort.signal,
+        });
+        res = {
+          output: deckRes.output,
+          stats: { apiCalls: deckRes.llmCalls ?? 0, tokens: deckRes.tokens ?? 0 },
+          ...(deckRes.status === 'awaiting_approval' || deckRes.status === 'paused_for_approval'
+            ? { interrupted: true, interruptId: deckRes.invocationId }
+            : {}),
+          error: deckRes.ok ? undefined : new Error(deckRes.error || `Action Deck trigger failed (${deckRes.status})`),
+        };
+      }
+    } else if (isNoAgent) {
       const scriptRes = await executeScriptTask(task, leaseAbort.signal);
       res = {
         output: scriptRes.output,

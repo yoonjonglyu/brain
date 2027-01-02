@@ -18,6 +18,8 @@ import type {
   DeckInvocationStatus,
   DeckProfile,
   DeckRole,
+  DeckSequenceDefinition,
+  DeckSequenceStep,
   DeckTicketRecord,
   DeckTile,
   DeckTransport,
@@ -222,6 +224,17 @@ export class ActionDeckStore {
           created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_deck_tickets_action ON deck_tickets(action_id, revoked);
+
+        CREATE TABLE IF NOT EXISTS deck_sequences (
+          id TEXT PRIMARY KEY,
+          owner_id TEXT NOT NULL,
+          revision INTEGER NOT NULL DEFAULT 1,
+          label TEXT NOT NULL,
+          description TEXT,
+          steps_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
       `);
       this.ensureTicketContextColumns(this.db);
     }
@@ -1354,6 +1367,81 @@ export class ActionDeckStore {
   public deleteProfile(id: string): boolean {
     const db = this.ensureDb();
     const res = db.prepare('DELETE FROM deck_profiles WHERE id = ?').run(id);
+    return Number(res.changes || 0) > 0;
+  }
+
+  private mapSequenceRow(row: any): DeckSequenceDefinition {
+    return {
+      id: String(row.id),
+      ownerId: String(row.owner_id),
+      revision: Number(row.revision),
+      label: String(row.label),
+      ...(row.description ? { description: String(row.description) } : {}),
+      steps: parseJsonSafe<DeckSequenceStep[]>(row.steps_json, []),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  public listSequences(ownerId?: string): DeckSequenceDefinition[] {
+    const db = this.ensureDb();
+    const rows = ownerId
+      ? (db.prepare('SELECT * FROM deck_sequences WHERE owner_id = ? ORDER BY updated_at DESC').all(ownerId) as any[])
+      : (db.prepare('SELECT * FROM deck_sequences ORDER BY updated_at DESC').all() as any[]);
+    return rows.map((row) => this.mapSequenceRow(row));
+  }
+
+  public getSequence(id: string): DeckSequenceDefinition | null {
+    const db = this.ensureDb();
+    const row = db.prepare('SELECT * FROM deck_sequences WHERE id = ? LIMIT 1').get(id) as any;
+    return row ? this.mapSequenceRow(row) : null;
+  }
+
+  public upsertSequence(input: {
+    id: string;
+    ownerId: string;
+    label: string;
+    description?: string;
+    expectedRevision?: number;
+    steps: readonly DeckSequenceStep[];
+  }): DeckSequenceDefinition {
+    const db = this.ensureDb();
+    const now = new Date().toISOString();
+    const tx = db.transaction((): DeckSequenceDefinition => {
+      const existing = db.prepare('SELECT * FROM deck_sequences WHERE id = ? LIMIT 1').get(input.id) as any;
+      if (existing) {
+        const currentRev = Number(existing.revision);
+        if (input.expectedRevision !== undefined && input.expectedRevision !== currentRev) {
+          const err: any = new Error(
+            `Sequence '${input.id}' revision conflict: expected ${input.expectedRevision}, current ${currentRev}.`
+          );
+          err.code = 'REVISION_CONFLICT';
+          throw err;
+        }
+        const nextRevision = currentRev + 1;
+        db.prepare(
+          'UPDATE deck_sequences SET revision = ?, label = ?, description = ?, steps_json = ?, updated_at = ? WHERE id = ?'
+        ).run(nextRevision, input.label, input.description ?? null, canonicalJson([...input.steps]), now, input.id);
+      } else {
+        if (input.expectedRevision !== undefined && input.expectedRevision !== 0) {
+          const err: any = new Error(
+            `Sequence '${input.id}' does not exist yet (expected revision ${input.expectedRevision}).`
+          );
+          err.code = 'REVISION_CONFLICT';
+          throw err;
+        }
+        db.prepare(
+          'INSERT INTO deck_sequences (id, owner_id, revision, label, description, steps_json, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?)'
+        ).run(input.id, input.ownerId, input.label, input.description ?? null, canonicalJson([...input.steps]), now, now);
+      }
+      return this.getSequence(input.id)!;
+    });
+    return tx();
+  }
+
+  public deleteSequence(id: string): boolean {
+    const db = this.ensureDb();
+    const res = db.prepare('DELETE FROM deck_sequences WHERE id = ?').run(id);
     return Number(res.changes || 0) > 0;
   }
 }

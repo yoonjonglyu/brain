@@ -312,7 +312,30 @@ test('/v1/deck/profiles CRUD, revision conflict, duplicate cell guard, Draft Ass
     // Cleanup SSE subscription
     for (const fn of closeListeners) fn();
 
-    // 8. Delete profile
+    // 8. Sequence CRUD + Run via /v1/deck/sequences
+    const seqPut = await callDeckApi(deck, 'PUT', '/v1/deck/sequences/daily-ops', {
+      label: 'Daily Ops',
+      steps: [{ actionId, label: 'Health' }],
+    });
+    assert.strictEqual(seqPut.status, 200);
+    assert.strictEqual(seqPut.json.sequence.revision, 1);
+
+    const seqList = await callDeckApi(deck, 'GET', '/v1/deck/sequences');
+    assert.strictEqual(seqList.status, 200);
+    assert.strictEqual(seqList.json.sequences.length, 1);
+
+    const seqRun = await callDeckApi(deck, 'POST', '/v1/deck/sequences/daily-ops/runs', {
+      clientIdempotencyKey: 'api-seq-1',
+    });
+    assert.strictEqual(seqRun.status, 200);
+    assert.strictEqual(seqRun.json.run.status, 'succeeded');
+    assert.strictEqual(seqRun.json.run.steps.length, 1);
+
+    const seqDel = await callDeckApi(deck, 'DELETE', '/v1/deck/sequences/daily-ops');
+    assert.strictEqual(seqDel.status, 200);
+    assert.strictEqual(seqDel.json.deleted, true);
+
+    // 9. Delete profile
     const delP = await callDeckApi(deck, 'DELETE', '/v1/deck/profiles/work-main');
     assert.strictEqual(delP.status, 200);
     assert.strictEqual(delP.json.deleted, true);

@@ -313,7 +313,53 @@ export type DeckEventType =
   | 'action_updated'
   | 'invocation_updated'
   | 'profile_updated'
-  | 'profile_deleted';
+  | 'profile_deleted'
+  | 'sequence_updated'
+  | 'sequence_deleted';
+
+export interface DeckSequenceStep {
+  readonly actionId: string;
+  readonly actionRevision?: number;
+  readonly label?: string;
+  readonly continueOnError?: boolean;
+}
+
+export interface DeckSequenceDefinition {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly revision: number;
+  readonly label: string;
+  readonly description?: string;
+  readonly steps: readonly DeckSequenceStep[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface SaveDeckSequenceInput {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly expectedRevision?: number;
+  readonly steps: readonly DeckSequenceStep[];
+}
+
+export interface DeckSequenceStepResult {
+  readonly stepIndex: number;
+  readonly actionId: string;
+  readonly status: 'succeeded' | 'failed' | 'awaiting_approval' | 'uncertain' | 'rejected' | 'cancelled' | 'error';
+  readonly invocationId?: string;
+  readonly errorCode?: DeckErrorCode;
+  readonly summary?: string;
+}
+
+export interface DeckSequenceRunResult {
+  readonly sequenceId: string;
+  readonly sequenceRevision: number;
+  readonly status: 'succeeded' | 'failed' | 'paused_for_approval' | 'uncertain';
+  readonly pausedAtStepIndex?: number;
+  readonly steps: readonly DeckSequenceStepResult[];
+  readonly durationMs: number;
+}
 
 export interface DeckEventPayload {
   readonly type: DeckEventType;
@@ -322,4 +368,6 @@ export interface DeckEventPayload {
   readonly invocation?: DeckInvocationRecord;
   readonly profile?: DeckProfile;
   readonly profileId?: string;
+  readonly sequence?: DeckSequenceDefinition;
+  readonly sequenceId?: string;
 }
