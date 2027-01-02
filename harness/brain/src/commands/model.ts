@@ -114,9 +114,9 @@ export const modelHandler: SlashCommandHandler = {
       });
       const listText = listLines.join('\n');
       return {
-        output: cliMessage("=== 🤖 AI 모델 목록 (번호로 빠르게 전환) ===\n{0}\n\n")`=== 🤖 AI Model List${kindFilter ? ` (kind=${kindFilter})` : ''} (Switch quickly by number) ===\n${listText || '(no matching models)'}\n\n` +
-          cliMessage("태그: [custom]=사용자 추가 | [synced]=공급자 동기화 | [unverified]=미검사 | [unavail]=계정/키 사용 불가 | [non-chat]=채팅 미지원 | [incompat]=검사/스키마 오류 | [OPEN]/[HALF_OPEN]=회로 차단기\n\n")`Tags: [custom]=user-added | [synced]=vendor-sync | [local-engine]=local/OS engine | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
-          cliMessage("👉 번호로 전환: /model <number> (예: /model 2)\n")`👉 Switch by number: /model <number> (e.g., /model 2) | Filter by kind: /model list --kind <chat|tts|stt|embedding|image-gen|realtime>\n` +
+        output: cliMessage("=== 🤖 AI 모델 목록{0} (번호로 빠르게 전환) ===\n{1}\n\n")`=== 🤖 AI Model List${kindFilter ? ` (kind=${kindFilter})` : ''} (Switch quickly by number) ===\n${listText || '(no matching models)'}\n\n` +
+          cliMessage("태그: [custom]=사용자 추가 | [synced]=공급자 동기화 | [local-engine]=로컬/OS 엔진 | [unverified]=미검사 | [unavail]=계정/키 사용 불가 | [non-chat]=채팅 미지원 | [incompat]=검사/스키마 오류 | [OPEN]/[HALF_OPEN]=회로 차단기\n\n")`Tags: [custom]=user-added | [synced]=vendor-sync | [local-engine]=local/OS engine | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
+          cliMessage("👉 번호로 전환: /model <number> (예: /model 2) | 종류별 필터: /model list --kind <chat|tts|stt|embedding|image-gen|realtime>\n")`👉 Switch by number: /model <number> (e.g., /model 2) | Filter by kind: /model list --kind <chat|tts|stt|embedding|image-gen|realtime>\n` +
           cliMessage("👉 라우팅 확인 및 자동 배정: /model routing | /model auto [balanced|economy|flagship|local]\n")`👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
           cliMessage("👉 기능 슬롯 바인딩 · 타입 지정: /model feature [stt|tts|embedding|imageGen|video|realtime] [modelId|auto] | /model set-type <id> <kind>\n")`👉 Feature bindings & type override: /model feature [stt|tts|embedding|imageGen|video|realtime] [modelId|auto] | /model set-type <id> <kind>\n` +
           cliMessage("👉 런타임 상태 확인·초기화: /model health [reset [id]]\n")`👉 Inspect/reset runtime health: /model health [reset [id]]\n` +

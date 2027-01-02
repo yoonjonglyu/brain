@@ -5,6 +5,12 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { modelHandler } from '../../src/commands/model.js';
+import { withLocale } from '../../src/infra/i18n/index.js';
 import {
   compareCatalogModels,
   compareSyncCandidateFreshness,
@@ -320,4 +326,68 @@ test('routing profiles respect recommended preview policy, generation recency, a
   assert.strictEqual(stages.worker, 'gemini-3.8-flash'); // healthy slot preserved!
   assert.strictEqual(spec.coding, 'gemini-4-argon');
   assert.strictEqual(healed.length, 3);
+});
+
+test('/model list in Korean locale renders categories and model rows (no dropped {1})', async () => {
+  const fullRes = await withLocale('ko', () =>
+    modelHandler.execute(['list'], { rawInput: '/model list', flags: {}, session: {}, runner: {} } as any)
+  );
+  assert.ok(fullRes);
+  assert.ok(fullRes.output.includes('=== 🤖 AI 모델 목록 (번호로 빠르게 전환) ==='));
+  assert.ok(fullRes.output.includes('[1]'));
+  assert.ok(fullRes.output.includes('── '));
+  assert.ok(!/===\r?\n\s*태그:/.test(fullRes.output), 'Korean /model list body must not be empty before tags');
+
+  const filteredRes = await withLocale('ko', () =>
+    modelHandler.execute(['list'], { rawInput: '/model list --kind chat', flags: { kind: 'chat' }, session: {}, runner: {} } as any)
+  );
+  assert.ok(filteredRes);
+  assert.ok(filteredRes.output.includes('(kind=chat)'));
+  assert.ok(filteredRes.output.includes('[1]'));
+});
+
+test('all cliMessage templates across src/ match English interpolation indices', () => {
+  const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
+  const walk = (dir: string, out: string[] = []): string[] => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, out);
+      else if (full.endsWith('.ts')) out.push(full);
+    }
+    return out;
+  };
+
+  const mismatches: string[] = [];
+  for (const file of walk(srcRoot)) {
+    const src = fs.readFileSync(file, 'utf8');
+    if (!src.includes('cliMessage')) continue;
+    const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isTaggedTemplateExpression(node) &&
+        ts.isCallExpression(node.tag) &&
+        ts.isIdentifier(node.tag.expression) &&
+        node.tag.expression.text === 'cliMessage'
+      ) {
+        const arg = node.tag.arguments[0];
+        const ko = arg && ts.isStringLiteralLike(arg) ? arg.text : null;
+        const exprCount = ts.isTemplateExpression(node.template) ? node.template.templateSpans.length : 0;
+        if (ko !== null) {
+          const used = new Set([...ko.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1])));
+          const missing: number[] = [];
+          for (let i = 0; i < exprCount; i++) if (!used.has(i)) missing.push(i);
+          const extra = [...used].filter((i) => i >= exprCount);
+          if (missing.length > 0 || extra.length > 0) {
+            const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+            mismatches.push(`${path.relative(srcRoot, file)}:${line + 1} missing=${JSON.stringify(missing)} extra=${JSON.stringify(extra)}`);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+
+  assert.deepStrictEqual(mismatches, []);
 });
