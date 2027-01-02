@@ -97,21 +97,42 @@ export function readLocalBrainMirror(dataDir = resolveBrainDataDir()) {
       );
 
       let genome = null;
+      let mountedDollId = null;
+      let hasMountStateTable = false;
+      if (tables.has('doll_mount_state')) {
+        hasMountStateTable = true;
+        try {
+          const mountRow = db
+            .prepare('SELECT mounted_doll_id, ambiguous FROM doll_mount_state WHERE id = 1')
+            .get();
+          if (mountRow && !mountRow.ambiguous && mountRow.mounted_doll_id) {
+            mountedDollId = mountRow.mounted_doll_id;
+          }
+        } catch {}
+      }
       if (tables.has('dolls')) {
-        const dollRow = db.prepare('SELECT id, version, enabled, genome_json FROM dolls LIMIT 1').get();
+        const dollRow = mountedDollId
+          ? db.prepare('SELECT id, version, enabled, genome_json FROM dolls WHERE id = ?').get(mountedDollId)
+          : db.prepare('SELECT id, version, enabled, genome_json FROM dolls LIMIT 1').get();
         if (dollRow) {
           const parsed = safeJsonParse(dollRow.genome_json, {});
+          const isMounted = hasMountStateTable
+            ? Boolean(mountedDollId && dollRow.id === mountedDollId && dollRow.enabled !== 0)
+            : dollRow.enabled !== 0;
           genome = {
             ...parsed,
             id: dollRow.id || parsed?.id || 'aria',
             version: dollRow.version ?? parsed?.version ?? 1,
-            enabled: dollRow.enabled !== 0,
+            enabled: isMounted,
           };
         }
       }
 
+      const targetStateDollId = genome?.id || mountedDollId;
       const stateRow = tables.has('doll_state')
-        ? db.prepare('SELECT * FROM doll_state LIMIT 1').get()
+        ? (targetStateDollId
+            ? db.prepare('SELECT * FROM doll_state WHERE doll_id = ?').get(targetStateDollId)
+            : db.prepare('SELECT * FROM doll_state LIMIT 1').get())
         : null;
 
       let intentions = [];

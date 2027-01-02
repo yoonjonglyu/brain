@@ -76,19 +76,39 @@ export const dollHandler: SlashCommandHandler = {
       };
     }
 
-    if (sub === 'on' || sub === 'off') {
-      const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) {
+    if (sub === 'on' || sub === 'off' || sub === 'mount' || sub === 'unmount') {
+      if (sub === 'off' || sub === 'unmount') {
+        const snap = dollManager.getStatusSnapshot();
+        const prevName = snap.genome?.anchor.name || 'Doll';
+        const prevId = snap.genome?.id || '';
+        const ms = dollManager.store.unmountDoll();
+        if (!prevId && ms.mountEpoch === 0) {
+          return {
+            output: 'ℹ️ No Doll initialized yet. Run `/doll init [name]` first.',
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        return {
+          output: `${t('cmd.doll.unmounted', { name: prevName, id: prevId || '-' })} (epoch=${ms.mountEpoch})`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const requestedId = args[1]?.trim() || dollManager.getStatusSnapshot().genome?.id;
+      if (!requestedId) {
         return {
           output: 'ℹ️ No Doll initialized yet. Run `/doll init [name]` first.',
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const updated = dollManager.store.setEnabled(snap.genome.id, sub === 'on');
+      const mountedRes = dollManager.store.mountDoll(requestedId);
+      if (!mountedRes) {
+        return {
+          output: `ℹ️ Doll '${requestedId}' not found. Run \`/doll init [name]\` first.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
       return {
-        output: updated?.enabled
-          ? t('cmd.doll.mounted', { name: updated.anchor.name, id: updated.id })
-          : t('cmd.doll.unmounted', { name: snap.genome.anchor.name, id: snap.genome.id }),
+        output: `${t('cmd.doll.mounted', { name: mountedRes.genome.anchor.name, id: mountedRes.genome.id })} (epoch=${mountedRes.mountState.mountEpoch})`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -103,12 +123,16 @@ export const dollHandler: SlashCommandHandler = {
       }
       const g = snap.genome;
       const s = snap.state;
+      const ms = snap.mountState;
       const activeBeliefs = snap.beliefs.filter((b) => b.status === 'active').length;
       const pendingHitl = snap.beliefs.filter((b) => b.status === 'pending_hitl').length;
+      const ambiguousNotice = ms.ambiguous
+        ? `\n• ⚠️ Ambiguous mount detected (candidates: ${ms.ambiguousCandidateIds.join(', ')}) — run \`/doll mount <id>\` to select one.`
+        : '';
       return {
         output:
           `${t('cmd.doll.statusHeader', { name: g.anchor.name, id: g.id, ver: g.version })}\n` +
-          `• Mounted: ${g.enabled ? '🟢 YES' : '⚪ NO'} | Channel: \`${g.channel.mode}\`\n` +
+          `• Mounted: ${snap.mounted ? '🟢 YES' : '⚪ NO'} | Epoch: ${ms.mountEpoch} | Channel: \`${g.channel.mode}\`${ambiguousNotice}\n` +
           `• Activity: \`${s.activity}\` | Mood: \`${s.mood}\` | Energy: ${s.energy.toFixed(2)} | Attachment: ${s.attachment}/100\n` +
           `• Autonomy Today: ${s.dailyRunsUsed}/${g.autonomy.maxDailyAutonomousRuns} runs · ${s.dailyTokensUsed}/${g.autonomy.dailyTokenBudget} tokens\n` +
           `• Beliefs: ${activeBeliefs} active, ${pendingHitl} pending HITL | Journal entries: ${snap.recentJournal.length}\n` +

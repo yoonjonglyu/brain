@@ -8,18 +8,44 @@ import Database from 'better-sqlite3';
 import PATHS from '../../infra/paths.js';
 import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
+import {
+  DEFAULT_HEARTBEAT_LEASE_TTL_MS,
+  appendDollEvent,
+  claimFencedLease,
+  clearMountedDollPointer,
+  createCoreDollTables,
+  createOutboxEntry,
+  emptyMountState,
+  ensureIntegritySchemaAndMigrate,
+  getOutboxEntry,
+  hasUnresolvedUncertainOutbox,
+  isFencedLeaseCurrent,
+  listDollEventsSince,
+  listOutboxEntries,
+  readMountState,
+  reconcileOutboxEntry,
+  releaseFencedLease,
+  renewFencedLease,
+  setMountedDollPointer,
+  updateOutboxStatus,
+} from './store-integrity.js';
 import type {
   BeliefAtom,
   BeliefCategory,
   BeliefStatus,
+  DollEventRecord,
+  DollHeartbeatLease,
   DollIdentityGenome,
   DollIntention,
+  DollMountState,
+  DollProactiveOutboxEntry,
   DriveId,
   DollIdentitySnapshot,
   DollInnerState,
   DollJournalEntry,
   DollJournalKind,
   DollSanctuaryEvent,
+  ProactiveOutboxStatus,
 } from './types.js';
 
 export interface CreateDefaultDollOptions {
@@ -241,113 +267,8 @@ export class DollStore {
   }
 
   private _createTables(db: Database.Database): void {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS dolls (
-        id TEXT PRIMARY KEY,
-        version INTEGER NOT NULL,
-        enabled INTEGER NOT NULL DEFAULT 1,
-        genome_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS doll_beliefs (
-        id TEXT PRIMARY KEY,
-        doll_id TEXT NOT NULL,
-        category TEXT NOT NULL,
-        statement TEXT NOT NULL,
-        confidence REAL NOT NULL DEFAULT 0.5,
-        evidence_count INTEGER NOT NULL DEFAULT 1,
-        origin TEXT NOT NULL DEFAULT 'evolved',
-        status TEXT NOT NULL DEFAULT 'candidate',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_doll_beliefs_doll_status ON doll_beliefs (doll_id, status);
-
-      CREATE TABLE IF NOT EXISTS doll_state (
-        doll_id TEXT PRIMARY KEY,
-        activity TEXT NOT NULL DEFAULT 'observing',
-        mood TEXT NOT NULL DEFAULT 'calm',
-        energy REAL NOT NULL DEFAULT 0.85,
-        curiosity_level REAL NOT NULL DEFAULT 0.75,
-        attachment INTEGER NOT NULL DEFAULT 20,
-        current_focus TEXT,
-        last_interaction_at TEXT,
-        last_heartbeat_at TEXT,
-        last_evolution_at TEXT,
-        unanswered_ping_count INTEGER NOT NULL DEFAULT 0,
-        daily_runs_used INTEGER NOT NULL DEFAULT 0,
-        daily_tokens_used INTEGER NOT NULL DEFAULT 0,
-        usage_date_key TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS doll_journal (
-        id TEXT PRIMARY KEY,
-        doll_id TEXT NOT NULL,
-        drive_id TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        summary TEXT NOT NULL,
-        artifacts_json TEXT NOT NULL DEFAULT '[]',
-        shared_with_user INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_doll_journal_doll_time ON doll_journal (doll_id, created_at DESC);
-
-      CREATE TABLE IF NOT EXISTS doll_intentions (
-        id TEXT PRIMARY KEY,
-        doll_id TEXT NOT NULL,
-        drive_id TEXT NOT NULL,
-        intention_json TEXT NOT NULL,
-        status TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_doll_intentions ON doll_intentions (doll_id, drive_id, status, updated_at DESC);
-      CREATE TABLE IF NOT EXISTS doll_heartbeat_leases (
-        doll_id TEXT PRIMARY KEY,
-        lease_id TEXT NOT NULL,
-        expires_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS doll_belief_evidence (
-        doll_id TEXT NOT NULL,
-        belief_id TEXT NOT NULL,
-        source_id TEXT NOT NULL,
-        source_kind TEXT NOT NULL,
-        recorded_at TEXT NOT NULL,
-        PRIMARY KEY (doll_id, belief_id, source_id)
-      );
-      CREATE TABLE IF NOT EXISTS doll_signals (
-        doll_id TEXT PRIMARY KEY,
-        occurred_at TEXT NOT NULL,
-        kind TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS doll_state_clock (
-        doll_id TEXT PRIMARY KEY,
-        updated_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS doll_snapshots (
-        id TEXT PRIMARY KEY,
-        doll_id TEXT NOT NULL,
-        version INTEGER NOT NULL,
-        genome_json TEXT NOT NULL,
-        reason TEXT NOT NULL,
-        approved_by TEXT NOT NULL DEFAULT 'system',
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_doll_snapshots_doll_ver ON doll_snapshots (doll_id, version DESC);
-
-      CREATE TABLE IF NOT EXISTS doll_sanctuary_events (
-        doll_id TEXT NOT NULL,
-        source_id TEXT NOT NULL,
-        event TEXT NOT NULL,
-        usage_date_key TEXT NOT NULL,
-        energy_delta REAL NOT NULL DEFAULT 0,
-        attachment_delta REAL NOT NULL DEFAULT 0,
-        curiosity_delta REAL NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL,
-        PRIMARY KEY (doll_id, source_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_doll_sanctuary_day ON doll_sanctuary_events (doll_id, usage_date_key, event, created_at DESC);
-    `);
+    createCoreDollTables(db);
+    ensureIntegritySchemaAndMigrate(db);
   }
 
   public touchDriveTriggered(dollId: string, driveId: DriveId, triggeredAt: string): DollIdentityGenome | null {
@@ -360,15 +281,69 @@ export class DollStore {
     });
   }
 
-  public claimHeartbeat(dollId: string, nowMs = Date.now()): string | null {
-    const id = randomUUID();
-    const result = this._ensureOpen().prepare('INSERT INTO doll_heartbeat_leases (doll_id, lease_id, expires_at) VALUES (?, ?, ?) ON CONFLICT(doll_id) DO UPDATE SET lease_id=excluded.lease_id, expires_at=excluded.expires_at WHERE doll_heartbeat_leases.expires_at <= ?')
-      .run(sanitizeDollId(dollId), id, nowMs + 30 * 60_000, nowMs);
-    return result.changes ? id : null;
+  public claimHeartbeat(dollId: string, nowMs = Date.now(), ttlMs = DEFAULT_HEARTBEAT_LEASE_TTL_MS): string | null {
+    return this.claimHeartbeatFenced(dollId, nowMs, { ttlMs })?.leaseId ?? null;
   }
 
-  public releaseHeartbeat(dollId: string, leaseId: string): void {
-    this._ensureOpen().prepare('DELETE FROM doll_heartbeat_leases WHERE doll_id = ? AND lease_id = ?').run(sanitizeDollId(dollId), leaseId);
+  public claimHeartbeatFenced(
+    dollId: string,
+    nowMs = Date.now(),
+    opts: { ttlMs?: number; mountEpoch?: number } = {}
+  ): DollHeartbeatLease | null {
+    const db = this._ensureOpen();
+    const epoch = opts.mountEpoch ?? readMountState(db).mountEpoch;
+    return claimFencedLease(db, sanitizeDollId(dollId), nowMs, opts.ttlMs, epoch);
+  }
+
+  public renewHeartbeatLease(
+    dollId: string,
+    leaseId: string,
+    generation: number,
+    nowMs = Date.now(),
+    ttlMs = DEFAULT_HEARTBEAT_LEASE_TTL_MS
+  ): boolean {
+    if (!this._hasExistingDb()) return false;
+    return renewFencedLease(this._ensureOpen(), sanitizeDollId(dollId), leaseId, generation, nowMs, ttlMs);
+  }
+
+  public isHeartbeatLeaseCurrent(
+    dollId: string,
+    leaseId: string,
+    generation: number,
+    mountEpoch: number,
+    nowMs = Date.now()
+  ): boolean {
+    if (!this._hasExistingDb()) return false;
+    return isFencedLeaseCurrent(this._ensureOpen(), sanitizeDollId(dollId), leaseId, generation, mountEpoch, nowMs);
+  }
+
+  public releaseHeartbeat(dollId: string, leaseId: string, generation?: number): void {
+    releaseFencedLease(this._ensureOpen(), sanitizeDollId(dollId), leaseId, generation);
+  }
+
+  public createOutbox(entry: Parameters<typeof createOutboxEntry>[1]) {
+    return createOutboxEntry(this._ensureOpen(), { ...entry, dollId: sanitizeDollId(entry.dollId) });
+  }
+  public getOutbox(operationKey: string): DollProactiveOutboxEntry | null {
+    return this._hasExistingDb() ? getOutboxEntry(this._ensureOpen(), operationKey) : null;
+  }
+  public hasUnresolvedUncertainOutbox(dollId: string, driveId?: string): boolean {
+    return this._hasExistingDb() && hasUnresolvedUncertainOutbox(this._ensureOpen(), sanitizeDollId(dollId), driveId);
+  }
+  public updateOutbox(operationKey: string, patch: { status: ProactiveOutboxStatus; providerMessageId?: string | null; errorCode?: string | null; errorDetail?: string | null; nowIso?: string }) {
+    return updateOutboxStatus(this._ensureOpen(), operationKey, patch);
+  }
+  public reconcileOutbox(operationKey: string, targetStatus: 'confirmed' | 'definitively_rejected', detail?: { providerMessageId?: string | null; errorCode?: string | null; errorDetail?: string | null; nowIso?: string }) {
+    return reconcileOutboxEntry(this._ensureOpen(), operationKey, targetStatus, detail);
+  }
+  public listOutbox(dollId: string, limit = 20): DollProactiveOutboxEntry[] {
+    return this._hasExistingDb() ? listOutboxEntries(this._ensureOpen(), sanitizeDollId(dollId), limit) : [];
+  }
+  public appendEvent(entry: Parameters<typeof appendDollEvent>[1]) {
+    return appendDollEvent(this._ensureOpen(), { ...entry, dollId: sanitizeDollId(entry.dollId) });
+  }
+  public listEventsSince(dollId: string, afterSeq = 0, limit = 50): DollEventRecord[] {
+    return this._hasExistingDb() ? listDollEventsSince(this._ensureOpen(), sanitizeDollId(dollId), afterSeq, limit) : [];
   }
 
   public transaction<T>(fn: () => T): T { return this._ensureOpen().transaction(fn).immediate(); }
@@ -511,23 +486,46 @@ export class DollStore {
     return dir;
   }
 
-  /**
-   * Read-only fast lookup: returns null without creating DB files when no Doll has been configured.
-   */
+  /** Read-only mount state lookup: returns empty default without creating DB files when none exists. */
+  public getMountState(): DollMountState {
+    if (!this._hasExistingDb()) return emptyMountState();
+    return readMountState(this._ensureOpen());
+  }
+
+  /** Read-only fast lookup honoring the singleton mount pointer & ambiguity gate. */
   public getMountedDoll(): DollIdentityGenome | null {
-    if (!this._hasExistingDb()) {
-      return null;
-    }
-    const db = this._ensureOpen();
-    const row = db
-      .prepare('SELECT genome_json FROM dolls WHERE enabled = 1 ORDER BY updated_at DESC LIMIT 1')
-      .get() as { genome_json: string } | undefined;
-    if (!row?.genome_json) return null;
-    try {
-      return normalizeLoadedGenome(JSON.parse(row.genome_json) as DollIdentityGenome);
-    } catch {
-      return null;
-    }
+    if (!this._hasExistingDb()) return null;
+    const mountState = readMountState(this._ensureOpen());
+    if (mountState.ambiguous || !mountState.mountedDollId) return null;
+    const genome = this.getDoll(mountState.mountedDollId);
+    return genome && genome.enabled ? genome : null;
+  }
+
+  public mountDoll(id: string): { genome: DollIdentityGenome; mountState: DollMountState } | null {
+    return this.transaction(() => {
+      const existing = this.getDoll(id);
+      if (!existing) return null;
+      const saved = this.saveDoll({ ...existing, enabled: true });
+      const mountState = setMountedDollPointer(this._ensureOpen(), saved.id);
+      appendDollEvent(this._ensureOpen(), { dollId: saved.id, mountEpoch: mountState.mountEpoch, eventType: 'mounted', sourceClass: 'control', payload: { version: saved.version } });
+      return { genome: saved, mountState };
+    });
+  }
+
+  public unmountDoll(): DollMountState {
+    return this.transaction(() => {
+      const db = this._ensureOpen();
+      const prev = readMountState(db);
+      if (prev.mountedDollId) {
+        const existing = this.getDoll(prev.mountedDollId);
+        if (existing) this.saveDoll({ ...existing, enabled: false });
+      }
+      const next = clearMountedDollPointer(db);
+      if (prev.mountedDollId) {
+        appendDollEvent(db, { dollId: prev.mountedDollId, mountEpoch: next.mountEpoch, eventType: 'unmounted', sourceClass: 'control' });
+      }
+      return next;
+    });
   }
 
   public getDoll(id?: string): DollIdentityGenome | null {
@@ -585,10 +583,15 @@ export class DollStore {
   }
 
   public setEnabled(id: string, enabled: boolean): DollIdentityGenome | null {
-    const existing = this.getDoll(id);
-    if (!existing) return null;
-    existing.enabled = Boolean(enabled);
-    return this.saveDoll(existing);
+    if (enabled) return this.mountDoll(id)?.genome ?? null;
+    return this.transaction(() => {
+      const existing = this.getDoll(id);
+      if (!existing) return null;
+      const saved = this.saveDoll({ ...existing, enabled: false });
+      const mountState = readMountState(this._ensureOpen());
+      if (mountState.mountedDollId === saved.id) clearMountedDollPointer(this._ensureOpen());
+      return saved;
+    });
   }
 
   public deleteDoll(id: string): boolean {
@@ -596,16 +599,10 @@ export class DollStore {
     const db = this._ensureOpen();
     const cleanId = sanitizeDollId(id);
     const tx = db.transaction(() => {
-      db.prepare('DELETE FROM doll_intentions WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_heartbeat_leases WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_belief_evidence WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_signals WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_state_clock WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_beliefs WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_state WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_journal WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_sanctuary_events WHERE doll_id = ?').run(cleanId);
-      db.prepare('DELETE FROM doll_snapshots WHERE doll_id = ?').run(cleanId);
+      if (readMountState(db).mountedDollId === cleanId) clearMountedDollPointer(db);
+      for (const tbl of ['doll_intentions', 'doll_heartbeat_leases', 'doll_belief_evidence', 'doll_signals', 'doll_state_clock', 'doll_beliefs', 'doll_state', 'doll_journal', 'doll_sanctuary_events', 'doll_snapshots', 'doll_proactive_outbox', 'doll_events']) {
+        db.prepare(`DELETE FROM ${tbl} WHERE doll_id = ?`).run(cleanId);
+      }
       return db.prepare('DELETE FROM dolls WHERE id = ?').run(cleanId);
     });
     const res = tx();
@@ -877,6 +874,19 @@ export class DollStore {
     });
   }
 
+  public replaceBeliefsForDoll(dollId: string, beliefs: BeliefAtom[]): void {
+    const db = this._ensureOpen();
+    const cleanId = sanitizeDollId(dollId);
+    db.prepare('DELETE FROM doll_beliefs WHERE doll_id = ?').run(cleanId);
+    const stmt = db.prepare(`
+      INSERT INTO doll_beliefs (id, doll_id, category, statement, confidence, evidence_count, origin, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const b of beliefs) {
+      stmt.run(b.id, cleanId, b.category, b.statement, clamp(b.confidence, 0, 1), Math.max(1, Math.floor(b.evidenceCount || 1)), b.origin === 'seed' ? 'seed' : 'evolved', b.status, b.createdAt, b.updatedAt);
+    }
+  }
+
   public saveSnapshot(
     dollId: string,
     genome: DollIdentityGenome,
@@ -884,19 +894,21 @@ export class DollStore {
     approvedBy: string = 'system'
   ): DollIdentitySnapshot {
     const db = this._ensureOpen();
+    const cleanId = sanitizeDollId(dollId);
     const snap: DollIdentitySnapshot = {
       id: `snap-${Date.now()}-${randomUUID().slice(0, 6)}`,
-      dollId: sanitizeDollId(dollId),
+      dollId: cleanId,
       version: genome.version,
       genomeJson: JSON.stringify(genome),
+      beliefsJson: JSON.stringify(this.listBeliefs(cleanId)),
       reason,
       approvedBy,
       createdAt: new Date().toISOString(),
     };
     db.prepare(`
-      INSERT INTO doll_snapshots (id, doll_id, version, genome_json, reason, approved_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(snap.id, snap.dollId, snap.version, snap.genomeJson, snap.reason, snap.approvedBy, snap.createdAt);
+      INSERT INTO doll_snapshots (id, doll_id, version, genome_json, beliefs_json, reason, approved_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(snap.id, snap.dollId, snap.version, snap.genomeJson, snap.beliefsJson ?? null, snap.reason, snap.approvedBy, snap.createdAt);
     return snap;
   }
 
@@ -911,6 +923,7 @@ export class DollStore {
       dollId: r.doll_id,
       version: Number(r.version),
       genomeJson: r.genome_json,
+      beliefsJson: r.beliefs_json ?? null,
       reason: r.reason,
       approvedBy: r.approved_by,
       createdAt: r.created_at,
@@ -929,6 +942,7 @@ export class DollStore {
       dollId: r.doll_id,
       version: Number(r.version),
       genomeJson: r.genome_json,
+      beliefsJson: r.beliefs_json ?? null,
       reason: r.reason,
       approvedBy: r.approved_by,
       createdAt: r.created_at,

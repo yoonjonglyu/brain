@@ -25,6 +25,9 @@ export interface HeartbeatTickOptions {
   now?: Date;
   runner?: HeartbeatRunnerLike;
   dispatcher?: ProactiveDispatcherFn;
+  fetchFn?: typeof fetch;
+  leaseTtlMs?: number;
+  operationKey?: string;
   decisionEngine?: DecisionModelAdapter;
 }
 
@@ -92,42 +95,66 @@ function verifiedArtifacts(workspaceDir: string, artifacts: string[]): string[] 
 }
 
 function parseAutonomousResponse(raw: unknown): {
+  valid: boolean;
   summary: string;
   shareWithUser: boolean;
   shareMessage: string;
   artifacts: string[];
   outcome: IntentionOutcome;
   nextAction: string;
+  invalidReason?: string;
 } {
+  const invalid = (reason: string) => ({
+    valid: false,
+    summary: 'Autonomous output did not match required JSON schema; previous checkpoint preserved.',
+    shareWithUser: false,
+    shareMessage: '',
+    artifacts: [],
+    outcome: 'blocked' as IntentionOutcome,
+    nextAction: '',
+    invalidReason: reason,
+  });
+
   const text = typeof raw === 'string' ? raw.trim() : String(raw || '').trim();
-  if (!text) {
-    return { summary: 'Quiet autonomous reflection completed.', shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'no_change', nextAction: '' };
+  if (!text) return invalid('empty_output');
+
+  const candidates: string[] = [text];
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) candidates.push(fenced[1].trim());
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(text.slice(firstBrace, lastBrace + 1));
   }
 
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (jsonMatch) {
+  let parsed: any = null;
+  for (const candidate of candidates) {
     try {
-      const parsed = JSON.parse(jsonMatch[0]);
-      if (parsed && typeof parsed === 'object') {
-        return {
-          summary: typeof parsed.summary === 'string' ? parsed.summary.trim().slice(0, 1200) : text.slice(0, 220),
-          shareWithUser: parsed.shareWithUser === true,
-          shareMessage: typeof parsed.shareMessage === 'string' ? parsed.shareMessage.trim().slice(0, 2000) : '',
-          artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts.filter((a: unknown): a is string => typeof a === 'string').slice(0, 20) : [],
-          outcome: ['continue', 'complete', 'blocked', 'no_change'].includes(parsed.outcome) ? parsed.outcome as IntentionOutcome : 'complete',
-          nextAction: typeof parsed.nextAction === 'string' ? parsed.nextAction.trim().slice(0, 500) : '',
-        };
+      const obj = JSON.parse(candidate);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        parsed = obj;
+        break;
       }
     } catch {}
   }
 
+  if (!parsed) return invalid('invalid_json');
+  if (typeof parsed.summary !== 'string' || !parsed.summary.trim()) {
+    return invalid('missing_summary');
+  }
+  const validOutcomes = new Set<IntentionOutcome>(['continue', 'complete', 'blocked', 'no_change']);
+  if (parsed.outcome !== undefined && !validOutcomes.has(parsed.outcome)) {
+    return invalid('invalid_outcome');
+  }
+
   return {
-    summary: text.slice(0, 260),
-    shareWithUser: false,
-    shareMessage: '',
-    artifacts: [],
-    outcome: 'no_change',
-    nextAction: '',
+    valid: true,
+    summary: parsed.summary.trim().slice(0, 1200),
+    shareWithUser: parsed.shareWithUser === true,
+    shareMessage: typeof parsed.shareMessage === 'string' ? parsed.shareMessage.trim().slice(0, 2000) : '',
+    artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts.filter((a: unknown): a is string => typeof a === 'string').slice(0, 20) : [],
+    outcome: (parsed.outcome ?? 'complete') as IntentionOutcome,
+    nextAction: typeof parsed.nextAction === 'string' ? parsed.nextAction.trim().slice(0, 500) : '',
   };
 }
 
@@ -146,6 +173,10 @@ export class DollHeartbeatEngine {
       return { executed: false, skippedReason: 'heartbeat_already_running' };
     }
 
+    const mountState = this.store.getMountState();
+    if (mountState.ambiguous) {
+      return { executed: false, skippedReason: 'mount_ambiguous' };
+    }
     const genome = this.store.getMountedDoll();
     if (!genome || !genome.enabled) {
       return { executed: false, skippedReason: 'no_mounted_doll' };
@@ -242,16 +273,30 @@ export class DollHeartbeatEngine {
       };
     }
 
-    const lease = this.store.claimHeartbeat(genome.id);
+    const lease = this.store.claimHeartbeatFenced(genome.id, now.getTime(), {
+      ttlMs: opts.leaseTtlMs,
+      mountEpoch: mountState.mountEpoch,
+    });
     if (!lease) return { executed: false, dollId: genome.id, skippedReason: 'heartbeat_already_running' };
+    let renewTimer: ReturnType<typeof setInterval> | null = null;
+    if (!opts.now) {
+      const renewMs = Math.max(5_000, Math.floor((opts.leaseTtlMs ?? 30 * 60_000) / 3));
+      renewTimer = setInterval(() => {
+        try {
+          this.store.renewHeartbeatLease(genome.id, lease.leaseId, lease.generation, Date.now(), opts.leaseTtlMs);
+        } catch {}
+      }, renewMs);
+      renewTimer.unref?.();
+    }
     this._isRunning = true;
     try {
+      const freshMount = this.store.getMountState();
       const fresh = this.store.getMountedDoll();
       const freshState = this.store.getState(genome.id, now, policy.timezone, true);
-      if (!fresh || fresh.id !== genome.id || fresh.updatedAt !== genome.updatedAt ||
+      if (freshMount.mountEpoch !== mountState.mountEpoch || !fresh || fresh.id !== genome.id || fresh.updatedAt !== genome.updatedAt ||
           freshState.lastHeartbeatAt !== currentState.lastHeartbeatAt ||
           freshState.dailyRunsUsed !== currentState.dailyRunsUsed || freshState.dailyTokensUsed !== currentState.dailyTokensUsed) {
-        return { executed: false, dollId: genome.id, skippedReason: 'heartbeat_state_changed' };
+        return { executed: false, dollId: genome.id, skippedReason: 'heartbeat_state_changed', leaseGeneration: lease.generation, mountEpoch: mountState.mountEpoch };
       }
       this.store.saveIntention(intention);
       if (signal) this.store.consumeSignal(genome.id, signal.occurredAt);
@@ -317,7 +362,7 @@ export class DollHeartbeatEngine {
         logger.warn('[Dolls] Autonomous run failed: ' + String(error));
         res = { error, stats: { tokens: 0 } };
       }
-      const failed = Boolean(res?.error || res?.interrupted || res?.isAborted || res?.isSafetyRefusal || res?.isLoopBreaker);
+      const runnerFailed = Boolean(res?.error || res?.interrupted || res?.isAborted || res?.isSafetyRefusal || res?.isLoopBreaker);
       const failureText = String(res?.output || res?.error?.message || '');
       const failureSummary = /503|UNAVAILABLE|high demand|overload/i.test(failureText)
         ? 'Provider temporarily unavailable; previous checkpoint preserved.'
@@ -327,8 +372,27 @@ export class DollHeartbeatEngine {
             ? 'Token budget prevented inference; previous checkpoint preserved.'
             : 'Autonomous run did not complete; previous checkpoint preserved.';
       const tokensUsed = Number.isFinite(res?.stats?.tokens) ? Math.max(0, Number(res.stats!.tokens)) : 0;
-      const parsed = failed ? { summary: failureSummary, shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'blocked' as const, nextAction: intention.nextAction } : parseAutonomousResponse(res?.output);
+      const parsed = runnerFailed
+        ? { valid: false, summary: failureSummary, shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'blocked' as const, nextAction: intention.nextAction }
+        : parseAutonomousResponse(res?.output);
+      const failed = runnerFailed || !parsed.valid;
       const finishedAt = opts.now ? now : new Date();
+      const checkNowMs = (opts.now ? now : new Date()).getTime();
+      const isLeaseStillValid = () =>
+        this.store.getMountState().mountEpoch === mountState.mountEpoch &&
+        this.store.getMountedDoll()?.id === genome.id &&
+        this.store.isHeartbeatLeaseCurrent(genome.id, lease.leaseId, lease.generation, mountState.mountEpoch, checkNowMs);
+
+      if (!isLeaseStillValid()) {
+        return {
+          executed: false,
+          dollId: genome.id,
+          skippedReason: 'stale_heartbeat_lease',
+          leaseGeneration: lease.generation,
+          mountEpoch: mountState.mountEpoch,
+        };
+      }
+
       const latest = this.store.getDoll(genome.id);
       if (!latest) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: false };
       const livePolicy = latest.autonomy;
@@ -342,6 +406,7 @@ export class DollHeartbeatEngine {
         liveState.unansweredPingCount < livePolicy.maxUnansweredPings;
 
       let dispatched = false;
+      let outboxStatus: import('./types.js').ProactiveOutboxStatus | undefined;
       let shareDecisionReason = 'dispatched';
       if (!stillMounted || !latest.enabled || failed) {
         shareDecisionReason = failed ? 'run_failed' : 'doll_disabled';
@@ -377,46 +442,124 @@ export class DollHeartbeatEngine {
           } catch {}
         }
         if (!suppressedByGate) {
-          try {
-            dispatched = await this.channelBridge.dispatchProactiveMessage(latest, parsed.shareMessage, {
-              dispatcher: opts.dispatcher,
-            });
-          } catch (error) {
-            logger.warn('[Dolls] Dispatch failed: ' + String(error));
+          if (!isLeaseStillValid()) {
+            return {
+              executed: false,
+              dollId: genome.id,
+              skippedReason: 'stale_heartbeat_lease',
+              leaseGeneration: lease.generation,
+              mountEpoch: mountState.mountEpoch,
+            };
           }
-          if (!dispatched) {
-            shareDecisionReason = 'dispatch_failed';
+          const operationKey = opts.operationKey || `hb:${genome.id}:${mountState.mountEpoch}:${lease.generation}:${intention.id}`;
+          const priorOutbox = this.store.getOutbox(operationKey);
+          const hasUncertain = this.store.hasUnresolvedUncertainOutbox(genome.id, selection.plugin.id);
+          if (priorOutbox?.status === 'confirmed' || priorOutbox?.status === 'uncertain' || hasUncertain) {
+            outboxStatus = priorOutbox?.status || 'uncertain';
+            shareDecisionReason = 'outbox_dedup_or_uncertain';
+          } else {
+            this.store.createOutbox({
+              operationKey,
+              dollId: genome.id,
+              mountEpoch: mountState.mountEpoch,
+              leaseGeneration: lease.generation,
+              driveId: selection.plugin.id,
+              channelMode: latest.channel.mode === 'dedicated' ? 'dedicated' : 'shared',
+              target: this.channelBridge.resolveProactiveTarget(latest),
+              message: parsed.shareMessage,
+              status: 'pending',
+              nowIso: finishedAt.toISOString(),
+            });
+            const receipt = await this.channelBridge.dispatchProactiveMessageDetailed(latest, parsed.shareMessage, {
+              dispatcher: opts.dispatcher,
+              fetchFn: opts.fetchFn,
+            });
+            outboxStatus = receipt.status;
+            this.store.updateOutbox(operationKey, {
+              status: receipt.status,
+              providerMessageId: receipt.providerMessageId,
+              errorCode: receipt.errorCode,
+              errorDetail: receipt.errorDetail,
+              nowIso: finishedAt.toISOString(),
+            });
+            dispatched = receipt.status === 'confirmed';
+            if (!dispatched) {
+              shareDecisionReason = receipt.status === 'uncertain' ? 'dispatch_uncertain' : 'dispatch_failed';
+            }
           }
         }
       }
 
-      if (!this.store.getDoll(genome.id)) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: dispatched };
-      const journalEntry = this.store.addJournalEntry({
-        dollId: genome.id,
-        driveId: selection.plugin.id,
-        kind: selection.candidate.journalKind,
-        summary: parsed.summary,
-        artifacts: verifiedArtifacts(workspaceDir, parsed.artifacts),
-        sharedWithUser: dispatched,
-        createdAt: now.toISOString(),
+      const commitOutcome = this.store.transaction(() => {
+        if (!isLeaseStillValid()) {
+          return { stale: true as const };
+        }
+        if (!this.store.getDoll(genome.id)) {
+          return { stale: false as const, deleted: true as const };
+        }
+        const journalEntry = this.store.addJournalEntry({
+          dollId: genome.id,
+          driveId: selection.plugin.id,
+          kind: selection.candidate.journalKind,
+          summary: parsed.summary,
+          artifacts: verifiedArtifacts(workspaceDir, parsed.artifacts),
+          sharedWithUser: dispatched,
+          createdAt: now.toISOString(),
+        });
+
+        const currentGenome = this.store.touchDriveTriggered(genome.id, selection.plugin.id, finishedAt.toISOString());
+        if (!currentGenome) {
+          return { stale: false as const, deleted: true as const };
+        }
+        const finalIntention = finishIntention(this.store, intention, parsed, finishedAt);
+
+        const updatedState = this.stateMachine.applyAutonomousRun(
+          this.store.getState(genome.id, finishedAt, currentGenome.autonomy.timezone),
+          selection.plugin.id,
+          tokensUsed,
+          dispatched,
+          intention.focus,
+          finishedAt,
+          currentGenome.autonomy.timezone
+        );
+        if (failed) {
+          updatedState.activity = 'resting';
+          updatedState.mood = 'thoughtful';
+        }
+        this.store.saveState(updatedState);
+        this.store.appendEvent({
+          dollId: genome.id,
+          mountEpoch: mountState.mountEpoch,
+          eventType: failed ? 'heartbeat_failed' : 'heartbeat_completed',
+          sourceClass: 'autonomous_doll',
+          payload: {
+            driveId: selection.plugin.id,
+            intentionId: intention.id,
+            leaseGeneration: lease.generation,
+            tokensUsed,
+            sharedWithUser: dispatched,
+            ...(outboxStatus ? { outboxStatus } : {}),
+            shareDecisionReason,
+          },
+          createdAt: finishedAt.toISOString(),
+        });
+        return { stale: false as const, deleted: false as const, journalEntry, finalIntention, updatedState };
       });
 
-      // Re-read mutable configuration and counters after awaiting model and delivery.
-      const currentGenome = this.store.touchDriveTriggered(genome.id, selection.plugin.id, finishedAt.toISOString());
-      if (!currentGenome) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: dispatched };
-      const finalIntention = finishIntention(this.store, intention, parsed, finishedAt);
+      if (commitOutcome.stale) {
+        return {
+          executed: false,
+          dollId: genome.id,
+          skippedReason: 'stale_heartbeat_lease',
+          leaseGeneration: lease.generation,
+          mountEpoch: mountState.mountEpoch,
+        };
+      }
+      if (commitOutcome.deleted) {
+        return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: dispatched, outboxStatus };
+      }
 
-      const updatedState = this.stateMachine.applyAutonomousRun(
-        this.store.getState(genome.id, finishedAt, currentGenome.autonomy.timezone),
-        selection.plugin.id,
-        tokensUsed,
-        dispatched,
-        intention.focus,
-        finishedAt,
-        currentGenome.autonomy.timezone
-      );
-      if (failed) { updatedState.activity = 'resting'; updatedState.mood = 'thoughtful'; }
-      this.store.saveState(updatedState);
+      const { journalEntry, finalIntention, updatedState } = commitOutcome;
 
       globalEventBus.emit<DollActivityPayload>('doll:activity', {
         dollId: genome.id,
@@ -446,10 +589,14 @@ export class DollHeartbeatEngine {
         tokensUsed,
         journalEntry,
         sharedWithUser: dispatched,
+        outboxStatus,
+        leaseGeneration: lease.generation,
+        mountEpoch: mountState.mountEpoch,
         output: typeof res?.output === 'string' ? res.output : '',
       };
     } finally {
-      try { this.store.releaseHeartbeat(genome.id, lease); }
+      if (renewTimer) clearInterval(renewTimer);
+      try { this.store.releaseHeartbeat(genome.id, lease.leaseId, lease.generation); }
       finally { this._isRunning = false; }
     }
   }

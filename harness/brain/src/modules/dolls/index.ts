@@ -23,6 +23,7 @@ import { orderDrive } from './drives/order-drive.js';
 import { DollChannelBridge } from './channel-bridge.js';
 import { DollHeartbeatEngine, isInQuietHours, type HeartbeatTickOptions } from './heartbeat-engine.js';
 import { DollEvolutionEngine } from './evolution-engine.js';
+import { classifyTurnCompletedEvent, type TurnEventSourceClass } from './event-classifier.js';
 import {
   StickerPackManager,
   defaultStickerPackManager,
@@ -41,6 +42,7 @@ import type {
   DollIdentityProjectionContext,
   DollInnerState,
   DollIntention,
+  DollMountState,
   DollInteractRequest,
   DollInteractResult,
   DollInteractionDensity,
@@ -66,6 +68,8 @@ export * from './intention-engine.js';
 export * from './sticker-pack.js';
 export * from './expression-mapper.js';
 export * from './interaction-policy.js';
+export * from './event-classifier.js';
+export * from './store-integrity.js';
 
 export class DollManager {
   public readonly store: DollStore;
@@ -100,10 +104,13 @@ export class DollManager {
   public initDefaultDoll(opts: CreateDefaultDollOptions = {}): DollIdentityGenome {
     const existing = this.store.getDoll(opts.id);
     if (existing) {
-      return this.store.setEnabled(existing.id, true) || existing;
+      return this.store.mountDoll(existing.id)?.genome || existing;
     }
     const genome = createDefaultDollGenome(opts);
     const saved = this.store.saveDoll(genome);
+    if (opts.enabled !== false) {
+      this.store.mountDoll(saved.id);
+    }
     if (this.store.listBeliefs(saved.id).length === 0) {
       for (const seed of DEFAULT_ARIA_SEED_BELIEFS) {
         this.store.upsertBelief({
@@ -117,7 +124,7 @@ export class DollManager {
         });
       }
     }
-    return saved;
+    return this.store.getDoll(saved.id) || saved;
   }
 
   public getMountedDoll(): DollIdentityGenome | null {
@@ -126,6 +133,7 @@ export class DollManager {
 
   public getStatusSnapshot(dollId?: string): {
     mounted: boolean;
+    mountState: DollMountState;
     genome: DollIdentityGenome | null;
     state: DollInnerState | null;
     beliefs: BeliefAtom[];
@@ -133,13 +141,15 @@ export class DollManager {
     snapshots: DollIdentitySnapshot[];
     intentions: DollIntention[];
   } {
+    const mountState = this.store.getMountState();
     const genome = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
     if (!genome) {
-      return { mounted: false, genome: null, state: null, beliefs: [], recentJournal: [], snapshots: [], intentions: [] };
+      return { mounted: false, mountState, genome: null, state: null, beliefs: [], recentJournal: [], snapshots: [], intentions: [] };
     }
     const state = this.stateMachine.applyCircadianDecay(this.store.getState(genome.id, new Date(), genome.autonomy.timezone, true));
     return {
-      mounted: genome.enabled,
+      mounted: Boolean(!mountState.ambiguous && mountState.mountedDollId === genome.id && genome.enabled),
+      mountState,
       genome,
       state,
       beliefs: this.store.listBeliefs(genome.id),
@@ -459,41 +469,123 @@ export function getDollManager(): DollManager {
 
 export const dollManager = getDollManager();
 
+export interface DollIdentityTurnPin {
+  mountEpoch: number;
+  dollId: string | null;
+  version: number;
+  genome: DollIdentityGenome | null;
+  state: DollInnerState | null;
+  beliefs: BeliefAtom[];
+  recentJournal: DollJournalEntry[];
+}
+
+export function clearSessionDollPin(session: any): void {
+  if (session?.context && '_dollIdentityPin' in session.context) {
+    delete session.context._dollIdentityPin;
+  }
+}
+
+export function handleTurnCompletedForDoll(
+  mgr: DollManager,
+  payload: TurnCompletedPayload
+): { applied: boolean; deduplicated?: boolean; sourceClass: TurnEventSourceClass } {
+  clearSessionDollPin(payload?.session);
+  const sourceClass = classifyTurnCompletedEvent(payload);
+  if (sourceClass === 'ignored' || sourceClass === 'autonomous_doll' || sourceClass === 'non_owner') {
+    return { applied: false, sourceClass };
+  }
+  const mounted = mgr.getMountedDoll();
+  if (!mounted || !mounted.enabled) {
+    return { applied: false, sourceClass };
+  }
+  try {
+    const mountState = mgr.store.getMountState();
+    const rawTurnId = (payload as any)?.turnId || payload?.session?.context?._turnEventId;
+    const eventKey = typeof rawTurnId === 'string' && rawTurnId.trim() ? `turn:${rawTurnId.trim()}` : null;
+    if (eventKey) {
+      const ev = mgr.store.appendEvent({
+        eventKey,
+        dollId: mounted.id,
+        mountEpoch: mountState.mountEpoch,
+        eventType: payload.isSuccess ? 'turn_completed' : 'turn_failed',
+        sourceClass,
+        payload: { profileId: payload.profileId || null, isConversational: Boolean(payload.isConversational) },
+      });
+      if (!ev.inserted) {
+        return { applied: false, deduplicated: true, sourceClass };
+      }
+    }
+    if (sourceClass === 'owner_interaction') {
+      const state = mgr.store.getState(mounted.id);
+      const next = mgr.stateMachine.applyUserInteraction(state, Boolean(payload.isSuccess));
+      mgr.store.saveState(next);
+    }
+    if (!payload.isConversational && !payload.isSafetyRefusal) {
+      mgr.store.signal(mounted.id, payload.isSuccess ? 'task_completed' : 'task_failed');
+    }
+    return { applied: true, sourceClass };
+  } catch {
+    return { applied: false, sourceClass };
+  }
+}
+
 export function registerDollListeners(): void {
   if (_dollListenersRegistered) return;
   _dollListenersRegistered = true;
 
   registerDollMountedChecker(() => {
     const mgr = getDollManager();
-    return Boolean(mgr.getStatusSnapshot()?.genome?.enabled);
+    return Boolean(mgr.getMountedDoll());
   });
 
   registerIdentityProvider(({ session, roleName, iteration, capacityClass }) => {
     const mgr = getDollManager();
-    const mounted = mgr.getMountedDoll();
-    if (!mounted || !mounted.enabled) return '';
-    return mgr.compileActiveIdentityXml({
+    const projCtx: DollIdentityProjectionContext = {
       profileId: session?.profile?.profileId || roleName,
       isAutonomousDoll: Boolean(session?.context?.unattendedDoll),
       iteration,
       identityTokenBudget: resolveIdentityTokenBudget(capacityClass, session?.context?.identityTokenBudget),
-    });
+    };
+
+    if (!session?.context) {
+      return mgr.compileActiveIdentityXml(projCtx);
+    }
+
+    // D-01 / T02: Refresh pin at turn start (iteration 0 or missing pin); freeze during mid-turn iterations.
+    let pin: DollIdentityTurnPin | undefined = session.context._dollIdentityPin;
+    if (!pin || iteration === 0) {
+      const mountState = mgr.store.getMountState();
+      const mounted = mgr.getMountedDoll();
+      pin = mounted && mounted.enabled
+        ? {
+            mountEpoch: mountState.mountEpoch,
+            dollId: mounted.id,
+            version: mounted.version,
+            genome: structuredClone(mounted),
+            state: structuredClone(
+              mgr.stateMachine.applyCircadianDecay(mgr.store.getState(mounted.id, new Date(), mounted.autonomy.timezone, true))
+            ),
+            beliefs: structuredClone(mgr.store.listBeliefs(mounted.id, 'active')),
+            recentJournal: structuredClone(mgr.store.listJournal(mounted.id, 4)),
+          }
+        : {
+            mountEpoch: mountState.mountEpoch,
+            dollId: null,
+            version: 0,
+            genome: null,
+            state: null,
+            beliefs: [],
+            recentJournal: [],
+          };
+      session.context._dollIdentityPin = pin;
+    }
+
+    if (!pin.genome || !pin.genome.enabled) return '';
+    return mgr.compiler.compileXml(pin.genome, pin.state, pin.beliefs, pin.recentJournal, projCtx);
   });
 
   globalEventBus.on<TurnCompletedPayload>('turn:completed', (payload) => {
-    if (!payload || payload.interrupted) return;
-    if (payload.session?.context?.unattendedDoll) return;
-    const mgr = getDollManager();
-    const mounted = mgr.getMountedDoll();
-    if (!mounted || !mounted.enabled) return;
-    try {
-      const state = mgr.store.getState(mounted.id);
-      const next = mgr.stateMachine.applyUserInteraction(state, Boolean(payload.isSuccess));
-      mgr.store.saveState(next);
-      if (!payload.isConversational && !payload.isSafetyRefusal) {
-        mgr.store.signal(mounted.id, payload.isSuccess ? 'task_completed' : 'task_failed');
-      }
-    } catch {}
+    handleTurnCompletedForDoll(getDollManager(), payload);
   });
 }
 

@@ -218,11 +218,63 @@ export interface DollJournalEntry {
   createdAt: string;
 }
 
+export interface DollMountState {
+  mountedDollId: string | null;
+  mountEpoch: number;
+  ambiguous: boolean;
+  ambiguousCandidateIds: string[];
+  updatedAt: string;
+}
+
+export interface DollHeartbeatLease {
+  dollId: string;
+  leaseId: string;
+  generation: number;
+  mountEpoch: number;
+  expiresAt: number;
+}
+
+export type ProactiveOutboxStatus =
+  | 'pending'
+  | 'sent'
+  | 'confirmed'
+  | 'definitively_rejected'
+  | 'uncertain';
+
+export interface DollProactiveOutboxEntry {
+  operationKey: string;
+  dollId: string;
+  mountEpoch: number;
+  leaseGeneration: number;
+  driveId: string;
+  channelMode: 'shared' | 'dedicated';
+  target: string;
+  message: string;
+  status: ProactiveOutboxStatus;
+  providerMessageId: string | null;
+  errorCode: string | null;
+  errorDetail: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DollEventRecord {
+  seq: number;
+  eventKey: string | null;
+  dollId: string;
+  mountEpoch: number;
+  eventType: string;
+  sourceClass: string;
+  payloadJson: string;
+  createdAt: string;
+}
+
 export interface DollIdentitySnapshot {
   id: string;
   dollId: string;
   version: number;
   genomeJson: string;
+  beliefsJson?: string | null;
   reason: string;
   approvedBy: string;
   createdAt: string;
@@ -284,6 +336,9 @@ export interface HeartbeatResult {
   tokensUsed?: number;
   journalEntry?: DollJournalEntry;
   sharedWithUser?: boolean;
+  outboxStatus?: ProactiveOutboxStatus;
+  leaseGeneration?: number;
+  mountEpoch?: number;
   output?: string;
   intention?: DollIntention;
   failed?: boolean;

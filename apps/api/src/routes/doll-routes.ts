@@ -136,15 +136,43 @@ export async function handleDollRoutes(
       sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
       return true;
     }
-    const nextEnabled = typeof body?.enabled === 'boolean' ? body.enabled : !snap.genome.enabled;
-    const updated = dollManager.store.setEnabled(snap.genome.id, nextEnabled);
+    const nextEnabled = typeof body?.enabled === 'boolean' ? body.enabled : !snap.mounted;
+    const mountRes = nextEnabled ? dollManager.store.mountDoll(snap.genome.id) : null;
+    const mountState = nextEnabled
+      ? mountRes?.mountState || dollManager.store.getMountState()
+      : dollManager.store.unmountDoll();
+    const updated = nextEnabled ? mountRes?.genome || dollManager.store.getDoll(snap.genome.id) : dollManager.store.getDoll(snap.genome.id);
     emitDollActivity({
       dollId: snap.genome.id,
       event: 'toggled',
       version: updated?.version,
       summary: `${nextEnabled ? 'Mounted' : 'Unmounted'} Doll ${snap.genome.anchor.name}`,
     });
-    sendJson(res, 200, { success: true, genome: updated });
+    sendJson(res, 200, { success: true, genome: updated, mountState });
+    return true;
+  }
+
+  // POST /v1/dolls/outbox/reconcile
+  if (pathname === '/v1/dolls/outbox/reconcile' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const operationKey = typeof body?.operationKey === 'string' ? body.operationKey.trim() : '';
+    const status = body?.status;
+    if (!operationKey || (status !== 'confirmed' && status !== 'definitively_rejected')) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'operationKey and status ("confirmed" | "definitively_rejected") are required.',
+      });
+      return true;
+    }
+    const result = dollManager.store.reconcileOutbox(operationKey, status, {
+      providerMessageId: typeof body?.providerMessageId === 'string' ? body.providerMessageId : null,
+      errorDetail: typeof body?.detail === 'string' ? body.detail : null,
+    });
+    if (!result.entry) {
+      sendJson(res, 404, { success: false, error: 'Outbox entry not found.' });
+      return true;
+    }
+    sendJson(res, 200, { success: true, ...result });
     return true;
   }
 

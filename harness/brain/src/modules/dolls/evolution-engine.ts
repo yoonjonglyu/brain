@@ -98,40 +98,51 @@ export class DollEvolutionEngine {
       return { success: false, message: `Pending anchor proposal '${proposalId}' not found.` };
     }
 
-    this.store.saveSnapshot(genome.id, genome, `Before HITL anchor update (${proposal.id})`, approvedBy);
+    const result = this.store.transaction(() => {
+      const mountState = this.store.getMountState();
+      this.store.saveSnapshot(genome.id, genome, `Before HITL anchor update (${proposal.id})`, approvedBy);
 
-    const updated: DollIdentityGenome = {
-      ...genome,
-      version: genome.version + 1,
-      anchor: {
-        ...genome.anchor,
-        nonNegotiablePrinciples: [
-          ...genome.anchor.nonNegotiablePrinciples,
-          { id: proposal.id, statement: proposal.statement, locked: true },
-        ],
-      },
-    };
-    this.store.saveDoll(updated);
-    this.store.upsertBelief({ ...proposal, status: 'active' });
-    this.store.addJournalEntry({
-      dollId: genome.id,
-      driveId: 'evolution',
-      kind: 'evolution',
-      summary: `Anchor principle approved (v${updated.version}): ${proposal.statement}`,
+      const updated: DollIdentityGenome = {
+        ...genome,
+        version: genome.version + 1,
+        anchor: {
+          ...genome.anchor,
+          nonNegotiablePrinciples: [
+            ...genome.anchor.nonNegotiablePrinciples,
+            { id: proposal.id, statement: proposal.statement, locked: true },
+          ],
+        },
+      };
+      this.store.saveDoll(updated);
+      this.store.upsertBelief({ ...proposal, status: 'active' });
+      this.store.addJournalEntry({
+        dollId: genome.id,
+        driveId: 'evolution',
+        kind: 'evolution',
+        summary: `Anchor principle approved (v${updated.version}): ${proposal.statement}`,
+      });
+      this.store.appendEvent({
+        dollId: genome.id,
+        mountEpoch: mountState.mountEpoch,
+        eventType: 'anchor_approved',
+        sourceClass: 'hitl',
+        payload: { proposalId: proposal.id, version: updated.version },
+      });
+      return updated;
     });
 
     globalEventBus.emit<DollActivityPayload>('doll:activity', {
       dollId: genome.id,
       event: 'anchor_approved',
-      version: updated.version,
+      version: result.version,
       summary: `Anchor principle approved: ${proposal.statement}`,
       timestamp: new Date().toISOString(),
     });
 
     return {
       success: true,
-      message: `Approved anchor principle '${proposal.id}' into genome v${updated.version}.`,
-      genome: updated,
+      message: `Approved anchor principle '${proposal.id}' into genome v${result.version}.`,
+      genome: result,
     };
   }
 
@@ -142,11 +153,25 @@ export class DollEvolutionEngine {
       now?: Date;
       traitDeltas?: Partial<TraitVector>;
       reason?: string;
+      allowAmbiguous?: boolean;
     } = {}
   ): EvolutionCycleResult {
     const genome = this.store.getDoll(dollId);
     if (!genome) {
       throw new Error(`Doll '${dollId}' not found.`);
+    }
+
+    const mountState = this.store.getMountState();
+    if (mountState.ambiguous && !opts.allowAmbiguous) {
+      return {
+        evolved: false,
+        skippedReason: 'mount_ambiguous',
+        dollId: genome.id,
+        fromVersion: genome.version,
+        toVersion: genome.version,
+        appliedTraitDeltas: {},
+        promotedBeliefs: [],
+      };
     }
 
     const now = opts.now instanceof Date ? opts.now : new Date();
@@ -203,38 +228,49 @@ export class DollEvolutionEngine {
       };
     }
 
-    const snap = this.store.saveSnapshot(
-      genome.id,
-      genome,
-      opts.reason || 'Pre-evolution automatic snapshot',
-      'evolution-engine'
-    );
+    const txResult = this.store.transaction(() => {
+      const snap = this.store.saveSnapshot(
+        genome.id,
+        genome,
+        opts.reason || 'Pre-evolution automatic snapshot',
+        'evolution-engine'
+      );
 
-    const promotedBeliefs: BeliefAtom[] = [];
-    for (const c of candidates) {
-      promotedBeliefs.push(this.store.upsertBelief({ ...c, status: 'active' }));
-    }
+      const promotedBeliefs: BeliefAtom[] = [];
+      for (const c of candidates) {
+        promotedBeliefs.push(this.store.upsertBelief({ ...c, status: 'active' }));
+      }
 
-    const nextGenome: DollIdentityGenome = {
-      ...genome,
-      version: genome.version + 1,
-      traits: nextTraits,
-    };
-    this.store.saveDoll(nextGenome);
-    this.store.saveState({ ...state, lastEvolutionAt: now.toISOString() });
-    this.store.addJournalEntry({
-      dollId: genome.id,
-      driveId: 'evolution',
-      kind: 'evolution',
-      summary: `Evolved genome v${genome.version} -> v${nextGenome.version} (${promotedBeliefs.length} belief(s) promoted).`,
-      createdAt: now.toISOString(),
+      const nextGenome: DollIdentityGenome = {
+        ...genome,
+        version: genome.version + 1,
+        traits: nextTraits,
+      };
+      this.store.saveDoll(nextGenome);
+      this.store.saveState({ ...state, lastEvolutionAt: now.toISOString() });
+      this.store.addJournalEntry({
+        dollId: genome.id,
+        driveId: 'evolution',
+        kind: 'evolution',
+        summary: `Evolved genome v${genome.version} -> v${nextGenome.version} (${promotedBeliefs.length} belief(s) promoted).`,
+        createdAt: now.toISOString(),
+      });
+      this.store.appendEvent({
+        dollId: genome.id,
+        mountEpoch: mountState.mountEpoch,
+        eventType: 'evolved',
+        sourceClass: 'evolution',
+        payload: { fromVersion: genome.version, toVersion: nextGenome.version, promotedCount: promotedBeliefs.length },
+        createdAt: now.toISOString(),
+      });
+      return { snap, promotedBeliefs, nextGenome };
     });
 
     globalEventBus.emit<DollActivityPayload>('doll:activity', {
       dollId: genome.id,
       event: 'evolved',
-      version: nextGenome.version,
-      summary: `Evolved genome v${genome.version} -> v${nextGenome.version}`,
+      version: txResult.nextGenome.version,
+      summary: `Evolved genome v${genome.version} -> v${txResult.nextGenome.version}`,
       timestamp: now.toISOString(),
     });
 
@@ -242,10 +278,10 @@ export class DollEvolutionEngine {
       evolved: true,
       dollId: genome.id,
       fromVersion: genome.version,
-      toVersion: nextGenome.version,
+      toVersion: txResult.nextGenome.version,
       appliedTraitDeltas,
-      promotedBeliefs,
-      snapshotId: snap.id,
+      promotedBeliefs: txResult.promotedBeliefs,
+      snapshotId: txResult.snap.id,
     };
   }
 
@@ -263,20 +299,48 @@ export class DollEvolutionEngine {
     }
 
     const parsedSnap = JSON.parse(snap.genomeJson) as DollIdentityGenome;
-    this.store.saveSnapshot(current.id, current, `Safety backup before rollback to v${targetVersion}`, 'human');
+    const restored = this.store.transaction(() => {
+      const mountState = this.store.getMountState();
+      this.store.saveSnapshot(current.id, current, `Safety backup before rollback to v${targetVersion}`, 'human');
 
-    const restored: DollIdentityGenome = {
-      ...parsedSnap,
-      id: current.id,
-      version: current.version + 1,
-      updatedAt: new Date().toISOString(),
-    };
-    this.store.saveDoll(restored);
-    this.store.addJournalEntry({
-      dollId: current.id,
-      driveId: 'evolution',
-      kind: 'evolution',
-      summary: `Rolled back identity to snapshot v${targetVersion} (recorded as genome v${restored.version}).`,
+      // D-03: Restore identity anchor/traits/drives while preserving live channel, enabled & autonomy policies.
+      const nextGenome: DollIdentityGenome = {
+        ...parsedSnap,
+        id: current.id,
+        enabled: current.enabled,
+        channel: current.channel,
+        autonomy: current.autonomy,
+        createdAt: current.createdAt,
+        version: current.version + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      this.store.saveDoll(nextGenome);
+
+      if (typeof snap.beliefsJson === 'string' && snap.beliefsJson.trim()) {
+        try {
+          const snapBeliefs = JSON.parse(snap.beliefsJson) as BeliefAtom[];
+          if (Array.isArray(snapBeliefs)) {
+            this.store.replaceBeliefsForDoll(current.id, snapBeliefs);
+          }
+        } catch (err) {
+          throw new Error(`Corrupt snapshot beliefs_json for v${targetVersion}: ${String(err)}`);
+        }
+      }
+
+      this.store.addJournalEntry({
+        dollId: current.id,
+        driveId: 'evolution',
+        kind: 'evolution',
+        summary: `Rolled back identity to snapshot v${targetVersion} (recorded as genome v${nextGenome.version}).`,
+      });
+      this.store.appendEvent({
+        dollId: current.id,
+        mountEpoch: mountState.mountEpoch,
+        eventType: 'rolled_back',
+        sourceClass: 'hitl',
+        payload: { targetVersion, newVersion: nextGenome.version },
+      });
+      return nextGenome;
     });
 
     globalEventBus.emit<DollActivityPayload>('doll:activity', {
