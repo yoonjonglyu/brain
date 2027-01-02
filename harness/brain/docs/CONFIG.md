@@ -182,3 +182,20 @@ The Web Cockpit Gemini Live protocol is optional and is not a generic realtime p
   - `yongyeon`: 공용 `voice.tts.*` 백엔드를 사용하는 신사 음성 출력·립싱크·독백 토글
 - **안전 원칙 (`voice.safety`)**: `explicitOptInOnly: true`, `allowSilentCloudFallback: false` (API 키 존재만으로 외부 클라우드 TTS/STT 자동 전송 금지; 활성화 시 Tier 4 HITL 승인 필요), 킬스위치 및 Barge-in 키워드(`["stop", "cancel", "멈춰"]`).
 - **모델 레지스트리 v2 연계 (`models.json` `schemaVersion: 2`)**: `features.{stt, tts, embedding, imageGen, video, realtime}` 슬롯과 `kind`/`modalities` 메타데이터로 비채팅 모델을 분리 관리합니다. 원격 오픈 카탈로그(`models.dev/api.json`) 조회는 기본 활성화되어 있으며 오프라인 시 내장 시드(`BUILTIN_SEED_RULES`)로 자동 폴백됩니다(상세 내용은 [MODELS.md](MODELS.md#10-model-taxonomy-v2-4-tier-multi-modal-vendor-sync--feature-slots-srcmodelstaxonomyts) 참고).
+
+---
+
+## Companion Mode 설정 (`companion.*`)
+
+별도 DB·스케줄러·음성 엔진을 만들지 않고 기존 Doll/Memory/Live Control을 얇게 연결하는 동반자 모드 설정(`settings.json` / `SelfConfigRegistry` `riskTier: 2`, 기본 `enabled: false`).
+
+| 키 | 기본값 | 설명 |
+| --- | --- | --- |
+| `companion.enabled` | `false` | Companion Mode 마스터 스위치 |
+| `companion.incognitoDefault` | `false` | 세션 미지정 시 기본 인코그니토(메모리·에피소드·교훈·Doll 상태 저장 생략) |
+| `companion.recallCuesEnabled` | `true` | 동적 `<user>` 프롬프트에 `<companion_cue>` 주입 (`<system>` 바이트 불변) |
+| `companion.conversationalHeartbeat` | `true` | 자율 하트비트에서 보고서 톤 대신 1~2문장 대화형 오프닝 사용 |
+| `companion.cadenceAdaptive` | `true` | 미응답 핑 시 적응형 백오프(`cadence_deferred`) 적용 |
+| `companion.openingStyle` | `'warm'` | `'warm' \| 'concise' \| 'playful'` |
+| `companion.liveBindDoll` | `true` | Live Control 음성 세션에 장착된 Doll 말투·기억 단서 바인딩 |
+| `companion.collapseToolLogsInUi` | `true` | Cockpit 채팅의 `<tool_call>` 카드를 요약 `<details>`로 접기 |

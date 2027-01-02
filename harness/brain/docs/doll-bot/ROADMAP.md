@@ -24,7 +24,8 @@
 | 코어 도메인 · 저장소 · REST API (R1–R7) | ✅ 완료 | `harness/brain/src/modules/dolls/*`, `apps/api/src/routes/doll-routes.ts` |
 | Gateway 데몬 + `BrainRunner` 런타임 | ✅ 완료 (기본 OFF opt-in) | `apps/gateway/src/doll-bot-role-runtime.ts`, `daemon.ts`, `doll-bot-role-adapter.ts` |
 | `/doll` CLI (R1–R7) | ✅ 완료 | `harness/brain/src/commands/doll.ts`, `doll-bot-subcommands.ts` |
-| Web Cockpit 관리 패널 | ✅ 완료 | `apps/cockpit/public/doll-view.js`, `doll-bots-panel.js` |
+| Web Cockpit 관리 패널 | ✅ 완료 | `apps/cockpit/public/doll-view.js`, `doll-bots-panel.js`, `companion-settings.js` |
+| Phase 2 Companion Mode (설정 가능) | ✅ 완료 (기본 OFF) | `companion-mode.ts`, `companion.*` 설정, `/doll companion\|incognito\|drawer`, `/v1/dolls/companion*`, `/v1/sessions/:id/incognito`, Live resolver, Yongyeon `/mobile` |
 | 실제 메신저 샌드박스 E2E | ⏳ 운영자 토큰/승인 대기 | `BRAIN_DOLL_BOT_{ROLES,INBOUND,MULTI,PROACTIVE}_ENABLED=true` |
 
 R1~R2는 Bot 기능 없이도 가치 있는 안정성 패치다. R3~R6은 별도 feature flag로 단계별 활성화하고 default는 off. R7은 방법론 전체 구현되기 전 독립 adapter가 가능하지만 원칙 변경은 승인 모델이 완성될 때까지 비활성.

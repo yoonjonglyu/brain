@@ -59,13 +59,28 @@ flowchart TD
 
 ## Companion Mode (Dot / Muse 스타일 재사용 청사진)
 
+> Status: **Phase 2 Implemented (Configurable, Default OFF)** — `companion.*` 설정 스키마, `SelfConfigRegistry`, `companion-mode.ts`, `/doll companion|incognito|drawer`, `/v1/dolls/companion*`, `/v1/sessions/:id/incognito`, Live Control resolver, Cockpit 설정 패널·Memory Drawer·Incognito 토글, Yongyeon `/mobile` Companion 바 배선 완료.
+
 별도의 신규 DB·스케줄러·음성 엔진을 중복 구축하지 않고, 이미 구현된 Brain 하위 시스템을 얇은 접착(Wiring)으로 묶어 동반자 경험을 제공한다.
 
-| 체감 요소 | 재사용하는 기존 모듈 | 후속 얇은 접착(Phase 2 UX) |
+| 체감 요소 | 재사용하는 기존 모듈 | Phase 2 구현 (얇은 접착) |
 | --- | --- | --- |
-| 생활 기억 & 먼저 떠올리기 | `Memory(L0–L5)`, `ProfileMemory`, `Chronicle`, `Doll(beliefs/journal/intentions)`, `R7 VerifiedExperience` | 시간·미완료 약속 기반 회상 큐 1줄 + 턴 단위 `incognito`(기억 제외) 플래그 + 기억 서랍 UI |
-| 눈치 있는 선톡 & 리듬 | `DollHeartbeatEngine`, `DollStateMachine`, `R6 BotProactiveService`, `should_ping_user` | `lastInteractionAt` 기반 선호 시간대/길이 가중치 + 보고서 톤 → 생활형 짧은 오프닝 |
-| 미니멀 컴패니언 UI | `apps/yongyeon`(`/mobile` PWA), `apps/cockpit`, `apps/api` SSE | 도구 XML/JSON 로그를 기본 접고 대화·음성·기억 카드만 노출하는 컴패니언 뷰 모드 |
-| 실시간 음성 & 표현 | `apps/live-control`(barge-in), `apps/yongyeon`(VRM/2D·립싱크·표정), `DollExpressionMapper` | Live Control 세션에 Mounted Doll 컨텍스트 연결 + 감정 이벤트 구독 |
-| 보이지 않는 손 (실행력) | `BrainRunner`, `Action Deck`, `Tasks/Cron`, `HITL` | 대화 중 위임 작업 결과를 기본 접힘 + 요약 카드 1장으로 반환 |
+| 생활 기억 & 먼저 떠올리기 | `Memory(L0–L5)`, `ProfileMemory`, `Chronicle`, `Doll(beliefs/journal/intentions)`, `R7 VerifiedExperience` | `buildConversationalRecallCue` (`<user>` 전용 `<companion_cue>`, `<=480`자), `incognito` 무저장 게이트(`runner.ts`), Memory Drawer (`/doll drawer`, `/v1/dolls/companion/memory-drawer`, Cockpit) |
+| 눈치 있는 선톡 & 리듬 | `DollHeartbeatEngine`, `DollStateMachine`, `R6 BotProactiveService`, `should_ping_user` | `buildConversationalHeartbeatAddon` (`warm` / `concise` / `playful`), `shouldDeferProactiveByCadence` (`cadence_deferred`) |
+| 미니멀 컴패니언 UI | `apps/yongyeon`(`/mobile` PWA), `apps/cockpit`, `apps/api` SSE | Cockpit `companion-settings.js` (8개 토글/선택·도구 로그 접기 `<details>`), `#btn-incognito-toggle`, Yongyeon `/mobile` Companion 상태 & Incognito 버튼 |
+| 실시간 음성 & 표현 | `apps/live-control`(barge-in), `apps/yongyeon`(VRM/2D·립싱크·표정), `DollExpressionMapper` | `buildLiveCompanionInstruction`, `LiveStreamBridge.setSystemInstructionResolver`, `POST /v1/live/sessions` `companionMode` |
+| 보이지 않는 손 (실행력) | `BrainRunner`, `Action Deck`, `Tasks/Cron`, `HITL` | `companion.collapseToolLogsInUi`로 채팅 내 `<tool_call>` 카드를 기본 접힘으로 표시 |
 | 개인↔외부 역할 분리 | `R3–R6 BotRole/Registry`, `doll-bot-role-runtime.ts`, `/doll roles`, Cockpit 패널 | 운영자 opt-in 플래그 활성화 및 실제 테스트 채널 샌드박스 검증 |
+
+### Companion Mode 설정 키 (`settings.json` / `SelfConfigRegistry`)
+
+| 키 | 기본값 | 설명 |
+| --- | --- | --- |
+| `companion.enabled` | `false` | Companion Mode 마스터 스위치 |
+| `companion.incognitoDefault` | `false` | 턴 기본 인코그니토(메모리·에피소드·교훈·Doll 상태 저장 생략) |
+| `companion.recallCuesEnabled` | `true` | 동적 `<user>` 프롬프트에 `<companion_cue>` 주입 (`<system>` 바이트 불변) |
+| `companion.conversationalHeartbeat` | `true` | 자율 하트비트에서 보고서 톤 대신 1~2문장 대화형 오프닝 사용 |
+| `companion.cadenceAdaptive` | `true` | 미응답 핑이 있을 때 적응형 백오프(`cadence_deferred`) 적용 |
+| `companion.openingStyle` | `'warm'` | `'warm' \| 'concise' \| 'playful'` |
+| `companion.liveBindDoll` | `true` | Live Control 음성 세션에 장착된 Doll 말투·기억 단서 바인딩 |
+| `companion.collapseToolLogsInUi` | `true` | Cockpit 채팅의 `<tool_call>` 카드를 요약 `<details>`로 접기 |

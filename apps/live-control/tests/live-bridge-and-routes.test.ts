@@ -426,3 +426,49 @@ test('Live Control pure-JSON i18n catalogs have EN/KO parity, zero HTML tags, an
   assert.deepEqual(seen, ['ko']);
   assert.equal(rt.t('statusReady', { sessionId: 's1' }), '준비 완료 (s1)');
 });
+
+test('LiveStreamBridge resolves companion systemInstruction when bindCompanion is enabled and skips when disabled', async () => {
+  const bridge = new LiveStreamBridge();
+  const captured: string[] = [];
+  bridge.setSystemInstructionResolver((requested) => `BOUND_DOLL:${requested || 'none'}`);
+
+  const makeFactory = () => (cfg: any) => {
+    captured.push(String(cfg.systemInstruction || ''));
+    const transport = new MockLiveTransport();
+    const client = new LiveSessionClient({
+      model: cfg.model,
+      apiKey: 'test-key',
+      responseModalities: cfg.responseModalities,
+      systemInstruction: cfg.systemInstruction,
+      transport,
+    });
+    return client;
+  };
+
+  const s1 = await bridge.createSession({
+    apiKey: 'test-key',
+    modalities: ['AUDIO'],
+    bindCompanion: true,
+    clientFactory: makeFactory(),
+  });
+  assert.equal(captured[0], 'BOUND_DOLL:none');
+
+  const s2 = await bridge.createSession({
+    apiKey: 'test-key',
+    modalities: ['AUDIO'],
+    systemInstruction: 'ExplicitInstr',
+    bindCompanion: false,
+    clientFactory: makeFactory(),
+  });
+  assert.equal(captured[1], 'ExplicitInstr');
+
+  // Verify HTTP POST /v1/live/sessions rejects non-boolean companionMode
+  const reqBad = createJsonReq('POST', { apiKey: 'test-key', companionMode: 'yes' });
+  const mockBad = createMockRes();
+  const handledBad = await handleLiveRoutes(reqBad, mockBad.res, '/v1/live/sessions', 'POST', {} as any, bridge);
+  assert.equal(handledBad, true);
+  assert.equal(mockBad.getStatus(), 400);
+
+  bridge.stopSession(s1.sessionId, 'test-done');
+  bridge.stopSession(s2.sessionId, 'test-done');
+});
