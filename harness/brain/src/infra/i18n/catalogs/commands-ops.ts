@@ -61,6 +61,16 @@ export const COMMANDS_OPS_CATALOG = {
     'cmd.update.helpSyncDesc': '                                   - Config/asset merge ONLY: sync built-in models/policy/profiles into `~/.brain` (no pull/build)',
     'cmd.update.helpApply': '  • /update apply [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]',
     'cmd.update.helpApplyDesc': '                                   - Full upgrade: pull/install latest Brain, rebuild runtime, then run sync',
+    'cmd.update.helpClean': '  • /update clean [--confirm] [--force] [--branch NAME] [--version TAG] [--no-sync] [--dry-run]',
+    'cmd.update.helpCleanDesc': '                                   - Clean code reinstall (even on latest): wipes & re-downloads ONLY harness code while preserving user data & memories',
+    'cmd.update.cleanDry': '🧪 [Brain Clean Update Dry Run]',
+    'cmd.update.cleanOk': '🎉 [Brain Clean Update Complete]',
+    'cmd.update.cleanFail': '❌ [Brain Clean Update Failed]',
+    'cmd.update.cleanConfirmHeader': '⚠️ [Brain Clean Update — Confirmation Required]',
+    'cmd.update.cleanWarningBody': 'This will DELETE and freshly re-download ALL harness code in the target directory (even if already on the latest version). Uncommitted edits and ignored files inside the code directory will be removed.',
+    'cmd.update.cleanConfirmTip': '👉 To proceed, run: `{cmd}`',
+    'cmd.update.cleanDirtyTip': '⚠️ Uncommitted local git changes were detected! Add `--force` to discard them.',
+    'cmd.update.preservedNote': '🛡️ Preserved User Data (NOT touched):',
 
     // /logs (/data)
     'cmd.logs.auditEmpty': '🛡️ No audit trail records found.',
@@ -173,6 +183,16 @@ export const COMMANDS_OPS_CATALOG = {
     'cmd.update.helpSyncDesc': '                                   - 설정/자산 병합 전용: pull/build 없이 ~/.brain에 내장 모델/정책/프로파일 동기화',
     'cmd.update.helpApply': '  • /update apply [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]',
     'cmd.update.helpApplyDesc': '                                   - 전체 업그레이드: 최신 Brain 적용·빌드 후 sync 실행',
+    'cmd.update.helpClean': '  • /update clean [--confirm] [--force] [--branch NAME] [--version TAG] [--no-sync] [--dry-run]',
+    'cmd.update.helpCleanDesc': '                                   - 클린 코드 재설치 (최신 버전 포함): 사용자 데이터·메모리는 보존하고 하네스 코드만 전부 삭제 후 재다운로드',
+    'cmd.update.cleanDry': '🧪 [Brain 클린 업데이트 드라이 런]',
+    'cmd.update.cleanOk': '🎉 [Brain 클린 업데이트 완료]',
+    'cmd.update.cleanFail': '❌ [Brain 클린 업데이트 실패]',
+    'cmd.update.cleanConfirmHeader': '⚠️ [Brain 클린 업데이트 — 확인 필요]',
+    'cmd.update.cleanWarningBody': '대상 경로의 하네스 코드를 전부 삭제하고 새로 다운로드합니다 (이미 최신 버전이어도 실행). 코드 디렉터리 내 미커밋 수정사항과 무시된 파일이 삭제됩니다.',
+    'cmd.update.cleanConfirmTip': '👉 계속하려면 실행하세요: `{cmd}`',
+    'cmd.update.cleanDirtyTip': '⚠️ 커밋되지 않은 로컬 git 변경 사항이 감지되었습니다! 삭제하고 진행하려면 `--force`를 추가하세요.',
+    'cmd.update.preservedNote': '🛡️ 보존되는 사용자 데이터 (삭제 안 됨):',
 
     // /logs (/data)
     'cmd.logs.auditEmpty': '🛡️ 기록된 감사 로그가 없습니다.',

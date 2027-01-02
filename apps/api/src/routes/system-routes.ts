@@ -584,6 +584,32 @@ export async function handleSystemRoutes(
     return true;
   }
 
+  // POST /v1/system/update/clean
+  if (pathname === '/v1/system/update/clean' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const result = await brainUpdater.cleanUpdateAsync({
+      confirm: body?.confirm === true,
+      force: Boolean(body?.force),
+      branch: typeof body?.branch === 'string' ? body.branch : undefined,
+      version: typeof body?.version === 'string' ? body.version : undefined,
+      syncHome: body?.syncHome !== false,
+      overwriteBuiltins: Boolean(body?.overwriteBuiltins),
+      restartGateway: Boolean(body?.restartGateway),
+      dryRun: Boolean(body?.dryRun),
+    });
+    const statusCode = result.success
+      ? 200
+      : result.error?.includes('already in progress')
+      ? 409
+      : 400;
+    sendJson(
+      res,
+      statusCode,
+      result.confirmationRequired ? { ...result, code: 'CONFIRMATION_REQUIRED' } : result
+    );
+    return true;
+  }
+
   // GET /v1/system/cache
   if (pathname === '/v1/system/cache' && method === 'GET') {
     sendJson(res, 200, {

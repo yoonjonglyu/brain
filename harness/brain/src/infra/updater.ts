@@ -22,11 +22,14 @@ import {
   type ApplyUpdateOptions,
   type ApplyUpdateResult,
   type CheckUpdateOptions,
+  type CleanUpdateOptions,
+  type CleanUpdateResult,
   type ExecResult,
   type HomeSyncOptions,
   type HomeSyncResult,
   type JsonFetchResult,
   type UpdateCheckResult,
+  type UpdaterApplyContext,
   type UpdaterCheckContext,
   type UpdaterDeps,
   type UpdaterRuntimeHooks,
@@ -34,6 +37,11 @@ import {
 import { syncUserHomeAssetsImpl } from './updater-home-sync.js';
 import { checkForUpdateImpl } from './updater-check.js';
 import { applyUpdateImpl } from './updater-apply.js';
+import {
+  cleanUpdateImpl,
+  assertUserDataOutsideTarget,
+  isPathInside,
+} from './updater-clean.js';
 
 export * from './updater-types.js';
 export {
@@ -43,6 +51,8 @@ export {
   detectInstallMode,
   mergeModelsJson,
   mergePolicyJson,
+  isPathInside,
+  assertUserDataOutsideTarget,
 };
 
 const _updaterHooks: UpdaterRuntimeHooks = {};
@@ -278,24 +288,30 @@ export class BrainUpdater {
     }
   }
 
+  private _applyCtx(): UpdaterApplyContext {
+    return {
+      deps: this.deps,
+      getApplying: () => this._applying,
+      setApplying: (v) => { this._applying = v; },
+      getUpdaterHooks: () => _updaterHooks,
+      resolvePackageRoot: () => this.resolvePackageRoot(),
+      resolveUserHome: (o) => this.resolveUserHome(o),
+      resolveDataDir: () => this.resolveDataDir(),
+      nowMs: () => this.nowMs(),
+      runCmd: (c, a, o) => this.runCmd(c, a, o),
+      syncUserHomeAssets: (o) => this.syncUserHomeAssets(o),
+      hotReloadRuntime: () => this.hotReloadRuntime(),
+      writeCache: (r) => this.writeCache(r),
+      isGatewayRunning: () => this.isGatewayRunning(),
+    };
+  }
+
   public async applyUpdateAsync(opts: ApplyUpdateOptions = {}): Promise<ApplyUpdateResult> {
-    return applyUpdateImpl(
-      {
-        deps: this.deps,
-        getApplying: () => this._applying,
-        setApplying: (v) => { this._applying = v; },
-        getUpdaterHooks: () => _updaterHooks,
-        resolvePackageRoot: () => this.resolvePackageRoot(),
-        resolveUserHome: (o) => this.resolveUserHome(o),
-        nowMs: () => this.nowMs(),
-        runCmd: (c, a, o) => this.runCmd(c, a, o),
-        syncUserHomeAssets: (o) => this.syncUserHomeAssets(o),
-        hotReloadRuntime: () => this.hotReloadRuntime(),
-        writeCache: (r) => this.writeCache(r),
-        isGatewayRunning: () => this.isGatewayRunning(),
-      },
-      opts
-    );
+    return applyUpdateImpl(this._applyCtx(), opts);
+  }
+
+  public async cleanUpdateAsync(opts: CleanUpdateOptions = {}): Promise<CleanUpdateResult> {
+    return cleanUpdateImpl(this._applyCtx(), opts);
   }
 }
 

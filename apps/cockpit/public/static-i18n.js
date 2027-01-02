@@ -100,6 +100,7 @@ function applyStaticTranslations() {
     ['btn-upd-check', 'updCheckBtn'],
     ['btn-upd-sync', 'updSyncBtn'],
     ['btn-upd-apply', 'updApplyBtn'],
+    ['btn-upd-clean', 'updCleanBtn'],
     ['upd-opt-sync-label', 'updOptSync'],
     ['upd-opt-stash-label', 'updOptStash'],
     ['btn-update-banner-open', 'updBannerBtn'],

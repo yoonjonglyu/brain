@@ -582,6 +582,7 @@ if (btnInitEnvTemplate) {
   const btnUpdCheck = document.getElementById('btn-upd-check');
   const btnUpdSync = document.getElementById('btn-upd-sync');
   const btnUpdApply = document.getElementById('btn-upd-apply');
+  const btnUpdClean = document.getElementById('btn-upd-clean');
   const updFeedback = document.getElementById('upd-feedback');
   const updLog = document.getElementById('upd-log');
 
@@ -722,6 +723,63 @@ if (btnInitEnvTemplate) {
     }
   }
 
+  async function cleanReinstallSystem() {
+    const mode = lastUpdateData?.installMode || 'unknown';
+    const entered = prompt(t('updConfirmClean', { mode }));
+    if (entered === null || entered.trim().toUpperCase() !== 'CLEAN') {
+      if (updFeedback) updFeedback.textContent = t('updCleanCancelled');
+      return;
+    }
+    if (btnUpdClean) btnUpdClean.disabled = true;
+    if (btnUpdApply) btnUpdApply.disabled = true;
+    if (updFeedback) updFeedback.textContent = t('updCleaning');
+    if (updLog) updLog.style.display = 'none';
+    try {
+      const res = await fetch('/v1/system/update/clean', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          confirm: true,
+          force: true,
+          syncHome: Boolean(updOptSync?.checked ?? true),
+        }),
+      });
+      const data = await res.json();
+      if (updLog) {
+        const lines = [];
+        if (data.targetCodePath) lines.push(`Target Code: ${data.targetCodePath}`);
+        if (data.preservedPaths) {
+          lines.push(`Preserved Home: ${data.preservedPaths.userHome}`);
+          lines.push(`Preserved Data: ${data.preservedPaths.dataDir}`);
+        }
+        if (Array.isArray(data.steps) && data.steps.length > 0) {
+          for (const s of data.steps) {
+            lines.push(`${s.status === 'ok' ? '✅' : s.status === 'skipped' ? '⏭️' : '❌'} ${s.step}${s.detail ? ` — ${s.detail}` : ''}`);
+          }
+        }
+        if (data.homeSync?.summary) lines.push(`🏠 ${data.homeSync.summary}`);
+        if (lines.length > 0) {
+          updLog.textContent = lines.join('\n');
+          updLog.style.display = 'block';
+        }
+      }
+      if (data.success) {
+        const newVer = data.newVersion || lastUpdateData?.latestVersion || 'latest';
+        if (updFeedback) updFeedback.textContent = t('updRestartHint', { ver: newVer });
+        appendSystemMessage(t('updRestartHint', { ver: newVer }));
+        bannerDismissed = true;
+        renderStatus({ ...lastUpdateData, currentVersion: newVer, latestVersion: newVer, updateAvailable: false });
+      } else if (updFeedback) {
+        updFeedback.textContent = `❌ ${data.error || 'Clean reinstall failed'}`;
+      }
+    } catch (err) {
+      if (updFeedback) updFeedback.textContent = `❌ ${err.message}`;
+    } finally {
+      if (btnUpdClean) btnUpdClean.disabled = false;
+      if (btnUpdApply) btnUpdApply.disabled = false;
+    }
+  }
+
   if (telemetryRow) {
     telemetryRow.addEventListener('click', async () => {
       await openEnvModal();
@@ -742,12 +800,14 @@ if (btnInitEnvTemplate) {
   if (btnUpdCheck) btnUpdCheck.addEventListener('click', () => loadUpdateStatus(true));
   if (btnUpdSync) btnUpdSync.addEventListener('click', syncHomeConfig);
   if (btnUpdApply) btnUpdApply.addEventListener('click', applySystemUpdate);
+  if (btnUpdClean) btnUpdClean.addEventListener('click', cleanReinstallSystem);
 
   window.BrainUpdateUI = {
     renderStatus,
     loadUpdateStatus,
     syncHomeConfig,
     applySystemUpdate,
+    cleanReinstallSystem,
     refreshLabels: () => renderStatus(lastUpdateData),
   };
 })();

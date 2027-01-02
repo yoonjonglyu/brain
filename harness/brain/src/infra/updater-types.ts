@@ -103,6 +103,32 @@ export interface ApplyUpdateResult {
   error?: string;
 }
 
+export interface CleanUpdateOptions {
+  /** Must be explicitly true to execute destructive code wipe/reinstall (unless dryRun is true). */
+  confirm?: boolean;
+  /** Required in git mode when uncommitted local changes exist in the repo. */
+  force?: boolean;
+  /** Optional branch override for git / git-global modes. */
+  branch?: string;
+  /** Optional npm version/tag for npm-global mode (defaults to 'latest'). */
+  version?: string;
+  syncHome?: boolean;
+  overwriteBuiltins?: boolean;
+  restartGateway?: boolean;
+  dryRun?: boolean;
+}
+
+export interface CleanUpdateResult extends ApplyUpdateResult {
+  clean: true;
+  confirmationRequired?: boolean;
+  dirtyWorkingTree?: boolean;
+  targetCodePath: string;
+  preservedPaths: {
+    userHome: string;
+    dataDir: string;
+  };
+}
+
 export interface ExecResult {
   stdout: string;
   stderr: string;
@@ -148,6 +174,7 @@ export interface UpdaterApplyContext {
   getUpdaterHooks(): UpdaterRuntimeHooks;
   resolvePackageRoot(): string;
   resolveUserHome(override?: string): string;
+  resolveDataDir(): string;
   nowMs(): number;
   runCmd(cmd: string, args: string[], opts?: { cwd?: string; timeoutMs?: number }): Promise<ExecResult>;
   syncUserHomeAssets(opts?: HomeSyncOptions): HomeSyncResult;
