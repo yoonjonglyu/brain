@@ -873,7 +873,8 @@ export const MESSAGES = {
     "mobile.voiceEngineLabel": "Voice: {source}",
     "mobile.budgetFormat": "Tokens {used}/{limit}",
     "mobile.budgetUnlimited": "Tokens {used} (unlimited)",
-    "mobile.dispatchPlaceholder": "Send instruction or message to {target}"
+    "mobile.dispatchPlaceholder": "Send instruction or message to {target}",
+    "mobile.themeTitle": "Toggle Yang (Light) / Yin (Dark) theme"
   },
   "ko": {
     "app.title": "용연(龍淵) — 수묵 신사 · Aria 동행 공간",
@@ -1744,6 +1745,7 @@ export const MESSAGES = {
     "mobile.voiceEngineLabel": "음성: {source}",
     "mobile.budgetFormat": "토큰 {used}/{limit}",
     "mobile.budgetUnlimited": "토큰 {used} (무제한)",
-    "mobile.dispatchPlaceholder": "{target}에게 지시 또는 메시지 입력"
+    "mobile.dispatchPlaceholder": "{target}에게 지시 또는 메시지 입력",
+    "mobile.themeTitle": "양(월백) / 음(밤빛) 테마 전환"
   }
 };

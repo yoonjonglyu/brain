@@ -174,5 +174,6 @@
   "mobile.voiceEngineLabel": "Voice: {source}",
   "mobile.budgetFormat": "Tokens {used}/{limit}",
   "mobile.budgetUnlimited": "Tokens {used} (unlimited)",
-  "mobile.dispatchPlaceholder": "Send instruction or message to {target}"
+  "mobile.dispatchPlaceholder": "Send instruction or message to {target}",
+  "mobile.themeTitle": "Toggle Yang (Light) / Yin (Dark) theme"
 }

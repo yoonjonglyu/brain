@@ -1,0 +1,22 @@
+{
+  "generatedAt": "2027-01-02T18:30:07.467Z",
+  "packages": {
+    "asharyu-design-token": "2.1.3",
+    "asharyu-design-web": "1.1.0"
+  },
+  "jsFormat": "esm",
+  "files": [
+    {
+      "file": "tokens.css",
+      "bytes": 17921
+    },
+    {
+      "file": "asharyu-design-web.css",
+      "bytes": 99449
+    },
+    {
+      "file": "asharyu-design-web.js",
+      "bytes": 109018
+    }
+  ]
+}

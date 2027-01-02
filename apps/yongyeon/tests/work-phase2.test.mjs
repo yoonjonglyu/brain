@@ -331,8 +331,21 @@ test('Work Phase 2B: Bidirectional Handover sync over /api/events?scope=work and
   assert.equal(mobileResp.status, 200);
   const html = await mobileResp.text();
   assert.ok(html.includes('용연 모바일 승인'));
+  assert.ok(html.includes('/vendor/asharyu/tokens.css'));
+  assert.ok(html.includes('/vendor/asharyu/asharyu-design-web.css'));
+  assert.ok(html.includes('/styles/mobile.css'));
+  assert.ok(html.includes('btn-mobile-theme'));
   assert.ok(html.includes('/mobile-app.js'));
   assert.ok(html.includes('handover-req-form'));
+  for (const cssPath of ['/vendor/asharyu/tokens.css', '/vendor/asharyu/asharyu-design-web.css', '/styles/mobile.css']) {
+    const cssResp = await fetch(`${baseUrl}${cssPath}`);
+    assert.equal(cssResp.status, 200, `Expected 200 for ${cssPath}`);
+    assert.match(cssResp.headers.get('content-type') || '', /text\/css/);
+    if (cssPath === '/vendor/asharyu/tokens.css') {
+      const tokensCss = await cssResp.text();
+      assert.ok(tokensCss.includes('--asharyu-color-semantic-background'));
+    }
+  }
   const mobileAppResp = await fetch(`${baseUrl}/mobile-app.js`);
   assert.equal(mobileAppResp.status, 200);
   const mobileAppJs = await mobileAppResp.text();

@@ -244,7 +244,7 @@ function walkWebFiles(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) {
-      if (['motions', 'models', 'styles', 'i18n'].includes(e.name)) continue;
+      if (['motions', 'models', 'styles', 'i18n', 'vendor'].includes(e.name)) continue;
       walkWebFiles(p, out);
     } else if (e.isFile() && /\.(js|html)$/.test(e.name) && e.name !== 'i18n.js') {
       out.push(p);

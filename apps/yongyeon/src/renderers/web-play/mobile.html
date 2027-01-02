@@ -3,237 +3,130 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" content="#fdfaf4" />
     <title>용연 모바일 커맨더</title>
     <link rel="manifest" href="/mobile-manifest.json" />
-    <style>
-      :root {
-        --bg: #0b1920;
-        --card: #122630;
-        --border: rgba(129, 230, 217, 0.22);
-        --text: #e6f7f4;
-        --muted: #9cc0bc;
-        --accent: #14b8a6;
-        --warn: #f59e0b;
-        --danger: #ef4444;
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        padding: env(safe-area-inset-top, 12px) 14px calc(env(safe-area-inset-bottom, 16px) + 74px);
-      }
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 8px 2px 12px;
-      }
-      header h1 { font-size: 16px; margin: 0 0 4px; }
-      header a { color: var(--accent); font-size: 12px; text-decoration: none; }
-      .pill {
-        display: inline-block;
-        font-size: 10.5px;
-        font-weight: 700;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background: rgba(20, 184, 166, 0.16);
-        color: #5eead4;
-      }
-      .pill-warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
-      .pill-danger { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 13px;
-        margin-bottom: 11px;
-      }
-      .card h2 {
-        font-size: 13.5px;
-        margin: 0 0 10px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-      }
-      .item {
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px;
-        padding: 9px 10px;
-        margin-bottom: 8px;
-        background: rgba(255, 255, 255, 0.02);
-      }
-      .item:last-child { margin-bottom: 0; }
-      .item-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-      .item-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 7px; word-break: break-word; }
-      .btn-row { display: flex; gap: 7px; flex-wrap: wrap; }
-      .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-      button {
-        border: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.06);
-        color: var(--text);
-        border-radius: 10px;
-        padding: 8px 11px;
-        font-size: 12.5px;
-        font-weight: 600;
-        cursor: pointer;
-        flex: 1;
-        min-width: 72px;
-      }
-      button.chip { flex: 0 0 auto; min-width: 0; padding: 5px 10px; font-size: 11.5px; border-radius: 999px; }
-      button.primary { background: var(--accent); color: #06201f; border-color: transparent; }
-      button.warn { background: var(--warn); color: #1f1404; border-color: transparent; }
-      button.danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
-      .voice-form { display: flex; gap: 7px; margin-top: 8px; }
-      input[type="text"], select {
-        background: rgba(0, 0, 0, 0.25);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        color: var(--text);
-        padding: 9px 11px;
-        font-size: 13.5px;
-      }
-      input[type="text"] { flex: 1; min-width: 0; }
-      .note { font-size: 11.5px; color: var(--muted); margin: 4px 0 0; }
-      .tab-bar {
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        display: flex;
-        gap: 6px;
-        padding: 8px 12px calc(env(safe-area-inset-bottom, 8px) + 8px);
-        background: rgba(11, 25, 32, 0.96);
-        border-top: 1px solid var(--border);
-        backdrop-filter: blur(8px);
-      }
-      .tab-btn { flex: 1; padding: 9px 6px; font-size: 12.5px; border-radius: 10px; background: transparent; border-color: transparent; color: var(--muted); }
-      .tab-btn.active { background: rgba(20, 184, 166, 0.2); border-color: var(--border); color: var(--text); }
-      #toast {
-        position: fixed;
-        left: 14px;
-        right: 14px;
-        bottom: 72px;
-        background: #0f766e;
-        color: #ffffff;
-        padding: 10px 14px;
-        border-radius: 12px;
-        font-size: 13px;
-        font-weight: 600;
-        text-align: center;
-        display: none;
-        z-index: 20;
-      }
-    </style>
+    <script>
+      try {
+        var t = localStorage.getItem('brain_theme') || localStorage.getItem('brain-site-theme');
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/vendor/asharyu/tokens.css" />
+    <link rel="stylesheet" href="/vendor/asharyu/asharyu-design-web.css" />
+    <link rel="stylesheet" href="/styles/mobile.css" />
   </head>
   <body>
-    <header>
-      <div>
-        <h1 data-i18n="mobile.heading">🐉 용연 모바일 승인</h1>
-        <span class="pill" id="conn-pill" data-i18n="mobile.connecting">연결 중...</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px">
-        <button type="button" id="btn-mobile-lang" style="flex:0 0 auto;min-width:40px;padding:5px 8px;font-size:12px">EN</button>
-        <a href="/" data-i18n="mobile.desktopLink">데스크톱 오피스 ↗</a>
-      </div>
-    </header>
+    <div class="mobile-shell">
+      <header class="mobile-header">
+        <div class="mobile-brand">
+          <h1 data-i18n="mobile.heading">🐉 용연 모바일 승인</h1>
+          <span class="pill" id="conn-pill" data-i18n="mobile.connecting">연결 중...</span>
+        </div>
+        <div class="mobile-header-actions">
+          <button type="button" id="btn-mobile-theme" class="icon-btn" data-i18n-title="mobile.themeTitle" aria-label="Theme">🌙</button>
+          <button type="button" id="btn-mobile-lang" class="icon-btn">EN</button>
+          <a href="/" data-i18n="mobile.desktopLink">데스크톱 오피스 ↗</a>
+        </div>
+      </header>
 
-    <section class="card" id="companion-bar" style="display:none">
-      <h2>
-        <span data-i18n="mobile.companionHeading">🤝 Companion</span>
-        <span class="pill" id="companion-mode-pill">OFF</span>
-      </h2>
-      <div class="btn-row" style="align-items:center">
-        <span class="note" id="companion-doll-label" style="flex:1;margin:0"></span>
-        <button type="button" id="btn-companion-toggle" style="flex:0 0 auto;min-width:86px;padding:6px 10px;font-size:11.5px"></button>
-        <button type="button" id="btn-mobile-incognito" aria-pressed="false" data-i18n="mobile.incognitoOff" style="flex:0 0 auto;min-width:96px;padding:6px 10px;font-size:11.5px">Incognito</button>
-      </div>
-    </section>
+      <section class="card" id="companion-bar" style="display:none">
+        <h2>
+          <span data-i18n="mobile.companionHeading">🤝 Companion</span>
+          <span class="pill" id="companion-mode-pill">OFF</span>
+        </h2>
+        <div class="btn-row">
+          <span class="note inline-note" id="companion-doll-label"></span>
+          <button type="button" id="btn-companion-toggle" class="compact-btn"></button>
+          <button type="button" id="btn-mobile-incognito" class="compact-btn" aria-pressed="false" data-i18n="mobile.incognitoOff">Incognito</button>
+        </div>
+      </section>
 
-    <main>
-      <div data-tab-panel="briefing">
-        <section class="card">
-          <h2 data-i18n="mobile.botsHeading">🤖 봇 로스터 & 예산</h2>
-          <div id="bot-roster"></div>
-        </section>
-        <section class="card">
-          <h2>
-            <span data-i18n="mobile.briefingHeading">📡 실시간 브리핑 피드</span>
-            <button type="button" id="btn-read-briefing" data-i18n="mobile.readBriefingBtn" style="flex:0 0 auto;min-width:0;padding:4px 9px;font-size:11px">🔊 읽어주기</button>
-          </h2>
-          <div class="chip-row" id="briefing-filters"></div>
-          <div id="briefing-list"></div>
-          <p class="note" id="sync-status"></p>
-        </section>
-      </div>
+      <main>
+        <div data-tab-panel="briefing">
+          <section class="card">
+            <h2 data-i18n="mobile.botsHeading">🤖 봇 로스터 & 예산</h2>
+            <div id="bot-roster"></div>
+          </section>
+          <section class="card">
+            <h2>
+              <span data-i18n="mobile.briefingHeading">📡 실시간 브리핑 피드</span>
+              <button type="button" id="btn-read-briefing" class="compact-btn" data-i18n="mobile.readBriefingBtn">🔊 읽어주기</button>
+            </h2>
+            <div class="chip-row" id="briefing-filters"></div>
+            <div id="briefing-list"></div>
+            <p class="note" id="sync-status"></p>
+          </section>
+        </div>
 
-      <div data-tab-panel="dispatch" hidden>
-        <section class="card">
-          <h2>
-            <span data-i18n="mobile.dispatchHeading">💬 봇 지정 지시 · 대화</span>
-            <button type="button" id="btn-tts-toggle" aria-pressed="true" class="chip primary">음성 ON</button>
-          </h2>
-          <div class="chip-row" id="target-chips"></div>
-          <div class="btn-row">
-            <button type="button" id="btn-mode-chat" class="primary" data-i18n="mobile.modeChat">대화</button>
-            <button type="button" id="btn-mode-task" data-i18n="mobile.modeTask">작업</button>
-          </div>
-          <form class="voice-form" id="voice-form">
-            <input type="text" id="voice-input" data-i18n-placeholder="mobile.voicePlaceholder" placeholder="지시 또는 음성 입력" autocomplete="off" />
-            <button type="button" id="btn-mic" style="flex:0 0 auto;min-width:44px">🎙️</button>
-            <button type="submit" class="primary" data-i18n="mobile.sendBtn" style="flex:0 0 auto;min-width:60px">전송</button>
-          </form>
-          <p class="note" id="voice-engine-label"></p>
-        </section>
-
-        <section class="card">
-          <div id="dispatch-thread"></div>
-        </section>
-
-        <section class="card">
-          <h2 data-i18n="mobile.activeTasksHeading">⚡ 진행 중 · 대기 작업</h2>
-          <div id="active-tasks-list"></div>
-        </section>
-      </div>
-
-      <div data-tab-panel="actions" hidden>
-        <section class="card">
-          <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
-          <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 핸드오버가 없어요.</p></div>
-          <form id="handover-req-form" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)">
-            <div style="display:flex;gap:8px">
-              <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" />
-              <select id="handover-reason-select">
-                <option value="login">login</option>
-                <option value="2fa">2fa</option>
-                <option value="captcha">captcha</option>
-                <option value="approval">approval</option>
-              </select>
+        <div data-tab-panel="dispatch" hidden>
+          <section class="card">
+            <h2>
+              <span data-i18n="mobile.dispatchHeading">💬 봇 지정 지시 · 대화</span>
+              <button type="button" id="btn-tts-toggle" aria-pressed="true" class="chip primary">음성 ON</button>
+            </h2>
+            <div class="chip-row" id="target-chips"></div>
+            <div class="btn-row">
+              <button type="button" id="btn-mode-chat" class="primary" data-i18n="mobile.modeChat">대화</button>
+              <button type="button" id="btn-mode-task" data-i18n="mobile.modeTask">작업</button>
             </div>
-            <div style="display:flex;gap:8px">
-              <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약" autocomplete="off" />
-              <button type="submit" class="warn" data-i18n="mobile.handoverRequestBtn" style="flex:0 0 auto;min-width:110px">✋ 제어권 요청</button>
-            </div>
-          </form>
-        </section>
+            <form class="voice-form" id="voice-form">
+              <input type="text" id="voice-input" data-i18n-placeholder="mobile.voicePlaceholder" placeholder="지시 또는 음성 입력" autocomplete="off" />
+              <button type="button" id="btn-mic" class="icon-btn">🎙️</button>
+              <button type="submit" class="primary compact-btn" data-i18n="mobile.sendBtn">전송</button>
+            </form>
+            <p class="note" id="voice-engine-label"></p>
+          </section>
 
-        <section class="card">
-          <h2><span data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트</span> <span class="pill pill-warn" id="approval-count">0</span></h2>
-          <div id="approval-list"><p class="note" data-i18n="mobile.approvalEmpty">승인 대기 중인 작업이 없어요.</p></div>
-        </section>
-      </div>
-    </main>
+          <section class="card">
+            <div id="dispatch-thread"></div>
+          </section>
+
+          <section class="card">
+            <h2 data-i18n="mobile.activeTasksHeading">⚡ 진행 중 · 대기 작업</h2>
+            <div id="active-tasks-list"></div>
+          </section>
+        </div>
+
+        <div data-tab-panel="actions" hidden>
+          <section class="card">
+            <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
+            <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 핸드오버가 없어요.</p></div>
+            <form id="handover-req-form" class="handover-form">
+              <div class="form-split">
+                <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" />
+                <select id="handover-reason-select">
+                  <option value="login">login</option>
+                  <option value="2fa">2fa</option>
+                  <option value="captcha">captcha</option>
+                  <option value="approval">approval</option>
+                </select>
+              </div>
+              <div class="form-split">
+                <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약" autocomplete="off" />
+                <button type="submit" class="warn compact-btn" data-i18n="mobile.handoverRequestBtn">✋ 제어권 요청</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="card">
+            <h2><span data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트</span> <span class="pill pill-warn" id="approval-count">0</span></h2>
+            <div id="approval-list"><p class="note" data-i18n="mobile.approvalEmpty">승인 대기 중인 작업이 없어요.</p></div>
+          </section>
+        </div>
+      </main>
+    </div>
 
     <nav class="tab-bar" role="tablist">
-      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="briefing" data-i18n="mobile.tabBriefing">브리핑</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="dispatch" data-i18n="mobile.tabDispatch">지시/대화</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="actions"><span data-i18n="mobile.tabActions">승인</span><span id="tab-actions-badge"></span></button>
+      <div class="tab-bar-inner">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="briefing" data-i18n="mobile.tabBriefing">브리핑</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="dispatch" data-i18n="mobile.tabDispatch">지시/대화</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="actions"><span data-i18n="mobile.tabActions">승인</span><span id="tab-actions-badge"></span></button>
+      </div>
     </nav>
 
-    <div id="toast"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/mobile-app.js"></script>
   </body>
 </html>

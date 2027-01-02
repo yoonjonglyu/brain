@@ -441,8 +441,34 @@ async function refresh() {
   if (compRes) renderCompanion(compRes);
 }
 
+const THEME_STORAGE_KEY = 'brain_theme';
+const LEGACY_THEME_STORAGE_KEY = 'brain-site-theme';
+
+function getInitialTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY) || localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {}
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function applyTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
+  const btn = $('btn-mobile-theme');
+  if (btn) btn.textContent = next === 'dark' ? '☀️' : '🌙';
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', next === 'dark' ? '#0c0c0c' : '#fdfaf4');
+}
+
 function init() {
   applyI18n(document, { titleKey: 'mobile.pageTitle' });
+  applyTheme(getInitialTheme());
+  $('btn-mobile-theme')?.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
   $('btn-mobile-lang')?.addEventListener('click', () => toggleLang());
   onLangChange(() => {
     cancelActiveSpeechInput();

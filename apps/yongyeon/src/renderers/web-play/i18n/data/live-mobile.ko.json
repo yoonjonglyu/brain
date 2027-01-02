@@ -174,5 +174,6 @@
   "mobile.voiceEngineLabel": "음성: {source}",
   "mobile.budgetFormat": "토큰 {used}/{limit}",
   "mobile.budgetUnlimited": "토큰 {used} (무제한)",
-  "mobile.dispatchPlaceholder": "{target}에게 지시 또는 메시지 입력"
+  "mobile.dispatchPlaceholder": "{target}에게 지시 또는 메시지 입력",
+  "mobile.themeTitle": "양(월백) / 음(밤빛) 테마 전환"
 }
