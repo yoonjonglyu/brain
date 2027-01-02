@@ -32,6 +32,7 @@ import {
   triggerKillSwitchAsync,
 } from '../agent-tools/voice/index.js';
 import { checkpointAllSqliteDatabasesDetailed } from '../infra/sqlite.js';
+import { openAppAsync } from '../agent-tools/system/process-app-ops.js';
 import { generateCharacterSoftLanding } from '../modules/character/soft-landing.js';
 import { commandRegistry } from '../commands/index.js';
 import pluginLoader, { mcpClientManager } from '../plugins/index.js';
@@ -215,6 +216,7 @@ export function bootstrapBrainComposition(): void {
       const summary = checkpointAllSqliteDatabasesDetailed('PASSIVE');
       return { checkpointed: summary.completed, failed: Math.max(0, summary.attempted - summary.completed) };
     },
+    launchApp: (target) => openAppAsync(target),
   });
 
   // 8b. Action Deck explicit opt-in LLM / Agent handlers (Phase 5, strictly isolated from direct actions)

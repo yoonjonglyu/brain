@@ -705,6 +705,12 @@
     "deckInvalidJson": "❌ Input must be valid JSON.",
     "deckRegistered": "✅ Registered '{slug}' ({state}).",
     "deckOutcome": "🎛️ {slug}@r{revision} → {status}: {summary}",
-    "deckError": "❌ [{code}] {message}"
+    "deckError": "❌ [{code}] {message}",
+    "deckEdit": "Edit",
+    "deckEditTitle": "Edit Action",
+    "deckSaveEdit": "Save Changes",
+    "deckCancelEdit": "Cancel Edit",
+    "deckEdited": "✅ Saved changes to '{slug}' (rev {revision}, state={state}).",
+    "deckExampleInput": "Example input: {json}"
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

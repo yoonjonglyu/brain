@@ -208,6 +208,83 @@ const definitions: readonly DeckCommandDefinition[] = [
       };
     },
   },
+  {
+    name: "update",
+    aliases: ['edit'],
+    maxPositionals: 1,
+    usage: "<id|slug> [--rev N] [--label <text>] [--description <text>] [--handler <handlerId>] [--input <JSON>] [--approval policy|always_confirm] [--resource <key>]",
+    description: "Update an existing action's label, handler, input, or approval policy",
+    descriptionKo: "기존 액션의 이름, 핸들러, 입력 또는 승인 정책 수정",
+    booleanFlags: [],
+    valueFlags: ["rev", "label", "description", "handler", "input", "approval", "resource"],
+    async execute({ principal, positional, flags, sub }) {
+      const target = positional[0];
+      if (!target) return result(deckUsage(sub));
+
+      const existing = defaultActionDeck.getAction(principal, target);
+      if (!existing.ok) {
+        return result(`❌ [${existing.errorCode}] ${existing.message}`);
+      }
+
+      if (flags.rev !== undefined && (typeof flags.rev !== 'string' || !/^\d+$/.test(flags.rev) || !Number.isSafeInteger(Number(flags.rev)) || Number(flags.rev) < 1)) {
+        return result(cliLabel("❌ [INVALID_INPUT] --rev must be a positive safe integer.", "❌ [INVALID_INPUT] --rev는 양의 안전한 정수여야 합니다."));
+      }
+      const expectedRevision = typeof flags.rev === 'string' ? Number(flags.rev) : existing.data.revision;
+
+      let hasEdit = false;
+      const patch: Record<string, any> = {};
+
+      if (typeof flags.label === 'string' || typeof flags.description === 'string') {
+        patch.display = {
+          ...existing.data.display,
+          ...(typeof flags.label === 'string' ? { label: flags.label } : {}),
+          ...(typeof flags.description === 'string' ? { description: flags.description } : {}),
+        };
+        hasEdit = true;
+      }
+      if (typeof flags.handler === 'string') {
+        patch.handlerId = flags.handler;
+        hasEdit = true;
+      }
+      if (typeof flags.input === 'string') {
+        try {
+          const parsed = JSON.parse(flags.input);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return result(cliLabel("❌ [INVALID_INPUT] --input must be a JSON object.", "❌ [INVALID_INPUT] --input은 JSON 객체여야 합니다."));
+          }
+          patch.input = parsed;
+          hasEdit = true;
+        } catch {
+          return result(cliLabel("❌ [INVALID_INPUT] --input must be valid JSON.", "❌ [INVALID_INPUT] --input은 올바른 JSON이어야 합니다."));
+        }
+      }
+      if (flags.approval !== undefined) {
+        if (flags.approval !== 'policy' && flags.approval !== 'always_confirm') {
+          return result(cliLabel("❌ [INVALID_INPUT] --approval must be policy or always_confirm.", "❌ [INVALID_INPUT] --approval은 policy 또는 always_confirm이어야 합니다."));
+        }
+        patch.approvalMode = flags.approval;
+        hasEdit = true;
+      }
+      if (typeof flags.resource === 'string') {
+        patch.resourceKeys = flags.resource.split(',').map((s) => s.trim()).filter(Boolean);
+        hasEdit = true;
+      }
+
+      if (!hasEdit) {
+        return result(deckUsage(sub));
+      }
+
+      const res = defaultActionDeck.updateAction(principal, target, expectedRevision, patch);
+      if (!res.ok) {
+        return result(`❌ [${res.errorCode}] ${res.message}`);
+      }
+      const a = res.data;
+      const reenableHint = a.state === 'draft'
+        ? cliLabel(` · run \`brain deck enable ${a.slug}\` to re-enable`, ` · 다시 활성화: brain deck enable ${a.slug}`)
+        : '';
+      return result(`${cliLabel('✅ Updated action', '✅ 액션 수정')} '${a.slug}' (rev ${a.revision}, state=${a.state}) → ${a.handlerId}${reenableHint}`);
+    },
+  },
   { name: 'assist', usage: '<prompt> [--target <id|slug>] [--kind direct|model|agent]', description: 'Preview a draft proposal (may use configured model; no registration)', descriptionKo: "실행하지 않고 제안 미리보기 (설정된 모델 사용 가능)", valueFlags: ['target', 'kind'],
     async execute({ principal, positional, flags, sub }) {
       const prompt = positional.join(' ').trim();

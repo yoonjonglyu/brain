@@ -56,7 +56,11 @@ brain deck assist "Check voice status" --kind direct
 
 Run `brain deck setup` on the host PC and select the read-only starters. Confirm the selection, optionally bind a messenger actor to an exact channel, then open `/deck` in the messenger. Existing registrations/bindings are preserved. `brain help deck` shows the current local command definitions. Neither setup nor registration executes an action.
 
-**앱 실행 / App launching:** 현재 내장 handler 목록에는 임의의 OS 앱/실행 파일을 시작하는 handler가 없다. `brain deck register`는 이미 설치된 typed handler를 등록하는 명령이며 실행 파일 경로나 shell 명령을 handlerId로 넣을 수 없다. 향후 앱 실행 기능은 로컬 owner가 승인한 앱 목록과 명시적 권한/실행 결과 검증을 갖춘 별도 handler로 설계해야 한다. 이 기능은 아직 구현되지 않았다.
+**앱 실행 및 URL 매크로 / App launching & URL macros:** 로컬 owner가 직접 등록·수정·비활성화·해제할 수 있는 무모델(zero-LLM) typed handler 2종을 제공한다. 임의 shell 명령, 실행 인자(`args`), 셸/스크립트 인터프리터(`cmd`, `powershell`, `pwsh`, `bash`, `mshta`, `.bat`, `.ps1` 등), 위험 URL 스킴(`file:`, `javascript:`, 비-루프백 `http:`)은 fail-closed로 차단된다.
+- `builtin.control.launch-app` (Risk Tier 3): OS 앱 카탈로그(`appCatalog`) 검증 기반 앱 실행. 예: `brain deck register open-chrome builtin.control.launch-app --label "Chrome" --input '{"target":"chrome"}' --enable`
+- `builtin.control.open-url` (Risk Tier 3): HTTPS 또는 루프백 HTTP 주소 열기. 예: `brain deck register open-gpt builtin.control.open-url --label "ChatGPT" --input '{"url":"https://chatgpt.com"}' --enable`
+- 수정 / 해제: `brain deck update open-chrome --label "Chrome Dev" --input '{"target":"chrome"}'`, `brain deck disable open-chrome`, `brain deck unregister open-chrome` (Cockpit UI의 Edit/Disable/Revoke 버튼 동일 지원).
+- `brain deck setup` 초기 설정 마법사는 조회 전용(`builtin.read`) 기본 액션만 제안하며 앱/URL 매크로를 자동 등록하지 않는다.
 
 **언어 / Locale:** CLI와 위자드는 configured locale(ko/en), Gateway는 요청별 locale(예: Telegram 사용자 언어, Discord interaction locale, Slack 설정 fallback), Cockpit은 UI 선택 언어를 따른다. 명령어, handler ID, 상태 enum, 오류 코드, 등록된 사용자 라벨 및 실행 원장에 저장된 요약/진단 데이터는 원본을 유지한다. 내장 handler 설명은 한국어 metadata를 제공하며 서드파티 handler는 선택적으로 같은 metadata를 제공할 수 있다. UI 안내는 번역하되 이미 저장된 action label이나 실행 기록을 재작성하지 않는다. 지원하지 않는 언어는 설정 및 기본 영어로 해석한다.
 

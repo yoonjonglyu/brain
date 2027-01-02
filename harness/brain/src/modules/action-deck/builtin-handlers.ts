@@ -2,6 +2,7 @@
 // Deterministic, zero-LLM built-in read handlers for Action Deck Phase 1 MVP.
 
 import os from 'os';
+import path from 'path';
 import config from '../../infra/config/index.js';
 import { OUTBOUND_VOICE_REPLY_MODES } from '../../infra/config/schema.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
@@ -9,12 +10,27 @@ import { getTrackedSqliteDatabasePaths } from '../../infra/sqlite.js';
 import type { DeckHandlerAdapter } from '../../kernel/contracts/action-deck.js';
 import type { ActionDeckService } from './service.js';
 
+export interface BuiltinDeckLaunchResult {
+  success: boolean;
+  target: string;
+  resolvedPath?: string;
+  resolvedName?: string;
+  pid?: number | null;
+  processName?: string;
+  verified?: boolean;
+  blocked?: boolean;
+  code?: string;
+  message?: string;
+  error?: string;
+}
+
 export interface BuiltinDeckRuntimeHooks {
   getActiveModelId?: () => string;
   getVoiceStatus?: () => Promise<unknown>;
   getTasksSummary?: () => Promise<{ total: number; pending: number; running: number; completed: number; failed: number }>;
   triggerKillSwitch?: (sessionId?: string, reason?: string) => Promise<{ abortedSessions: string[]; liveHooksNotified: number }>;
   checkpointDatabases?: () => Promise<{ checkpointed: number; failed: number }> | { checkpointed: number; failed: number };
+  launchApp?: (target: string) => Promise<BuiltinDeckLaunchResult>;
 }
 
 export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): DeckHandlerAdapter[] {
@@ -152,6 +168,21 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
 const VALID_VOICE_PLATFORMS = new Set(['telegram', 'slack', 'discord']);
 const VALID_VOICE_MODES = new Set<string>(OUTBOUND_VOICE_REPLY_MODES);
 
+const BLOCKED_LAUNCH_BINARIES = new Set([
+  'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'zsh', 'dash', 'fish', 'wsl',
+  'wscript', 'cscript', 'mshta', 'rundll32', 'regsvr32', 'certutil', 'bitsadmin',
+  'msiexec', 'reg', 'regedit', 'schtasks', 'sc', 'net', 'net1', 'curl', 'wget',
+  'python', 'python3', 'node', 'perl', 'ruby',
+]);
+const BLOCKED_SCRIPT_EXTENSIONS = new Set([
+  '.bat', '.cmd', '.ps1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh',
+  '.hta', '.scr', '.msi', '.reg',
+]);
+const UNSAFE_TARGET_CHARS_RE = /[\r\n\t\0&|;`$<>^"%!]/;
+const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
+const PATH_TRAVERSAL_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
 export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}): DeckHandlerAdapter[] {
   const voiceChannelPolicyHandler: DeckHandlerAdapter = {
     descriptor: {
@@ -284,7 +315,141 @@ export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}
     },
   };
 
-  return [voiceChannelPolicyHandler, sessionKillSwitchHandler, sqliteCheckpointHandler];
+  const launchAppHandler: DeckHandlerAdapter = {
+    descriptor: {
+      id: 'builtin.control.launch-app',
+      version: '1.0.0',
+      category: 'builtin.control',
+      executionKind: 'direct',
+      description: 'Launch a locally registered desktop application (e.g. chrome, chatgpt, vscode) via OS catalog verification with zero LLM calls. Shells and script interpreters are blocked.',
+      descriptionKo: '로컬에 등록한 데스크톱 앱(예: chrome, chatgpt, vscode)을 LLM 없이 OS 카탈로그 검증으로 실행합니다. 셸·스크립트 인터프리터는 차단됩니다.',
+      riskTier: 3,
+      exclusiveResourceLock: true,
+      defaultTimeoutMs: 15000,
+    },
+    validateInput(input) {
+      if (input.args !== undefined) {
+        return { ok: false, error: 'Custom command-line args are not allowed for launch-app.' };
+      }
+      const target = typeof input.target === 'string' ? input.target.trim() : '';
+      if (!target || target.length > 260) {
+        return { ok: false, error: 'target is required and must be 1..260 characters.' };
+      }
+      if (URL_SCHEME_RE.test(target)) {
+        return { ok: false, error: 'URLs are not allowed in launch-app. Use builtin.control.open-url instead.' };
+      }
+      if (UNSAFE_TARGET_CHARS_RE.test(target)) {
+        return { ok: false, error: 'target contains unsafe shell metacharacters or control characters.' };
+      }
+      if (PATH_TRAVERSAL_RE.test(target)) {
+        return { ok: false, error: 'Path traversal (..) is not allowed in launch-app target.' };
+      }
+      const base = path.win32.basename(target).toLowerCase();
+      const ext = path.win32.extname(base).toLowerCase();
+      if (BLOCKED_SCRIPT_EXTENSIONS.has(ext)) {
+        return { ok: false, error: `Script/installer extension '${ext}' is blocked for launch-app.` };
+      }
+      const stem = ext && ['.exe', '.cmd', '.bat', '.com', '.vbs', '.js', '.ps1'].includes(ext)
+        ? base.slice(0, -ext.length)
+        : base;
+      if (BLOCKED_LAUNCH_BINARIES.has(stem)) {
+        return { ok: false, error: `Executable '${stem}' is blocked for launch-app.` };
+      }
+      return { ok: true, value: { target } };
+    },
+    async execute(ctx) {
+      if (!hooks.launchApp) {
+        throw new Error('Desktop app launcher runtime hook is not wired.');
+      }
+      const target = String(ctx.input.target);
+      const res = await hooks.launchApp(target);
+      if (!res?.success) {
+        throw new Error(res?.error || res?.message || `Failed to launch application '${target}'.`);
+      }
+      const summary =
+        res.message ||
+        `Launched ${res.resolvedName || res.target}${res.pid ? ` (PID ${res.pid})` : ''}`;
+      return {
+        summary,
+        data: {
+          target: res.target,
+          resolvedName: res.resolvedName || null,
+          resolvedPath: res.resolvedPath || null,
+          pid: res.pid ?? null,
+          processName: res.processName || null,
+          verified: Boolean(res.verified),
+          timestamp: new Date().toISOString(),
+        },
+      };
+    },
+  };
+
+  const openUrlHandler: DeckHandlerAdapter = {
+    descriptor: {
+      id: 'builtin.control.open-url',
+      version: '1.0.0',
+      category: 'builtin.control',
+      executionKind: 'direct',
+      description: 'Open a locally registered HTTPS or loopback HTTP URL (e.g. https://chatgpt.com) in the default browser with zero LLM calls.',
+      descriptionKo: '로컬에 등록한 HTTPS 또는 루프백 HTTP 주소(예: https://chatgpt.com)를 LLM 없이 기본 브라우저로 엽니다.',
+      riskTier: 3,
+      exclusiveResourceLock: true,
+      defaultTimeoutMs: 15000,
+    },
+    validateInput(input) {
+      const rawUrl = typeof input.url === 'string' ? input.url.trim() : '';
+      if (!rawUrl || rawUrl.length > 2048) {
+        return { ok: false, error: 'url is required and must be 1..2048 characters.' };
+      }
+      if (UNSAFE_TARGET_CHARS_RE.test(rawUrl)) {
+        return { ok: false, error: 'url contains unsafe shell metacharacters or control characters.' };
+      }
+      let parsed: URL;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        return { ok: false, error: 'url must be a valid absolute URL.' };
+      }
+      if (parsed.username || parsed.password) {
+        return { ok: false, error: 'URLs containing embedded credentials are not allowed.' };
+      }
+      const host = parsed.hostname.toLowerCase();
+      const allowed =
+        parsed.protocol === 'https:' ||
+        (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(host));
+      if (!allowed) {
+        return { ok: false, error: 'Only https:// URLs or loopback http:// (localhost / 127.0.0.1 / ::1) URLs are allowed.' };
+      }
+      return { ok: true, value: { url: parsed.href } };
+    },
+    async execute(ctx) {
+      if (!hooks.launchApp) {
+        throw new Error('URL opener runtime hook is not wired.');
+      }
+      const targetUrl = String(ctx.input.url);
+      const res = await hooks.launchApp(targetUrl);
+      if (!res?.success) {
+        throw new Error(res?.error || res?.message || `Failed to open URL '${targetUrl}'.`);
+      }
+      return {
+        summary: `Opened ${targetUrl}`,
+        data: {
+          url: targetUrl,
+          verified: Boolean(res.verified),
+          pid: res.pid ?? null,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    },
+  };
+
+  return [
+    voiceChannelPolicyHandler,
+    sessionKillSwitchHandler,
+    sqliteCheckpointHandler,
+    launchAppHandler,
+    openUrlHandler,
+  ];
 }
 
 export function registerBuiltinDeckHandlers(

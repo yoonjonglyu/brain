@@ -42,6 +42,75 @@
   let cachedActions = [];
   let cachedInvocations = [];
   let filterQuery = '';
+  let editingAction = null;
+
+  const HANDLER_INPUT_EXAMPLES = {
+    'builtin.control.launch-app': '{"target":"chrome"}',
+    'builtin.control.open-url': '{"url":"https://chatgpt.com"}',
+    'builtin.control.voice-channel-policy': '{"platform":"telegram","outboundVoiceReply":"on-request"}',
+    'builtin.control.session-kill-switch': '{"scope":"all"}',
+  };
+
+  function getActiveLocale() {
+    const loc = window.BrainI18n?.getLocale?.() || window.BrainStore?.getState?.()?.locale || document.documentElement.lang || 'en';
+    return String(loc).toLowerCase().startsWith('ko') ? 'ko' : 'en';
+  }
+
+  function renderHandlerHint() {
+    const sel = document.getElementById('deck-reg-handler');
+    const hint = document.getElementById('deck-handler-hint');
+    if (!sel || !hint) return;
+    const handler = cachedHandlers.find((h) => h.id === sel.value);
+    if (!handler) {
+      hint.textContent = '';
+      return;
+    }
+    const desc = getActiveLocale() === 'ko' && handler.descriptionKo ? handler.descriptionKo : (handler.description || '');
+    const example = HANDLER_INPUT_EXAMPLES[handler.id];
+    hint.textContent = example ? `${desc} · ${t('deckExampleInput', { json: example })}` : desc;
+  }
+
+  function syncFormModeUi() {
+    const titleEl = document.getElementById('deck-form-title');
+    const submitEl = document.getElementById('btn-deck-submit');
+    const cancelEl = document.getElementById('btn-deck-cancel-edit');
+    const slugEl = document.getElementById('deck-reg-slug');
+    const enableRow = document.getElementById('deck-reg-enable-row');
+    const isEdit = Boolean(editingAction);
+    if (titleEl) titleEl.textContent = isEdit ? t('deckEditTitle') : t('deckRegisterTitle');
+    if (submitEl) submitEl.textContent = isEdit ? t('deckSaveEdit') : t('deckRegister');
+    if (cancelEl) cancelEl.style.display = isEdit ? 'inline-flex' : 'none';
+    if (slugEl) slugEl.disabled = isEdit;
+    if (enableRow) enableRow.style.display = isEdit ? 'none' : 'flex';
+  }
+
+  function exitEditMode(resetForm = true) {
+    editingAction = null;
+    if (resetForm) {
+      document.getElementById('deck-register-form')?.reset();
+    }
+    syncFormModeUi();
+    renderHandlerHint();
+  }
+
+  function enterEditMode(action) {
+    editingAction = { id: action.id, slug: action.slug, revision: action.revision };
+    const slugEl = document.getElementById('deck-reg-slug');
+    const labelEl = document.getElementById('deck-reg-label');
+    const handlerEl = document.getElementById('deck-reg-handler');
+    const approvalEl = document.getElementById('deck-reg-approval');
+    const inputEl = document.getElementById('deck-reg-input');
+    if (slugEl) slugEl.value = action.slug || '';
+    if (labelEl) labelEl.value = action.display?.label || action.slug || '';
+    if (handlerEl) handlerEl.value = action.handlerId || '';
+    if (approvalEl) approvalEl.value = action.approvalMode || 'policy';
+    if (inputEl) {
+      inputEl.value = action.input && Object.keys(action.input).length > 0 ? JSON.stringify(action.input, null, 2) : '';
+    }
+    syncFormModeUi();
+    renderHandlerHint();
+    document.getElementById('deck-reg-label')?.focus?.();
+  }
 
   function renderDeckTiles() {
     const grid = document.getElementById('deck-tiles-grid');
@@ -83,7 +152,10 @@
               </button>
               ${
                 !isRevoked
-                  ? `<button type="button" class="btn-pill btn-xs" data-deck-op="toggle" data-id="${esc(a.id)}" data-next="${isEnabled ? 'disabled' : 'enabled'}">
+                  ? `<button type="button" class="btn-pill btn-xs" data-deck-op="edit" data-id="${esc(a.id)}">
+                      ✏️ ${esc(t('deckEdit'))}
+                    </button>
+                    <button type="button" class="btn-pill btn-xs" data-deck-op="toggle" data-id="${esc(a.id)}" data-next="${isEnabled ? 'disabled' : 'enabled'}">
                       ${isEnabled ? '⏸ ' + esc(t('deckDisable')) : '✅ ' + esc(t('deckEnable'))}
                     </button>
                     <button type="button" class="btn-pill btn-xs" data-deck-op="revoke" data-id="${esc(a.id)}">
@@ -172,8 +244,10 @@
       if (aRes.data?.ok) cachedActions = aRes.data.actions || [];
       if (iRes.data?.ok) cachedInvocations = iRes.data.invocations || [];
       renderHandlerSelect();
+      renderHandlerHint();
       renderDeckTiles();
       renderDeckHistory();
+      syncFormModeUi();
     } catch (err) {
       showDeckNotice('deckLoadFailed', true, { message: err?.message || err });
     }
@@ -197,6 +271,12 @@
         showDeckNotice('deckOutcome', inv.status === 'failed', { slug: inv.actionSlug, revision: inv.actionRevision, status: inv.status, summary: inv.summary || '' });
       }
       await refreshDeck();
+      return;
+    }
+
+    if (op === 'edit') {
+      const target = cachedActions.find((a) => a.id === id);
+      if (target) enterEditMode(target);
       return;
     }
 
@@ -252,12 +332,20 @@
   function initBindings() {
     window.BrainI18n?.onLocaleChange(() => {
       renderHandlerSelect();
+      renderHandlerHint();
       renderDeckTiles();
       renderDeckHistory();
+      syncFormModeUi();
       if (lastNotice) showDeckNotice(lastNotice.key, lastNotice.isError, lastNotice.params);
     });
     document.getElementById('btn-deck-refresh')?.addEventListener('click', () => {
       void refreshDeck();
+    });
+    document.getElementById('deck-reg-handler')?.addEventListener('change', () => {
+      renderHandlerHint();
+    });
+    document.getElementById('btn-deck-cancel-edit')?.addEventListener('click', () => {
+      exitEditMode(true);
     });
 
     document.getElementById('deck-search-input')?.addEventListener('input', (e) => {
@@ -284,6 +372,31 @@
         }
       }
 
+      if (editingAction) {
+        const res = await deckFetch(`/v1/deck/actions/${encodeURIComponent(editingAction.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            expectedRevision: editingAction.revision,
+            display: { label: label || editingAction.slug },
+            handlerId,
+            approvalMode,
+            input: input !== undefined ? input : {},
+          }),
+        });
+        if (!res.data?.ok) {
+          showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckUpdateFailed') });
+          return;
+        }
+        showDeckNotice('deckEdited', false, {
+          slug: res.data.action.slug,
+          revision: res.data.action.revision,
+          state: res.data.action.state,
+        });
+        exitEditMode(true);
+        await refreshDeck();
+        return;
+      }
+
       const res = await deckFetch('/v1/deck/actions', {
         method: 'POST',
         body: JSON.stringify({
@@ -301,6 +414,7 @@
       }
       showDeckNotice('deckRegistered', false, { slug: res.data.action.slug, state: res.data.action.state });
       e.target.reset();
+      renderHandlerHint();
       await refreshDeck();
     });
 

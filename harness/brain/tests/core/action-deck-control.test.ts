@@ -331,3 +331,142 @@ test('builtin.control handlers enforce strict input validation and block viewers
     env.cleanup();
   }
 });
+
+test('builtin.control.launch-app and open-url enforce strict allow/block rules and zero-LLM macro lifecycle', async () => {
+  const env = createControlEnv();
+  const launchedTargets: string[] = [];
+  try {
+    for (const h of createBuiltinControlHandlers({
+      launchApp: async (target) => {
+        launchedTargets.push(target);
+        return {
+          success: true,
+          target,
+          resolvedName: target,
+          resolvedPath: target.startsWith('http') ? target : `C:\\Apps\\${target}.exe`,
+          pid: 4321,
+          verified: true,
+          message: `Launched ${target} (PID: 4321)`,
+        };
+      },
+    })) {
+      env.service.registerHandler(h);
+    }
+
+    // Valid app and URL macros register and execute with zero LLM calls
+    const appReg = env.service.registerAction(env.owner, {
+      slug: 'open-chrome',
+      handlerId: 'builtin.control.launch-app',
+      display: { label: 'Chrome' },
+      input: { target: 'chrome' },
+      enableImmediately: true,
+    });
+    assert.ok(appReg.ok);
+
+    const urlReg = env.service.registerAction(env.owner, {
+      slug: 'open-chatgpt-web',
+      handlerId: 'builtin.control.open-url',
+      display: { label: 'ChatGPT' },
+      input: { url: 'https://chatgpt.com' },
+      enableImmediately: true,
+    });
+    assert.ok(urlReg.ok);
+
+    const localUrlReg = env.service.registerAction(env.owner, {
+      slug: 'open-local-yy',
+      handlerId: 'builtin.control.open-url',
+      display: { label: 'Yongyeon' },
+      input: { url: 'http://127.0.0.1:3299' },
+      enableImmediately: true,
+    });
+    assert.ok(localUrlReg.ok);
+
+    // Reject dangerous binaries, scripts, args, metacharacters, URLs in launch-app, traversal
+    const badApps: Array<Record<string, unknown>> = [
+      { target: 'cmd' },
+      { target: 'powershell.exe' },
+      { target: 'pwsh' },
+      { target: 'bash' },
+      { target: 'mshta.exe' },
+      { target: 'C:\\Tools\\script.bat' },
+      { target: 'C:\\Tools\\evil.ps1' },
+      { target: 'chrome && calc' },
+      { target: 'https://chatgpt.com' },
+      { target: '../system32/notepad.exe' },
+      { target: 'chrome', args: ['--remote-debugging-port=9222'] },
+    ];
+    for (const [i, input] of badApps.entries()) {
+      const r = env.service.registerAction(env.owner, {
+        slug: `bad-app-${i}`,
+        handlerId: 'builtin.control.launch-app',
+        input,
+      });
+      assert.strictEqual(r.ok, false, `Expected launch-app rejection for ${JSON.stringify(input)}`);
+      if (!r.ok) assert.strictEqual(r.errorCode, 'INVALID_INPUT');
+    }
+
+    // Reject unsafe URL schemes, non-loopback http, credentials, metacharacters
+    const badUrls: Array<Record<string, unknown>> = [
+      { url: 'file:///C:/Windows/win.ini' },
+      { url: 'javascript:alert(1)' },
+      { url: 'http://example.com' },
+      { url: 'https://user:pass@chatgpt.com' },
+      { url: 'https://chatgpt.com/$(calc)' },
+    ];
+    for (const [i, input] of badUrls.entries()) {
+      const r = env.service.registerAction(env.owner, {
+        slug: `bad-url-${i}`,
+        handlerId: 'builtin.control.open-url',
+        input,
+      });
+      assert.strictEqual(r.ok, false, `Expected open-url rejection for ${JSON.stringify(input)}`);
+      if (!r.ok) assert.strictEqual(r.errorCode, 'INVALID_INPUT');
+    }
+
+    // Viewer cannot invoke launch-app or open-url
+    const viewer: DeckPrincipal = { actorId: 'viewer-1', role: 'viewer', transport: 'cli' };
+    const blockedApp = await env.service.invoke(viewer, { actionId: 'open-chrome' });
+    assert.strictEqual(blockedApp.ok, false);
+    if (!blockedApp.ok) assert.strictEqual(blockedApp.errorCode, 'PERMISSION_DENIED');
+
+    // Owner executes launch-app and open-url cleanly
+    const runApp = await env.service.invoke(env.owner, { actionId: 'open-chrome' });
+    assert.ok(runApp.ok);
+    assert.strictEqual(runApp.data.status, 'succeeded');
+
+    const runUrl = await env.service.invoke(env.owner, { actionId: 'open-chatgpt-web' });
+    assert.ok(runUrl.ok);
+    assert.strictEqual(runUrl.data.status, 'succeeded');
+
+    // Update macro revision & target (semantics change moves action back to draft for safety)
+    const updated = env.service.updateAction(env.owner, 'open-chrome', 1, {
+      display: { label: 'ChatGPT App' },
+      input: { target: 'chatgpt' },
+    });
+    assert.ok(updated.ok);
+    assert.strictEqual(updated.data.revision, 2);
+    assert.strictEqual(updated.data.state, 'draft');
+
+    // Draft cannot run until re-enabled
+    const draftBlocked = await env.service.invoke(env.owner, { actionId: 'open-chrome', revision: 2 });
+    assert.strictEqual(draftBlocked.ok, false);
+    if (!draftBlocked.ok) assert.strictEqual(draftBlocked.errorCode, 'ACTION_DRAFT');
+
+    const enabledRev2 = env.service.setActionState(env.owner, 'open-chrome', 'enabled');
+    assert.ok(enabledRev2.ok && enabledRev2.data.state === 'enabled');
+
+    const runUpdated = await env.service.invoke(env.owner, { actionId: 'open-chrome', revision: 2 });
+    assert.ok(runUpdated.ok);
+    assert.strictEqual(runUpdated.data.status, 'succeeded');
+    assert.deepStrictEqual(launchedTargets, ['chrome', 'https://chatgpt.com/', 'chatgpt']);
+
+    const disabled = env.service.setActionState(env.owner, 'open-chrome', 'disabled');
+    assert.ok(disabled.ok && disabled.data.state === 'disabled');
+    const reenabled = env.service.setActionState(env.owner, 'open-chrome', 'enabled');
+    assert.ok(reenabled.ok && reenabled.data.state === 'enabled');
+    const revoked = env.service.setActionState(env.owner, 'open-chrome', 'revoked');
+    assert.ok(revoked.ok && revoked.data.state === 'revoked');
+  } finally {
+    env.cleanup();
+  }
+});
