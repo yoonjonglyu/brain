@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
+import PATHS from '../../infra/paths.js';
 import type { McpRequestOptions, McpTransport } from './mcp-types.js';
 import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
@@ -13,22 +14,49 @@ import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 const MAX_STDERR_LINES = 25;
 const WINDOWS_CMD_SHIM_RE = /^(?:npx|npm|pnpm|yarn|uvx)$/i;
 const WINDOWS_CMD_META_RE = /[&|;<>^%!()\r\n"]/;
-const NPX_UNPINNED_PKG_RE = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i;
+const NPX_RESOLVABLE_PKG_RE = /^((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)(?:@latest)?$/i;
 
 function isInsideDir(candidate: string, parent: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(candidate));
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
+function resolvePkgJsBin(pkgDir: string, pkgName: string): { binPath: string; mtimeMs: number } | null {
+  const pkgJsonPath = path.join(pkgDir, 'package.json');
+  try {
+    if (!fs.existsSync(pkgJsonPath)) return null;
+    const stat = fs.statSync(pkgJsonPath);
+    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+    const binField = pkgJson?.bin;
+    let relBin: string | null = null;
+    if (typeof binField === 'string') {
+      relBin = binField;
+    } else if (binField && typeof binField === 'object') {
+      const shortName = pkgName.includes('/') ? pkgName.split('/')[1] : pkgName;
+      const candidateKey =
+        typeof binField[shortName] === 'string'
+          ? shortName
+          : Object.keys(binField).find((k) => typeof binField[k] === 'string');
+      if (candidateKey) relBin = binField[candidateKey];
+    }
+    if (!relBin || !/\.(?:c|m)?js$/i.test(relBin)) return null;
+    const absBin = path.resolve(pkgDir, relBin);
+    if (!isInsideDir(absBin, pkgDir) || !fs.existsSync(absBin)) return null;
+    return { binPath: absBin, mtimeMs: stat.mtimeMs };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Resolves an unpinned `npx [-y|--yes] <pkg> ...args` invocation directly to the cached
- * JS entrypoint in npm's `_npx` cache when available, avoiding ~10s+ npx cold-spawn overhead.
- * Returns null on any miss, pinned version tag, or unsafe bin path so npx fallback stays intact.
+ * Resolves an unpinned or `@latest` `npx [-y|--yes] <pkg> ...args` invocation directly to a
+ * preinstalled JS entrypoint (`<BRAIN_HOME>/mcp-bins`, global `node_modules`, or npm's `_npx` cache),
+ * avoiding ~10s+ npx cold-spawn overhead. Returns null on any miss, semver pin, or unsafe bin path.
  */
 export function resolveCachedNpxBin(
   command: string,
   args: string[] = [],
-  opts: { cacheDirs?: string[]; execPath?: string } = {}
+  opts: { cacheDirs?: string[]; nodeModuleDirs?: string[]; execPath?: string } = {}
 ): { command: string; args: string[] } | null {
   if (String(command || '').trim().toLowerCase() !== 'npx') return null;
 
@@ -36,9 +64,36 @@ export function resolveCachedNpxBin(
   while (idx < args.length && (args[idx] === '-y' || args[idx] === '--yes')) {
     idx++;
   }
-  const pkg = args[idx];
-  if (!pkg || pkg.startsWith('-') || !NPX_UNPINNED_PKG_RE.test(pkg)) return null;
+  const rawPkg = args[idx];
+  if (!rawPkg || rawPkg.startsWith('-')) return null;
+  const pkgMatch = NPX_RESOLVABLE_PKG_RE.exec(rawPkg);
+  if (!pkgMatch) return null;
+  const pkgName = pkgMatch[1];
   const restArgs = args.slice(idx + 1);
+  const execPath = opts.execPath || process.execPath;
+
+  const defaultNodeModuleDirs = [
+    path.join(PATHS.userHome, 'mcp-bins', 'node_modules'),
+    process.env.npm_config_prefix
+      ? path.join(
+          process.env.npm_config_prefix,
+          process.platform === 'win32' ? 'node_modules' : path.join('lib', 'node_modules')
+        )
+      : '',
+    process.platform === 'win32' && process.env.APPDATA
+      ? path.join(process.env.APPDATA, 'npm', 'node_modules')
+      : '',
+    process.platform !== 'win32' ? '/usr/local/lib/node_modules' : '',
+    process.platform !== 'win32' ? '/usr/lib/node_modules' : '',
+  ].filter(Boolean) as string[];
+  const nodeModuleDirs = Array.from(new Set(opts.nodeModuleDirs || defaultNodeModuleDirs));
+
+  for (const nmDir of nodeModuleDirs) {
+    const hit = resolvePkgJsBin(path.join(nmDir, ...pkgName.split('/')), pkgName);
+    if (hit) {
+      return { command: execPath, args: [hit.binPath, ...restArgs] };
+    }
+  }
 
   const defaultCaches = [
     process.env.npm_config_cache,
@@ -59,39 +114,16 @@ export function resolveCachedNpxBin(
     }
     for (const ent of hashDirs) {
       if (!ent.isDirectory()) continue;
-      const pkgDir = path.join(npxRoot, ent.name, 'node_modules', ...pkg.split('/'));
-      const pkgJsonPath = path.join(pkgDir, 'package.json');
-      try {
-        if (!fs.existsSync(pkgJsonPath)) continue;
-        const stat = fs.statSync(pkgJsonPath);
-        const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-        const binField = pkgJson?.bin;
-        let relBin: string | null = null;
-        if (typeof binField === 'string') {
-          relBin = binField;
-        } else if (binField && typeof binField === 'object') {
-          const shortName = pkg.includes('/') ? pkg.split('/')[1] : pkg;
-          const candidateKey =
-            typeof binField[shortName] === 'string'
-              ? shortName
-              : Object.keys(binField).find((k) => typeof binField[k] === 'string');
-          if (candidateKey) relBin = binField[candidateKey];
-        }
-        if (!relBin || !/\.(?:c|m)?js$/i.test(relBin)) continue;
-        const absBin = path.resolve(pkgDir, relBin);
-        if (!isInsideDir(absBin, pkgDir) || !fs.existsSync(absBin)) continue;
-        if (!best || stat.mtimeMs > best.mtimeMs) {
-          best = { binPath: absBin, mtimeMs: stat.mtimeMs };
-        }
-      } catch {
-        continue;
+      const hit = resolvePkgJsBin(path.join(npxRoot, ent.name, 'node_modules', ...pkgName.split('/')), pkgName);
+      if (hit && (!best || hit.mtimeMs > best.mtimeMs)) {
+        best = hit;
       }
     }
   }
 
   if (!best) return null;
   return {
-    command: opts.execPath || process.execPath,
+    command: execPath,
     args: [best.binPath, ...restArgs],
   };
 }

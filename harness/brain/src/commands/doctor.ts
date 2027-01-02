@@ -2,6 +2,7 @@
 // Hermes-style diagnostic environment health check.
 
 import { t } from '../infra/i18n/index.js';
+import crypto from 'crypto';
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
@@ -163,11 +164,33 @@ export const doctorHandler: SlashCommandHandler = {
       }
     } catch (_) {}
 
-    // Yongyeon Ed25519 Passport Key isolation check (legacy plaintext world_meta.passport_privkey_pem)
+    // Yongyeon Ed25519 Passport Key isolation & AES-256-GCM at-rest encryption check
     const passportKeyFixed: string[] = [];
     const yongyeonDbPath = path.join(PATHS.data, 'yongyeon', 'yongyeon.db');
     if (fs.existsSync(yongyeonDbPath)) {
       const passportKeyPath = path.join(path.dirname(yongyeonDbPath), 'passport.key');
+      const sealPassportKeyEnvelope = (pem: string, keyPath: string): string => {
+        const envSecret = String(process.env.YONGYEON_KEY_SECRET || process.env.BRAIN_MASTER_KEY || '').trim();
+        const mode = envSecret ? 'env-master' : 'host-machine';
+        const secret = envSecret || `${os.hostname()}\0${os.userInfo().username}\0${path.resolve(keyPath)}\0yongyeon-passport-v1`;
+        const salt = crypto.randomBytes(16);
+        const iv = crypto.randomBytes(12);
+        const key = crypto.scryptSync(secret, salt, 32);
+        const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+        const ct = Buffer.concat([cipher.update(pem, 'utf8'), cipher.final()]);
+        const tag = cipher.getAuthTag();
+        return `${JSON.stringify({
+          v: 1,
+          alg: 'aes-256-gcm',
+          kdf: 'scrypt',
+          mode,
+          salt: salt.toString('base64'),
+          iv: iv.toString('base64'),
+          tag: tag.toString('base64'),
+          ciphertext: ct.toString('base64'),
+        })}\n`;
+      };
+
       let legacyPrivPem: string | null = null;
       try {
         const yyDb = new Database(yongyeonDbPath, { readonly: true });
@@ -184,25 +207,34 @@ export const doctorHandler: SlashCommandHandler = {
         }
       } catch (_) {}
 
-      if (!legacyPrivPem) {
+      let keyFileRaw: string | null = null;
+      if (fs.existsSync(passportKeyPath)) {
+        try { keyFileRaw = fs.readFileSync(passportKeyPath, 'utf8'); } catch (_) {}
+      }
+      const isPlaintextKeyFile = Boolean(keyFileRaw && keyFileRaw.includes('BEGIN PRIVATE KEY'));
+
+      if (!legacyPrivPem && !isPlaintextKeyFile) {
         if (fs.existsSync(passportKeyPath)) {
           lines.push(t('cmd.doctor.passportKeyOk'));
         }
       } else if (fixMode) {
         try {
-          if (!fs.existsSync(passportKeyPath)) {
+          if (!fs.existsSync(passportKeyPath) || isPlaintextKeyFile) {
+            const pemToSeal = isPlaintextKeyFile ? keyFileRaw! : legacyPrivPem!;
             const dir = path.dirname(passportKeyPath);
             fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
             const tmpPath = `${passportKeyPath}.${process.pid}.${Date.now()}.tmp`;
-            fs.writeFileSync(tmpPath, legacyPrivPem, { encoding: 'utf8', mode: 0o600 });
+            fs.writeFileSync(tmpPath, sealPassportKeyEnvelope(pemToSeal, passportKeyPath), { encoding: 'utf8', mode: 0o600 });
             fs.renameSync(tmpPath, passportKeyPath);
             try { fs.chmodSync(passportKeyPath, 0o600); } catch {}
           }
-          const yyWriteDb = new Database(yongyeonDbPath);
-          try {
-            yyWriteDb.prepare("DELETE FROM world_meta WHERE key = 'passport_privkey_pem'").run();
-          } finally {
-            yyWriteDb.close();
+          if (legacyPrivPem) {
+            const yyWriteDb = new Database(yongyeonDbPath);
+            try {
+              yyWriteDb.prepare("DELETE FROM world_meta WHERE key = 'passport_privkey_pem'").run();
+            } finally {
+              yyWriteDb.close();
+            }
           }
           passportKeyFixed.push(t('cmd.doctor.fixPassportKey'));
           lines.push(t('cmd.doctor.passportKeyOk'));

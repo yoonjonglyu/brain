@@ -37,11 +37,13 @@ try {
   );
   assert.equal(fs.existsSync(keyPath), false);
 
-  // 2. --fix migrates key into passport.key and deletes plaintext row
+  // 2. --fix migrates key into AES-256-GCM encrypted passport.key and deletes plaintext row
   const fixRes = await doctorHandler.execute(['--fix'], { rawInput: '/doctor --fix', flags: { fix: true } } as any);
   assert.ok(fixRes);
   assert.equal(fs.existsSync(keyPath), true, 'Expected passport.key sidecar to be created by --fix');
-  assert.equal(fs.readFileSync(keyPath, 'utf8'), DUMMY_PEM);
+  const sealedRaw = fs.readFileSync(keyPath, 'utf8');
+  assert.equal(sealedRaw.includes('BEGIN PRIVATE KEY'), false, 'Expected passport.key to be encrypted at rest');
+  assert.equal(JSON.parse(sealedRaw).alg, 'aes-256-gcm');
   assert.ok(fixRes.output.includes('passport.key'));
 
   const dbCheck = new Database(yyDbPath, { readonly: true });
@@ -49,11 +51,22 @@ try {
   dbCheck.close();
   assert.equal(remaining, undefined, 'Expected plaintext passport_privkey_pem to be scrubbed from yongyeon.db');
 
-  // 3. Subsequent diagnostic reports isolated sidecar OK
+  // 3. Subsequent diagnostic reports encrypted sidecar OK
   const cleanRes = await doctorHandler.execute([], mockCtx);
   assert.ok(cleanRes);
   assert.ok(cleanRes.output.includes('passport.key'));
   assert.ok(!cleanRes.output.includes('⚠️') || !cleanRes.output.includes('passport_privkey_pem'));
+
+  // 4. Plaintext passport.key sidecar triggers warning and gets sealed by --fix
+  fs.writeFileSync(keyPath, DUMMY_PEM, 'utf8');
+  const plainWarnRes = await doctorHandler.execute([], mockCtx);
+  assert.ok(plainWarnRes);
+  assert.ok(plainWarnRes.output.includes('⚠️') && plainWarnRes.output.includes('passport.key'));
+  const plainFixRes = await doctorHandler.execute(['--fix'], { rawInput: '/doctor --fix', flags: { fix: true } } as any);
+  assert.ok(plainFixRes);
+  const reSealed = fs.readFileSync(keyPath, 'utf8');
+  assert.equal(reSealed.includes('BEGIN PRIVATE KEY'), false);
+  assert.equal(JSON.parse(reSealed).alg, 'aes-256-gcm');
 
   console.log('✅ doctor-passport-check.test.ts passed!');
 } finally {

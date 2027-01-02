@@ -18,6 +18,7 @@ import {
 import {
   HttpMcpTransport,
   StdioMcpTransport,
+  resolveCachedNpxBin,
   resolveWindowsSpawnCommand,
 } from '../../src/plugins/mcp/mcp-transport.js';
 import { runWithActiveAbortSignal } from '../../src/agent-tools/voice/index.js';
@@ -362,6 +363,57 @@ test('MCP initialize handshake uses generous cold-start timeout defaults and res
     assert.deepStrictEqual(seenInitTimeouts, [60000, 75000]);
   } finally {
     await manager.closeAll();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('resolveCachedNpxBin prioritizes local mcp-bins, handles @latest, and rejects semver pins or traversal bins', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-mcp-bins-'));
+  try {
+    const nmDir = path.join(tmpDir, 'mcp-bins', 'node_modules');
+    const cacheDir = path.join(tmpDir, 'npm-cache');
+
+    const writePkg = (baseDir: string, pkgName: string, binField: string) => {
+      const pkgDir = path.join(baseDir, ...pkgName.split('/'));
+      fs.mkdirSync(path.join(pkgDir, 'dist'), { recursive: true });
+      fs.writeFileSync(path.join(pkgDir, 'dist', 'index.js'), '// stub', 'utf8');
+      fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: pkgName, bin: binField }), 'utf8');
+      return path.join(pkgDir, binField.replace(/^\.\//, ''));
+    };
+
+    const localFsBin = writePkg(nmDir, '@modelcontextprotocol/server-filesystem', './dist/index.js');
+    writePkg(path.join(cacheDir, '_npx', 'hash1', 'node_modules'), '@modelcontextprotocol/server-filesystem', './dist/index.js');
+    const cachedPlaywrightBin = writePkg(path.join(cacheDir, '_npx', 'hash2', 'node_modules'), '@playwright/mcp', './dist/index.js');
+    writePkg(nmDir, '@evil/escape', '../../escape.js');
+
+    const hitLocal = resolveCachedNpxBin('npx', ['-y', '@modelcontextprotocol/server-filesystem', '/ws'], {
+      nodeModuleDirs: [nmDir],
+      cacheDirs: [cacheDir],
+      execPath: '/node',
+    });
+    assert.deepStrictEqual(hitLocal, { command: '/node', args: [localFsBin, '/ws'] });
+
+    const hitLatest = resolveCachedNpxBin('npx', ['-y', '@playwright/mcp@latest'], {
+      nodeModuleDirs: [nmDir],
+      cacheDirs: [cacheDir],
+      execPath: '/node',
+    });
+    assert.deepStrictEqual(hitLatest, { command: '/node', args: [cachedPlaywrightBin] });
+
+    const pinned = resolveCachedNpxBin('npx', ['-y', '@modelcontextprotocol/server-filesystem@0.5.0'], {
+      nodeModuleDirs: [nmDir],
+      cacheDirs: [cacheDir],
+      execPath: '/node',
+    });
+    assert.strictEqual(pinned, null);
+
+    const traversal = resolveCachedNpxBin('npx', ['-y', '@evil/escape'], {
+      nodeModuleDirs: [nmDir],
+      cacheDirs: [cacheDir],
+      execPath: '/node',
+    });
+    assert.strictEqual(traversal, null);
+  } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

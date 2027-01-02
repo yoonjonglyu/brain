@@ -3,6 +3,7 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { sanitizePublicText } from '../kernel/rules.js';
 
@@ -23,11 +24,68 @@ function resolvePassportKeyPath(store) {
   return path.join(path.dirname(path.resolve(store.dbPath)), 'passport.key');
 }
 
+function getEnvMasterSecret() {
+  return String(process.env.YONGYEON_KEY_SECRET || process.env.BRAIN_MASTER_KEY || '').trim();
+}
+
+function derivePassportSecret(keyPath, mode) {
+  if (mode === 'env-master') {
+    const envSecret = getEnvMasterSecret();
+    if (!envSecret) throw new Error('Missing YONGYEON_KEY_SECRET/BRAIN_MASTER_KEY to decrypt passport.key');
+    return envSecret;
+  }
+  return `${os.hostname()}\0${os.userInfo().username}\0${path.resolve(keyPath)}\0yongyeon-passport-v1`;
+}
+
+export function encryptPassportPem(pem, keyPath) {
+  const mode = getEnvMasterSecret() ? 'env-master' : 'host-machine';
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.scryptSync(derivePassportSecret(keyPath, mode), salt, 32);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(pem, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${JSON.stringify({
+    v: 1,
+    alg: 'aes-256-gcm',
+    kdf: 'scrypt',
+    mode,
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    ciphertext: ct.toString('base64'),
+  })}\n`;
+}
+
+export function decryptPassportFile(raw, keyPath) {
+  const trimmed = String(raw || '').trim();
+  if (trimmed.startsWith('{')) {
+    const env = JSON.parse(trimmed);
+    if (!env || env.v !== 1 || env.alg !== 'aes-256-gcm' || !env.salt || !env.iv || !env.tag || !env.ciphertext) {
+      throw new Error('Malformed encrypted passport.key envelope');
+    }
+    const mode = env.mode === 'env-master' ? 'env-master' : 'host-machine';
+    const key = crypto.scryptSync(derivePassportSecret(keyPath, mode), Buffer.from(env.salt, 'base64'), 32);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(env.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(env.tag, 'base64'));
+    const pem = Buffer.concat([
+      decipher.update(Buffer.from(env.ciphertext, 'base64')),
+      decipher.final(),
+    ]).toString('utf8');
+    return { pem, encrypted: true };
+  }
+  if (raw.includes('BEGIN PRIVATE KEY')) {
+    return { pem: raw, encrypted: false };
+  }
+  throw new Error('Unsupported passport.key format');
+}
+
 function writePrivateKeyFile(keyPath, pem) {
   const dir = path.dirname(keyPath);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const sealed = encryptPassportPem(pem, keyPath);
   const tmpPath = `${keyPath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, pem, { encoding: 'utf8', mode: 0o600 });
+  fs.writeFileSync(tmpPath, sealed, { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(tmpPath, keyPath);
   try { fs.chmodSync(keyPath, 0o600); } catch {}
 }
@@ -42,13 +100,17 @@ function loadOrCreateKeyPair(store) {
   const keyPath = resolvePassportKeyPath(store);
 
   if (keyPath) {
-    // 1. Existing mode-0600 sidecar private key file
+    // 1. Existing mode-0600 sidecar private key file (auto-upgrades plaintext PEM -> AES-256-GCM)
     if (fs.existsSync(keyPath)) {
       try {
-        const privPem = fs.readFileSync(keyPath, 'utf8');
+        const raw = fs.readFileSync(keyPath, 'utf8');
+        const { pem: privPem, encrypted } = decryptPassportFile(raw, keyPath);
         const privateKey = crypto.createPrivateKey(privPem);
         const publicKey = crypto.createPublicKey(privateKey);
         const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+        if (!encrypted) {
+          writePrivateKeyFile(keyPath, privPem);
+        }
         if (store?.setMeta) {
           try { store.setMeta('passport_pubkey_pem', publicKeyPem); } catch {}
         }
