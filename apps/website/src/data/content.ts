@@ -196,6 +196,17 @@ export const RELEASE_HIGHLIGHTS: Array<{
     docSlug: 'action-deck',
   },
   {
+    id: 'dolls-r1-r7',
+    tag: 'Dolls R1–R7',
+    variant: 'metal',
+    title: { ko: '단일 자아 · 다중 역할 Bot & 검증된 경험', en: 'Single Self, Many Bounded Roles & Verified Experience' },
+    summary: {
+      ko: '단일 Mounted Doll 아래 개인·커뮤니티·개발 등 여러 Bot 역할을 세션·기억·권한·예산·연결 장애까지 완전 격리해 운영합니다. R3–R6 기본 OFF 플래그, 제한된 proactive outbox·감사, R7 타입 근거 게이트를 완성했습니다.',
+      en: 'Project one mounted Doll into isolated Personal, Community, and Dev Bot roles with strict session, memory, policy, dual-budget, and connection failure boundaries — plus default-OFF R3–R6 rollout flags, bounded proactive outbox, and R7 verified experience gates.',
+    },
+    docSlug: 'dolls',
+  },
+  {
     id: 'i18n',
     tag: 'Modular i18n Phase 0–4',
     variant: 'fire',
@@ -319,6 +330,17 @@ export const FAQ_ITEMS: Array<{
     content: {
       ko: 'Action Deck의 Direct 경로는 LLM을 전혀 호출하지 않아(0 토큰·즉시 실행) 반복 작업에 빠르고 결정론적입니다. 임의 셸이나 위험 URL은 차단되며, 리비전 펜싱·멱등성 키·승인 대기·Uncertain 정합화·SHA-256 원격 티켓으로 안전하게 제어됩니다. 여러 액션을 묶는 멀티스텝 시퀀스와 Cron 스케줄러 트리거도 지원합니다.',
       en: 'Action Deck direct actions run with zero LLM calls (zero tokens, instant deterministic execution) while blocking arbitrary shell commands and unsafe URLs. Every run is guarded by revision fencing, idempotency keys, HITL approval gates, uncertain-outcome reconciliation, and SHA-256 remote tickets — with full support for multi-step sequences and Cron triggers.',
+    },
+  },
+  {
+    id: 'faq-dolls',
+    title: {
+      ko: 'Dolls 다중 역할 Bot은 기존 단일 봇이나 다중 인격과 어떻게 다른가요?',
+      en: 'How do Dolls multi-role Bots differ from a single bot or multiple personas?',
+    },
+    content: {
+      ko: 'Dolls는 하네스에 장착된 단 하나의 자아(Mounted Doll)를 유지하면서, 개인·커뮤니티·팀 등 대상에 맞춰 역할별 세션 키·기억 범위·도구 교집합 권한·일일 예산·연결 장애를 완전히 격리합니다. R3–R6 다중 봇 기능은 기본 OFF 환경 변수로 보호되어 기존 환경에 영향 없이 단계적으로 켤 수 있습니다.',
+      en: 'Dolls keeps one mounted self while strictly isolating session keys, memory scopes, intersected tool policies, daily budgets, and connection failures per role (owner, community, team). R3–R6 multi-bot features stay behind default-OFF flags so you can enable them incrementally.',
     },
   },
   {

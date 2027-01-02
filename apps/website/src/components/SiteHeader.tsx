@@ -34,8 +34,9 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
     { hash: '#/', label: locale === 'ko' ? '개요' : 'Overview', active: route === '/' || route === '' },
     { hash: '#/docs/quickstart', label: locale === 'ko' ? '빠른 시작' : 'Quickstart', active: route === '/docs/quickstart' },
     { hash: '#/docs/action-deck', label: 'Action Deck', active: route === '/docs/action-deck' },
+    { hash: '#/docs/dolls', label: 'Dolls', active: route === '/docs/dolls' },
     { hash: '#/docs/architecture', label: locale === 'ko' ? '아키텍처' : 'Architecture', active: route === '/docs/architecture' },
-    { hash: '#/docs/cockpit', label: locale === 'ko' ? '문서' : 'Docs', active: route.startsWith('/docs') && route !== '/docs/quickstart' && route !== '/docs/action-deck' && route !== '/docs/architecture' },
+    { hash: '#/docs/cockpit', label: locale === 'ko' ? '문서' : 'Docs', active: route.startsWith('/docs') && route !== '/docs/quickstart' && route !== '/docs/action-deck' && route !== '/docs/dolls' && route !== '/docs/architecture' },
   ];
 
   const handleLinkClick = (hash: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {

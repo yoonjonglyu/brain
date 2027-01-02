@@ -1,7 +1,6 @@
-# Doll & Bot architecture evolution — draft
+# Doll & Bot architecture — Single Self, Many Bounded Roles (R1–R7)
 
-> Status: proposal only / 설계 초안, 구현되지 않음
-> Baseline: Brain v2.2.1, source commit `97d33d7`, 2026-12-31
+> Status: **Implemented R1–R7** (R1–R2 & R7 active; R3–R6 gated behind default-OFF opt-in feature flags)
 > Decision: **one mounted self, many bounded roles and channel endpoints.**
 
 ## 읽는 순서
@@ -10,7 +9,7 @@
 2. [Bot architecture: 동일한 자아의 다중 역할 및 채널](BOT_ARCHITECTURE.md)
 3. [Implementation roadmap: 이관·검증·출시 단계](ROADMAP.md)
 
-기존 [DOLLS_ARCHITECTURE](../DOLLS_ARCHITECTURE.md), [DOLL_EMBODIMENT](../DOLL_EMBODIMENT.md), [GATEWAY](../GATEWAY.md), [CORE_ARCHITECTURE](../CORE_ARCHITECTURE.md) 및 [인지 방법론 후속 초안](../methodology/README.md)을 계승한다. 이 폴더는 기존 배포 기능에 대한 변경 명세가 아니라 향후 설계의 근거다. 현재 동작은 기존 문서를 따르며, 발견된 불일치는 본 초안에서 명시한다.
+기존 [DOLLS_ARCHITECTURE](../DOLLS_ARCHITECTURE.md), [DOLL_EMBODIMENT](../DOLL_EMBODIMENT.md), [GATEWAY](../GATEWAY.md), [CORE_ARCHITECTURE](../CORE_ARCHITECTURE.md) 및 [인지 방법론 후속 초안](../methodology/README.md)을 계승한다. 구현은 `harness/brain/src/modules/dolls/` (`store-integrity.ts`, `event-classifier.ts`, `bot-role-types.ts`, `bot-role-store.ts`, `bot-role-service.ts`, `bot-inbound-coordinator.ts`, `bot-budget-ledger.ts`, `bot-connection-registry.ts`, `bot-proactive-service.ts`, `verified-experience.ts`), `apps/gateway/src/doll-bot-role-adapter.ts`, `apps/api/src/routes/doll-routes.ts`에 반영되어 있으며, `tests/harness/dolls-{integrity,r3-roles,r4-inbound,r5-multirole,r6-proactive,r7-experience}.test.ts`로 회귀 검증한다.
 
 ## 설계 결정
 

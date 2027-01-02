@@ -87,7 +87,7 @@ The architecture and technical specifications across all subsystems are organize
 | Document | Layer / Domain | Core Focus |
 | :--- | :--- | :--- |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls Autonomous Identity** | Single-harness mounted identity (`dolls.db`), deterministic `IdentityCompiler`, pluggable drives, persistent intentions, event-aware heartbeat, bounded evolution & switchable channels |
-| **[Doll & Bot evolution draft](./doll-bot/README.md)** | **Proposed architecture** | Single identity, bounded roles, audit findings, reliable execution, and phased migration (not implemented) |
+| **[Doll & Bot Architecture (R1–R7)](./doll-bot/README.md)** | **Implemented (R3–R6 opt-in, default OFF)** | Single mounted self + epoch fencing, bounded multi-role `BotRole`/`ChannelBinding`, authenticated inbound & callbacks, `connectionId` registry & failure isolation, dual global/role budgets, bounded proactive outbox & audit, verified experience & methodology gates |
 | **[`DOLL_EMBODIMENT.md`](./DOLL_EMBODIMENT.md)** | **Doll Web Embodiment** | Opt-in state-driven motion and local-only foreground speech |
 | **[`YONGYEON_V2_DOMAIN_ARCHITECTURE.md`](../../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **Yongyeon v2 Domain Blueprint (SSOT)** | Play vs Work domain separation, `.yymod` boundary integration, one-way `Work → Play` projector, unified `WorkItem`, and 4-Shell UI |
 | **[`YONGYEON_ARCHITECTURE.md`](../../../docs/YONGYEON_ARCHITECTURE.md)** | **Yongyeon Sanctuary & World Model** | Headless 6-zone world model (`apps/yongyeon`), 1st-person 3D ink-wash sanctuary, `dolls.db` mirror, `brain yongyeon` CLI & `yongyeon-bridge` plugin |

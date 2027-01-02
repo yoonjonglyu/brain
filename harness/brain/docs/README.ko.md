@@ -87,7 +87,7 @@
 | 문서 | 레이어 / 도메인 | 핵심 내용 |
 | :--- | :--- | :--- |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls 자율 정체성 아키텍처** | 단일 하네스 자아(`dolls.db`), 결정론적 `IdentityCompiler`, 플러그형 드라이브, 유계 진화 엔진 및 전환형 채널 브리지 |
-| **[Doll·Bot 아키텍처 개선 초안](./doll-bot/README.md)** | **후속 설계 (미구현)** | 단일 자아·다중 역할, 기존 결함, 안전한 실행·채널 경계 및 단계별 이관 |
+| **[Doll·Bot 아키텍처 (R1–R7)](./doll-bot/README.md)** | **R1–R7 구현 완료 (R3–R6 기본 OFF)** | 단일 마운트 자아·epoch 펜싱, `BotRole`/`ChannelBinding` 역할 격리, 인증 인바운드·콜백, `connectionId` 레지스트리·장애 격리, 전역·역할별 예산, 제한된 proactive outbox·감사, 검증된 경험·방법론 게이트 |
 | **[`DOLL_EMBODIMENT.md`](./DOLL_EMBODIMENT.md)** | **Doll 웹 표현** | 상태 기반 모션 및 옵트인 로컬 음성 출력 |
 | **[`YONGYEON_V2_DOMAIN_ARCHITECTURE.md`](../../../docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **용연 v2 도메인 분리 설계 (SSOT)** | `Play` / `Work` 독립 도메인 분리, `.yymod` 경계 통합, `Work → Play` 단방향 투영 브리지, 통합 `WorkItem`, 4-Shell UI |
 | **[`YONGYEON_ARCHITECTURE.md`](../../../docs/YONGYEON_ARCHITECTURE.md)** | **용연 성역 & 월드모델** | 헤드리스 6구역 월드모델(`apps/yongyeon`), 1인칭 3D 수묵화 신사, `dolls.db` 심층 미러, `brain yongyeon` CLI 및 `yongyeon-bridge` 플러그인 |
