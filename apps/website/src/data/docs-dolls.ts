@@ -83,7 +83,7 @@ BRAIN_DOLL_BOT_PROACTIVE_ENABLED=true`,
       heading: { ko: '4. 역할·바인딩·예산·Proactive 설정 흐름', en: '4. Configuring roles, bindings, budgets & proactivity' },
       body: {
         ko: '모든 역할은 draft 및 deny-all 상태로 시작합니다. credentialRef에는 실제 API 토큰 평문이 아닌 환경 변수/시크릿 참조 키만 넣어야 하며, 평문 토큰을 전달하면 즉시 거절됩니다.',
-        en: 'Every role starts in draft and deny-all mode. credentialRef must hold a secret or environment reference name — raw provider tokens are rejected fail-closed.',
+        en: 'Every role starts in draft and deny-all mode. credentialRef must hold a secret or environment reference name; raw provider tokens are rejected fail-closed.',
       },
       code: {
         label: 'Role & Budget API (curl)',
@@ -156,7 +156,7 @@ curl -X POST "$BRAIN_API_URL/v1/dolls/experience/candidates/<candidateId>/approv
       },
     },
     {
-      heading: { ko: '7. Companion Mode (Phase 2 — Dot / Muse 재사용형 설정)', en: '7. Companion Mode (Phase 2 — Dot / Muse Reuse-First)' },
+      heading: { ko: '7. Companion Mode (Phase 2: Dot / Muse 재사용형 설정)', en: '7. Companion Mode (Phase 2: Dot / Muse Reuse-First)' },
       body: {
         ko: '별도의 신규 DB·스케줄러·음성 엔진을 중복 구축하지 않고, 기존 Doll 신념/저널/의도, Memory, Live Control, Cockpit, Yongyeon /mobile PWA를 얇게 묶습니다. 동적 <companion_cue>는 <user_request>에만 주입되므로 <system> 프롬프트 캐시는 바이트 단위로 불변입니다.',
         en: 'Reuses existing Doll beliefs/journal/intentions, Memory, Live Control, Cockpit, and Yongyeon /mobile PWA with zero duplicate DBs, schedulers, or voice engines. Dynamic <companion_cue> is injected strictly into <user_request> so <system> prompt caching stays byte-immutable.',
@@ -201,8 +201,8 @@ curl -X POST "$BRAIN_API_URL/v1/dolls/experience/candidates/<candidateId>/approv
     {
       heading: { ko: '8. 자율 실행 & 하트비트 예산 (/doll autonomy)', en: '8. Autonomy & Heartbeat Budget (/doll autonomy)' },
       body: {
-        ko: '기존 하드코딩 기본값이던 자율 실행 정책을 CLI·API·Cockpit에서 직접 제어할 수 있습니다. dailyTokenBudget과 maxDailyAutonomousRuns에 0을 지정하면 무제한으로 동작하며, 방해 금지 시간(quietHoursEnabled)은 기본 false입니다. true로 켜면 비강제 정기 하트비트는 해당 시간대에 실행 자체를 건너뛰어(quiet_hours_paused) 낮 예산을 보존합니다.',
-        en: 'Autonomy limits are fully configurable across CLI, API, and Cockpit. Setting dailyTokenBudget or maxDailyAutonomousRuns to 0 disables the cap (unlimited). quietHoursEnabled defaults to false; when enabled, non-forced scheduled ticks skip execution (quiet_hours_paused) to preserve daytime budgets.',
+        ko: '기존 하드코딩 기본값이던 자율 실행 정책을 CLI, API, Cockpit에서 직접 제어할 수 있습니다. dailyTokenBudget과 maxDailyAutonomousRuns에 0을 지정하면 무제한으로 동작하며, 방해 금지 시간(quietHoursEnabled)은 기본 false입니다. true로 켜면 비강제 정기 하트비트는 해당 시간대에 실행을 건너뛰어(quiet_hours_paused) 낮 예산을 아낍니다. 하트비트 응답 언어는 opts.locale, 현재 스코프, system.locale 순으로 결정되어 session.context.responseLocale에 반영되며 <system> 프롬프트는 그대로 유지됩니다.',
+        en: 'Autonomy limits are configurable across CLI, API, and Cockpit. Setting dailyTokenBudget or maxDailyAutonomousRuns to 0 removes the cap (unlimited). quietHoursEnabled defaults to false; when enabled, non-forced scheduled ticks skip execution (quiet_hours_paused) to preserve daytime budgets. Heartbeat output language resolves from opts.locale, scoped locale, and system.locale into session.context.responseLocale while keeping <system> byte-immutable.',
       },
       code: {
         label: 'Autonomy CLI & API',

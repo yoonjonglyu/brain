@@ -7,7 +7,7 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
   title: { ko: '동적 모델 라우팅 & 카탈로그 자동화', en: 'Dynamic Model Routing & Catalog Automation' },
   lead: {
     ko: '고정된 모델명 목록에 묶이지 않고 14개 내장 프로바이더와 커스텀 OpenAI 호환 엔드포인트 전체에서 최신 모델을 자동 수집·보강·검증·정렬해 역할별로 배정합니다.',
-    en: 'Discover, enrich, verify, sort, and route the latest models across 14 built-in providers and any custom OpenAI-compatible endpoint — without hardcoded model presets.',
+    en: 'Discover, enrich, verify, sort, and route the latest models across 14 built-in providers and any custom OpenAI-compatible endpoint without hardcoded model presets.',
   },
   sections: [
     {
@@ -133,7 +133,7 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
       heading: { ko: '6. 멀티벤더 · 로컬 통합 AI 라우팅 어드바이저', en: '6. Multi-vendor & local AI Routing Advisor' },
       body: {
         ko: '정적 스크립트 라우팅(0토큰·즉시·오프라인 기본값) 위에 옵트인 에이전트 판단 계층을 추가했습니다. 작업당 출력 토큰 효율, 실측 지연시간, 도구 스키마 준수율, 복수 클라우드와 로컬 Ollama 조합까지 한꺼번에 고려해 추천안과 슬롯별 근거를 제시합니다.',
-        en: 'Layered on top of instant zero-token script routing, the opt-in AI Routing Advisor evaluates per-task token efficiency, live latency and tool-compliance telemetry, and cross-vendor or hybrid cloud+local combinations — returning a diff and per-slot rationale.',
+        en: 'Layered on top of instant zero-token script routing, the opt-in AI Routing Advisor evaluates per-task token efficiency, live latency and tool-compliance telemetry, and cross-vendor or hybrid cloud+local combinations, returning a diff and per-slot rationale.',
       },
       table: {
         headers: { ko: ['옵션', '동작'], en: ['Option', 'Behavior'] },

@@ -26,12 +26,12 @@ export const ReleaseHighlightsSection: React.FC<ReleaseHighlightsSectionProps> =
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? 'Brain v2.2.2는 Action Deck(Phase 1–6), Dolls R1–R7 & 컴패니언 모드, 음성 자동 설치·실패 정직 알림, 데이터 보존 클린 업데이트, 다중 프로바이더 자동 모델 라우팅(AI 어드바이저 · 통합 Thinking Effort)을 정식으로 담았습니다.'
-              : 'Brain v2.2.2 ships Action Deck (Phases 1–6), Dolls R1–R7 & Companion Mode, Voice auto-install & honest failure reporting, data-preserving Clean Update, and automated multi-provider model routing with the AI Advisor and unified Thinking Effort.'}
+              ? 'Brain v2.2.2에는 Action Deck, Dolls R1–R7, 컴패니언 모드, 음성 자동 설치, 클린 업데이트, 다중 프로바이더 모델 라우팅이 들어갔습니다. 이후 개발 브랜치에서는 로컬 Ollama 보정, System 1 판단 모델, 모바일 3탭 커맨더(/mobile), Gateway /bot, Asharyu 웹 테마 적용을 이어서 마쳤습니다.'
+              : 'Brain v2.2.2 ships Action Deck, Dolls R1–R7, Companion Mode, voice auto-install, Clean Update, and multi-provider model routing. Recent work adds local Ollama agent-loop fixes, System 1 decision routing, the /mobile 3-tab Commander, Gateway /bot, and Asharyu Web theming.'}
           </p>
         </div>
 
-        <div className="site-metrics-strip" role="list" aria-label={locale === 'ko' ? '검증된 v2.2.0 지표' : 'Verified v2.2.0 metrics'}>
+        <div className="site-metrics-strip" role="list" aria-label={locale === 'ko' ? '검증된 기준 지표' : 'Verified baseline metrics'}>
           {VERIFIED_METRICS.map((metric) => (
             <div key={metric.label.en} className="site-metric-tile" role="listitem">
               <strong className="site-metric-value site-mono">{metric.value}</strong>

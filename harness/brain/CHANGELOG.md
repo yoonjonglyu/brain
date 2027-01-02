@@ -9,8 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add **Doll · Bot · Yongyeon unified integration (Phases 1–4)**: `bot-role-normalizer.js` secret/path scrubbing, extended `BrainBridgeClient`, Brain `/v1/voice/*` TTS delegation with local fallback, `/api/mobile/*` unified API & `scope=mobile` SSE (`43951f0c`); 3-tab `/mobile` Commander PWA & Gateway `/bot [list|briefing|send]` command with RBAC and isolated `gw-bot:<platform>:<botId>` sessions (`e35639ad`); `brain-bot-role` 2D/3D office projection with honest offline reconciliation and deterministic Doll event choreography (`0bb1835c`); `/doctor` Yongyeon `passport_privkey_pem` check & `--fix` sidecar migration, `hud.css` split (< 1,000 lines), frozen `api-contracts.d.ts`, and `docs/REACT_ASHARYU_MIGRATION_PLAN.md` (`c8d16219`).
+- Add **Asharyu Design System (Zero-Build Web) Waves 1–2**: vendored `asharyu-design-token@2.1.3` and `asharyu-design-web@1.1.0` into Yongyeon `/mobile` (`4905fc79`) and Web Cockpit (`fd8c92be`) with Yin-Yang (`light`/`dark`) theme toggles (`brain_theme`), split Cockpit's 3,520-line `style.css` into 6 modular sheets (< 1,000 lines each), and added `'vendor'` exclusion to `scripts/audit-i18n.mjs`.
+- Add **System 1 `fast`/`decision` runtime & Cockpit `decision` role (`a76a429e`)**: wired `specialized.fast` into `semantic-matcher.ts` and `profile-memory-compaction.ts`, prioritized `features.decision` → `specialized.fast` with a chat-kind compatibility guard in `composition/bootstrap.ts`, auto-injected `defaultDecisionEngine` into Doll heartbeat and agent-loop decisions, and exposed the `decision` role in CLI `/model list` and Web Cockpit routing modal.
+
 ### Fixed
 
+- Fix **Doll heartbeat locale propagation (`ce297797`)**: resolve `opts.locale ?? getScopedLocale()` → `configuredLocale()` in `DollHeartbeatEngine.tickIfDueAsync`, set `session.context.{locale, responseLocale}`, append a concise `[Language Requirement]` directive while keeping `<system>` byte-immutable, and forward optional locale from `/doll heartbeat` and `POST /v1/dolls/heartbeat`.
 - Fix **local Ollama agent-loop compatibility (`2aa3c903`)**: parse `parameterCountB` and Modelfile `num_ctx` (`ollamaNumCtx`, overriding theoretical `model_info.context_length`) during `/model sync` and infer `<= 9B` models as Tier 3 so small thinking models are not promoted to Tier 1 flagship (`model-scoring.ts`, `vendor-sync-{types,adapters,merge}.ts`); classify large capable local models (`>= 20B`, `>= 64k` context, `tier <= 2`) as `standard` (`compactPromptMode: false`) while giving local endpoints a dedicated `120s` default timeout (`localTimeoutMs`) (`capabilities.ts`); cap local soft budgets by `ollamaNumCtx` / `OLLAMA_CONTEXT_LENGTH` (`×0.78`, max `16k` compact / `32k` large) or safe defaults (`6k` compact / `24k` large) (`slot-inspector.ts`); and map Ollama OpenAI-compatible `minimal` effort to `reasoning_effort: "none"` (defaulting unset compact local thinking models to `"none"` and warning on reasoning-only empty content responses) (`reasoning-effort.ts`, `providers/base.ts`).
 
 ## [2.2.2] - 2027-01-03

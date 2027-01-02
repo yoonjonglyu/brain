@@ -124,12 +124,12 @@ export const VERIFIED_METRICS: Array<{
   {
     value: '421',
     label: { ko: '순수 TS 모듈', en: 'Pure TS Modules' },
-    detail: { ko: '1,000줄+ 0 · 사이클 0 · Zone B 위반 0', en: '0 >= 1k lines · 0 cycles · 0 Zone B violations' },
+    detail: { ko: '1,000줄+ 0 · 사이클 0 · Zone B 위반 0', en: '0 >= 1k lines · 0 cycles · 0 Zone B' },
   },
   {
-    value: '12 + 50 + 136',
+    value: '148 + 50+',
     label: { ko: '통과 테스트', en: 'Verified Tests' },
-    detail: { ko: '돌 12 · 앱 50 · 용연 136', en: 'Dolls 12 · Apps 50 · Yongyeon 136' },
+    detail: { ko: '용연 148 · 앱·돌·로컬 LLM 스위트', en: 'Yongyeon 148 · Apps, Dolls & Local LLM' },
   },
   {
     value: '30 / 30',
@@ -139,7 +139,7 @@ export const VERIFIED_METRICS: Array<{
   {
     value: '5',
     label: { ko: '모듈형 i18n 표면', en: 'i18n Surfaces' },
-    detail: { ko: '2,538키 · 패리티·HTML 오류 0', en: '2,538 keys · 0 parity/HTML errors' },
+    detail: { ko: '2,579키 · 패리티·HTML 오류 0', en: '2,579 keys · 0 parity/HTML errors' },
   },
 ];
 
@@ -202,7 +202,7 @@ export const RELEASE_HIGHLIGHTS: Array<{
     title: { ko: '등록형 0-LLM 즉시 실행 & 멀티스텝 시퀀스', en: 'Zero-LLM Action Deck & Multi-Step Sequences' },
     summary: {
       ko: '반복 작업을 타입 안전 버튼으로 등록해 CLI·웹 콕핏(SSE)·Telegram/Slack/Discord·Cron 스케줄러·용연 Work에서 LLM 없이 즉시 실행합니다. 승인·취소·Uncertain 펜싱과 시퀀스 워크플로를 지원합니다.',
-      en: 'Register repeatable operations as typed actions and run them with zero LLM calls across CLI, Web Cockpit (live SSE), Telegram/Slack/Discord, Cron tasks, and Yongyeon Work — complete with approval gates, uncertain fencing, and multi-step sequences.',
+      en: 'Register repeatable operations as typed actions and run them with zero LLM calls across CLI, Web Cockpit (live SSE), Telegram/Slack/Discord, Cron tasks, and Yongyeon Work, complete with approval gates, uncertain fencing, and multi-step sequences.',
     },
     docSlug: 'action-deck',
   },
@@ -218,13 +218,46 @@ export const RELEASE_HIGHLIGHTS: Array<{
     docSlug: 'dolls',
   },
   {
-    id: 'i18n',
-    tag: 'Modular i18n Phase 0–4',
-    variant: 'fire',
-    title: { ko: 'React 대비 Pure JSON i18n & CI 래칫', en: 'React-Ready Pure JSON i18n & CI Ratchet' },
+    id: 'mobile-commander',
+    tag: 'Mobile & /bot',
+    variant: 'wood',
+    title: { ko: '모바일 3탭 커맨더 & Gateway /bot', en: 'Mobile 3-Tab Commander & Gateway /bot' },
     summary: {
-      ko: '하네스 684 · 콕핏 805 · 용연 839 · 라이브 컨트롤 39 · 게이트웨이 57개 EN/KO 키를 Pure JSON으로 모듈화하고 brain_locale 통합 및 audit:i18n CI 게이트를 활성화했습니다.',
-      en: 'Modularized pure-JSON catalogs across Harness (684), Cockpit (805), Yongyeon (839), Live Control (39), and Gateway (57) — unified on brain_locale with strict audit:i18n CI checks.',
+      ko: '용연 /mobile 3탭 PWA와 Telegram/Slack/Discord /bot 명령으로 봇 상태와 예산을 보고, 작업을 지시하거나 중단할 수 있습니다.',
+      en: 'Check bot status and budgets, dispatch work, or cancel running tasks from the Yongyeon /mobile 3-tab PWA and Gateway /bot commands.',
+    },
+    docSlug: 'mobile-commander',
+  },
+  {
+    id: 'local-decision',
+    tag: 'Local LLM & System 1',
+    variant: 'water',
+    title: { ko: '로컬 Ollama 안정화 & 판단 모델 슬롯', en: 'Local Ollama Loop & Decision Slot' },
+    summary: {
+      ko: '9B 이하 소형 모델의 타임아웃·컨텍스트·thinking 빈 응답 문제를 고쳤고, fast/decision 판단 모델을 Doll 하트비트와 라우팅 UI에 연결했습니다.',
+      en: 'Fixes local Ollama timeouts, context caps, and empty thinking-only replies, and wires fast/decision models into Doll heartbeats and Cockpit routing.',
+    },
+    docSlug: 'local-decision',
+  },
+  {
+    id: 'rsi-security',
+    tag: 'RSI & /doctor',
+    variant: 'fire',
+    title: { ko: 'RSI 격리 워크트리 & 보안 진단', en: 'RSI Worktrees & Security Checks' },
+    summary: {
+      ko: '격리된 Git 워크트리 기반 자가 개선(RSI)과 /doctor 점검(패스포트 키 사이드카 이관, SHA-256 무결성 락파일)을 묶어 관리합니다.',
+      en: 'Pairs worktree-isolated self-improvement (RSI) with /doctor checks for passport.key sidecar isolation and SHA-256 integrity lockfiles.',
+    },
+    docSlug: 'rsi-security',
+  },
+  {
+    id: 'i18n',
+    tag: 'Asharyu Web & i18n',
+    variant: 'earth',
+    title: { ko: 'Asharyu 웹 디자인 & Pure JSON i18n', en: 'Asharyu Web UI & Pure JSON i18n' },
+    summary: {
+      ko: '웹 콕핏(831키)과 용연(870키)에 빌드 없는 asharyu-design-web@1.1.0 음양 테마를 적용했습니다. 전체 5개 표면 2,579키 패리티를 CI에서 검사합니다.',
+      en: 'Applies zero-build asharyu-design-web@1.1.0 Yin-Yang themes to Cockpit (831 keys) and Yongyeon (870 keys). CI enforces parity across 2,579 keys.',
     },
     docSlug: 'workspace',
   },
@@ -240,7 +273,7 @@ export const PILLARS: Array<{
     title: { ko: '클라우드와 로컬을 자유롭게 조합', en: 'Cloud and local models on your terms' },
     body: {
       ko: 'Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek 등 14개 내장 프로바이더(키 없는 로컬 Ollama 포함)를 하나의 3단계 파이프라인과 폴백 메시로 묶습니다.',
-      en: 'Combine 14 built-in providers — Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity, and zero-key local Ollama — inside one 3-stage pipeline and fallback mesh.',
+      en: 'Combine 14 built-in providers (Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity, and zero-key local Ollama) inside one 3-stage pipeline and fallback mesh.',
     },
   },
   {
@@ -255,8 +288,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: '415개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 Dolls 12 + 앱 50 + 용연 136 테스트와 30시나리오 --baseline Golden Eval로 잠급니다.',
-      en: 'A 6-layer pure DAG across 415 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 12 Dolls + 50 app + 136 Yongyeon tests and a 30-scenario --baseline Golden Eval.',
+      ko: '421개 순수 TS 파일(JS shim 0개, 순환 0건, 1,000줄 초과 0개)의 6계층 순수 DAG와 Invariant #6, 통각 피로 계측, 호스트 자원 감지를 테스트와 30시나리오 Golden Eval로 검사합니다.',
+      en: 'A 6-layer pure DAG across 421 TypeScript files (0 JS shims, 0 cycles, 0 files >= 1,000 lines), backed by Invariant #6, fatigue monitoring, host telemetry, and a 30-scenario Golden Eval.',
     },
   },
 ];
@@ -307,7 +340,7 @@ export const FAQ_ITEMS: Array<{
     },
     content: {
       ko: '아니요. 핵심 실행에는 Node.js 22.12+만 필요합니다. Python 3.9+, Pillow, edge-tts, uv는 용연 VRM 생성·Neural TTS·GNM 웹캠 플러그인 등 선택 기능용이며, brain doctor와 brain update apply가 config/runtime-deps.json 기준으로 상태를 자동 점검하고 한 줄 설치 명령을 안내합니다.',
-      en: 'No. Core execution requires only Node.js 22.12+. Python 3.9+, Pillow, edge-tts, and uv are optional for Yongyeon VRM forge, Neural TTS, and the GNM webcam plugin — brain doctor and brain update apply verify them automatically against config/runtime-deps.json.',
+      en: 'No. Core execution requires only Node.js 22.12+. Python 3.9+, Pillow, edge-tts, and uv are optional for Yongyeon VRM forge, Neural TTS, and the GNM webcam plugin. Run brain doctor or brain update apply to check them against config/runtime-deps.json.',
     },
   },
   {
@@ -340,7 +373,7 @@ export const FAQ_ITEMS: Array<{
     },
     content: {
       ko: 'Action Deck의 Direct 경로는 LLM을 전혀 호출하지 않아(0 토큰·즉시 실행) 반복 작업에 빠르고 결정론적입니다. 임의 셸이나 위험 URL은 차단되며, 리비전 펜싱·멱등성 키·승인 대기·Uncertain 정합화·SHA-256 원격 티켓으로 안전하게 제어됩니다. 여러 액션을 묶는 멀티스텝 시퀀스와 Cron 스케줄러 트리거도 지원합니다.',
-      en: 'Action Deck direct actions run with zero LLM calls (zero tokens, instant deterministic execution) while blocking arbitrary shell commands and unsafe URLs. Every run is guarded by revision fencing, idempotency keys, HITL approval gates, uncertain-outcome reconciliation, and SHA-256 remote tickets — with full support for multi-step sequences and Cron triggers.',
+      en: 'Action Deck direct actions run with zero LLM calls (zero tokens, instant deterministic execution) while blocking arbitrary shell commands and unsafe URLs. Every run is guarded by revision fencing, idempotency keys, HITL approval gates, uncertain-outcome reconciliation, and SHA-256 remote tickets, with support for multi-step sequences and Cron triggers.',
     },
   },
   {
@@ -368,12 +401,23 @@ export const FAQ_ITEMS: Array<{
   {
     id: 'faq-asharyu',
     title: {
-      ko: '이 웹사이트는 어떤 디자인 시스템으로 만들어졌나요?',
-      en: 'Which design system powers this website?',
+      ko: '이 웹사이트와 컴패니언 앱은 어떤 디자인 시스템을 쓰나요?',
+      en: 'Which design system powers the website and companion apps?',
     },
     content: {
-      ko: '한국 수묵·담채 미학과 음양오행 토큰을 담은 asharyu-design-react@1.0.0 및 asharyu-design-token@2.1.2 패키지로 제작되었습니다. 상단 테마 버튼으로 양(라이트)/음(다크) 모드를 전환할 수 있습니다.',
-      en: 'Built with `asharyu-design-react@1.0.0` and `asharyu-design-token@2.1.2`, applying Yin-Yang light/dark themes and Wu Xing semantic tokens. Toggle themes from the header anytime.',
+      ko: '공식 웹사이트는 asharyu-design-react와 asharyu-design-token으로 만들었고, 빌드 없이 도는 웹 콕핏과 용연 /mobile 커맨더는 같은 컴포넌트 패밀리와 음양오행 토큰을 담은 asharyu-design-web@1.1.0, asharyu-design-token@2.1.3을 씁니다. 상단 버튼으로 라이트/다크 모드를 바꿀 수 있습니다.',
+      en: 'The website uses asharyu-design-react and asharyu-design-token. The zero-build Web Cockpit and Yongyeon /mobile Commander share the same 29 component families and Yin-Yang/Wu Xing tokens through asharyu-design-web@1.1.0 and asharyu-design-token@2.1.3.',
+    },
+  },
+  {
+    id: 'faq-local-small',
+    title: {
+      ko: '4B 이하 로컬 Ollama 모델로도 에이전트 루프를 돌릴 수 있나요?',
+      en: 'Can small local Ollama models (<= 4B) run the agent loop?',
+    },
+    content: {
+      ko: '네. 동기화 시 num_ctx와 파라미터 크기를 읽어 compact 예산과 120초 타임아웃을 자동 적용하고, thinking 모델에는 reasoning_effort: "none"을 전달해 본문이 비는 문제를 막습니다. 복잡한 코딩은 클라우드 모델을 쓰거나 fast/decision 보조 슬롯으로 로컬 모델을 묶는 구성을 권장합니다.',
+      en: 'Yes. Sync inspects num_ctx and parameter size to set compact budgets and a 120s timeout, and sends reasoning_effort: "none" to prevent empty thinking-only replies. For heavy coding, pair a cloud main model with local models on the fast/decision slots.',
     },
   },
 ];

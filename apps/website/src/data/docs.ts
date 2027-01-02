@@ -2,6 +2,9 @@ import type { Locale } from './content';
 import { DOLLS_DOC_PAGE } from './docs-dolls';
 import { MODEL_ROUTING_DOC_PAGE } from './docs-models';
 import { SETUP_LIFECYCLE_DOC_PAGE } from './docs-setup-hub';
+import { MOBILE_COMMANDER_DOC_PAGE } from './docs-mobile-commander';
+import { LOCAL_DECISION_DOC_PAGE } from './docs-local-decision';
+import { RSI_SECURITY_DOC_PAGE } from './docs-rsi-security';
 
 export interface DocSection {
   heading: Record<Locale, string>;
@@ -152,8 +155,8 @@ export const DOC_PAGES: DocPage[] = [
           variant: 'earth',
           title: { ko: '빌드 무결성 보장', en: 'Classic-script build safety' },
           text: {
-            ko: 'apps/cockpit/public/의 브라우저 스크립트(Pure JSON 3개 네임스페이스 805키 i18n locales/, brain_locale 통일, resource-monitor.js, companion-settings.js, doll-bots-panel.js 등 20개 classic JS)는 코어 TS 컴파일과 분리되어 dist/bundled-apps/cockpit에 스테이징되며 독립 :3198 프록시로도 실행할 수 있습니다.',
-            en: 'Browser scripts in apps/cockpit/public/ (20 classic JS scripts including 805-key pure-JSON i18n locales/ synced on brain_locale, resource-monitor.js, companion-settings.js, and doll-bots-panel.js) are decoupled from core TS compilation, staged to dist/bundled-apps/cockpit, and runnable standalone via the :3198 proxy.',
+            ko: 'apps/cockpit/public/의 21개 classic JS 스크립트(Pure JSON 831키 i18n, brain_locale 통일)는 코어 TS 컴파일과 분리되어 dist/bundled-apps/cockpit에 스테이징됩니다. style.css는 6개 모듈(styles/01..06*.css, 각 1,000줄 미만)로 나뉘며 asharyu-design-web@1.1.0 음양(라이트/다크) 테마를 빌드 없이 적용합니다.',
+            en: 'The 21 classic JS scripts in apps/cockpit/public/ (831-key pure-JSON i18n on brain_locale) stay decoupled from core TS compilation and stage to dist/bundled-apps/cockpit. Styles are split into 6 sheets (styles/01..06*.css, each under 1,000 lines) with zero-build asharyu-design-web@1.1.0 light/dark theming.',
           },
         },
       },
@@ -165,14 +168,16 @@ export const DOC_PAGES: DocPage[] = [
             '원격 데스크톱 & 컴팩트 스트립: 모바일 친화 화면 제어와 실시간 자원 요약(/v1/desktop/resources, /desktop resources, /desktop help)을 지원합니다.',
             'RSI Console: 실패 클러스터 진단과 제안 패치 목록을 검토합니다.',
             'Dolls Identity & Companion Mode: Aria 상태·에너지·신념·Bot 역할 패널(R3–R7), Companion Mode 8개 토글·Memory Drawer·자율 실행 예산(0=무제한)·방해 금지 설정, 세션 Incognito 토글 및 접이식 <tool_call> 카드를 제공합니다.',
-            'Memory Hub & Profile Studio: 장기 기억 검색과 직무/페르소나 프로필 편집을 지원합니다.',
+            '모델 라우팅 모달: strategy, preview/thinking 토글, AI 어드바이저와 함께 decision 역할 슬롯을 직접 지정합니다.',
+            '음양(라이트/다크) 테마: 사이드바 하단 #btn-cockpit-theme 버튼으로 전환하며 brain_theme 키에 저장됩니다.',
           ],
           en: [
             'Mission Control & Host Resources: Live runtime overview, circuit breaker mesh, SVG sparkline CPU/RAM/Disk/GPU/top-5 process monitoring (/v1/dashboard/resources), Live Token Meter, and verifiable Execution Receipts (/v1/dashboard/receipts).',
             'Remote Desktop & Resource Strip: Mobile-first desktop control paired with compact host telemetry (/v1/desktop/resources, /desktop resources, /desktop help).',
             'RSI Console: Review failure-cluster diagnoses and patch proposals.',
             'Dolls Identity & Companion Mode: Inspect Aria state, beliefs, R3–R7 Bot Roles, 8 Companion Mode toggles, Memory Drawer, Autonomy Budget (0=unlimited) & Quiet Hours controls, session Incognito toggle, and collapsible <tool_call> cards.',
-            'Memory Hub & Profile Studio: Manage long-term memories and persona profiles.',
+            'Model Routing Modal: configure strategy, preview/thinking toggles, AI Advisor, and the dedicated decision role slot.',
+            'Yin/Yang Theme Toggle: switch light/dark via #btn-cockpit-theme in the sidebar footer (persisted under brain_theme).',
           ],
         },
       },
@@ -203,12 +208,14 @@ export const DOC_PAGES: DocPage[] = [
             '위험 도구 호출은 인라인 버튼(Once / Session / Reject)으로 확인합니다.',
             '채널별 음성 응답 정책(disabled | on-request | mirror-voice)으로 요청 시 또는 음성 입력 수신 시에만 아웃바운드 음성 답장을 보냅니다.',
             '스케줄 크론(/cron)의 기본 catchUpPolicy는 run_once로 절전 복귀 후 폭주를 막습니다.',
+            '/bot [list|briefing|send <botId> <message>] 명령으로 Doll/BotRole 요약과 격리 세션 작업 지시를 처리합니다(send는 owner/admin/operator 권한만 허용).',
           ],
           en: [
             'Allowlists block unauthorized chats and channels per platform.',
             'Risky tool calls pause behind inline approval buttons (Once / Session / Reject).',
             'Per-channel outbound voice reply policies (disabled | on-request | mirror-voice) send voice replies only on explicit request or mirrored voice notes.',
             'Scheduled cron jobs default to catchUpPolicy: run_once to avoid wake-from-sleep bursts.',
+            '/bot [list|briefing|send <botId> <message>] shows Doll/BotRole briefings and sends RBAC-checked tasks (owner/admin/operator) into isolated sessions.',
           ],
         },
       },
@@ -345,7 +352,7 @@ export const DOC_PAGES: DocPage[] = [
             '용연(Yongyeon) Work 전용 연동: GET /api/work/deck, POST /api/work/deck/actions/:id/run, POST /api/work/deck/sequences/:id/run 경로와 work_deck SSE 스코프를 통해 Work 모드에서만 액션/시퀀스를 호출하며 Play/Doll 페르소나와 완전히 격리됩니다.',
           ],
           en: [
-            'Cron/Task bridge: set deckActionId or deckSequenceId in scheduled task metadata and task-executor invokes Action Deck deterministically with zero LLM calls (apiCalls: 0, tokens: 0) and idempotency key task:<taskId>:<generation> — no second scheduler.',
+            'Cron/Task bridge: set deckActionId or deckSequenceId in scheduled task metadata and task-executor invokes Action Deck deterministically with zero LLM calls (apiCalls: 0, tokens: 0) and idempotency key task:<taskId>:<generation> (no second scheduler).',
             'Yongyeon Work-only surface: GET /api/work/deck, POST /api/work/deck/actions/:id/run, and POST /api/work/deck/sequences/:id/run broadcast strictly on WORK_ONLY_EVENTS (work_deck), keeping Play/Doll persona state completely isolated.',
           ],
         },
@@ -391,6 +398,7 @@ export const DOC_PAGES: DocPage[] = [
     ],
   },
   DOLLS_DOC_PAGE,
+  MOBILE_COMMANDER_DOC_PAGE,
   {
     slug: 'voice',
     group: 'interfaces',
@@ -405,13 +413,13 @@ export const DOC_PAGES: DocPage[] = [
         heading: { ko: '처리 우선순위', en: 'Transcription priority' },
         bullets: {
           ko: [
-            '1순위: 로컬 CLI (BRAIN_STT_CMD) — 상주 서버 호출 시 수백 ms 단위 응답',
+            '1순위: 로컬 CLI (BRAIN_STT_CMD), 상주 서버 호출 시 수백 ms 단위 응답',
             '2순위: Google Gemini Audio (gemini-3.5-flash-lite → gemini-3.8-flash 404 자동 폴백)',
             '3순위: OpenAI Whisper API (whisper-1)',
             '4순위: Groq Whisper API (whisper-large-v3-turbo)',
           ],
           en: [
-            'Tier 1: Local CLI (BRAIN_STT_CMD) — warm daemon responds in sub-second latency',
+            'Tier 1: Local CLI (BRAIN_STT_CMD), warm daemon responds in sub-second latency',
             'Tier 2: Google Gemini Audio (gemini-3.5-flash-lite -> gemini-3.8-flash 404 fallback)',
             'Tier 3: OpenAI Whisper API (whisper-1)',
             'Tier 4: Groq Whisper API (whisper-large-v3-turbo)',
@@ -478,8 +486,8 @@ export const DOC_PAGES: DocPage[] = [
           content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
         },
         body: {
-          ko: 'Play(3D 수묵 신사 · 모드 · 게임 · SQLite 성장 경제 play_progression/inventory/codex · 6구역 기믹 & NPC 스케줄 · 포토 갤러리 play_photo_gallery · .yymod v1.1 game.define)와 Work(2D 오피스 · 통합 WorkItem 보드 & ExecutionReceipt 링크 · 협업 회의실/DAG · 에이전트 능력 매트릭스 · 감사 타임라인 필터 · /mobile 양방향 핸드오버 동기화 · DB 화이트보드/집중 리포트)를 상호 import 0건으로 분리하고 단방향 Work → Play 투영 브리지(기본 ON, 토글 가능)와 4-Shell UI로 제공합니다. 9종 AI 아키타입과 5종 CC BY 4.0 VRM 1.0 컴패니언(ai-companions 1.2.0), Pure JSON i18n(832키 · brain_locale)을 포함합니다. (151 JS 모듈 · 0 사이클 · 0 교차 import · 124/124 테스트 통과)',
-          en: 'Separates Play (3D ink-wash shrine, mods, games, SQLite progression/inventory/codex, 6-zone gimmicks & NPC schedule, play_photo_gallery, .yymod v1.1 game.define) from Work (2D office, unified WorkItem board with ExecutionReceipt links, collab rooms/DAG, Agent Capability Matrix, Audit Timeline filters, /mobile bidirectional handover sync, DB Whiteboard & Focus Report) with zero cross-imports, a toggleable one-way Work → Play projector (default ON), and a 4-Shell UI. Ships 9 AI archetypes, 5 authored CC BY 4.0 VRM 1.0 companions (ai-companions 1.2.0), and pure-JSON i18n (832 keys, brain_locale). (151 JS modules, 0 cycles, 0 cross-imports, 124/124 tests passing)',
+          ko: 'Play(3D 수묵 신사, 모드, 게임, SQLite 성장 경제, 포토 갤러리, .yymod v1.1)와 Work(2D 오피스, 통합 WorkItem 보드, 협업 회의실/DAG, 능력 매트릭스, 감사 필터, DB 화이트보드/집중 리포트)를 상호 import 0건으로 분리했습니다. 단방향 Work → Play 투영 브리지(기본 ON)와 4-Shell UI로 연결하며, 최근 /mobile 3탭 커맨더, brain-bot-role 2D/3D 투영, Asharyu Zero-Build Web UI, 870키 Pure JSON i18n을 더했습니다. (148/148 테스트 통과)',
+          en: 'Separates Play (3D shrine, mods, games, SQLite progression, photo gallery, .yymod v1.1) from Work (2D office, unified WorkItem board, collab rooms/DAG, capability matrix, audit filters, DB whiteboard/focus report) with zero cross-imports and a toggleable one-way Work → Play projector. Recent work adds the /mobile 3-tab Commander, brain-bot-role 2D/3D projection, Asharyu Zero-Build Web UI, and 870-key pure-JSON i18n. (148/148 tests passing)',
         },
       },
       {
@@ -582,33 +590,35 @@ export const DOC_PAGES: DocPage[] = [
         },
       },
       {
-        heading: { ko: '모듈형 i18n Phase 0–4 (CI audit:i18n 래칫)', en: 'Modular i18n Phase 0–4 (CI audit:i18n Ratchet)' },
+        heading: { ko: '모듈형 i18n & Asharyu 디자인 적용', en: 'Modular i18n & Asharyu Web UI' },
         body: {
-          ko: '모든 웹 앱은 향후 React 19 · asharyu-design-react 전환 시 사전을 그대로 재사용할 수 있도록 순수 JSON 카탈로그와 brain_locale 저장 키로 통일했습니다.',
-          en: 'All web surfaces share pure-JSON catalogs and the unified brain_locale storage key so dictionaries migrate directly to React 19 and asharyu-design-react.',
+          ko: '모든 웹 앱은 Pure JSON 카탈로그와 brain_locale 저장 키로 통일했습니다. 빌드 없는 웹 콕핏과 용연 /mobile 커맨더는 asharyu-design-web@1.1.0 및 asharyu-design-token@2.1.3을 그대로 서빙하며, 추후 React 19(asharyu-design-react)로 옮겨도 같은 사전을 재사용합니다.',
+          en: 'All web surfaces share pure-JSON catalogs and the brain_locale storage key. Web Cockpit and Yongyeon /mobile serve asharyu-design-web@1.1.0 and asharyu-design-token@2.1.3 directly with zero build step, while staying ready for React 19 (asharyu-design-react) later.',
         },
         table: {
           headers: { ko: ['표면 (Surface)', 'EN / KO 키 수', '비고'], en: ['Surface', 'EN / KO Keys', 'Notes'] },
           rows: {
             ko: [
-              ['harness/brain', '670 / 670', '6개 모듈 카탈로그 · CLI 명령어 25/25 전환 (rawOnly=0)'],
-              ['apps/cockpit', '657 / 657', 'Pure JSON 3개 네임스페이스 · viewsWithZeroT=0'],
-              ['apps/yongyeon', '832 / 832', 'Pure JSON 4개 네임스페이스 · withI18n=31 · rawKoOnly=0'],
+              ['harness/brain', '776 / 776', '6개 모듈 카탈로그 · CLI 명령어 29/29 전환 (rawOnly=0)'],
+              ['apps/cockpit', '831 / 831', 'Pure JSON 3개 네임스페이스 · viewsWithZeroT=0'],
+              ['apps/yongyeon', '870 / 870', 'Pure JSON 4개 네임스페이스 · withI18n=32 · rawKoOnly=0'],
               ['apps/live-control', '39 / 39', 'Pure JSON (studio.{en,ko}.json) · 실시간 언어 전환'],
-              ['apps/gateway', '27 / 27', 'GATEWAY_CATALOG · gt(locale, key, params)'],
+              ['apps/gateway', '63 / 63', 'GATEWAY_CATALOG · gt(locale, key, params)'],
             ],
             en: [
-              ['harness/brain', '670 / 670', '6 modular catalogs · 25/25 CLI commands localized (rawOnly=0)'],
-              ['apps/cockpit', '657 / 657', '3 pure-JSON namespaces · viewsWithZeroT=0'],
-              ['apps/yongyeon', '832 / 832', '4 pure-JSON namespaces · withI18n=31 · rawKoOnly=0'],
+              ['harness/brain', '776 / 776', '6 modular catalogs · 29/29 CLI commands localized (rawOnly=0)'],
+              ['apps/cockpit', '831 / 831', '3 pure-JSON namespaces · viewsWithZeroT=0'],
+              ['apps/yongyeon', '870 / 870', '4 pure-JSON namespaces · withI18n=32 · rawKoOnly=0'],
               ['apps/live-control', '39 / 39', 'Pure JSON (studio.{en,ko}.json) · live toggle'],
-              ['apps/gateway', '27 / 27', 'GATEWAY_CATALOG · gt(locale, key, params)'],
+              ['apps/gateway', '63 / 63', 'GATEWAY_CATALOG · gt(locale, key, params)'],
             ],
           },
         },
       },
     ],
   },
+  LOCAL_DECISION_DOC_PAGE,
+  RSI_SECURITY_DOC_PAGE,
   {
     slug: 'architecture',
     group: 'ecosystem',
@@ -651,7 +661,7 @@ export const DOC_PAGES: DocPage[] = [
             'Invariant #6 (타입 기반 내부 경계): src/core/ 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행합니다.',
             '통각(Nociception) 피로 누적계: 멀티턴 반복 오류·재시도 피로를 추적해 턴 회복 및 /status 경고를 제공합니다.',
             '고유수용감각(Proprioception) 호스트 텔레메트리: 모듈형 수집기(CPU %, RAM, 디스크 볼륨, GPU, 상위 프로세스, WAL, 지연)가 실제 CPU 압박(70/82/92%)과 디스크 압박(90/95%)을 감지해 반사적 컨텍스트 압축·/status·doctor 경고로 연결합니다.',
-            '순수 DAG 모듈화 완료: harness/brain/src 415개 순수 TS 파일(JS shim 0개) 기준 1,000줄 초과 파일 0개, 파일 사이클 0건, Zone B 위반 0건을 유지하며, HTTP/API·선택형 SaaS는 apps/api, 24/7 메신저·IPC 게이트웨이는 apps/gateway로 분리되었습니다. 또한 app-launcher.js 기반 통합 앱 런처로 진입점을 일원화했고 최대 스크립트 길이를 run_gateway.js 505줄로 유지합니다.',
+            '순수 DAG 모듈화 완료: harness/brain/src 421개 순수 TS 파일(JS shim 0개, 1,000줄 초과 0개, 사이클 0건, Zone B 위반 0건)을 유지합니다. HTTP/API는 apps/api, 24/7 메신저/IPC는 apps/gateway로 분리되어 있으며 app-launcher.js가 진입점을 묶습니다.',
             '인지 방법론 커널 v1 & 2단계 기억 다이어트: 동적 Key-Value 아키타입 신호(semantic_dictionary.db), CompletionGate, 폐루프 생체 반사를 통합하고 CacheManager를 폐기해 코어 저장소를 13개 SQLite DB / 31개 테이블로 정제했습니다.',
           ],
           en: [
@@ -659,7 +669,7 @@ export const DOC_PAGES: DocPage[] = [
             'Invariant #6 (Typed Internal Boundary): src/core/ passes pure TypeScript DTOs only; XML serialization happens strictly at the LLM wire boundary.',
             'Nociception Fatigue Monitor: tracks multi-turn error/retry fatigue with clean-turn recovery and live /status alerts.',
             'Proprioception Host Telemetry: modular collectors (CPU %, RAM, disk volumes, GPU, top processes, WAL, latency) wire real CPU (70/82/92%) and disk (90/95%) pressure into compact-context reflexes, /status, and doctor.',
-            'Pure DAG Modularization Complete: across 415 pure TS files in harness/brain/src (0 JS shims) — 0 files >= 1,000 lines, 0 file cycles, and 0 Zone B violations; HTTP/API & optional SaaS live in apps/api and the 24/7 messenger/IPC gateway lives in apps/gateway, orchestrated through a unified app launcher (app-launcher.js) with max script size at 505 lines (run_gateway.js).',
+            'Pure DAG Modularization: 421 pure TS files in harness/brain/src keep 0 JS shims, 0 files >= 1,000 lines, 0 cycles, and 0 Zone B violations. HTTP/API lives in apps/api and the 24/7 messenger/IPC daemon lives in apps/gateway, launched via app-launcher.js.',
             'Cognitive Methodology Kernel v1 & Tier 2 Diet: integrates dynamic Key-Value archetype signals (semantic_dictionary.db), CompletionGate, and closed-loop bio-reflexes while retiring CacheManager to keep core storage at 13 SQLite DBs / 31 tables.',
           ],
         },
@@ -676,7 +686,7 @@ export const DOC_PAGES: DocPage[] = [
             '30시나리오 기준선 비교 평가: 결정론적 Golden Eval 30종(harness_defense, receipt_and_identity, judgment_skills 포함)과 --baseline / --update-baseline 회귀 검사를 CI 기준으로 운영합니다.',
           ],
           en: [
-            'Execution Receipts & Live Token Meter: SQLite WAL tool_executions.db captures exit codes, touched files, policy decisions, actorId, and retry chains — exposed via /receipt, /status Token Meter, and GET /v1/dashboard/receipts.',
+            'Execution Receipts & Live Token Meter: SQLite WAL tool_executions.db captures exit codes, touched files, policy decisions, actorId, and retry chains, exposed via /receipt, /status Token Meter, and GET /v1/dashboard/receipts.',
             'Scoped Short-Lived Agent Identity: agent_identities.db stores SHA-256 hashed bid_ tokens with TTL expiry, max risk tier, skill/path/domain scopes, and isolated revocation (/identity), enforced as identity_denied in ResponseDispatcher.',
             'Context-Aware Shell Policy & Opt-In Sandbox: iteratively strips wrapper prefixes (env/sudo/command/timeout/xargs), classifies sideEffects, scopes grants by ws=, and routes non-daemon commands to SandboxManager when BRAIN_SANDBOX_SHELL=true.',
             'Outbound Egress Guard & Integrity Lockfile: allow_public vs allowlist + wildcard blocklist (egress-guard.ts), SHA-256 digests for configs/skills/local plugins plus repo auto-exec warnings (/doctor --lock-integrity|--verify-integrity).',
