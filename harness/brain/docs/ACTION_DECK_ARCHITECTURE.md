@@ -1,6 +1,6 @@
 # Brain Action Deck — 등록형 즉시 실행 아키텍처
 
-**상태:** 2.2.1 이후 개발 브랜치의 Phase 1–5 구현과 명령 통합 검증 (2027-01-02 KST). npm 릴리즈/운영 Gateway 재시작 전.
+**상태:** 2.2.1 이후 개발 브랜치의 **Phase 1–6 전체 구현 완료** (2027-01-02 KST). npm 릴리즈/운영 Gateway 재시작 전.
 **정본:** 실행·등록·도움말 합성 규칙은 [COMMAND_REGISTRY.md](COMMAND_REGISTRY.md). 초기 설계와 장기 로드맵은 [아카이브 초안](archive/ACTION_DECK_DESIGN_DRAFT_2027-01-02.md)에 보존한다.
 
 ## 1. 실행 원칙
@@ -11,11 +11,14 @@
 flowchart LR
   CLI[CLI registry] --> Deck[ActionDeckService]
   GW[Telegram / Slack / Discord] --> Ticket[Gateway principal + opaque ticket] --> Deck
-  UI[Cockpit] --> API[Authenticated local API] --> Deck
+  UI[Cockpit + Live SSE] --> API[Authenticated local API /v1/deck/*] --> Deck
+  YY[Yongyeon Work Mode] --> API
+  CRON[Cron / Task Scheduler Hook] --> Deck
   Deck --> Store[(SQLite WAL action_deck.db)]
+  Deck --> Seq[Multi-step Sequences]
   Deck --> Typed[Versioned typed handlers]
   Deck --> Journal[(ToolExecutionJournal)]
-  Typed --> Read[Direct read/control]
+  Typed --> Read[Direct read/control - 0 LLM]
   Typed --> Agent[Explicit model / agent]
 ~~~
 
@@ -23,12 +26,14 @@ flowchart LR
 
 | 책임 | 현재 구현 |
 | --- | --- |
-| 계약 | harness/brain/src/kernel/contracts/action-deck.ts: action, revision, invocation, principal, handler descriptor, ticket |
-| 저장 및 실행 | infra/action-deck/store.ts, modules/action-deck/service.ts: WAL / revision, 멱등 예약, resource lock, 상태 전이, recovery, journal 연결 |
-| 핸들러 | builtin-handlers.ts, llm-handlers.ts: 명시적으로 등록된 direct, model.transform, agent.task |
-| 명령 | commands/deck.ts, commands/registry.ts: 단일 descriptor 및 실행 콜백, 동적 help, 구조화된 인자 |
-| 메신저 | apps/gateway/src/action-deck-adapter.ts: Telegram inline keyboard, Slack Block Kit, Discord action row, opaque ticket, 빠른 ACK |
-| HTTP/웹 | apps/api/src/routes/deck-routes.ts, endpoint-registry.ts, apps/cockpit/public/cockpit-deck.js: local API 및 Cockpit Action Deck |
+| 계약 | `harness/brain/src/kernel/contracts/action-deck.ts`: action, revision, invocation, principal, handler descriptor, ticket, profile/tile, sequence, SSE event |
+| 저장 및 실행 | `infra/action-deck/store.ts`, `modules/action-deck/service.ts`: WAL / revision, 멱등 예약, resource lock, 상태 전이, recovery, journal 연결, profile/tile CRUD, `deck_sequences` 및 `runSequence` |
+| 핸들러 | `builtin-handlers.ts`, `llm-handlers.ts`: 명시적으로 등록된 `direct`(read/control), `model.transform`, `agent.task` |
+| 명령 | `commands/deck.ts`, `commands/registry.ts`: 단일 descriptor 및 실행 콜백, 동적 help, 구조화된 인자, `setup` / `add app` / `add url` / `assist` |
+| 메신저 | `apps/gateway/src/action-deck-adapter.ts`: Telegram inline keyboard, Slack Block Kit, Discord action row, opaque ticket, 빠른 ACK |
+| HTTP/웹 | `apps/api/src/routes/deck-routes.ts`, `endpoint-registry.ts`, `apps/cockpit/public/cockpit-deck.js`: local API, 프로필 필터, 실시간 SSE(`/v1/deck/events`), Draft Assist 미리보기 |
+| 스케줄러 브릿지 | `modules/tasks/types.ts`, `task-executor.ts`, `composition/bootstrap.ts`: 역전 의존성 `registerDeckTaskTriggerHook` (이중 스케줄러 없음, `direct` 0-LLM) |
+| 영연 Work 연동 | `apps/yongyeon/src/bridge/brain-bridge.js`, `server/context.js`, `server/routes/work/work-ops-routes.js`: `/api/work/deck*` 및 `work_deck` SSE 스코프 (Play/Doll 완전 격리) |
 
 ## 3. 사용 및 등록
 
@@ -74,17 +79,27 @@ deck은 local/all 프리셋의 인증된 로컬 관리 그룹이다; SaaS/OpenAI
 
 | 메서드/경로 | 책임 |
 | --- | --- |
-| GET /v1/deck/handlers | 등록된 handler descriptor 발견 |
-| GET /v1/deck/apps | 안전한 설치 앱 검색 (`launch-app` 차단 목록 필터링) |
-| GET/POST /v1/deck/actions | 액션 조회 및 새 draft 등록 |
-| GET/PATCH/DELETE /v1/deck/actions/:id | 정의 조회, expectedRevision 수정, 상태 전환 또는 폐기 |
-| POST /v1/deck/action-drafts/assist | 읽기 전용 추천 draft/diff |
-| POST /v1/deck/actions/:id/invocations | 실행 요청 및 멱등성 키 |
-| GET /v1/deck/invocations 및 /:id | 실행 원장 및 상세 |
-| POST /v1/deck/invocations/:id/{approve,reject,cancel,reconcile} | 로컬 관리 제어 |
-| GET/POST /v1/deck/bindings, DELETE /v1/deck/bindings/:id | 원격 actor 바인딩 등록/폐기 |
+| `GET /v1/deck/handlers` | 등록된 handler descriptor 발견 |
+| `GET /v1/deck/apps` | 안전한 설치 앱 검색 (`launch-app` 차단 목록 필터링) |
+| `GET/POST /v1/deck/actions` | 액션 조회 및 새 draft 등록 |
+| `GET/PATCH/DELETE /v1/deck/actions/:id` | 정의 조회, expectedRevision 수정, 상태 전환 또는 폐기 |
+| `POST /v1/deck/action-drafts/assist` | 읽기 전용 추천 draft/diff |
+| `POST /v1/deck/actions/:id/invocations` | 실행 요청 및 멱등성 키 |
+| `GET /v1/deck/invocations` 및 `/:id` | 실행 원장 및 상세 |
+| `POST /v1/deck/invocations/:id/{approve,reject,cancel,reconcile}` | 로컬 관리 제어 |
+| `GET/POST /v1/deck/bindings`, `DELETE /v1/deck/bindings/:id` | 원격 actor 바인딩 등록/폐기 |
+| `GET /v1/deck/profiles`, `GET/PUT/DELETE /v1/deck/profiles/:id` | 프로필·타일 그리드 레이아웃 CRUD (리비전 충돌·중복 셀 검증) |
+| `GET /v1/deck/sequences`, `GET/PUT/DELETE /v1/deck/sequences/:id` | 멀티스텝 워크플로 시퀀스 CRUD (리비전 펜싱) |
+| `POST /v1/deck/sequences/:id/runs` | 시퀀스 순차 실행 (`direct` 0-LLM, `awaiting_approval` 시 HTTP 202 `paused_for_approval`) |
+| `GET /v1/deck/events` | 실시간 SSE 상태 스트림 (초기 `snapshot` + `action_updated`/`invocation_updated`/`profile_updated`/`sequence_updated` + 15초 keepalive) |
 
 성공/수락/승인 대기/충돌은 서로 다른 상태다. HTTP 202만으로 실제 효과 성공을 의미하지 않는다. UI는 invocation 상태와 receipt를 기준으로 표시한다.
+
+### 확장 연동 (Phase 6 및 통합 브릿지)
+
+- **멀티스텝 시퀀스 (`DeckSequence`)**: 여러 등록 액션을 순서대로 묶어 실행한다. `direct` 스텝은 0-LLM을 유지하며, 중간에 `awaiting_approval`이 발생하면 `continueOnError` 여부와 무관하게 즉시 `paused_for_approval`로 정지하고 `uncertain` 발생 시 즉시 중단해 펜싱을 지킨다.
+- **Cron/Task 트리거 브릿지**: `modules/tasks/types.ts`의 역전 의존성 훅(`registerDeckTaskTriggerHook`)을 `composition/bootstrap.ts`에서 연결한다. 태스크 메타데이터에 `deckActionId` 또는 `deckSequenceId`가 있으면 별도 스케줄러 없이 기존 `task-executor.ts`가 LLM 러너를 거치지 않고(`apiCalls: 0, tokens: 0`) 결정론적으로 실행한다.
+- **영연(Yongyeon) Work 전용 연동**: `apps/yongyeon`의 `BrainBridgeClient` 및 `work-ops-routes.js`에서 `GET /api/work/deck`, `POST /api/work/deck/actions/:id/run`, `POST /api/work/deck/sequences/:id/run`을 제공하며 `WORK_ONLY_EVENTS`(`work_deck`)로 Play/Doll 도메인과 완전히 격리된다.
 
 ## 5. 권한 및 실패 경계
 
@@ -94,12 +109,10 @@ deck은 local/all 프리셋의 인증된 로컬 관리 그룹이다; SaaS/OpenAI
 - 승인-required 액션에서 등록되지 않은 runtime override는 아직 영속적인 승인 input snapshot이 없으므로 실행하지 않는다. pending fingerprint와 승인 시 정의/handler가 다르면 거절한다. 필요한 변경은 로컬 Cockpit/API에서 revision을 수정한 후 재활성화한다.
 - SQLite invocation 예약, event/idempotency key, exclusive resource lock, journal, cancel signal, uncertain outcome 및 reconciliation을 이용한다. 타임아웃/취소/외부 부작용의 결과를 확정할 수 없으면 무단 재실행하지 않는다.
 
-## 6. 검증 및 남은 운영 확인
+## 6. 검증 및 운영 참고
 
-2027-01-02 검증: 전체 harness 118 스위트 실행 (초기 CLI locale·desktop help 계약 2건은 수정 후 해당 테스트 재실행 성공), Action Deck 3개 및 command catalog 신규 회귀, Gateway 9개, API 14개, Cockpit 2개 검증을 수행했다. 전체 생산 build와 배포 CLI smoke에서 실제 격리 등록·JSON 보존·실행·멱등 재호출·폐기 확인. 기본 local API 프리셋에서 인증된 HTTP 경로 접근도 회귀 검사에서 확인했다. CLI/Cockpit 한영 전환 및 UI 동적 문자열 escaping을 포함하고 strict i18n audit을 통과했다.
-
-후속 위자드/i18n 검증: Action Deck 4개 + 동적 command catalog 1개 + env wizard 1개, Gateway 9개 모두 통과. 격리된 로컬 위자드로 기본 액션 4개 등록, 한영 메시지 요청 및 callback 분리, 실제 3개 메신저 패널의 한영 렌더링을 fixture에서 검증했다. strict i18n audit 누락·placeholder 불일치 0, 전체 생산 build 및 dist smoke 통과.
-
-실제 텔레그램/슬랙/디스코드 토큰 호출, 실사용 모델 비용, 사용자 장치, 운영 Gateway 재시작 및 npm 배포는 이 검증에 포함하지 않았다. 하드웨어 Stream Deck 어댑터, 용연 별도 덱 UI, 프로필 공유/드래그 레이아웃, DAG/복합 액션 및 전용 이벤트 스트림은 초기 설계의 후속 로드맵이다. 기존 구현 및 테스트 결과로 오인하지 않는다.
+- Phase 1–5 및 위자드/i18n은 2027-01-02 기준 harness/Gateway/API/Cockpit 스위트와 strict i18n audit으로 검증되었다.
+- 후속 커밋(`04ed3fe`, `e879760`)으로 프로필/타일 CRUD, 실시간 SSE(`/v1/deck/events`), Cockpit Draft Assist UI, Phase 6 시퀀스(`tests/core/action-deck-sequences.test.ts`), Cron/Task 트리거 브릿지, 영연 Work 전용 `/api/work/deck*` 연동까지 구현을 완료했다.
+- 실제 텔레그램/슬랙/디스코드 토큰 호출, 물리 Stream Deck 같은 외부 벤더 하드웨어 어댑터(로컬 `/v1/deck/*` + `/v1/deck/events` 계약으로 외부 플러그인/어댑터 연동 가능), 운영 Gateway 재시작 및 npm 배포는 로컬 검증 이후 운영 단계로 분리한다.
 
 관련: [명령 등록](COMMAND_REGISTRY.md) · [인터페이스](INTERFACES.md) · [게이트웨이](GATEWAY.md) · [Guards](GUARDS.md) · [원래 설계·로드맵](archive/ACTION_DECK_DESIGN_DRAFT_2027-01-02.md).

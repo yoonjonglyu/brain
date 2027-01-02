@@ -104,6 +104,7 @@ export const DOC_PAGES: DocPage[] = [
               ['brain serve 3199', '웹 콕핏 실행 (http://127.0.0.1:3199) · apps/api --endpoints=all'],
               ['brain live', 'Gemini Live 실시간 음성·화면 컨트롤 (http://127.0.0.1:3200)'],
               ['brain yongyeon', '용연 v0.2.0 4-Shell 성소 & 오피스 (http://127.0.0.1:3299)'],
+              ['brain deck setup | add | run', 'Action Deck 초기 설정 위자드 · 0-LLM 앱/URL 간편 등록 · 즉시 실행'],
               ['/memory ingest|chronicle', '통합 기억 수집 · 연대기 · 동적 KV 신호 조회'],
               ['brain doctor / brain update apply', '필수·선택 런타임 진단 및 안전한 자가 업데이트'],
               ['/receipt · /identity · /doctor --verify-integrity', '실행 영수증·토큰 미터, 스코프 제한 Agent Identity, SHA-256 무결성 검증'],
@@ -115,6 +116,7 @@ export const DOC_PAGES: DocPage[] = [
               ['brain serve 3199', 'Open Web Cockpit (http://127.0.0.1:3199) · apps/api --endpoints=all'],
               ['brain live', 'Launch Gemini Live audio/screen control (http://127.0.0.1:3200)'],
               ['brain yongyeon', 'Launch Yongyeon v0.2.0 4-Shell Sanctuary & Office (http://127.0.0.1:3299)'],
+              ['brain deck setup | add | run', 'Action Deck setup wizard, zero-LLM app/URL shortcuts & instant execution'],
               ['/memory ingest|chronicle', 'Unified memory ingest, chronicle & dynamic KV signals'],
               ['brain doctor / brain update apply', 'Verify core/optional runtimes and apply safe self-updates'],
               ['/receipt · /identity · /doctor --verify-integrity', 'Execution receipts & Token Meter, scoped Agent Identity, and SHA-256 integrity checks'],
@@ -241,6 +243,182 @@ export const DOC_PAGES: DocPage[] = [
             'Per-channel outbound voice reply policies (disabled | on-request | mirror-voice) send voice replies only on explicit request or mirrored voice notes.',
             'Scheduled cron jobs default to catchUpPolicy: run_once to avoid wake-from-sleep bursts.',
           ],
+        },
+      },
+    ],
+  },
+  {
+    slug: 'action-deck',
+    group: 'interfaces',
+    eyebrow: { ko: '인터페이스 · Action Deck (Phase 1–6)', en: 'Interfaces · Action Deck (Phases 1–6)' },
+    title: { ko: 'Action Deck 사용 가이드', en: 'Action Deck Guide' },
+    lead: {
+      ko: '반복되는 명확한 작업을 타입 안전 버튼으로 등록해 CLI·웹 콕핏·메신저(Telegram/Slack/Discord)·Cron 스케줄러·용연 Work에서 LLM 없이(0-LLM) 즉시 실행하는 소프트웨어 Stream Deck 시스템입니다.',
+      en: 'A software Stream Deck for Brain: register repeatable operations as typed actions and run them with zero LLM calls across CLI, Web Cockpit, Telegram/Slack/Discord, Cron tasks, and Yongyeon Work.',
+    },
+    sections: [
+      {
+        heading: { ko: '1. 핵심 원칙 & 3가지 실행 종류', en: '1. Core principle & three execution kinds' },
+        body: {
+          ko: 'Direct 경로는 LLM을 전혀 호출하지 않아(0 토큰·즉시 응답) 상태 확인, 앱/URL 실행, 시스템 제어에 빠르고 결정론적입니다. 생성이나 추론이 필요할 때만 사용자가 명시적으로 model 또는 agent 핸들러를 선택합니다.',
+          en: 'Direct actions never call an LLM (zero tokens, deterministic latency) for status checks, app/URL shortcuts, and host controls. Generative or multi-step reasoning runs only when you explicitly register a model or agent handler.',
+        },
+        table: {
+          headers: { ko: ['실행 종류', '위험도 (Tier)', '내장 핸들러 및 안전 경계'], en: ['Execution Kind', 'Risk Tier', 'Built-in Handlers & Safety Boundary'] },
+          rows: {
+            ko: [
+              ['direct (조회)', 'Tier 1', '0-LLM. system-status, gateway-status, voice-status, tasks-summary'],
+              ['direct (제어)', 'Tier 3–4', '0-LLM. launch-app, open-url, voice-channel-policy, sqlite-checkpoint, session-kill-switch'],
+              ['model (변환)', 'Tier 2–3', '명시적 옵트인(model.transform). maxTokens <= 4096, 기본 allowFallback: false'],
+              ['agent (위임)', 'Tier 4', '명시적 옵트인(agent.task). 항상 승인 대기(awaiting_approval) 강제, maxIterations <= 10'],
+            ],
+            en: [
+              ['direct (read)', 'Tier 1', '0-LLM. system-status, gateway-status, voice-status, tasks-summary'],
+              ['direct (control)', 'Tier 3–4', '0-LLM. launch-app, open-url, voice-channel-policy, sqlite-checkpoint, session-kill-switch'],
+              ['model (transform)', 'Tier 2–3', 'Explicit opt-in (model.transform). maxTokens <= 4096, allowFallback: false by default'],
+              ['agent (task)', 'Tier 4', 'Explicit opt-in (agent.task). Always pauses in awaiting_approval, maxIterations <= 10'],
+            ],
+          },
+        },
+      },
+      {
+        heading: { ko: '2. 1분 시작: 초기 위자드 & 간편 등록 (JSON 불필요)', en: '2. One-minute start: setup wizard & quick shortcuts' },
+        body: {
+          ko: '처음 시작할 때는 로컬 PC에서 초기 설정 위자드를 실행하거나, JSON 없이 앱·웹사이트 단축 액션을 바로 추가할 수 있습니다.',
+          en: 'Run the local setup wizard to enable Tier 1 read starters, or add zero-LLM app and website shortcuts without writing JSON.',
+        },
+        code: {
+          label: 'CLI Quick Start',
+          content: `# 1. 초기 설정 위자드 (읽기 전용 기본 액션 선택 + 메신저 바인딩)\nbrain deck setup\n\n# 2. 앱 / 웹사이트 간편 등록 (0-LLM)\nbrain deck add app chrome --label "Chrome"\nbrain deck add url docs.ryuislabs.com --label "RyuisLabs Docs"\n\n# 3. 목록 확인 및 즉시 실행\nbrain deck list\nbrain deck run app-chrome`,
+        },
+        callout: {
+          variant: 'fire',
+          title: { ko: 'Fail-Closed 보안 차단 목록', en: 'Fail-closed security blocklist' },
+          text: {
+            ko: '임의 셸 명령, 실행 인자(args), 인터프리터(cmd, powershell, pwsh, bash, mshta, .bat, .ps1 등), 위험 URL 스킴(file, javascript, 비-루프백 http)은 검색과 등록 단계 모두에서 자동 차단됩니다.',
+            en: 'Arbitrary shell commands, execution args, script interpreters (cmd, powershell, pwsh, bash, mshta, .bat, .ps1), and unsafe URL schemes (file, javascript, non-loopback http) are blocked fail-closed.',
+          },
+        },
+      },
+      {
+        heading: { ko: '3. 고급 등록 · 리비전 펜싱 · AI Draft Assist', en: '3. Advanced registration, revision fencing & Draft Assist' },
+        body: {
+          ko: '설치된 핸들러를 조회해 정밀하게 등록·수정·비활성화·폐기할 수 있습니다. 실행 의미(핸들러·입력·승인 모드)가 바뀌면 revision이 올라가고 draft 상태로 전환되며, 기존 원격 콜백 티켓이 자동 폐기됩니다.',
+          en: 'Inspect installed handlers to register, update, disable, or permanently revoke actions. Changing execution semantics bumps revision, moves the action back to draft, and auto-revokes older remote callback tickets.',
+        },
+        code: {
+          label: 'Advanced CLI & Read-Only Draft Assist',
+          content: `# 설치된 핸들러 확인\nbrain deck handlers\n\n# 명시적 등록 및 멱등성 키 실행\nbrain deck register host-status builtin.read.system-status --label "Host status" --enable\nbrain deck run host-status --rev 1 --key host-check-001\n\n# 읽기 전용 AI Draft Assist (초안 및 diff 미리보기만 반환, DB 변경/실행 0)\nbrain deck assist "Check voice status" --kind direct\n\n# 수정 후 재활성화 / 일시 중지 / 영구 폐기\nbrain deck update app-chrome --label "Google Chrome" --input '{"target":"chrome"}' --enable\nbrain deck disable app-chrome\nbrain deck unregister app-chrome`,
+        },
+      },
+      {
+        heading: { ko: '4. 웹 콕핏: 프로필 필터 · 실시간 SSE · Draft Assist', en: '4. Web Cockpit: profiles, live SSE & Draft Assist' },
+        bullets: {
+          ko: [
+            '상단 간편 추가 카드에서 추천 프리셋 또는 설치된 앱 찾기(GET /v1/deck/apps)로 원클릭 등록할 수 있으며, 고급 핸들러/JSON 폼은 접이식으로 분리되어 있습니다.',
+            '프로필 드롭다운으로 작업별 타일 그리드(GET/PUT/DELETE /v1/deck/profiles/:id)를 전환하고 리비전 충돌·중복 좌표를 자동 검증합니다.',
+            'GET /v1/deck/events SSE 스트림에 자동 연결되어 Live 배지와 함께 액션·실행·프로필·시퀀스 상태가 실시간 갱신됩니다.',
+            'AI Draft Assist 미리보기에서 제안된 핸들러·입력·diff·경고를 검토한 뒤 "폼에 적용" 버튼으로만 입력란에 채울 수 있습니다.',
+          ],
+          en: [
+            'Use the top Quick Add card and Installed App Finder (GET /v1/deck/apps) for one-click shortcuts, while the advanced handler/JSON form stays tucked in a collapsible section.',
+            'Filter tiles by saved layout profile (GET/PUT/DELETE /v1/deck/profiles/:id) with optimistic revision checks and duplicate-cell guards.',
+            'Automatic EventSource connection to GET /v1/deck/events displays a Live badge and streams action, invocation, profile, and sequence updates in real time.',
+            'Preview read-only AI Draft Assist proposals, field diffs, and warnings before clicking Apply to Form.',
+          ],
+        },
+      },
+      {
+        heading: { ko: '5. 메신저 원격 제어 (Telegram · Slack · Discord)', en: '5. Remote messenger panels (Telegram, Slack, Discord)' },
+        body: {
+          ko: '로컬 관리자가 특정 계정·채널·역할(viewer 또는 operator)을 바인딩하면, 메신저에서 /deck 버튼 패널을 열어 원격으로 안전하게 실행할 수 있습니다. 원격에서는 등록·바인딩·승인 같은 관리 명령을 노출하지 않습니다.',
+          en: 'Once a local owner binds a messenger actor, channel, and role (viewer or operator), users open /deck for native inline buttons. Management commands (register, bind, approve) are never exposed remotely.',
+        },
+        code: {
+          label: 'Messenger Binding & Remote Usage',
+          content: `# 로컬 터미널에서 텔레그램 사용자 바인딩\nbrain deck bind telegram <actorId> --channel <chatId> --role operator\n\n# 바인딩 목록 조회 및 권한 회수\nbrain deck bindings\nbrain deck unbind <bindingId>\n\n# 메신저에서 사용 가능한 명령\n# /deck            → 인라인 버튼 패널 (Telegram / Slack / Discord)\n# /deck list       → 허용된 액션 목록\n# /deck history    → 본인 실행 이력\n# /deck status <id>→ 특정 실행 상태 조회`,
+        },
+        callout: {
+          variant: 'water',
+          title: { ko: 'SHA-256 불투명 콜백 티켓', en: 'SHA-256 opaque callback tickets' },
+          text: {
+            ko: '버튼에는 평문 명령 대신 deck:<token> 불투명 토큰이 들어가며 DB에는 SHA-256 해시만 저장됩니다. 호출 시 actor·transport·channel·thread·action·revision·messageRef가 모두 일치해야 통과합니다.',
+            en: 'Buttons carry an opaque deck:<token> ticket whose SHA-256 hash is stored in SQLite. Every click verifies actor, transport, channel, thread, action, revision, and messageRef.',
+          },
+        },
+      },
+      {
+        heading: { ko: '6. 멀티스텝 시퀀스 (Phase 6)', en: '6. Multi-step sequences (Phase 6)' },
+        body: {
+          ko: '여러 등록 액션을 순서대로 묶어 하나의 워크플로(DeckSequence)로 저장하고 실행할 수 있습니다. direct 스텝은 0-LLM을 유지하며, 승인 대기나 uncertain 상태가 발생하면 즉시 정지해 안전 경계를 우회하지 않습니다.',
+          en: 'Chain multiple registered actions into a persisted DeckSequence workflow. Direct steps remain strictly zero-LLM, while approval gates and uncertain outcomes pause or halt execution immediately.',
+        },
+        code: {
+          label: 'Sequence Save & Run (Local HTTP API)',
+          content: `# 시퀀스 저장 (PUT /v1/deck/sequences/morning-ops)\ncurl -X PUT "$BRAIN_API_URL/v1/deck/sequences/morning-ops" \\\n  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \\\n  -d '{"label":"Morning Ops","steps":[{"actionId":"host-status"},{"actionId":"tasks-summary"}]}'\n\n# 시퀀스 실행 (POST /v1/deck/sequences/morning-ops/runs)\ncurl -X POST "$BRAIN_API_URL/v1/deck/sequences/morning-ops/runs" \\\n  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \\\n  -d '{"clientIdempotencyKey":"morning-2027-01-02"}'`,
+        },
+        bullets: {
+          ko: [
+            '기본 Fail-Fast: 스텝이 실패하면 즉시 중단하며, 선택적으로 continueOnError: true를 지정한 스텝만 다음 단계로 진행합니다.',
+            'HITL 보호: awaiting_approval이 발생하면 continueOnError 여부와 무관하게 HTTP 202와 함께 paused_for_approval로 일시정지합니다.',
+            'Uncertain 펜싱: 외부 부작용이 불확실한 스텝이 나오면 즉시 uncertain으로 종료하고 운영자 정합화를 기다립니다.',
+          ],
+          en: [
+            'Fail-fast by default: any failed step halts the sequence unless that step explicitly sets continueOnError: true.',
+            'Unbypassable HITL: awaiting_approval always pauses the sequence (HTTP 202, status: paused_for_approval), even if continueOnError is set.',
+            'Uncertain fencing: any uncertain outcome stops immediately so side effects are reconciled before retrying.',
+          ],
+        },
+      },
+      {
+        heading: { ko: '7. Cron/Task 스케줄러 브릿지 & 용연 Work 연동', en: '7. Cron/Task bridge & Yongyeon Work integration' },
+        bullets: {
+          ko: [
+            'Cron/Task 트리거: 별도 스케줄러를 추가하지 않고 기존 자율 비서 태스크 메타데이터에 deckActionId 또는 deckSequenceId를 지정하면 task-executor가 LLM 러너 없이(apiCalls: 0, tokens: 0) 멱등성 키(task:<taskId>:<generation>)로 결정론적 실행합니다.',
+            '용연(Yongyeon) Work 전용 연동: GET /api/work/deck, POST /api/work/deck/actions/:id/run, POST /api/work/deck/sequences/:id/run 경로와 work_deck SSE 스코프를 통해 Work 모드에서만 액션/시퀀스를 호출하며 Play/Doll 페르소나와 완전히 격리됩니다.',
+          ],
+          en: [
+            'Cron/Task bridge: set deckActionId or deckSequenceId in scheduled task metadata and task-executor invokes Action Deck deterministically with zero LLM calls (apiCalls: 0, tokens: 0) and idempotency key task:<taskId>:<generation> — no second scheduler.',
+            'Yongyeon Work-only surface: GET /api/work/deck, POST /api/work/deck/actions/:id/run, and POST /api/work/deck/sequences/:id/run broadcast strictly on WORK_ONLY_EVENTS (work_deck), keeping Play/Doll persona state completely isolated.',
+          ],
+        },
+      },
+      {
+        heading: { ko: '8. 실행 제어 & 로컬 HTTP API 레퍼런스', en: '8. Execution control & local HTTP API reference' },
+        body: {
+          ko: '모든 Action Deck API는 local/all 프리셋의 Bearer 인증 뒤에 보호되며, 향후 Stream Deck 같은 외부 물리 하드웨어 어댑터가 그대로 연동할 수 있는 표준 계약을 제공합니다.',
+          en: 'All Action Deck routes require Bearer auth on local/all API presets and form a clean contract for external hardware adapters (such as physical Stream Deck bridges) without bundling vendor SDKs in core.',
+        },
+        table: {
+          headers: { ko: ['메서드 / 경로', '기능'], en: ['Method / Path', 'Purpose'] },
+          rows: {
+            ko: [
+              ['GET /v1/deck/handlers · /v1/deck/apps', '설치된 핸들러 및 안전한 로컬 앱 목록 조회'],
+              ['GET / POST /v1/deck/actions', '액션 목록 조회 및 신규 draft 등록'],
+              ['GET / PATCH / DELETE /v1/deck/actions/:id', '액션 상세, 리비전 검증 수정, 활성화/비활성화/폐기'],
+              ['POST /v1/deck/action-drafts/assist', '읽기 전용 AI 초안 및 diff 미리보기'],
+              ['POST /v1/deck/actions/:id/invocations', '액션 실행 요청 (멱등성 키·리비전 검증)'],
+              ['GET /v1/deck/invocations (/:id)', '실행 원장 및 상태 상세 조회'],
+              ['POST /v1/deck/invocations/:id/{approve,reject,cancel,reconcile}', '로컬 승인·거절·실행 취소·Uncertain 정합화'],
+              ['GET / POST /v1/deck/bindings · DELETE /:id', '원격 메신저 actor 바인딩 관리'],
+              ['GET / PUT / DELETE /v1/deck/profiles/:id', '프로필·타일 그리드 레이아웃 CRUD'],
+              ['GET / PUT / DELETE /v1/deck/sequences/:id · POST /:id/runs', '멀티스텝 시퀀스 CRUD 및 순차 실행'],
+              ['GET /v1/deck/events', '실시간 SSE 스트림 (초기 snapshot + 라이브 이벤트)'],
+            ],
+            en: [
+              ['GET /v1/deck/handlers · /v1/deck/apps', 'Discover installed handlers and safe local apps'],
+              ['GET / POST /v1/deck/actions', 'List actions and register new drafts'],
+              ['GET / PATCH / DELETE /v1/deck/actions/:id', 'Inspect, revision-checked update, toggle state, or revoke'],
+              ['POST /v1/deck/action-drafts/assist', 'Read-only draft proposal and field diff preview'],
+              ['POST /v1/deck/actions/:id/invocations', 'Invoke action with idempotency key & revision fence'],
+              ['GET /v1/deck/invocations (/:id)', 'Query invocation ledger and receipt details'],
+              ['POST /v1/deck/invocations/:id/{approve,reject,cancel,reconcile}', 'Local approve, reject, live cancel, and uncertain reconcile'],
+              ['GET / POST /v1/deck/bindings · DELETE /:id', 'Manage remote messenger actor bindings'],
+              ['GET / PUT / DELETE /v1/deck/profiles/:id', 'Profile and tile-grid layout CRUD'],
+              ['GET / PUT / DELETE /v1/deck/sequences/:id · POST /:id/runs', 'Multi-step sequence CRUD and sequential execution'],
+              ['GET /v1/deck/events', 'Real-time SSE stream (initial snapshot + live events)'],
+            ],
+          },
         },
       },
     ],

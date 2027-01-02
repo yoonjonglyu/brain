@@ -185,6 +185,17 @@ export const RELEASE_HIGHLIGHTS: Array<{
     docSlug: 'yongyeon',
   },
   {
+    id: 'action-deck',
+    tag: 'Action Deck Phase 1–6',
+    variant: 'wood',
+    title: { ko: '등록형 0-LLM 즉시 실행 & 멀티스텝 시퀀스', en: 'Zero-LLM Action Deck & Multi-Step Sequences' },
+    summary: {
+      ko: '반복 작업을 타입 안전 버튼으로 등록해 CLI·웹 콕핏(SSE)·Telegram/Slack/Discord·Cron 스케줄러·용연 Work에서 LLM 없이 즉시 실행합니다. 승인·취소·Uncertain 펜싱과 시퀀스 워크플로를 지원합니다.',
+      en: 'Register repeatable operations as typed actions and run them with zero LLM calls across CLI, Web Cockpit (live SSE), Telegram/Slack/Discord, Cron tasks, and Yongyeon Work — complete with approval gates, uncertain fencing, and multi-step sequences.',
+    },
+    docSlug: 'action-deck',
+  },
+  {
     id: 'i18n',
     tag: 'Modular i18n Phase 0–4',
     variant: 'fire',
@@ -297,6 +308,17 @@ export const FAQ_ITEMS: Array<{
     content: {
       ko: 'Play(3D 신사·모드·게임·성장 DB·포토 갤러리)와 Work(2D 오피스·통합 WorkItem 보드·회의실·능력 매트릭스·감사 필터·집중 리포트)는 서로 직접 import하지 않으며 자동 가드 테스트로 잠겨 있습니다. 사용자 경험은 끌 수 있는 단방향 Work → Play 투영 브리지(기본 ON)로만 연결됩니다.',
       en: 'Play (3D shrine, mods, games, progression DB, photo gallery) and Work (2D office, unified WorkItem board, rooms, capability matrix, audit filters, focus report) have zero cross-imports enforced by automated tests. Experience bridges through a toggleable one-way Work → Play projector (ON by default).',
+    },
+  },
+  {
+    id: 'faq-action-deck',
+    title: {
+      ko: 'Action Deck은 일반 채팅 명령이나 셸 매크로와 무엇이 다른가요?',
+      en: 'How is Action Deck different from chat prompts or raw shell macros?',
+    },
+    content: {
+      ko: 'Action Deck의 Direct 경로는 LLM을 전혀 호출하지 않아(0 토큰·즉시 실행) 반복 작업에 빠르고 결정론적입니다. 임의 셸이나 위험 URL은 차단되며, 리비전 펜싱·멱등성 키·승인 대기·Uncertain 정합화·SHA-256 원격 티켓으로 안전하게 제어됩니다. 여러 액션을 묶는 멀티스텝 시퀀스와 Cron 스케줄러 트리거도 지원합니다.',
+      en: 'Action Deck direct actions run with zero LLM calls (zero tokens, instant deterministic execution) while blocking arbitrary shell commands and unsafe URLs. Every run is guarded by revision fencing, idempotency keys, HITL approval gates, uncertain-outcome reconciliation, and SHA-256 remote tickets — with full support for multi-step sequences and Cron triggers.',
     },
   },
   {

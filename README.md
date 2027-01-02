@@ -82,6 +82,7 @@ On Windows PowerShell environments with `AllSigned`/`Restricted` execution polic
 | **[Visual Architecture Atlas](harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** | Full-body & neuroanatomy SVGs, role-alignment audit, signal flow, Two-Zone map, and IoC DAG |
 | **[Getting Started (EN)](docs/GETTING_STARTED.md)** · **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)** | Step-by-step installation, provider setup, and daily workflow guide |
 | **[Gateway Operations](harness/brain/docs/GATEWAY_OPERATIONS.md)** · **[한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)** | 24/7 Telegram, Slack, and Discord daemon setup with HITL approval |
+| **[Action Deck Architecture](harness/brain/docs/ACTION_DECK_ARCHITECTURE.md)** | Deterministic zero-LLM typed actions, multi-step sequences, profiles & live SSE, Cron/Task bridge, and Messenger/Cockpit/Yongyeon Work surfaces |
 | **[Workspace Docs Hub (`docs/README.md`)](docs/README.md)** | 5-pillar categorized monorepo documentation index across core, apps, Yongyeon, mods, and plugins |
 | **[Yongyeon v2 Domain Architecture](docs/YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | Play vs Work domain separation blueprint, `.yymod` integration, `Work → Play` projector, unified `WorkItem`, and 4-Shell UI |
 | **[Architecture (BRAIN.md)](harness/brain/BRAIN.md)** · **[MCP Guide](harness/brain/docs/MCP.md)** · **[Full Docs Index](harness/brain/docs/README.md)** · **[Changelog](harness/brain/CHANGELOG.md)** | System architecture overview, Model Context Protocol integration, subsystem specs, and release history |

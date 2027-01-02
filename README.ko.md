@@ -82,6 +82,7 @@ Windows PowerShell의 `AllSigned` / `Restricted` 실행 정책 환경에서는 `
 | **[아키텍처 아틀라스 (`CORE_ARCHITECTURE_ATLAS.md`)](harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** | 전신·뇌 해부도 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone·IoC DAG 그래프 |
 | **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)** · **[Getting Started (EN)](docs/GETTING_STARTED.md)** | 설치, 프로바이더 설정, 일상 활용 단계별 가이드 |
 | **[게이트웨이 운영 가이드](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)** | 24/7 Telegram · Slack · Discord 데몬 및 HITL 승인 운영 |
+| **[Action Deck 아키텍처](harness/brain/docs/ACTION_DECK_ARCHITECTURE.md)** | 등록형 0-LLM 즉시 실행, 멀티스텝 시퀀스, 프로필/실시간 SSE, Cron/Task 트리거 및 메신저·콕핏·용연 Work 연동 |
 | **[아키텍처 (`BRAIN.md`)](harness/brain/BRAIN.md)** · **[MCP 가이드](harness/brain/docs/MCP.md)** · **[전체 문서 인덱스](harness/brain/docs/README.ko.md)** · **[변경 이력](harness/brain/CHANGELOG.md)** | 시스템 아키텍처 개요, MCP 연동, 전체 서브시스템 규격 및 버전 히스토리 |
 
 ## 모노레포 구성
