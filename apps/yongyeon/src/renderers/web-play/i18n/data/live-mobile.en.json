@@ -39,6 +39,8 @@
   "live.resetTitle": "Reset live session conversation",
   "live.hudTitle": "Hide/show HUD (H key, for OBS)",
   "live.homeLink": "← Yongyeon",
+  "live.studioSettings": "Studio",
+  "mobile.handoverManualForm": "Manual handover request",
   "live.drawerHeading": "Broadcast Chat Log",
   "live.ttsChecking": "Checking TTS...",
   "live.ttsEngine": "TTS engine: {provider} ({voice})",

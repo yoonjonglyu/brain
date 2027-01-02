@@ -195,26 +195,119 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
 }
 .cam-pills, .office-2d-bar, .stage-badges { display: flex; gap: 5px; pointer-events: auto; align-items: center; }
 .cam-btn {
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(14, 30, 38, 0.72);
-  color: #f3f7f7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-2) 72%, transparent);
+  color: var(--asharyu-color-raw-yang-2);
   font-size: 11.5px;
   padding: 5px 10px;
   border-radius: 999px;
   cursor: pointer;
   backdrop-filter: blur(8px);
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition: var(--asharyu-interaction-flow-sang-saeng);
 }
-.cam-btn:hover { background: rgba(26, 107, 120, 0.85); border-color: rgba(255, 255, 255, 0.55); }
-.cam-btn.active { background: var(--celadon); border-color: #fff; }
+.cam-btn:hover { background: var(--celadon); border-color: var(--celadon); color: var(--accent-fg); }
+.cam-btn.active { background: var(--celadon); border-color: var(--celadon); color: var(--accent-fg); }
 .status-pill {
+  font-family: var(--mono);
   font-size: 11px;
   padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(14, 30, 38, 0.68);
-  color: #e6f2f2;
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-2) 68%, transparent);
+  color: var(--asharyu-color-raw-yang-2);
   backdrop-filter: blur(8px);
 }
+
+/* Minimalist Stage Tools & Extras Popovers */
+.hud-tools-menu,
+.stage-extras-menu {
+  position: relative;
+}
+.hud-tools-menu > summary,
+.stage-extras-menu > summary {
+  list-style: none;
+  user-select: none;
+}
+.hud-tools-menu > summary::-webkit-details-marker,
+.stage-extras-menu > summary::-webkit-details-marker { display: none; }
+.hud-tools-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 176px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-1) 92%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-dialog);
+  z-index: 32;
+}
+.hud-tools-popover .cam-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border-radius: var(--radius-gentle);
+  border-color: transparent;
+  background: transparent;
+}
+.hud-tools-popover .cam-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--asharyu-color-raw-yang-2);
+}
+.stage-extras-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  min-width: 280px;
+  max-width: min(440px, 86vw);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-1) 92%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-dialog);
+  z-index: 30;
+}
+.stage-target-select { max-width: 150px; flex-shrink: 0; }
+.stage-voice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stage-voice-select { max-width: 180px; flex: 1; min-width: 120px; }
+
+.dock-disclosure,
+.rail-disclosure {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.dock-disclosure > summary,
+.rail-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+.dock-disclosure > summary::-webkit-details-marker,
+.rail-disclosure > summary::-webkit-details-marker { display: none; }
+.dock-disclosure > summary::after,
+.rail-disclosure > summary::after { content: '▸'; font-size: 10px; transition: transform 0.14s ease; }
+.dock-disclosure[open] > summary::after,
+.rail-disclosure[open] > summary::after { transform: rotate(90deg); }
+.dock-disclosure[open] > .dock-controls,
+.rail-disclosure[open] > .avatar-dropzone,
+.rail-disclosure[open] > .avatar-actions { margin-top: 8px; }
+.rail-disclosure[open] > .collab-list { margin-top: 6px; }
 
 .hover-label {
   position: absolute;
@@ -294,12 +387,13 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
 
 .stage-chat-form {
   display: flex;
+  align-items: center;
   width: 100%;
   gap: 6px;
-  background: rgba(10, 20, 24, 0.68);
-  border: 1px solid rgba(98, 216, 180, 0.28);
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-2) 72%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
-  padding: 4px 6px 4px 12px;
+  padding: 4px 6px 4px 10px;
   backdrop-filter: blur(10px);
 }
 .stage-chat-form input {
@@ -307,12 +401,12 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   min-width: 0;
   border: none;
   background: transparent;
-  color: #f2faf7;
+  color: var(--asharyu-color-raw-yang-2);
   padding: 4px 6px;
   font-size: 12.5px;
 }
 .stage-chat-form input:focus { background: transparent; border: none; outline: none; }
-.stage-chat-form input::placeholder { color: rgba(226, 240, 236, 0.62); }
+.stage-chat-form input::placeholder { color: rgba(253, 250, 244, 0.62); }
 
 .walk-location {
   position: absolute;
@@ -321,9 +415,9 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   padding: 3px 9px;
   border-radius: 999px;
   font-size: 10.5px;
-  color: #eef7f4;
-  background: rgba(11, 22, 26, 0.62);
-  border: 1px solid rgba(98, 216, 180, 0.28);
+  color: var(--asharyu-color-raw-yang-2);
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-2) 64%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(6px);
   pointer-events: none;
 }
@@ -335,9 +429,9 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   font-size: 10.5px;
   padding: 3px 9px;
   border-radius: 999px;
-  color: rgba(242, 250, 248, 0.92);
-  background: rgba(11, 22, 26, 0.62);
-  border: 1px solid rgba(98, 216, 180, 0.22);
+  color: rgba(253, 250, 244, 0.88);
+  background: color-mix(in srgb, var(--asharyu-color-raw-yin-2) 64%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(6px);
   pointer-events: none;
   z-index: 4;

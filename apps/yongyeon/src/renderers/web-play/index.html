@@ -134,18 +134,23 @@
                   <span class="status-pill" id="stage-mode-badge">신사 뷰</span>
                   <span class="status-pill" id="stage-tick-badge">맑음</span>
                   <span class="status-pill" id="stage-weather-badge" hidden>clear</span>
-                  <button class="cam-btn" id="btn-coop-games" title="에이전트 협동 게임 (등불 릴레이 · 청옥 오목)">🎮</button>
-                  <button class="cam-btn" id="btn-atmosphere-cycle" title="3D 신사 분위기 전환 (낮 · 황혼 · 달밤 · 안개비)">🌤️</button>
-                  <button class="cam-btn" id="btn-collab-hub" data-i18n-title="collab.openTitle" title="실시간 협업 허브 (회의실 · 태스크 DAG · 공유 보드)">🤝 협업</button>
-                  <button class="cam-btn" id="btn-whiteboard-toggle" title="공간 화이트보드 열기">📋</button>
-                  <button class="cam-btn" id="btn-cowork-toggle" title="공동작업 포모도로 타이머">⏱️</button>
-                  <button class="cam-btn jade-pill-btn" id="btn-rewards-toggle" title="청옥 포인트 · 해금 · 응원 리액션">💎 <span id="jade-points-badge">0</span></button>
-                  <button class="cam-btn" id="btn-radial-wheel" title="액션 휠 열기 (R)">🎡</button>
-                  <button class="cam-btn" id="btn-mirror-mode" title="인월드 거울 모드">🪞</button>
-                  <button class="cam-btn" id="btn-photo-mode" title="포토부스 열기 (P)">📷</button>
-                  <button class="cam-btn" id="btn-inworld-broadcast" title="신사 내 방송 부스 열기">🎙️</button>
-                  <button class="cam-btn" id="btn-game-settings" title="게임 그래픽 · 아바타 설정">⚙️</button>
                   <button class="cam-btn" id="btn-toggle-render" title="신사 뷰 / 오피스 뷰 전환">오피스 뷰</button>
+                  <details class="hud-tools-menu" data-auto-close>
+                    <summary class="cam-btn" data-i18n="hud.toolsMenu">도구</summary>
+                    <div class="hud-tools-popover">
+                      <button class="cam-btn" id="btn-coop-games" title="에이전트 협동 게임 (등불 릴레이 · 청옥 오목)">🎮 <span>Games</span></button>
+                      <button class="cam-btn" id="btn-atmosphere-cycle" title="3D 신사 분위기 전환 (낮 · 황혼 · 달밤 · 안개비)">🌤️ <span>Atmosphere</span></button>
+                      <button class="cam-btn" id="btn-collab-hub" data-i18n-title="collab.openTitle" title="실시간 협업 허브 (회의실 · 태스크 DAG · 공유 보드)">🤝 협업</button>
+                      <button class="cam-btn" id="btn-whiteboard-toggle" title="공간 화이트보드 열기">📋 <span>Board</span></button>
+                      <button class="cam-btn" id="btn-cowork-toggle" title="공동작업 포모도로 타이머">⏱️ <span>Timer</span></button>
+                      <button class="cam-btn jade-pill-btn" id="btn-rewards-toggle" title="청옥 포인트 · 해금 · 응원 리액션">💎 <span id="jade-points-badge">0</span></button>
+                      <button class="cam-btn" id="btn-radial-wheel" title="액션 휠 열기 (R)">🎡 <span>Wheel</span></button>
+                      <button class="cam-btn" id="btn-mirror-mode" title="인월드 거울 모드">🪞 <span>Mirror</span></button>
+                      <button class="cam-btn" id="btn-photo-mode" title="포토부스 열기 (P)">📷 <span>Photo</span></button>
+                      <button class="cam-btn" id="btn-inworld-broadcast" title="신사 내 방송 부스 열기">🎙️ <span>Booth</span></button>
+                      <button class="cam-btn" id="btn-game-settings" title="게임 그래픽 · 아바타 설정">⚙️ <span>Settings</span></button>
+                    </div>
+                  </details>
                 </div>
               </div>
               <div class="fps-hud-pill" id="fps-hud-pill" hidden aria-live="off">60 FPS</div>
@@ -232,37 +237,42 @@
               </div>
               <button type="button" class="proximity-prompt" id="proximity-prompt" hidden>[E] 상호작용</button>
               <div class="stage-overlay-bottom">
-                <div class="emote-bar" id="emote-bar" role="group" aria-label="Aria 감정 표현">
-                  <button type="button" class="emote-btn" data-emote="wave" data-i18n="emote.wave">👋 인사</button>
-                  <button type="button" class="emote-btn" data-emote="focus" data-i18n="emote.focus">✨ 집중</button>
-                  <button type="button" class="emote-btn" data-emote="tea" data-i18n="emote.tea">🍵 차</button>
-                  <button type="button" class="emote-btn" data-emote="rest" data-i18n="emote.rest">🌙 휴식</button>
-                  <button type="button" class="emote-btn" data-emote="celebrate" data-i18n="emote.celebrate">🎉 축하</button>
-                </div>
                 <form class="stage-chat-form" id="stage-chat-form">
-                  <select id="stage-chat-target" class="cam-btn" aria-label="대화 대상 선택" style="max-width:170px;flex-shrink:0">
+                  <select id="stage-chat-target" class="cam-btn stage-target-select" aria-label="대화 대상 선택">
                     <option value="">💬 일반 (Aria)</option>
                   </select>
                   <input id="stage-chat-input" type="text" autocomplete="off" data-i18n-placeholder="stage.chatPlaceholderSanctuary" placeholder="Aria에게 바로 말을 걸어보세요..." />
+                  <details class="stage-extras-menu" data-auto-close="keep-select">
+                    <summary class="cam-btn" data-i18n="hud.stageExtras">음성 · 감정</summary>
+                    <div class="stage-extras-popover">
+                      <div class="emote-bar" id="emote-bar" role="group" aria-label="Aria 감정 표현">
+                        <button type="button" class="emote-btn" data-emote="wave" data-i18n="emote.wave">👋 인사</button>
+                        <button type="button" class="emote-btn" data-emote="focus" data-i18n="emote.focus">✨ 집중</button>
+                        <button type="button" class="emote-btn" data-emote="tea" data-i18n="emote.tea">🍵 차</button>
+                        <button type="button" class="emote-btn" data-emote="rest" data-i18n="emote.rest">🌙 휴식</button>
+                        <button type="button" class="emote-btn" data-emote="celebrate" data-i18n="emote.celebrate">🎉 축하</button>
+                      </div>
+                      <div class="stage-voice-row">
+                        <button type="button" class="cam-btn" id="btn-stage-voice" aria-label="음성 응답" aria-pressed="false">🔇</button>
+                        <select id="sanctuary-voice-select" class="cam-btn stage-voice-select" aria-label="음성 제공자">
+                          <option value="browser:local">Browser · local</option>
+                          <option value="windows-sapi">Windows SAPI · local</option>
+                          <option value="edge:ko-KR-SunHiNeural">Edge Neural · SunHi</option>
+                          <option value="edge:en-US-AriaNeural">Edge Neural · Aria EN</option>
+                          <option value="gemini:Leda">Gemini · Leda</option>
+                          <option value="gemini:Aoede">Gemini · Aoede</option>
+                          <option value="gemini:Zephyr">Gemini · Zephyr</option>
+                          <option value="gemini:Callirrhoe">Gemini · Callirrhoe</option>
+                          <option value="custom-url">Custom URL</option>
+                          <option value="custom-cmd">Custom command</option>
+                        </select>
+                        <button type="button" class="cam-btn" id="btn-stage-voice-test">Voice test</button>
+                        <span class="status-pill" id="sanctuary-voice-status" role="status" aria-live="polite"></span>
+                      </div>
+                    </div>
+                  </details>
                   <button type="submit" class="btn btn-primary btn-sm" data-i18n="composer.send">전송</button>
                 </form>
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">
-                  <button type="button" class="cam-btn" id="btn-stage-voice" aria-label="음성 응답" aria-pressed="false">🔇</button>
-                  <select id="sanctuary-voice-select" class="cam-btn" aria-label="음성 제공자" style="max-width:180px">
-                    <option value="browser:local">Browser · local</option>
-                    <option value="windows-sapi">Windows SAPI · local</option>
-                    <option value="edge:ko-KR-SunHiNeural">Edge Neural · SunHi</option>
-                    <option value="edge:en-US-AriaNeural">Edge Neural · Aria EN</option>
-                    <option value="gemini:Leda">Gemini · Leda</option>
-                    <option value="gemini:Aoede">Gemini · Aoede</option>
-                    <option value="gemini:Zephyr">Gemini · Zephyr</option>
-                    <option value="gemini:Callirrhoe">Gemini · Callirrhoe</option>
-                    <option value="custom-url">Custom URL</option>
-                    <option value="custom-cmd">Custom command</option>
-                  </select>
-                  <button type="button" class="cam-btn" id="btn-stage-voice-test">Voice test</button>
-                  <span class="status-pill" id="sanctuary-voice-status" role="status" aria-live="polite"></span>
-                </div>
               </div>
               <div class="walk-location" id="walk-location">용연 연못가 디딤돌</div>
               <div class="stage-hint" id="stage-hint">WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭</div>
@@ -280,11 +290,14 @@
                 </div>
               </div>
               <div class="dock-objects" id="zone-objects"></div>
-              <div class="dock-controls">
-                <input id="custom-note" type="text" maxlength="100" data-i18n-placeholder="dock.notePlaceholder" placeholder="유물 이름 · 방명록 · 메모 (선택)" />
-                <button class="btn btn-sm" id="btn-orb-hunt" data-i18n="dock.orbHunt">✨ 여의주 찾기 <span id="orb-hunt-score" hidden>0/5</span></button>
-                <button class="btn btn-sm btn-amber" id="btn-invite-visitor" data-i18n="dock.inviteVisitor">객청 초대 (승인)</button>
-              </div>
+              <details class="dock-disclosure">
+                <summary data-i18n="hud.dockMore">메모 · 상호작용</summary>
+                <div class="dock-controls">
+                  <input id="custom-note" type="text" maxlength="100" data-i18n-placeholder="dock.notePlaceholder" placeholder="유물 이름 · 방명록 · 메모 (선택)" />
+                  <button class="btn btn-sm" id="btn-orb-hunt" data-i18n="dock.orbHunt">✨ 여의주 찾기 <span id="orb-hunt-score" hidden>0/5</span></button>
+                  <button class="btn btn-sm btn-amber" id="btn-invite-visitor" data-i18n="dock.inviteVisitor">객청 초대 (승인)</button>
+                </div>
+              </details>
             </div>
           </div>
 
@@ -298,26 +311,29 @@
               <div class="doll-drives" id="doll-drives"></div>
               <div class="doll-meta-row" id="doll-meta-row"></div>
               <div class="doll-intention-pill" id="doll-intention-pill" hidden></div>
-              <div class="avatar-dropzone" id="avatar-dropzone">
-                <div class="avatar-dropzone-head">
-                  <span data-i18n="rail.avatarTitle">아바타 설정 (VRM / GLB)</span>
-                  <span class="status-badge badge-ready" id="avatar-status-badge" data-i18n="rail.avatarDefault">기본 아리아</span>
+              <details class="rail-disclosure">
+                <summary data-i18n="rail.avatarTitle">아바타 설정 (VRM / GLB)</summary>
+                <div class="avatar-dropzone" id="avatar-dropzone">
+                  <div class="avatar-dropzone-head">
+                    <span data-i18n="rail.avatarTitle">아바타 설정 (VRM / GLB)</span>
+                    <span class="status-badge badge-ready" id="avatar-status-badge" data-i18n="rail.avatarDefault">기본 아리아</span>
+                  </div>
+                  <p class="avatar-hint" data-i18n="rail.avatarHint">VRM·GLB 파일을 끌어다 놓거나, 기본 아리아 아바타로 바로 전환할 수 있습니다.</p>
+                  <div class="avatar-actions">
+                    <input type="file" id="avatar-file-input" accept=".vrm,.glb" hidden />
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-avatar-preset" data-i18n="rail.avatarPreset">🐉 아리아 VRM 적용</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-avatar-reset" data-i18n="rail.avatarReset" hidden>✨ 기본 아바타 복원</button>
+                    <button type="button" class="btn btn-sm" id="btn-avatar-upload" data-i18n="rail.avatarUpload">📁 파일 업로드</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-face-mirror" title="로컬 표정 인식 사이드카와 연결해 실시간 표정 미러링을 켭니다">🎭 표정 미러 OFF</button>
+                  </div>
+                  <div class="motion-row">
+                    <select id="motion-clip-select" class="btn btn-sm motion-select" aria-label="아리아 모션 클립">
+                      <option value="" data-i18n="rail.motionPlaceholder">🎞️ 모션 선택...</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-motion-play" data-i18n="rail.motionPlay">▶ 재생</button>
+                  </div>
                 </div>
-                <p class="avatar-hint" data-i18n="rail.avatarHint">VRM·GLB 파일을 끌어다 놓거나, 기본 아리아 아바타로 바로 전환할 수 있습니다.</p>
-                <div class="avatar-actions">
-                  <input type="file" id="avatar-file-input" accept=".vrm,.glb" hidden />
-                  <button type="button" class="btn btn-sm btn-primary" id="btn-avatar-preset" data-i18n="rail.avatarPreset">🐉 아리아 VRM 적용</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-avatar-reset" data-i18n="rail.avatarReset" hidden>✨ 기본 아바타 복원</button>
-                  <button type="button" class="btn btn-sm" id="btn-avatar-upload" data-i18n="rail.avatarUpload">📁 파일 업로드</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-face-mirror" title="로컬 표정 인식 사이드카와 연결해 실시간 표정 미러링을 켭니다">🎭 표정 미러 OFF</button>
-                </div>
-                <div class="motion-row">
-                  <select id="motion-clip-select" class="btn btn-sm motion-select" aria-label="아리아 모션 클립">
-                    <option value="" data-i18n="rail.motionPlaceholder">🎞️ 모션 선택...</option>
-                  </select>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-motion-play" data-i18n="rail.motionPlay">▶ 재생</button>
-                </div>
-              </div>
+              </details>
               <button type="button" class="btn btn-primary btn-sm" id="btn-walk-to-aria" data-i18n="rail.walkToAria">Aria 곁으로 다가가기</button>
             </div>
             <div class="rail-head">
@@ -332,14 +348,17 @@
                   <span class="status-badge badge-ready" id="hideout-count-badge">0 봇</span>
                 </div>
               </div>
-              <div class="avatar-actions">
-                <button type="button" class="btn btn-sm btn-primary" id="btn-hideout-seed" data-i18n="rail.btnSeed">🏢 봇 소환</button>
-                <button type="button" class="btn btn-sm" id="btn-hideout-huddle" data-i18n="rail.btnHuddle">🤝 광장 모임</button>
-                <button type="button" class="btn btn-sm" id="btn-hideout-tea" data-i18n="rail.btnTea">🍵 차 나누기</button>
-                <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-collab" data-i18n="rail.btnCollab">💬 봇 협업</button>
-                <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-rooms" data-i18n="rail.btnRooms">🏛️ 협업실</button>
-              </div>
-              <div class="collab-list" id="hideout-collab-list"></div>
+              <details class="rail-disclosure">
+                <summary data-i18n="hud.toolsMenu">도구</summary>
+                <div class="avatar-actions">
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-hideout-seed" data-i18n="rail.btnSeed">🏢 봇 소환</button>
+                  <button type="button" class="btn btn-sm" id="btn-hideout-huddle" data-i18n="rail.btnHuddle">🤝 광장 모임</button>
+                  <button type="button" class="btn btn-sm" id="btn-hideout-tea" data-i18n="rail.btnTea">🍵 차 나누기</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-collab" data-i18n="rail.btnCollab">💬 봇 협업</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-hideout-rooms" data-i18n="rail.btnRooms">🏛️ 협업실</button>
+                </div>
+                <div class="collab-list" id="hideout-collab-list"></div>
+              </details>
             </div>
             <div class="spirits-list" id="spirits-list"></div>
           </aside>

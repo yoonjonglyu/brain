@@ -504,6 +504,23 @@ export function createStageController({
       if (res?.ok && res.world) applyWorld(res.world);
     });
 
+    document.addEventListener('click', (ev) => {
+      document.querySelectorAll('details[data-auto-close][open]').forEach((d) => {
+        if (!d.contains(ev.target)) d.removeAttribute('open');
+      });
+    });
+    document.querySelectorAll('details[data-auto-close] button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.closest('details[data-auto-close]');
+        if (d && d.dataset.autoClose !== 'keep-select') d.removeAttribute('open');
+      });
+    });
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        document.querySelectorAll('details[data-auto-close][open]').forEach((d) => d.removeAttribute('open'));
+      }
+    });
+
     initMobileWalkPad();
   }
 

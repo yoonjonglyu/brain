@@ -154,8 +154,56 @@ body {
 .live-pill:hover,
 .live-chip:hover,
 .live-btn:hover {
-  background: rgba(95, 224, 188, 0.18);
+  background: var(--jade-soft);
   border-color: var(--glass-border);
+}
+
+.live-more-menu {
+  position: relative;
+}
+.live-more-menu > summary {
+  list-style: none;
+  user-select: none;
+}
+.live-more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.live-more-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 220px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--asharyu-elevation-nong-muk);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 35;
+}
+.live-more-popover .live-select,
+.live-more-popover .live-btn {
+  width: 100%;
+  text-align: left;
+  border-radius: var(--asharyu-radius-gentle);
+}
+.live-more-popover .live-shot-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.live-more-popover .live-shot-group .live-chip {
+  text-align: center;
+  padding: 6px 4px;
+}
+.live-more-divider {
+  height: 1px;
+  background: var(--glass-border);
+  margin: 2px 0;
 }
 
 .live-pill.active,
@@ -307,8 +355,8 @@ body {
 }
 
 .chat-bubble.role-aria {
-  background: rgba(95, 224, 188, 0.11);
-  border-color: rgba(95, 224, 188, 0.25);
+  background: var(--jade-soft);
+  border-color: var(--glass-border);
 }
 
 .chat-bubble .chat-meta {
@@ -343,21 +391,21 @@ body {
   appearance: none;
   padding: 8px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(95, 224, 188, 0.42);
-  background: rgba(10, 30, 36, 0.8);
-  color: #e9fff9;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-strong);
+  color: var(--text-main);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--asharyu-elevation-jung-muk);
   transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
 }
 
 .choice-btn:hover {
   transform: translateY(-2px);
-  background: rgba(95, 224, 188, 0.26);
+  background: var(--jade-soft);
   border-color: var(--jade);
 }
 
@@ -449,7 +497,7 @@ body {
 
 .react-btn:hover {
   color: var(--text-main);
-  background: rgba(95, 224, 188, 0.15);
+  background: var(--jade-soft);
   border-color: var(--glass-border);
 }
 
@@ -474,7 +522,7 @@ body {
 
 #live-chat-input:focus {
   border-color: var(--jade);
-  box-shadow: 0 0 0 2px rgba(95, 224, 188, 0.18);
+  box-shadow: 0 0 0 2px var(--jade-soft);
 }
 
 .live-send-btn {
@@ -533,9 +581,9 @@ body {
   gap: 10px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(7, 18, 24, 0.78);
-  border: 1px solid rgba(95, 224, 188, 0.44);
-  color: #eefaf6;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  color: var(--text-main);
   font-size: 13px;
   font-weight: 600;
   backdrop-filter: blur(10px);
@@ -555,8 +603,8 @@ body {
   width: min(760px, calc(100vw - 36px));
 }
 .live-shell.obs-overlay .live-dialogue-box {
-  background: rgba(7, 18, 24, 0.82);
-  border-color: rgba(95, 224, 188, 0.42);
+  background: var(--glass-strong);
+  border-color: var(--glass-border);
 }
 
 @media (max-width: 720px) {

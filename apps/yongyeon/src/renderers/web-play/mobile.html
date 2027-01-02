@@ -93,21 +93,24 @@
           <section class="card">
             <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
             <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 핸드오버가 없어요.</p></div>
-            <form id="handover-req-form" class="handover-form">
-              <div class="form-split">
-                <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" />
-                <select id="handover-reason-select">
-                  <option value="login">login</option>
-                  <option value="2fa">2fa</option>
-                  <option value="captcha">captcha</option>
-                  <option value="approval">approval</option>
-                </select>
-              </div>
-              <div class="form-split">
-                <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약" autocomplete="off" />
-                <button type="submit" class="warn compact-btn" data-i18n="mobile.handoverRequestBtn">✋ 제어권 요청</button>
-              </div>
-            </form>
+            <details class="mob-disclosure">
+              <summary data-i18n="mobile.handoverManualForm">제어권 수동 요청</summary>
+              <form id="handover-req-form" class="handover-form">
+                <div class="form-split">
+                  <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" />
+                  <select id="handover-reason-select">
+                    <option value="login">login</option>
+                    <option value="2fa">2fa</option>
+                    <option value="captcha">captcha</option>
+                    <option value="approval">approval</option>
+                  </select>
+                </div>
+                <div class="form-split">
+                  <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약" autocomplete="off" />
+                  <button type="submit" class="warn compact-btn" data-i18n="mobile.handoverRequestBtn">✋ 제어권 요청</button>
+                </div>
+              </form>
+            </details>
           </section>
 
           <section class="card">

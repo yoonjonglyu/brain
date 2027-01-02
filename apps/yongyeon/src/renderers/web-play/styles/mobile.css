@@ -416,6 +416,38 @@ input[type='text']::placeholder {
   box-shadow: var(--asharyu-elevation-guk-muk);
 }
 
+.mob-disclosure {
+  margin-top: var(--asharyu-spacing-moderate);
+  border-top: var(--asharyu-stroke-weight-sharp) solid var(--mob-border);
+  padding-top: var(--asharyu-spacing-fine);
+}
+
+.mob-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: var(--mob-touch-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--mob-muted);
+  user-select: none;
+}
+
+.mob-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mob-disclosure > summary::after {
+  content: '▸';
+  font-size: 0.75rem;
+}
+
+.mob-disclosure[open] > summary::after {
+  content: '▾';
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -538,6 +538,17 @@ async function init() {
     micBtn.title = t('live.micUnsupported');
   }
 
+  document.addEventListener('click', (ev) => {
+    document.querySelectorAll('details[data-auto-close][open]').forEach((d) => {
+      if (!d.contains(ev.target)) d.removeAttribute('open');
+    });
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      document.querySelectorAll('details[data-auto-close][open]').forEach((d) => d.removeAttribute('open'));
+    }
+  });
+
   // Optional Idle Monologue (strictly OFF by default!)
   idleTimer = setInterval(() => {
     if (document.hidden || !idleMonologue || busy || liveSpeechInput.isRecording() || lipSync.isSpeaking()) return;

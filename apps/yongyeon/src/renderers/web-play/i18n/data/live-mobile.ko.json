@@ -39,6 +39,8 @@
   "live.resetTitle": "라이브 세션 대화 초기화",
   "live.hudTitle": "HUD 숨기기/보이기 (H키, OBS용)",
   "live.homeLink": "← 용연",
+  "live.studioSettings": "스튜디오 설정",
+  "mobile.handoverManualForm": "제어권 수동 요청",
   "live.drawerHeading": "방송 채팅 로그",
   "live.ttsChecking": "TTS 확인 중...",
   "live.ttsEngine": "TTS 엔진: {provider} ({voice})",

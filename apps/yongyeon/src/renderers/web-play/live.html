@@ -35,28 +35,35 @@
       </div>
 
       <div class="live-controls">
-        <select id="live-backdrop" class="live-select" data-i18n-aria="live.backdropAria" aria-label="스튜디오 배경">
-          <option value="sanctuary_night" data-i18n="live.backdropNight">밤빛 용연</option>
-          <option value="studio_desk" data-i18n="live.backdropDesk">방송 데스크</option>
-          <option value="moon_window" data-i18n="live.backdropMoon">달빛 창가</option>
-          <option value="chroma_green" data-i18n="live.backdropChroma">OBS 크로마키</option>
-        </select>
-
-        <div class="live-shot-group" role="group" data-i18n-aria="live.shotGroupAria" aria-label="카메라 구도">
-          <button type="button" class="live-chip active" data-shot="bust" data-i18n="live.shotBust">클로즈업</button>
-          <button type="button" class="live-chip" data-shot="half" data-i18n="live.shotHalf">반신</button>
-          <button type="button" class="live-chip" data-shot="full" data-i18n="live.shotFull">전신</button>
-        </div>
-
         <button type="button" class="live-btn" id="btn-live-voice" aria-pressed="true" data-i18n-title="live.voiceTitle" data-i18n="live.voiceOn" title="음성 TTS + 실시간 립싱크 토글">🔊 음성 ON</button>
-        <button type="button" class="live-btn" id="btn-live-idle" aria-pressed="false" data-i18n-title="live.idleTitle" data-i18n="live.idleOff" title="무응답 시 자동 방송 멘트 (기본 OFF)">🫧 자동 멘트 OFF</button>
         <button type="button" class="live-btn" id="btn-live-drawer" aria-expanded="false" data-i18n-title="live.drawerBtnTitle" data-i18n="live.drawerBtn" title="방송 채팅/호감도 패널">채팅 로그</button>
-        <button type="button" class="live-btn" id="btn-live-obs" aria-pressed="false" data-i18n-title="live.obsBtnTitle" data-i18n="live.obsBtn" title="OBS 크로마키 + 자막 오버레이 모드">📺 OBS 오버레이</button>
-        <button type="button" class="live-btn" id="btn-live-obs-url" data-i18n-title="live.obsUrlTitle" data-i18n="live.obsUrlBtn" title="OBS 브라우저 소스 URL (/live?obs=1) 복사">📋 OBS URL</button>
-        <button type="button" class="live-btn" id="btn-live-reset" data-i18n-title="live.resetTitle" data-i18n="live.resetBtn" title="라이브 세션 대화 초기화">초기화</button>
-        <button type="button" class="live-btn" id="btn-live-hud" data-i18n-title="live.hudTitle" title="HUD 숨기기/보이기 (H키, OBS용)">HUD</button>
-        <button type="button" class="live-btn" id="btn-live-lang" data-i18n-title="hud.langTitle" title="언어 전환 (한국어 / English)" aria-label="Language">EN</button>
-        <a href="/" class="live-btn live-link-home" id="live-home-link" data-i18n="live.homeLink">← 용연</a>
+        <details class="live-more-menu" data-auto-close="keep-select">
+          <summary class="live-btn" data-i18n="live.studioSettings">스튜디오 설정</summary>
+          <div class="live-more-popover">
+            <select id="live-backdrop" class="live-select" data-i18n-aria="live.backdropAria" aria-label="스튜디오 배경">
+              <option value="sanctuary_night" data-i18n="live.backdropNight">밤빛 용연</option>
+              <option value="studio_desk" data-i18n="live.backdropDesk">방송 데스크</option>
+              <option value="moon_window" data-i18n="live.backdropMoon">달빛 창가</option>
+              <option value="chroma_green" data-i18n="live.backdropChroma">OBS 크로마키</option>
+            </select>
+
+            <div class="live-shot-group" role="group" data-i18n-aria="live.shotGroupAria" aria-label="카메라 구도">
+              <button type="button" class="live-chip active" data-shot="bust" data-i18n="live.shotBust">클로즈업</button>
+              <button type="button" class="live-chip" data-shot="half" data-i18n="live.shotHalf">반신</button>
+              <button type="button" class="live-chip" data-shot="full" data-i18n="live.shotFull">전신</button>
+            </div>
+
+            <div class="live-more-divider"></div>
+            <button type="button" class="live-btn" id="btn-live-idle" aria-pressed="false" data-i18n-title="live.idleTitle" data-i18n="live.idleOff" title="무응답 시 자동 방송 멘트 (기본 OFF)">🫧 자동 멘트 OFF</button>
+            <button type="button" class="live-btn" id="btn-live-obs" aria-pressed="false" data-i18n-title="live.obsBtnTitle" data-i18n="live.obsBtn" title="OBS 크로마키 + 자막 오버레이 모드">📺 OBS 오버레이</button>
+            <button type="button" class="live-btn" id="btn-live-obs-url" data-i18n-title="live.obsUrlTitle" data-i18n="live.obsUrlBtn" title="OBS 브라우저 소스 URL (/live?obs=1) 복사">📋 OBS URL</button>
+            <div class="live-more-divider"></div>
+            <button type="button" class="live-btn" id="btn-live-reset" data-i18n-title="live.resetTitle" data-i18n="live.resetBtn" title="라이브 세션 대화 초기화">초기화</button>
+            <button type="button" class="live-btn" id="btn-live-hud" data-i18n-title="live.hudTitle" title="HUD 숨기기/보이기 (H키, OBS용)">HUD</button>
+            <button type="button" class="live-btn" id="btn-live-lang" data-i18n-title="hud.langTitle" title="언어 전환 (한국어 / English)" aria-label="Language">EN</button>
+            <a href="/" class="live-btn live-link-home" id="live-home-link" data-i18n="live.homeLink">← 용연</a>
+          </div>
+        </details>
       </div>
     </header>
 
