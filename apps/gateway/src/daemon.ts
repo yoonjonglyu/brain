@@ -25,6 +25,7 @@ import type { SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
 import { GatewayProgressStreamer } from './progress-updater.js';
 import { createGatewayDollCompanionHook } from './doll-companion-hook.js';
+import { createDollBotRoleDaemonRuntime } from './doll-bot-role-runtime.js';
 import {
   handleGatewayDeckCallback,
   handleGatewayDeckCommand,
@@ -129,6 +130,11 @@ export async function main(): Promise<void> {
   fs.mkdirSync(PATHS.gateway, { recursive: true });
   await gateway.startIpcServer();
   assistant.startWorker(runner);
+  const dollBotRuntime = createDollBotRoleDaemonRuntime({ runner });
+  const dollBotStart = await dollBotRuntime.start();
+  if (dollBotStart.started) {
+    console.log(`[Gateway Runner] Doll Bot Role Runtime active (${dollBotStart.activeConnections.length} connection(s)).`);
+  }
   console.log('[Gateway Runner] 24/7 Assistant Worker running.');
 
 
@@ -858,6 +864,7 @@ export async function main(): Promise<void> {
       await runStep('runtimeLifecycle', async () => {
         await getRuntimeLifecycle()?.shutdown();
       });
+      await runStep('dollBotRuntime', () => dollBotRuntime.stop());
       await runStep('gateway', async () => {
         await gateway.close();
       });
