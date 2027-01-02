@@ -20,6 +20,14 @@ import {
   normalizeDollSnapshot,
 } from './doll-normalizer.js';
 import {
+  normalizeBotRoles,
+  normalizeBotBindings,
+  normalizeBotConnectionsHealth,
+  normalizeBotBudgets,
+  normalizeProactiveOutbox,
+  normalizeCompanionConfig,
+} from './bot-role-normalizer.js';
+import {
   resolveBrainHome,
   readServerToken,
   readLocalSetupMetadata,
@@ -35,6 +43,12 @@ export {
   resolveAriaStickerPath,
   normalizeDollEnergy,
   normalizeDollSnapshot,
+  normalizeBotRoles,
+  normalizeBotBindings,
+  normalizeBotConnectionsHealth,
+  normalizeBotBudgets,
+  normalizeProactiveOutbox,
+  normalizeCompanionConfig,
   readLocalBrainMirror,
   inferSanctuaryAction,
   projectBrainRoutineCards,
@@ -61,6 +75,12 @@ export class BrainBridgeClient {
     this.lastError = null;
     this.lastDollProfile = null;
     this.lastOverview = null;
+    this.lastBotRoles = [];
+    this.lastBotBindings = [];
+    this.lastConnectionsHealth = [];
+    this.lastBotBudgets = null;
+    this.lastProactiveOutbox = [];
+    this.lastCompanion = null;
   }
 
   setLastOverview(overview) {
@@ -93,20 +113,38 @@ export class BrainBridgeClient {
   async fetchSnapshot() {
     try {
       if (!this.enableApi) throw new Error('Brain API bridge disabled');
-      const [overviewRes, dollRes] = await Promise.all([
+      const [overviewRes, dollRes, rolesRes, bindingsRes, healthRes, budgetsRes, outboxRes, companionRes] = await Promise.all([
         this._fetchJson('/v1/dashboard/overview'),
         this._fetchJson('/v1/dolls/status').catch(() => null),
+        this._fetchJson('/v1/dolls/roles').catch(() => null),
+        this._fetchJson('/v1/dolls/bindings').catch(() => null),
+        this._fetchJson('/v1/dolls/connections/health').catch(() => null),
+        this._fetchJson('/v1/dolls/budgets').catch(() => null),
+        this._fetchJson('/v1/dolls/proactive/outbox?limit=25').catch(() => null),
+        this._fetchJson('/v1/dolls/companion').catch(() => null),
       ]);
       this.mode = 'brain-api';
       this.lastSyncedAt = new Date().toISOString();
       this.lastError = null;
       this.lastOverview = overviewRes;
       this.lastDollProfile = normalizeDollSnapshot(dollRes);
+      if (rolesRes) this.lastBotRoles = normalizeBotRoles(rolesRes);
+      if (bindingsRes) this.lastBotBindings = normalizeBotBindings(bindingsRes);
+      if (healthRes) this.lastConnectionsHealth = normalizeBotConnectionsHealth(healthRes);
+      if (budgetsRes) this.lastBotBudgets = normalizeBotBudgets(budgetsRes);
+      if (outboxRes) this.lastProactiveOutbox = normalizeProactiveOutbox(outboxRes);
+      if (companionRes) this.lastCompanion = normalizeCompanionConfig(companionRes);
       return {
         mode: this.mode,
         overview: overviewRes,
         dollStatus: dollRes,
         dollProfile: this.lastDollProfile,
+        botRoles: this.lastBotRoles,
+        botBindings: this.lastBotBindings,
+        connectionsHealth: this.lastConnectionsHealth,
+        botBudgets: this.lastBotBudgets,
+        proactiveOutbox: this.lastProactiveOutbox,
+        companion: this.lastCompanion,
       };
     } catch (err) {
       this.lastError = err?.message || 'Brain HTTP API unreachable';
@@ -378,7 +416,165 @@ export class BrainBridgeClient {
       lastSyncedAt: this.lastSyncedAt,
       lastError: this.lastError,
       dollMounted: Boolean(this.lastDollProfile?.mounted),
+      botRoleCount: this.lastBotRoles.length,
+      companionEnabled: Boolean(this.lastCompanion?.enabled),
     };
+  }
+
+  getBotOperationsSnapshot() {
+    return {
+      mode: this.mode,
+      lastSyncedAt: this.lastSyncedAt,
+      dollProfile: this.lastDollProfile,
+      botRoles: this.lastBotRoles,
+      botBindings: this.lastBotBindings,
+      connectionsHealth: this.lastConnectionsHealth,
+      botBudgets: this.lastBotBudgets,
+      proactiveOutbox: this.lastProactiveOutbox,
+      companion: this.lastCompanion,
+    };
+  }
+
+  async getCompanionConfig() {
+    if (!this.enableApi || this.mode !== 'brain-api') {
+      return { ok: true, available: false, offline: true, companion: this.lastCompanion };
+    }
+    try {
+      const data = await this._fetchJson('/v1/dolls/companion', 3000);
+      this.lastCompanion = normalizeCompanionConfig(data);
+      return { ok: true, available: true, companion: this.lastCompanion };
+    } catch {
+      return { ok: true, available: false, offline: true, companion: this.lastCompanion };
+    }
+  }
+
+  async updateCompanionConfig(patch = {}) {
+    if (!this.enableApi) {
+      return { ok: false, statusCode: 503, error: 'Brain API bridge disabled' };
+    }
+    try {
+      const res = await fetch(`${this.apiUrl}/v1/dolls/companion`, {
+        method: 'PUT',
+        headers: this._headers(),
+        body: JSON.stringify(patch && typeof patch === 'object' ? patch : {}),
+        redirect: 'error',
+        signal: AbortSignal.timeout(4000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, statusCode: res.status, error: data?.error || `HTTP ${res.status}` };
+      }
+      this.mode = 'brain-api';
+      this.lastCompanion = normalizeCompanionConfig(data);
+      return { ok: true, available: true, companion: this.lastCompanion };
+    } catch (err) {
+      return { ok: false, statusCode: 502, error: err?.message || 'companion-update-failed' };
+    }
+  }
+
+  async getVoiceStatus() {
+    if (!this.enableApi || this.mode !== 'brain-api') {
+      return { ok: false, reason: 'bridge_not_live' };
+    }
+    try {
+      const status = await this._fetchJson('/v1/voice/status', 3000);
+      return { ok: true, status };
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'voice-status-failed' };
+    }
+  }
+
+  async synthesizeVoice({ text, language, allowOsLocalFallback = false, signal } = {}) {
+    if (!this.enableApi || this.mode !== 'brain-api') {
+      return { ok: false, fallback: 'local', reason: 'bridge_not_live', source: 'brain-api' };
+    }
+    try {
+      const timeoutSig = AbortSignal.timeout(20_000);
+      const res = await fetch(`${this.apiUrl}/v1/voice/tts`, {
+        method: 'POST',
+        headers: this._headers(),
+        body: JSON.stringify({
+          text: String(text || '').trim(),
+          ...(language ? { language: String(language) } : {}),
+          allowOsLocalFallback: Boolean(allowOsLocalFallback),
+        }),
+        redirect: 'error',
+        signal: signal ? AbortSignal.any([signal, timeoutSig]) : timeoutSig,
+      });
+      const ct = String(res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.startsWith('audio/')) {
+        const arr = await res.arrayBuffer();
+        const buffer = Buffer.from(arr);
+        return {
+          ok: true,
+          buffer,
+          contentType: ct.split(';')[0] || 'audio/wav',
+          provider: res.headers.get('x-tts-provider') || 'brain',
+          source: 'brain-api',
+        };
+      }
+      const data = await res.json().catch(() => ({}));
+      return {
+        ok: false,
+        fallback: data?.fallback,
+        reason: data?.error || `HTTP ${res.status}`,
+        source: 'brain-api',
+      };
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'brain-tts-failed', source: 'brain-api' };
+    }
+  }
+
+  async dispatchBrainSession({ sessionId, message, incognito = false, signal } = {}) {
+    if (!this.enableApi) {
+      return { ok: false, source: 'brain-api', sessionId, error: 'Brain API bridge disabled' };
+    }
+    const cleanSession = String(sessionId || 'mobile-dispatch').trim().slice(0, 96);
+    const cleanMsg = sanitizePublicText(message, 2000);
+    if (!cleanMsg) {
+      return { ok: false, source: 'brain-api', sessionId: cleanSession, error: 'message is required' };
+    }
+    try {
+      const timeoutSig = AbortSignal.timeout(60_000);
+      const res = await fetch(`${this.apiUrl}/v1/sessions/${encodeURIComponent(cleanSession)}/chat`, {
+        method: 'POST',
+        headers: this._headers(),
+        body: JSON.stringify({
+          message: cleanMsg,
+          input: cleanMsg,
+          ...(incognito ? { incognito: true } : {}),
+        }),
+        redirect: 'error',
+        signal: signal ? AbortSignal.any([signal, timeoutSig]) : timeoutSig,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          source: 'brain-api',
+          sessionId: cleanSession,
+          error: data?.error || `HTTP ${res.status}`,
+          isAborted: Boolean(data?.isAborted),
+        };
+      }
+      this.mode = 'brain-api';
+      return {
+        ok: true,
+        source: 'brain-api',
+        sessionId: cleanSession,
+        reply: sanitizePublicText(data?.output || data?.response || data?.reply || '', 2000),
+        isAborted: Boolean(data?.isAborted),
+      };
+    } catch (err) {
+      const aborted = Boolean(signal?.aborted || err?.name === 'AbortError');
+      return {
+        ok: false,
+        source: 'brain-api',
+        sessionId: cleanSession,
+        error: aborted ? 'Cancelled' : (err?.message || 'brain-dispatch-failed'),
+        isAborted: aborted,
+      };
+    }
   }
 
   getRoutineCards() {

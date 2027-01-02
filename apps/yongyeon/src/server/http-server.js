@@ -12,6 +12,7 @@ import { createModsRouter } from './routes/mods.js';
 import { createWorldRouter } from './routes/world.js';
 import { createLiveVoiceRouter } from './routes/live-voice.js';
 import { createCompanyRouter } from './routes/company.js';
+import { createMobileRouter } from './routes/mobile.js';
 import { createPlayGamesRouter } from './routes/play/play-games-routes.js';
 import { createWorkHideoutRouter } from './routes/work/work-hideout-routes.js';
 import { createWorkItemsRouter } from './routes/work/work-items-routes.js';
@@ -56,6 +57,7 @@ export function createYongyeonServer({
     createWorldRouter(ctx),
     createLiveVoiceRouter(ctx),
     createCompanyRouter(ctx),
+    createMobileRouter(ctx),
     createPlayGamesRouter(ctx),
     createWorkHideoutRouter(ctx),
     createWorkItemsRouter(ctx),

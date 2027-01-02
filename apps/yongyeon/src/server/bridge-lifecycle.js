@@ -24,6 +24,15 @@ export function createBridgeLifecycle(ctx, {
     }
     if (type === 'agent_activity' || type === 'agent:activity' || payload.type === 'agent:activity') {
       const st = String(payload.state || '').toLowerCase();
+      ctx.recordMobileBriefingEvent?.({
+        botId: payload.botId || payload.dollId || 'aria',
+        kind: 'agent_activity',
+        status: st || 'info',
+        summary: String(payload.summary || payload.message || payload.toolName || st || 'activity').slice(0, 220),
+        source: 'brain-api',
+        provenance: payload.botId ? 'brain-bot-role' : 'brain-doll',
+        createdAt: payload.timestamp || new Date().toISOString(),
+      });
       if (st === 'working') {
         kernel.act({ type: 'move', actorId: 'aria', toZoneId: 'craft', direct: true });
         broadcast('choreography', { motionClip: 'idle_breathe_sway', expression: 'working', emote: 'focus', zoneId: 'craft' });
@@ -35,8 +44,46 @@ export function createBridgeLifecycle(ctx, {
         broadcast('choreography', { motionClip: 'idle_sanctuary_look', expression: 'awaiting', emote: null, zoneId: null });
       }
     } else if (type === 'doll_activity' || type === 'doll:activity' || payload.type === 'doll:activity') {
+      ctx.recordMobileBriefingEvent?.({
+        botId: payload.dollId || 'aria',
+        kind: 'doll_activity',
+        status: String(payload.state || payload.kind || 'info'),
+        summary: String(payload.summary || payload.message || 'Doll activity updated').slice(0, 220),
+        source: 'brain-doll',
+        provenance: 'brain-doll',
+        createdAt: payload.timestamp || new Date().toISOString(),
+      });
       bridge.syncIntoKernel(kernel).catch(() => {});
+    } else if (type === 'bot_proactive' || type === 'bot:proactive') {
+      ctx.recordMobileBriefingEvent?.({
+        botId: payload.botId || payload.dollId || 'aria',
+        kind: 'proactive',
+        status: String(payload.status || 'sent'),
+        summary: String(payload.summary || payload.message || 'Proactive briefing').slice(0, 220),
+        source: 'brain-proactive',
+        provenance: 'brain-proactive',
+        createdAt: payload.timestamp || new Date().toISOString(),
+      });
+    } else if (type === 'bot_budget' || type === 'bot:budget') {
+      ctx.recordMobileBriefingEvent?.({
+        botId: payload.botId || 'aria',
+        kind: 'budget',
+        status: String(payload.status || 'info'),
+        summary: String(payload.summary || 'Bot budget updated').slice(0, 220),
+        source: 'brain-api',
+        provenance: 'brain-bot-role',
+        createdAt: payload.timestamp || new Date().toISOString(),
+      });
     } else if (type === 'turn_completed') {
+      ctx.recordMobileBriefingEvent?.({
+        botId: payload.botId || payload.dollId || 'aria',
+        kind: 'turn_completed',
+        status: payload.isSuccess ? 'succeeded' : 'failed',
+        summary: String(payload.summary || (payload.isSuccess ? 'Turn completed' : 'Turn failed')).slice(0, 220),
+        source: 'brain-api',
+        provenance: payload.botId ? 'brain-bot-role' : 'brain-doll',
+        createdAt: payload.timestamp || new Date().toISOString(),
+      });
       if (payload.isSuccess) {
         kernel.act({ type: 'emote', actorId: 'aria', emote: 'sparkle' });
         broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'sparkle', zoneId: null });

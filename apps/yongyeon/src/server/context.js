@@ -56,6 +56,16 @@ const WORK_ONLY_EVENTS = new Set([
   'work.event',
 ]);
 
+const MOBILE_EVENTS = new Set([
+  'mobile.briefing_event',
+  'company',
+  'handover',
+  'companion',
+  'voice_status',
+  'office',
+  'doll_activity',
+]);
+
 function inferBroadcastScope(event) {
   if (PLAY_ONLY_EVENTS.has(event)) return 'play';
   if (WORK_ONLY_EVENTS.has(event)) return 'work';
@@ -78,8 +88,11 @@ export function createServerContext({
   const sseClients = new Set();
   const sseClientScopes = new WeakMap();
 
+  const mobileBriefingLog = [];
+  const activeMobileDispatches = new Map();
+
   const registerSseClient = (res, scope = 'all') => {
-    const normalized = scope === 'play' || scope === 'work' ? scope : 'all';
+    const normalized = scope === 'play' || scope === 'work' || scope === 'mobile' ? scope : 'all';
     sseClientScopes.set(res, normalized);
     sseClients.add(res);
   };
@@ -90,7 +103,7 @@ export function createServerContext({
   };
 
   const broadcastScoped = (scope, event, data) => {
-    const targetScope = scope === 'play' || scope === 'work' ? scope : 'all';
+    const targetScope = scope === 'play' || scope === 'work' || scope === 'mobile' ? scope : 'all';
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const res of Array.from(sseClients)) {
       if (res.writableEnded || res.destroyed) {
@@ -100,7 +113,11 @@ export function createServerContext({
       // Peer streams share shutdown bookkeeping only. Their bot-scoped subscriptions deliver events.
       if (!sseClientScopes.has(res)) continue;
       const clientScope = sseClientScopes.get(res);
-      if (targetScope !== 'all' && clientScope !== 'all' && clientScope !== targetScope) {
+      if (clientScope === 'mobile') {
+        if (!MOBILE_EVENTS.has(event) && event !== 'state') continue;
+      } else if (targetScope === 'mobile') {
+        if (clientScope !== 'all') continue;
+      } else if (targetScope !== 'all' && clientScope !== 'all' && clientScope !== targetScope) {
         continue;
       }
       try {
@@ -109,6 +126,38 @@ export function createServerContext({
         unregisterSseClient(res);
       }
     }
+  };
+
+  const recordMobileBriefingEvent = (evt = {}) => {
+    if (!evt || evt.incognito === true) return null;
+    const entry = {
+      id: String(evt.id || `mbe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).slice(0, 96),
+      botId: String(evt.botId || 'aria').slice(0, 48),
+      kind: String(evt.kind || 'activity').slice(0, 32),
+      status: String(evt.status || 'info').slice(0, 32),
+      summary: String(evt.summary || '').slice(0, 260),
+      source: String(evt.source || 'brain-api').slice(0, 32),
+      provenance: String(evt.provenance || evt.source || 'brain-api').slice(0, 32),
+      createdAt: evt.createdAt || new Date().toISOString(),
+    };
+    mobileBriefingLog.push(entry);
+    while (mobileBriefingLog.length > 100) {
+      mobileBriefingLog.shift();
+    }
+    broadcastScoped('mobile', 'mobile.briefing_event', entry);
+    return entry;
+  };
+
+  const listMobileBriefingEvents = ({ limit = 40, botId = null, source = null } = {}) => {
+    const safeLimit = Math.max(1, Math.min(100, Math.round(Number(limit) || 40)));
+    const out = [];
+    for (let i = mobileBriefingLog.length - 1; i >= 0 && out.length < safeLimit; i--) {
+      const e = mobileBriefingLog[i];
+      if (botId && e.botId !== botId) continue;
+      if (source && e.source !== source && e.provenance !== source) continue;
+      out.push(e);
+    }
+    return out;
   };
 
   const broadcast = (event, data) => {
@@ -383,6 +432,9 @@ export function createServerContext({
     sseClients,
     broadcast,
     broadcastScoped,
+    activeMobileDispatches,
+    recordMobileBriefingEvent,
+    listMobileBriefingEvents,
     getCompanyBotIds,
     unsubKernel,
     touchUserActivity,

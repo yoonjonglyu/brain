@@ -146,8 +146,8 @@ export function createWorldRouter(ctx) {
     if (pathname === '/api/events' && method === 'GET') {
       const rawScope = parsedUrl.searchParams.get('scope');
       const scope = rawScope === null || rawScope === '' ? 'all' : rawScope;
-      if (!['all', 'play', 'work'].includes(scope)) {
-        sendJson(res, 400, { ok: false, error: `Invalid SSE scope '${scope}'. Expected all, play, or work` });
+      if (!['all', 'play', 'work', 'mobile'].includes(scope)) {
+        sendJson(res, 400, { ok: false, error: `Invalid SSE scope '${scope}'. Expected all, play, work, or mobile` });
         return true;
       }
       res.writeHead(200, {
@@ -159,6 +159,12 @@ export function createWorldRouter(ctx) {
         ? { scope, play: play.getViewModel({ projectionEnabled: adapters.workToPlayProjector.isEnabled() }) }
         : scope === 'work'
         ? { scope, work: work.getViewModel() }
+        : scope === 'mobile'
+        ? {
+            scope,
+            bridge: bridge.getStatus(),
+            briefingCount: ctx.listMobileBriefingEvents ? ctx.listMobileBriefingEvents({ limit: 100 }).length : 0,
+          }
         : {
             scope,
             world: kernel.getViewModel(),

@@ -11,7 +11,19 @@ export function createLiveVoiceRouter(ctx) {
     if (!pathname.startsWith('/api/voice') && !pathname.startsWith('/api/live')) return false;
 
     if (pathname === '/api/voice/status' && method === 'GET') {
-      sendJson(res, 200, { ok: true, ...getTtsStatus() });
+      if (bridge?.enableApi && bridge?.mode === 'brain-api' && typeof bridge.getVoiceStatus === 'function') {
+        const brainRes = await bridge.getVoiceStatus();
+        if (brainRes?.ok) {
+          sendJson(res, 200, {
+            ok: true,
+            providerSource: 'brain-api',
+            ...brainRes.status,
+            localFallback: getTtsStatus(),
+          });
+          return true;
+        }
+      }
+      sendJson(res, 200, { ok: true, providerSource: 'yongyeon-local', ...getTtsStatus() });
       return true;
     }
 
@@ -32,6 +44,24 @@ export function createLiveVoiceRouter(ctx) {
       let result;
       try {
         if (res.destroyed || req.aborted) return true;
+        if (body?.preferLocal !== true && bridge?.enableApi && bridge?.mode === 'brain-api' && typeof bridge.synthesizeVoice === 'function') {
+          const brainTts = await bridge.synthesizeVoice({
+            text,
+            language: body?.lang === 'en' || body?.lang === 'ko' ? body.lang : undefined,
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted || res.destroyed) return true;
+          if (brainTts?.ok && brainTts.buffer?.length) {
+            res.writeHead(200, {
+              'Content-Type': brainTts.contentType || 'audio/wav',
+              'X-TTS-Provider': brainTts.provider || 'brain',
+              'X-TTS-Source': 'brain-api',
+              'Cache-Control': 'no-store',
+            });
+            res.end(brainTts.buffer);
+            return true;
+          }
+        }
         result = await synthesizeSpeech({
           signal: controller.signal,
           text,
@@ -55,6 +85,7 @@ export function createLiveVoiceRouter(ctx) {
       res.writeHead(200, {
         'Content-Type': result.contentType || 'audio/wav',
         'X-TTS-Provider': result.provider || 'local',
+        'X-TTS-Source': 'yongyeon-local',
         'X-TTS-Voice': encodeURIComponent(result.voice || 'default'),
         'Cache-Control': 'no-store',
       });
