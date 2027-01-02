@@ -87,6 +87,7 @@ export function buildOpenAiReasoningParams(params: {
   baseURL?: string;
   effort: ResolvedReasoningEffort | null;
   supportsReasoning?: boolean;
+  isOllama?: boolean;
 }): Record<string, any> {
   if (!params.effort) return {};
   const clean = String(params.modelName || '').trim().toLowerCase();
@@ -105,6 +106,12 @@ export function buildOpenAiReasoningParams(params: {
     const eligible = params.supportsReasoning === true || /^(?:o[134]|gpt-[56])(?:$|[-.])/i.test(clean);
     if (!eligible) return {};
     return { reasoning_effort: params.effort };
+  }
+
+  const isOllama = params.isOllama === true || /:11434(?:\/|$)/i.test(base);
+  if (isOllama) {
+    if (params.supportsReasoning !== true) return {};
+    return { reasoning_effort: params.effort === 'minimal' ? 'none' : params.effort };
   }
 
   if (params.supportsReasoning === true) {

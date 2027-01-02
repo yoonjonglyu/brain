@@ -86,8 +86,30 @@ export class SlotInspector {
     }
 
     if (isLocalEndpoint) {
+      const explicitRuntimeCtx = Number(
+        modelSettings?.runtimeContextWindow ??
+        modelSettings?.ollamaNumCtx ??
+        process.env.OLLAMA_CONTEXT_LENGTH ??
+        0
+      );
+      const hasRuntimeCtx = Number.isFinite(explicitRuntimeCtx) && explicitRuntimeCtx > 0;
+      const paramB = Number(modelSettings?.parameterCountB ?? 0);
+      const isCapableLargeLocal =
+        capacityClass === 'standard' ||
+        capacityClass === 'flagship' ||
+        (!capacityClass && Number.isFinite(paramB) && paramB >= 20 && contextWindow >= 65536 && (modelSettings?.tier ?? 2) <= 2);
+
+      if (hasRuntimeCtx) {
+        const safeRuntimeInputCap = Math.max(1024, Math.floor(explicitRuntimeCtx * 0.78));
+        const maxCeiling = isCapableLargeLocal ? 32000 : 16000;
+        const scaled = Math.min(maxCeiling, safeRuntimeInputCap);
+        const floor = Math.min(tierSoftBudgets.local, safeRuntimeInputCap);
+        return Math.max(floor, Math.min(scaled, tpmCeiling));
+      }
+
       if (hasContextWindow) {
-        const localTarget = Math.min(16000, Math.max(tierSoftBudgets.local, Math.floor(usableInputWindow * 0.18)));
+        const safeDefaultCap = isCapableLargeLocal ? 24000 : 6000;
+        const localTarget = Math.min(safeDefaultCap, Math.max(tierSoftBudgets.local, Math.floor(usableInputWindow * 0.18)));
         return Math.max(tierSoftBudgets.local, Math.min(localTarget, tpmCeiling));
       }
       return tierSoftBudgets.local;

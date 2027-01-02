@@ -32,7 +32,29 @@ async function run() {
   });
   assert.strictEqual(localSmall.capacityClass, 'compact');
   assert.strictEqual(localSmall.compactPromptMode, true);
-  assert.strictEqual(localSmall.timeoutMs, 45000);
+  assert.strictEqual(localSmall.timeoutMs, 120000);
+
+  const localSmallHighCtx = resolveModelCapabilities({
+    endpoint: 'ollama',
+    modelName: 'qwen3.5:4b',
+    contextWindow: 262144,
+    parameterCountB: 4.2,
+    tier: 3,
+  });
+  assert.strictEqual(localSmallHighCtx.capacityClass, 'compact');
+  assert.strictEqual(localSmallHighCtx.compactPromptMode, true);
+  assert.strictEqual(localSmallHighCtx.timeoutMs, 120000);
+
+  const localLargeCapable = resolveModelCapabilities({
+    endpoint: 'ollama',
+    modelName: 'muse-glimmer-1.5:30b',
+    contextWindow: 1048576,
+    parameterCountB: 29.6,
+    tier: 2,
+  });
+  assert.strictEqual(localLargeCapable.capacityClass, 'standard');
+  assert.strictEqual(localLargeCapable.compactPromptMode, false);
+  assert.strictEqual(localLargeCapable.timeoutMs, 120000);
 
   const constrainedTpm = resolveModelCapabilities({
     endpoint: 'openai',
@@ -43,6 +65,7 @@ async function run() {
   });
   assert.strictEqual(constrainedTpm.capacityClass, 'compact', 'Low TPM limit must classify model as compact regardless of name');
   assert.strictEqual(constrainedTpm.compactPromptMode, true);
+  assert.strictEqual(constrainedTpm.timeoutMs, 45000);
 
   const flagship = resolveModelCapabilities({
     endpoint: 'anthropic',

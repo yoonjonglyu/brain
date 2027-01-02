@@ -9,6 +9,7 @@ import {
   type ModelModalities,
   type ModelRuntime,
 } from './taxonomy.js';
+import { extractParameterCountBillions } from './model-scoring.js';
 
 export type { ClassificationSource, FeatureSlot, ModelKind, ModelModalities, ModelRuntime };
 export type CapacityClass = 'compact' | 'standard' | 'flagship';
@@ -76,6 +77,10 @@ export function resolveModelCapabilities(
   const observedRpm = Number.isFinite(observedRpmRaw) && observedRpmRaw > 0 ? observedRpmRaw : null;
   const rpmLimit = staticRpm !== null && observedRpm !== null ? Math.min(staticRpm, observedRpm) : (observedRpm ?? staticRpm);
 
+  const paramB = extractParameterCountBillions(String(s.modelName || s.id || ''), s.parameterCountB);
+  const isLargeCapableLocal =
+    isLocal && paramB !== null && paramB >= 20 && contextWindow >= 65536 && tier <= 2;
+
   let capacityClass: CapacityClass;
   if (
     explicit.capacityClass === 'compact' ||
@@ -83,6 +88,8 @@ export function resolveModelCapabilities(
     explicit.capacityClass === 'flagship'
   ) {
     capacityClass = explicit.capacityClass;
+  } else if (isLargeCapableLocal) {
+    capacityClass = 'standard';
   } else if (isLocal || tier >= 3 || contextWindow <= 65536 || (tpmLimit !== null && tpmLimit <= 32000)) {
     capacityClass = 'compact';
   } else if (tier === 1 && contextWindow >= 200000) {
@@ -153,9 +160,10 @@ export function resolveModelCapabilities(
 
   const defaultTimeout = Number(
     classDefaults.timeoutMs ??
+    (isLocal ? defaults.localTimeoutMs : undefined) ??
     (isCompact ? defaults.compactTimeoutMs : defaults.standardTimeoutMs) ??
     defaults.timeoutMs ??
-    (isCompact ? 45000 : 30000),
+    (isLocal ? 120000 : isCompact ? 45000 : 30000),
   );
   const rawTimeout = Number(explicit.timeoutMs ?? s.timeoutMs ?? 0);
   const timeoutMs =
@@ -163,9 +171,11 @@ export function resolveModelCapabilities(
       ? rawTimeout
       : Number.isFinite(defaultTimeout) && defaultTimeout >= 5000
         ? defaultTimeout
-        : isCompact
-          ? 45000
-          : 30000;
+        : isLocal
+          ? 120000
+          : isCompact
+            ? 45000
+            : 30000;
 
   const defaultRetries =
     classDefaults.maxRetries ??

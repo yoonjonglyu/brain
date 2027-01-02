@@ -35,6 +35,8 @@ export interface DiscoveredVendorModel {
   outputModalities?: string[];
   ollamaCapabilities?: string[];
   googleMethods?: string[];
+  parameterCountB?: number;
+  ollamaNumCtx?: number;
   isLocal?: boolean;
   createdAt?: number;
   rawMeta?: Record<string, any>;

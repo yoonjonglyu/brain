@@ -310,6 +310,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   protected providerLabel: string;
   private _runtimeSupportsReasoningParam: boolean = true;
   private _defaultReasoningEffort?: string;
+  private _isOllama: boolean;
 
   constructor(_config: Record<string, any>, defaults: OpenAICompatibleDefaults = { providerLabel: 'OpenAIProvider' }) {
     this.providerLabel = defaults.providerLabel;
@@ -345,6 +346,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
     this.modelName = _config.modelName;
     this.temperature = _config.temperature ?? 0.7;
     this._defaultReasoningEffort = _config.reasoningEffort;
+    this._isOllama = Boolean(
+      String(_config.endpoint || '').toLowerCase() === 'ollama' ||
+      _config.isLocal === true ||
+      /:11434(?:\/|$)/i.test(String(baseURL || ''))
+    );
   }
 
   private buildMessages(
@@ -399,16 +405,20 @@ export class OpenAICompatibleProvider implements ModelProvider {
       sdkConfig.reasoning_effort === undefined &&
       sdkConfig.reasoning === undefined
     ) {
-      const resolved = resolveEffectiveReasoningEffort({
+      let resolved = resolveEffectiveReasoningEffort({
         explicit: reasoningEffort,
         modelSetting: this._defaultReasoningEffort,
         roleHint: (options as any).roleHint || ((options as any).dollOutputCap ? 'doll' : undefined),
       });
+      if (!resolved && this._isOllama && this.capabilities.supportsReasoning && this.capabilities.capacityClass === 'compact') {
+        resolved = 'minimal';
+      }
       const rParams = buildOpenAiReasoningParams({
         modelName: this.modelName,
         baseURL: this.baseURL,
         effort: resolved,
         supportsReasoning: this.capabilities.supportsReasoning,
+        isOllama: this._isOllama,
       });
       if (Object.keys(rParams).length > 0) {
         Object.assign(sdkConfig, rParams);
@@ -454,6 +464,14 @@ export class OpenAICompatibleProvider implements ModelProvider {
           logger.warn(`[${this.providerLabel}] Model [${this.modelName}] response truncated (finish_reason=length).`);
         }
         const text = choice?.message?.content || '';
+        const reasoningText = String(choice?.message?.reasoning || choice?.message?.reasoning_content || '');
+        if (!text.trim() && reasoningText.trim()) {
+          logger.warn(
+            `[${this.providerLabel}] Model [${this.modelName}] emitted reasoning tokens without final content ` +
+            `(finish_reason=${choice?.finish_reason || 'unknown'}, reasoningChars=${reasoningText.length}). ` +
+            `Consider increasing max_tokens or setting reasoningEffort=minimal.`
+          );
+        }
         const durationMs = Date.now() - startTime;
         const usage = response.usage || ({} as any);
         const tokens: ProviderTokens = {
@@ -513,6 +531,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       )) as unknown as AsyncIterable<any>;
 
       let fullText = '';
+      let reasoningChars = 0;
       let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0, cached: 0 };
       let lastFinishReason: string | undefined;
 
@@ -522,6 +541,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
           fullText += delta;
           markOutputEmitted();
           if (typeof onChunk === 'function') onChunk(delta);
+        }
+        const reasoningDelta = chunk?.choices?.[0]?.delta?.reasoning || chunk?.choices?.[0]?.delta?.reasoning_content || '';
+        if (reasoningDelta) {
+          reasoningChars += String(reasoningDelta).length;
         }
         if (chunk?.choices?.[0]?.finish_reason) {
           lastFinishReason = chunk.choices[0].finish_reason;
@@ -542,6 +565,13 @@ export class OpenAICompatibleProvider implements ModelProvider {
 
       if (lastFinishReason === 'length') {
         logger.warn(`[${this.providerLabel}] Streamed response [${this.modelName}] truncated (finish_reason=length).`);
+      }
+      if (!fullText.trim() && reasoningChars > 0) {
+        logger.warn(
+          `[${this.providerLabel}] Streamed model [${this.modelName}] emitted reasoning tokens without final content ` +
+          `(finish_reason=${lastFinishReason || 'unknown'}, reasoningChars=${reasoningChars}). ` +
+          `Consider increasing max_tokens or setting reasoningEffort=minimal.`
+        );
       }
 
       const durationMs = Date.now() - startTime;

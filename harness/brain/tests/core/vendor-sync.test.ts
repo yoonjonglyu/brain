@@ -460,3 +460,74 @@ test('/help, /help model, and /model help include vendor sync and endpoint comma
   const modelHelp = await executeSlashCommand(runner, session, '/model help');
   assert.strictEqual(modelHelp?.output, helpModel?.output);
 });
+
+test('ollamaAdapter extracts parameterCountB, prefers Modelfile num_ctx, and infers realistic tiers for thinking models', async () => {
+  const baseState = {
+    defaultModelId: 'gemini-2.5-flash',
+    stages: { planner: 'gemini-2.5-flash', worker: 'gemini-2.5-flash', verifier: 'gemini-2.5-flash' },
+    specialized: {},
+    endpoints: {
+      ollama: { type: 'openai', baseURL: 'http://127.0.0.1:11434/v1', apiKeyConfig: null, isLocal: true },
+    },
+    modelSettings: {},
+  };
+
+  const showByModel: Record<string, any> = {
+    'lfm3:1.7b': {
+      model_info: { 'lfm3.context_length': 262144, 'general.parameter_count': 1_720_000_000 },
+      parameters: 'temperature 0.1\nnum_ctx 8192\n',
+      capabilities: ['completion', 'tools', 'thinking'],
+    },
+    'qwen3.5:4b': {
+      model_info: { 'qwen35.context_length': 262144 },
+      details: { parameter_size: '4.2B' },
+      capabilities: ['completion', 'vision', 'tools', 'thinking'],
+    },
+    'muse-glimmer-1.5:30b': {
+      model_info: { 'muse.context_length': 1048576, 'general.parameter_count': 29_600_000_000 },
+      details: { parameter_size: '29.6B' },
+      capabilities: ['completion', 'vision', 'tools', 'thinking'],
+    },
+  };
+
+  const mockFetch = (async (input: string | URL, init?: RequestInit) => {
+    const u = String(input);
+    if (u === 'http://127.0.0.1:11434/api/tags') {
+      return makeJsonResponse({
+        models: Object.keys(showByModel).map((name) => ({ name })),
+      });
+    }
+    if (u === 'http://127.0.0.1:11434/api/show' && init?.method === 'POST') {
+      const reqBody = JSON.parse(String(init.body || '{}'));
+      return makeJsonResponse(showByModel[reqBody.model] || {});
+    }
+    return makeJsonResponse({ error: { message: `unexpected ${u}` } }, 404);
+  }) as unknown as typeof fetch;
+
+  const { nextState, report } = await syncVendorCatalogEngine(baseState, () => undefined, {
+    endpoints: ['ollama'],
+    fetchFn: mockFetch,
+  });
+
+  assert.strictEqual(report.endpoints[0]?.status, 'ok');
+
+  const lfm = nextState.modelSettings['ollama-lfm3-1.7b'];
+  assert.ok(lfm);
+  assert.strictEqual(lfm.parameterCountB, 1.72);
+  assert.strictEqual(lfm.ollamaNumCtx, 8192);
+  assert.strictEqual(lfm.contextWindow, 8192, 'Explicit Modelfile num_ctx must override theoretical arch context');
+  assert.strictEqual(lfm.tier, 3, 'Small 1.7B thinking model must infer tier 3, not flagship tier 1');
+
+  const qwen = nextState.modelSettings['ollama-qwen3.5-4b'];
+  assert.ok(qwen);
+  assert.strictEqual(qwen.parameterCountB, 4.2);
+  assert.strictEqual(qwen.ollamaNumCtx, undefined);
+  assert.strictEqual(qwen.contextWindow, 262144);
+  assert.strictEqual(qwen.tier, 3, 'Small 4.2B thinking model must infer tier 3');
+
+  const muse = nextState.modelSettings['ollama-muse-glimmer-1.5-30b'];
+  assert.ok(muse);
+  assert.strictEqual(muse.parameterCountB, 29.6);
+  assert.strictEqual(muse.contextWindow, 1048576);
+  assert.strictEqual(muse.tier, 1, 'Large 29.6B thinking model must infer tier 1');
+});

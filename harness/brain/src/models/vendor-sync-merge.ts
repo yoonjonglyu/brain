@@ -279,6 +279,30 @@ export function mergeVendorDiscoveryIntoRegistry(
           }
         }
 
+        // Local runtime metadata (Ollama parameter count & Modelfile num_ctx)
+        if (
+          typeof matched.parameterCountB === 'number' &&
+          matched.parameterCountB > 0 &&
+          !overrides.has('parameterCountB') &&
+          settings.parameterCountB !== matched.parameterCountB
+        ) {
+          if (!isCustom || !settings.parameterCountB) {
+            changes.push(`parameterCountB: ${settings.parameterCountB ?? 'unset'} -> ${matched.parameterCountB}`);
+            settings.parameterCountB = matched.parameterCountB;
+          }
+        }
+        if (
+          typeof matched.ollamaNumCtx === 'number' &&
+          matched.ollamaNumCtx > 0 &&
+          !overrides.has('ollamaNumCtx') &&
+          settings.ollamaNumCtx !== matched.ollamaNumCtx
+        ) {
+          if (!isCustom || !settings.ollamaNumCtx) {
+            changes.push(`ollamaNumCtx: ${settings.ollamaNumCtx ?? 'unset'} -> ${matched.ollamaNumCtx}`);
+            settings.ollamaNumCtx = matched.ollamaNumCtx;
+          }
+        }
+
         // Pricing
         const nextPricing = matched.pricing || remoteSeed?.pricing;
         let pricingUpdated = false;
@@ -352,6 +376,7 @@ export function mergeVendorDiscoveryIntoRegistry(
             supportsReasoning: settings.capabilities?.supportsReasoning ?? classified.supportsReasoning,
             contextWindow: settings.contextWindow,
             maxOutputTokens: settings.maxOutputTokens,
+            parameterCountB: settings.parameterCountB ?? matched.parameterCountB,
           });
           if (settings.tier !== inferredTier) {
             changes.push(`tier: ${settings.tier ?? 'unset'} -> ${inferredTier}`);
@@ -485,6 +510,7 @@ export function mergeVendorDiscoveryIntoRegistry(
           supportsReasoning: classified.supportsReasoning,
           contextWindow: resolvedCtx,
           maxOutputTokens: resolvedMaxOut,
+          parameterCountB: dm.parameterCountB,
         });
 
         const newEntry: Record<string, any> = {
@@ -506,6 +532,8 @@ export function mergeVendorDiscoveryIntoRegistry(
           contextWindow: resolvedCtx,
           ...(classified.kind === 'chat' ? { fallback: working.defaultModelId } : {}),
           ...(resolvedMaxOut && resolvedMaxOut > 0 ? { maxOutputTokens: resolvedMaxOut } : {}),
+          ...(dm.parameterCountB && dm.parameterCountB > 0 ? { parameterCountB: dm.parameterCountB } : {}),
+          ...(dm.ollamaNumCtx && dm.ollamaNumCtx > 0 ? { ollamaNumCtx: dm.ollamaNumCtx } : {}),
           ...(dm.isLocal ? { isLocal: true } : {}),
           ...(resolvedPricing ? { pricing: resolvedPricing } : {}),
           capabilities: caps,

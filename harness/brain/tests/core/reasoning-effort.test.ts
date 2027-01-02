@@ -47,6 +47,35 @@ test('provider mappers translate effort safely per vendor and ignore non-reasoni
     {}
   );
 
+  // Ollama OpenAI-compatible mapping: minimal -> 'none', high -> 'high', non-reasoning -> {}
+  assert.deepStrictEqual(
+    buildOpenAiReasoningParams({
+      modelName: 'lfm3:1.7b',
+      baseURL: 'http://127.0.0.1:11434/v1',
+      effort: 'minimal',
+      supportsReasoning: true,
+    }),
+    { reasoning_effort: 'none' }
+  );
+  assert.deepStrictEqual(
+    buildOpenAiReasoningParams({
+      modelName: 'muse-glimmer-1.5:30b',
+      isOllama: true,
+      effort: 'high',
+      supportsReasoning: true,
+    }),
+    { reasoning_effort: 'high' }
+  );
+  assert.deepStrictEqual(
+    buildOpenAiReasoningParams({
+      modelName: 'llama3.2:3b',
+      baseURL: 'http://127.0.0.1:11434/v1',
+      effort: 'minimal',
+      supportsReasoning: false,
+    }),
+    {}
+  );
+
   assert.deepStrictEqual(buildAnthropicThinkingParams({ modelName: 'claude-sonnet-4-6', effort: 'minimal', maxTokens: 1024 }), {});
   const ant = buildAnthropicThinkingParams({ modelName: 'claude-sonnet-4-6', effort: 'medium', maxTokens: 1024 });
   assert.deepStrictEqual(ant.thinking, { type: 'enabled', budget_tokens: 4096 });
@@ -126,4 +155,71 @@ test('GoogleProvider, OpenAIProvider, and AnthropicProvider disable rejected thi
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test('Ollama OpenAI-compatible provider defaults compact thinking models to none and honors auto/explicit overrides', async () => {
+  const makeMockOllama = (cfg: Record<string, any>) => {
+    const calls: any[] = [];
+    const p = new OpenAIProvider({
+      endpoint: 'ollama',
+      baseURL: 'http://127.0.0.1:11434/v1',
+      apiKey: 'EMPTY',
+      maxRetries: 0,
+      ...cfg,
+    });
+    (p as any).ai = {
+      chat: {
+        completions: {
+          create: async (req: any) => {
+            calls.push(req);
+            return {
+              choices: [{ message: { content: 'ok-ollama' } }],
+              usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+            };
+          },
+        },
+      },
+    };
+    return { p, calls };
+  };
+
+  // 1. Compact local thinking model with no explicit effort defaults to 'none'
+  const compactDefault = makeMockOllama({
+    modelName: 'lfm3:1.7b',
+    isLocal: true,
+    parameterCountB: 1.7,
+    contextWindow: 262144,
+    tier: 3,
+    capabilities: { supportsReasoning: true },
+  });
+  await compactDefault.p.generate('hi');
+  assert.strictEqual(compactDefault.calls[0].reasoning_effort, 'none');
+
+  // 2. Explicit effort overrides the compact local default
+  const compactExplicit = makeMockOllama({
+    modelName: 'qwen3.5:4b',
+    isLocal: true,
+    parameterCountB: 4.2,
+    contextWindow: 262144,
+    tier: 3,
+    reasoningEffort: 'medium',
+    capabilities: { supportsReasoning: true },
+  });
+  await compactExplicit.p.generate('solve');
+  assert.strictEqual(compactExplicit.calls[0].reasoning_effort, 'medium');
+
+  // 3. Large capable local model with auto follows roleHint (planner -> high, fast -> none)
+  const largeAuto = makeMockOllama({
+    modelName: 'muse-glimmer-1.5:30b',
+    isLocal: true,
+    parameterCountB: 29.6,
+    contextWindow: 1048576,
+    tier: 1,
+    reasoningEffort: 'auto',
+    capabilities: { supportsReasoning: true },
+  });
+  await largeAuto.p.generate('plan', { roleHint: 'planner' } as any);
+  await largeAuto.p.generate('route', { roleHint: 'fast' } as any);
+  assert.strictEqual(largeAuto.calls[0].reasoning_effort, 'high');
+  assert.strictEqual(largeAuto.calls[1].reasoning_effort, 'none');
 });

@@ -179,12 +179,54 @@ export function extractModelGenerationScore(modelName: string, createdAt?: numbe
   return dateBonus;
 }
 
+export function parseParameterSizeString(raw?: string | number | null): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    if (raw >= 1e6) return Math.round((raw / 1e9) * 100) / 100;
+    return raw;
+  }
+  if (typeof raw !== 'string') return null;
+  const m = raw.trim().match(/^(\d+(?:\.\d+)?)\s*([bm])$/i);
+  if (!m) return null;
+  const num = Number(m[1]);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return m[2].toLowerCase() === 'm' ? Math.round((num / 1000) * 1000) / 1000 : num;
+}
+
+export function extractParameterCountBillions(
+  modelName?: string,
+  explicitParamB?: number | null
+): number | null {
+  const fromExplicit = parseParameterSizeString(explicitParamB);
+  if (fromExplicit !== null) return fromExplicit;
+  const clean = cleanModelToken(modelName || '');
+  if (!clean) return null;
+
+  const moeMatch = clean.match(/(?:^|[-_/.:])(\d{1,3})x(\d+(?:\.\d+)?)b(?=$|[-_/.:])/i);
+  if (moeMatch) {
+    const experts = Number(moeMatch[1]);
+    const size = Number(moeMatch[2]);
+    if (Number.isFinite(experts) && Number.isFinite(size) && experts > 0 && size > 0) {
+      return Math.round(experts * size * 100) / 100;
+    }
+  }
+
+  const stdMatch = clean.match(/(?:^|[-_/.:])e?(\d+(?:\.\d+)?)b(?=$|[-_/.:])/i);
+  if (stdMatch) {
+    const size = Number(stdMatch[1]);
+    if (Number.isFinite(size) && size > 0) return size;
+  }
+
+  return null;
+}
+
 export interface InferModelTierInput {
   modelName: string;
   pricing?: { inputPer1M?: number; outputPer1M?: number } | null;
   supportsReasoning?: boolean;
   contextWindow?: number;
   maxOutputTokens?: number;
+  parameterCountB?: number | null;
 }
 
 /**
@@ -193,7 +235,8 @@ export interface InferModelTierInput {
  */
 export function inferModelTier(params: InferModelTierInput): 1 | 2 | 3 {
   const name = cleanModelToken(params.modelName);
-  const isLight = LIGHT_CUE_RE.test(name);
+  const paramB = extractParameterCountBillions(params.modelName, params.parameterCountB);
+  const isLight = LIGHT_CUE_RE.test(name) || (paramB !== null && paramB <= 9);
   const isStrong = STRONG_CUE_RE.test(name);
 
   const pIn = Number(params.pricing?.inputPer1M);

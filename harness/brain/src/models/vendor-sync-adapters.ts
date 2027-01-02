@@ -4,6 +4,7 @@
 import { assertSafePublicUrl } from '../guards/ssrf-guard.js';
 import { DEFAULT_OLLAMA_BASE_URL } from '../infra/defaults.js';
 import { classifyModel } from './taxonomy.js';
+import { parseParameterSizeString } from './model-scoring.js';
 import type {
   DiscoveryAdapterContext,
   DiscoveredVendorModel,
@@ -347,24 +348,46 @@ const anthropicAdapter: VendorDiscoveryAdapter = {
   },
 };
 
-function extractOllamaShowContextLength(showData: any): number | undefined {
-  if (!showData || typeof showData !== 'object') return undefined;
+function extractOllamaShowMetadata(showData: any): {
+  contextWindow?: number;
+  ollamaNumCtx?: number;
+  parameterCountB?: number;
+} {
+  if (!showData || typeof showData !== 'object') return {};
+
+  let ollamaNumCtx: number | undefined;
+  const params = typeof showData.parameters === 'string' ? showData.parameters : '';
+  const match = params.match(/num_ctx\s+(\d+)/i);
+  if (match) {
+    const num = Number(match[1]);
+    if (Number.isFinite(num) && num > 0) ollamaNumCtx = num;
+  }
+
+  let archContextLength: number | undefined;
   const info = showData.model_info;
   if (info && typeof info === 'object') {
     for (const [k, v] of Object.entries(info)) {
       if (k.endsWith('.context_length') || k === 'context_length') {
         const num = Number(v);
-        if (Number.isFinite(num) && num > 0) return num;
+        if (Number.isFinite(num) && num > 0) {
+          archContextLength = num;
+          break;
+        }
       }
     }
   }
-  const params = typeof showData.parameters === 'string' ? showData.parameters : '';
-  const match = params.match(/num_ctx\s+(\d+)/i);
-  if (match) {
-    const num = Number(match[1]);
-    if (Number.isFinite(num) && num > 0) return num;
-  }
-  return undefined;
+
+  const parameterCountB =
+    parseParameterSizeString(info?.['general.parameter_count']) ??
+    parseParameterSizeString(showData.details?.parameter_size) ??
+    undefined;
+
+  const contextWindow = ollamaNumCtx ?? archContextLength;
+  return {
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(ollamaNumCtx ? { ollamaNumCtx } : {}),
+    ...(parameterCountB ? { parameterCountB } : {}),
+  };
 }
 
 const ollamaAdapter: VendorDiscoveryAdapter = {
@@ -405,6 +428,8 @@ const ollamaAdapter: VendorDiscoveryAdapter = {
         if (!modelName) continue;
 
         let contextWindow: number | undefined;
+        let ollamaNumCtx: number | undefined;
+        let parameterCountB: number | undefined;
         let supportsVision: boolean | undefined;
         let ollamaCapabilities: string[] | undefined;
 
@@ -421,7 +446,10 @@ const ollamaAdapter: VendorDiscoveryAdapter = {
             ctx.fetchFn
           );
           if (showRes.ok && showRes.data) {
-            contextWindow = extractOllamaShowContextLength(showRes.data);
+            const meta = extractOllamaShowMetadata(showRes.data);
+            contextWindow = meta.contextWindow;
+            ollamaNumCtx = meta.ollamaNumCtx;
+            parameterCountB = meta.parameterCountB;
             const caps = Array.isArray(showRes.data.capabilities)
               ? showRes.data.capabilities.map((c: any) => String(c).toLowerCase())
               : [];
@@ -438,6 +466,8 @@ const ollamaAdapter: VendorDiscoveryAdapter = {
           modelName,
           displayName: modelName,
           contextWindow,
+          ...(ollamaNumCtx ? { ollamaNumCtx } : {}),
+          ...(parameterCountB ? { parameterCountB } : {}),
           supportsVision,
           ...(ollamaCapabilities ? { ollamaCapabilities } : {}),
           ...(ollamaCapabilities ? { supportsTools: ollamaCapabilities.includes('tools'), supportsReasoning: ollamaCapabilities.includes('thinking') } : {}),

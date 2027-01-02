@@ -382,6 +382,74 @@ async function runTests() {
       'Compaction must update cloned working chat_summary even when options.contextLayer is passed'
     );
     console.log(`  ✅ Dynamic model boundaries & contextLayer sync verified (tpmCapped=${tpmCappedBudget}, outReserved=${outputReservedBudget}).\n`);
+
+    const prevOllamaCtxEnv = process.env.OLLAMA_CONTEXT_LENGTH;
+    delete process.env.OLLAMA_CONTEXT_LENGTH;
+    try {
+      const compactLocalNoEnv = budgetManager.resolveSoftBudget({
+        endpoint: 'ollama',
+        modelName: 'qwen3.5:4b',
+        parameterCountB: 4.2,
+        contextWindow: 262144,
+        tier: 3,
+        capabilities: { capacityClass: 'compact' },
+      });
+      assert.strictEqual(
+        compactLocalNoEnv,
+        6000,
+        `Compact local 262k without ollamaNumCtx/env must cap safely at 6000 (got ${compactLocalNoEnv})`
+      );
+
+      const compactLocalWithNumCtx = budgetManager.resolveSoftBudget({
+        endpoint: 'ollama',
+        modelName: 'lfm3:1.7b',
+        parameterCountB: 1.7,
+        contextWindow: 262144,
+        ollamaNumCtx: 4096,
+        tier: 3,
+        capabilities: { capacityClass: 'compact' },
+      });
+      assert.strictEqual(
+        compactLocalWithNumCtx,
+        Math.floor(4096 * 0.78),
+        `Compact local with ollamaNumCtx=4096 must cap at 3194 (got ${compactLocalWithNumCtx})`
+      );
+
+      const largeLocalNoEnv = budgetManager.resolveSoftBudget({
+        endpoint: 'ollama',
+        modelName: 'muse-glimmer-1.5:30b',
+        parameterCountB: 29.6,
+        contextWindow: 1048576,
+        tier: 1,
+        capabilities: { capacityClass: 'standard' },
+      });
+      assert.strictEqual(
+        largeLocalNoEnv,
+        24000,
+        `Large capable local 1M without ollamaNumCtx must scale to 24000 (got ${largeLocalNoEnv})`
+      );
+
+      const largeLocalWithNumCtx = budgetManager.resolveSoftBudget({
+        endpoint: 'ollama',
+        modelName: 'muse-glimmer-1.5:30b',
+        parameterCountB: 29.6,
+        contextWindow: 1048576,
+        ollamaNumCtx: 65536,
+        tier: 1,
+        capabilities: { capacityClass: 'standard' },
+      });
+      assert.strictEqual(
+        largeLocalWithNumCtx,
+        32000,
+        `Large capable local with ollamaNumCtx=65536 must scale to 32000 (got ${largeLocalWithNumCtx})`
+      );
+      console.log(
+        `  ✅ Local Ollama runtime-context budgets verified (compact=${compactLocalNoEnv}, numCtx4k=${compactLocalWithNumCtx}, large=${largeLocalNoEnv}, large64k=${largeLocalWithNumCtx}).\n`
+      );
+    } finally {
+      if (prevOllamaCtxEnv === undefined) delete process.env.OLLAMA_CONTEXT_LENGTH;
+      else process.env.OLLAMA_CONTEXT_LENGTH = prevOllamaCtxEnv;
+    }
   }
 
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
