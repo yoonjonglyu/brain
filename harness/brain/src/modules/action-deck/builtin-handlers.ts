@@ -3,6 +3,7 @@
 
 import os from 'os';
 import config from '../../infra/config/index.js';
+import { OUTBOUND_VOICE_REPLY_MODES } from '../../infra/config/schema.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import { getTrackedSqliteDatabasePaths } from '../../infra/sqlite.js';
 import type { DeckHandlerAdapter } from '../../kernel/contracts/action-deck.js';
@@ -20,10 +21,12 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
   const systemStatusHandler: DeckHandlerAdapter = {
     descriptor: {
       id: 'builtin.read.system-status',
+      starter: { slug: 'host-status', label: 'System status', labelKo: '시스템 상태' },
       version: '1.0.0',
       category: 'builtin.read',
       executionKind: 'direct',
       description: 'Read Brain version, runtime platform, uptime, active model ID, and tracked SQLite DB count.',
+      descriptionKo: 'Brain 버전, 실행 플랫폼, 가동 시간, 활성 모델 ID 및 추적 중인 SQLite DB 수를 조회합니다.',
       riskTier: 1,
       defaultTimeoutMs: 5000,
     },
@@ -50,10 +53,12 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
   const gatewayStatusHandler: DeckHandlerAdapter = {
     descriptor: {
       id: 'builtin.read.gateway-status',
+      starter: { slug: 'gateway-status', label: 'Gateway status', labelKo: '게이트웨이 상태' },
       version: '1.0.0',
       category: 'builtin.read',
       executionKind: 'direct',
       description: 'Read configured Gateway platform readiness and voice reply policies (secrets masked).',
+      descriptionKo: '설정된 게이트웨이 플랫폼의 준비 상태와 음성 응답 정책을 조회합니다(비밀 정보 제외).',
       riskTier: 1,
       defaultTimeoutMs: 5000,
     },
@@ -91,10 +96,12 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
   const voiceStatusHandler: DeckHandlerAdapter = {
     descriptor: {
       id: 'builtin.read.voice-status',
+      starter: { slug: 'voice-status', label: 'Voice status', labelKo: '음성 상태' },
       version: '1.0.0',
       category: 'builtin.read',
       executionKind: 'direct',
       description: 'Read current TTS/STT providers and per-channel inbound/outbound voice policies.',
+      descriptionKo: '현재 TTS/STT 제공자와 채널별 음성 수신·응답 정책을 조회합니다.',
       riskTier: 1,
       defaultTimeoutMs: 5000,
     },
@@ -119,10 +126,12 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
   const tasksSummaryHandler: DeckHandlerAdapter = {
     descriptor: {
       id: 'builtin.read.tasks-summary',
+      starter: { slug: 'tasks-summary', label: 'Task summary', labelKo: '작업 현황' },
       version: '1.0.0',
       category: 'builtin.read',
       executionKind: 'direct',
       description: 'Read current background task queue counts (pending, running, completed, failed).',
+      descriptionKo: '백그라운드 작업 큐의 대기·실행·완료·실패 건수를 조회합니다.',
       riskTier: 1,
       defaultTimeoutMs: 5000,
     },
@@ -141,16 +150,17 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
 }
 
 const VALID_VOICE_PLATFORMS = new Set(['telegram', 'slack', 'discord']);
-const VALID_VOICE_MODES = new Set(['disabled', 'voice_only', 'always']);
+const VALID_VOICE_MODES = new Set<string>(OUTBOUND_VOICE_REPLY_MODES);
 
 export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}): DeckHandlerAdapter[] {
   const voiceChannelPolicyHandler: DeckHandlerAdapter = {
     descriptor: {
       id: 'builtin.control.voice-channel-policy',
-      version: '1.0.0',
+      version: '1.0.1',
       category: 'builtin.control',
       executionKind: 'direct',
       description: 'Update inboundStt and/or outboundVoiceReply policy for a specific messenger channel (telegram|slack|discord).',
+      descriptionKo: '특정 메신저 채널(telegram|slack|discord)의 음성 인식·응답 정책을 변경합니다.',
       riskTier: 2,
       exclusiveResourceLock: true,
       defaultTimeoutMs: 5000,
@@ -172,7 +182,7 @@ export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}
       if (input.outboundVoiceReply !== undefined) {
         const mode = String(input.outboundVoiceReply).trim().toLowerCase();
         if (!VALID_VOICE_MODES.has(mode)) {
-          return { ok: false, error: "outboundVoiceReply must be 'disabled', 'voice_only', or 'always'." };
+          return { ok: false, error: `outboundVoiceReply must be one of ${OUTBOUND_VOICE_REPLY_MODES.join(', ')}.` };
         }
         out.outboundVoiceReply = mode;
         hasMutation = true;
@@ -212,6 +222,7 @@ export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}
       category: 'builtin.control',
       executionKind: 'direct',
       description: 'Abort an active Brain session turn (or all active sessions) and notify live voice hooks without restarting Gateway.',
+      descriptionKo: '게이트웨이를 재시작하지 않고 활성 Brain 세션의 턴(또는 모든 활성 세션)을 중단하고 실시간 음성 훅에 알립니다.',
       riskTier: 3,
       exclusiveResourceLock: true,
       defaultTimeoutMs: 10000,
@@ -256,6 +267,7 @@ export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}
       category: 'builtin.control',
       executionKind: 'direct',
       description: 'Trigger a safe passive SQLite WAL checkpoint across tracked Brain databases.',
+      descriptionKo: '추적 중인 Brain 데이터베이스에 안전한 passive SQLite WAL 체크포인트를 실행합니다.',
       riskTier: 2,
       exclusiveResourceLock: true,
       defaultTimeoutMs: 15000,

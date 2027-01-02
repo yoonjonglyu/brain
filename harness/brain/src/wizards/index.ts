@@ -15,6 +15,7 @@ export {
   type GatewayWizardOptions,
 } from './gateway-wizard.js';
 
+export { runInteractiveDeckWizard, type DeckWizardOptions, type DeckWizardResult } from './deck-wizard.js';
 export { setupHandler, envHandler } from './setup-commands.js';
 
 export {

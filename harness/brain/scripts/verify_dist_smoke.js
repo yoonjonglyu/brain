@@ -255,6 +255,8 @@ function main() {
     };
     assert.match(runBrain('--help'), /brain deck/);
     assert.match(runBrain('help', 'deck'), /\/deck register/);
+    assert.match(runBrain('help', 'deck'), /\/deck setup/);
+    assert.match(runBrain('wizard', 'list'), /brain deck setup/);
     const input = JSON.stringify({ verification: '[plan] "quoted"', path: 'C:\\test\\deck' });
     assert.match(runBrain('deck', 'register', 'dist-deck-smoke', 'builtin.read.system-status',
       '--label', 'Smoke test', '--input', input, '--enable'), /state=enabled/);

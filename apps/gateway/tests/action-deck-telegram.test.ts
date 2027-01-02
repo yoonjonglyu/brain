@@ -539,3 +539,53 @@ test('Slack and Discord /deck render platform buttons and route deck: callbacks 
     env.cleanup();
   }
 });
+
+test('Action Deck command and callback presentation respects EN/KO per request across messengers', async () => {
+  const { handleGatewayDeckCommand, handleGatewayDeckCallback } = await import('../src/action-deck-adapter.js');
+  const env = createTempDeckEnv();
+  try {
+    for (const platform of ['telegram', 'discord', 'slack'] as const) {
+      const message = { from: { id: '777' }, chat: { id: '999' } };
+      const sent: string[] = [];
+      let ack = '';
+      const deps = {
+        actionDeck: env.service,
+        resolveRole: () => 'operator',
+        sendMessage: async (text: string) => { sent.push(text); return { id: '501' }; },
+        answerCallbackQuery: async (_id: string, text?: string) => { ack = text || ''; },
+      };
+      const ko = { ...message, _brainGatewayLocale: 'ko' };
+      const en = { ...message, _brainGatewayLocale: 'en' };
+      const unbound = await handleGatewayDeckCommand(platform, '/deck', ko, deps);
+      assert.ok(unbound.output?.includes('권한이 등록되지 않았습니다'));
+      assert.ok(unbound.output?.includes('ACTOR_UNBOUND'));
+      assert.ok(unbound.output?.includes('brain deck bind'));
+      const bound = env.service.bindActor(env.localOwner, { actorId: '777', transport: platform, channelId: '999', allowedRole: 'operator' });
+      assert.ok(bound.ok);
+      const empty = await handleGatewayDeckCommand(platform, '/deck list', ko, deps);
+      assert.ok(empty.output?.includes('활성화된 액션덱 액션이 없습니다'));
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck list', en, deps)).output?.includes('No enabled Action Deck'));
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck history', ko, deps)).output?.includes('기록된 액션덱 실행'));
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck status', ko, deps)).output?.includes('사용법'));
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck setup', ko, deps)).output?.includes('로컬 CLI/API'));
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck typo', ko, deps)).output?.includes('알 수 없는'));
+      // Callback locale is independently resolved; a forged ticket cannot invoke a handler.
+      const cb = await handleGatewayDeckCallback({ platform, token: 'invalid', callbackQueryId: 'locale-' + platform, userId: '777', userName: 'test', chatId: '999', locale: 'ko' }, deps);
+      assert.equal(cb.ok, false);
+      assert.ok(ack.includes('액션덱 실행 중'));
+      assert.equal(env.getExecCount(), 0);
+    }
+    assert.ok(env.service.registerAction(env.localOwner, { slug: 'locale-ping', handlerId: 'builtin.read.test-ping', display: { label: 'Custom label' }, enableImmediately: true }).ok);
+    for (const platform of ['telegram', 'discord', 'slack'] as const) {
+      const output: string[] = [];
+      const deps = { actionDeck: env.service, resolveRole: () => 'operator', sendMessage: async (text: string) => { output.push(text); return { id: 'locale-panel-' + output.length }; } };
+      const input = { from: { id: '777' }, chat: { id: '999' } };
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck', { ...input, _brainGatewayLocale: 'ko' }, deps)).handled);
+      assert.ok((await handleGatewayDeckCommand(platform, '/deck', { ...input, _brainGatewayLocale: 'en' }, deps)).handled);
+      assert.ok(output[0].includes('액션덱') && output[0].includes('15분'));
+      assert.ok(output[1].includes('Action Deck') && output[1].includes('15m'));
+      const list = await handleGatewayDeckCommand(platform, '/deck list', { ...input, _brainGatewayLocale: 'ko' }, deps);
+      assert.ok(list.output?.includes('Custom label'));
+    }
+  } finally { env.cleanup(); }
+});

@@ -20,6 +20,10 @@ export const setupHandler: SlashCommandHandler = {
     const session = ctx.session;
     const runner = ctx.runner;
 
+    if (step === 'deck' || step === '11') {
+      return { output: 'Local Action Deck setup: brain deck setup', stats: { apiCalls: 0, tokens: 0 } };
+    }
+
     if (!step) {
       return {
         output: `=== ⚙️ Brain Setup Wizard ===\n` +
@@ -33,7 +37,8 @@ export const setupHandler: SlashCommandHandler = {
           `[7]  📄 .env Environment Variables & Onboarding (/env)\n` +
           `[8]  🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n` +
           `[9]  💾 Storage & Drive Paths (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n` +
-          `[10] 🎙️ Unified Voice & Outbound Reply Settings (STT / TTS / Channel Policy)\n\n` +
+          `[10] 🎙️ Unified Voice & Outbound Reply Settings (STT / TTS / Channel Policy)\n` +
+          `[11] 🎛️ Action Deck Setup (local terminal: brain deck setup)\n\n` +
           `👉 Usage: /setup <number> (e.g. /setup 1, /setup 10) | Wizards list: /setup wizards | Terminal: brain wizard`,
         stats: { apiCalls: 0, tokens: 0 },
       };

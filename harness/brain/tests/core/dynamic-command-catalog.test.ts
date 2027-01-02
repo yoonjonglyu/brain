@@ -39,6 +39,10 @@ test('live registry projects help, aliases and CLI map without invoking handlers
   const ko = await executeSlashCommand({}, { sessionId: 'ko-fixture', context: { locale: 'ko' } } as any, '/help deck');
   assert.match(ko!.output!, /타입 기반 액션 등록/);
   assert.match(ko!.output!, /\/deck register <slug> <handlerId>/);
+  const koHandlers = await executeSlashCommand({}, { sessionId: 'ko-handler-fixture', context: { locale: 'ko' } } as any, '/deck handlers');
+  assert.match(koHandlers!.output!, /실행 플랫폼/);
+  assert.match(koHandlers!.output!, /builtin.read.system-status/);
+
 });
 
 test('structured arguments round trip JSON, quotes, bracket tags, paths and spaces', () => {

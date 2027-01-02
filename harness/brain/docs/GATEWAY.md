@@ -12,7 +12,7 @@
 
 ## Command registry and Action Deck
 
-Telegram/Discord 명령 메뉴 및 /help는 동일한 [커맨드 레지스트리](COMMAND_REGISTRY.md)를 조회한다. 명령 등록/해제 시 메뉴가 debounce되어 동기화되고 권한은 기존 Gateway RBAC와 실제 [Action Deck](ACTION_DECK_ARCHITECTURE.md) binding으로 독립 검증한다. Slack은 앱 설정의 slash ingress를 사용한다.
+Telegram/Discord 명령 메뉴 및 /help는 동일한 [커맨드 레지스트리](COMMAND_REGISTRY.md)를 조회한다. 명령 등록/해제 시 메뉴가 debounce되어 동기화되고 권한은 기존 Gateway RBAC와 실제 [Action Deck](ACTION_DECK_ARCHITECTURE.md) binding으로 독립 검증한다. Slack은 앱 설정의 slash ingress를 사용한다. 초기 액션 및 메신저 바인딩은 호스트의 `brain deck setup`으로 설정하며, 메신저 쪽은 `/deck`으로 승인된 버튼만 조회·실행한다. 한국어/영어 안내는 요청별 locale을 이용하고 명령/handler/오류 코드는 유지한다.
 
 ## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
 

@@ -3,7 +3,7 @@
 // explicit DeckPrincipal mapping, opaque callback tickets, fast ACK, async status reply,
 // and strict zero-LLM direct execution.
 
-import { gatewayReplyLocale } from './locale.js';
+import { gatewayReplyLocale, gt } from './locale.js';
 import {
   DECK_CALLBACK_PREFIX,
   defaultActionDeck,
@@ -213,12 +213,12 @@ export function buildDiscordDeckComponents(
   return rows;
 }
 
-function formatDeckErrorForPlatform(errorCode: string, message: string, principal: DeckPrincipal): string {
+function formatDeckErrorForPlatform(errorCode: string, message: string, principal: DeckPrincipal, locale: SupportedLocale | undefined): string {
   if (errorCode === 'ACTOR_UNBOUND') {
     const threadFlag = principal.threadId ? ` --thread ${principal.threadId}` : '';
     return [
-      `🔒 [ACTOR_UNBOUND] ${principal.transport} actor \`${principal.actorId}\` is not bound for Action Deck in channel \`${principal.channelId}\`.`,
-      'Bind locally on the host via:',
+      gt(locale, 'gw.deck.unbound', { transport: principal.transport, actor: principal.actorId, channel: principal.channelId ?? '' }),
+      gt(locale, 'gw.deck.bindHint'),
       `\`brain deck bind ${principal.transport} ${principal.actorId} --channel ${principal.channelId}${threadFlag} --role operator\``,
     ].join('\n');
   }
@@ -252,27 +252,28 @@ export async function handleGatewayDeckCommand(
     role: rawRole,
   });
 
+  const locale = gatewayReplyLocale(platform, msg);
   const args = parseDeckSlashArgs(cmdInput);
   const rawSub = (args[0] || 'panel').toLowerCase();
   const definition = resolveDeckSubcommand(rawSub, 'remote');
-  if (!definition) return { handled: false, output: `Unknown /deck subcommand '${rawSub}'. Run /deck help.` };
-  if (!definition.allowed) return { handled: false, output: '🔒 [PERMISSION_DENIED] This Action Deck operation is restricted to local CLI/API (brain deck).' };
+  if (!definition) return { handled: false, output: gt(locale, 'gw.deck.unknown', { sub: rawSub }) };
+  if (!definition.allowed) return { handled: false, output: gt(locale, 'gw.deck.localOnly') };
   const sub = definition.name;
-  if (sub === 'help') return { handled: false, output: withLocale(gatewayReplyLocale(platform, msg), () => renderDeckHelp('remote')) };
+  if (sub === 'help') return { handled: false, output: withLocale(locale, () => renderDeckHelp('remote')) };
 
   if (sub === 'list') {
     const res = deck.listActions(principal, { includeRevoked: false });
     if (!res.ok) {
-      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal) };
+      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal, locale) };
     }
     const enabled = res.data.filter((a) => a.state === 'enabled');
     if (enabled.length === 0) {
       return {
         handled: false,
-        output: 'ℹ️ No enabled Action Deck actions available. Register and enable actions locally via `brain deck register`.',
+        output: gt(locale, 'gw.deck.empty'),
       };
     }
-    const lines = ['=== 🎛️ Action Deck ==='];
+    const lines = [gt(locale, 'gw.deck.title')];
     for (const a of enabled) {
       lines.push(`• ✅ ${a.display.label} (\`${a.slug}\` @ r${a.revision}) → \`${a.handlerId}\``);
     }
@@ -283,12 +284,12 @@ export async function handleGatewayDeckCommand(
     const limit = args[1] && /^\d+$/.test(args[1]) ? Math.min(20, Math.max(1, Number(args[1]))) : 10;
     const res = deck.listInvocations(principal, { limit });
     if (!res.ok) {
-      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal) };
+      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal, locale) };
     }
     if (res.data.length === 0) {
-      return { handled: false, output: 'No Action Deck invocations recorded yet.' };
+      return { handled: false, output: gt(locale, 'gw.deck.historyEmpty') };
     }
-    const lines = ['=== 📜 Action Deck History ==='];
+    const lines = [gt(locale, 'gw.deck.historyTitle')];
     for (const inv of res.data) {
       const icon = inv.status === 'succeeded' ? '✅' : inv.status === 'awaiting_approval' ? '⏳' : '❌';
       lines.push(`• ${icon} \`${inv.actionSlug}@r${inv.actionRevision}\` ${inv.status} (${inv.invocationId})`);
@@ -299,21 +300,21 @@ export async function handleGatewayDeckCommand(
   if (sub === 'status') {
     const invocationId = args[1];
     if (!invocationId) {
-      return { handled: false, output: 'Usage: /deck status <invocationId>' };
+      return { handled: false, output: gt(locale, 'gw.deck.statusUsage') };
     }
     const res = deck.getInvocation(principal, invocationId);
     if (!res.ok) {
-      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal) };
+      return { handled: false, output: formatDeckErrorForPlatform(res.errorCode, res.message, principal, locale) };
     }
     const inv = res.data;
     return {
       handled: false,
       output: [
-        `=== 📋 Invocation ${inv.invocationId} ===`,
-        `• Action: ${inv.actionSlug}@r${inv.actionRevision}`,
-        `• Status: ${inv.status}${inv.errorCode ? ` [${inv.errorCode}]` : ''}`,
-        `• Duration: ${inv.durationMs ?? '-'}ms`,
-        `• Summary: ${inv.summary || '-'}`,
+        gt(locale, 'gw.deck.invocationTitle', { id: inv.invocationId }),
+        gt(locale, 'gw.deck.action', { action: `${inv.actionSlug}@r${inv.actionRevision}` }),
+        gt(locale, 'gw.deck.status', { status: `${inv.status}${inv.errorCode ? ` [${inv.errorCode}]` : ''}` }),
+        gt(locale, 'gw.deck.duration', { duration: inv.durationMs ?? '-' }),
+        gt(locale, 'gw.deck.summary', { summary: inv.summary || '-' }),
       ].join('\n'),
     };
   }
@@ -323,7 +324,7 @@ export async function handleGatewayDeckCommand(
     if (!listRes.ok) {
       return {
         handled: false,
-        output: formatDeckErrorForPlatform(listRes.errorCode, listRes.message, principal),
+        output: formatDeckErrorForPlatform(listRes.errorCode, listRes.message, principal, locale),
       };
     }
 
@@ -331,7 +332,7 @@ export async function handleGatewayDeckCommand(
     if (enabled.length === 0) {
       return {
         handled: false,
-        output: 'ℹ️ No enabled Action Deck actions available.\nRegister and enable one locally via `brain deck register <slug> <handlerId> --enable`.',
+        output: [gt(locale, 'gw.deck.empty'), gt(locale, 'gw.deck.registerHint')].join('\n'),
       };
     }
 
@@ -349,13 +350,13 @@ export async function handleGatewayDeckCommand(
     if (issuedTickets.length === 0) {
       return {
         handled: false,
-        output: '⚠️ No executable Action Deck tiles are permitted for your current role/binding.',
+        output: gt(locale, 'gw.deck.notPermitted'),
       };
     }
 
     const panelText = [
-      '🎛️ **Action Deck** (Zero-LLM Direct Execution)',
-      `Select an action below (${issuedTickets.length} tile${issuedTickets.length > 1 ? 's' : ''}). Buttons expire in 15m.`,
+      gt(locale, 'gw.deck.panel'),
+      gt(locale, 'gw.deck.choose', { count: issuedTickets.length }),
     ].join('\n');
 
     const baseSendOpts = buildPlatformSendOptions(platform, chatId, threadId);
@@ -385,7 +386,7 @@ export async function handleGatewayDeckCommand(
 
   return {
     handled: false,
-    output: `Unknown /deck subcommand '${sub}'. Run \`/deck\` to open buttons or \`/deck help\`.`,
+    output: gt(locale, 'gw.deck.unknown', { sub }),
   };
 }
 
@@ -408,6 +409,7 @@ export async function handleGatewayDeckCallback(
   deduped?: boolean;
 }> {
   const platform: GatewayPlatform = ctx.platform || 'telegram';
+  const locale = ctx.locale;
   const deck = deps.actionDeck || defaultActionDeck;
   const resolveRole = deps.resolveRole || resolveSenderRole;
 
@@ -423,7 +425,7 @@ export async function handleGatewayDeckCallback(
   // Fast ACK immediately on Telegram so the button spinner clears before execution completes.
   if (ctx.callbackQueryId && typeof deps.answerCallbackQuery === 'function') {
     try {
-      await deps.answerCallbackQuery(ctx.callbackQueryId, '⚡ Running Action Deck...');
+      await deps.answerCallbackQuery(ctx.callbackQueryId, gt(locale, 'gw.deck.ack'));
     } catch {
       // Non-fatal: continue deterministic execution even if ACK timed out
     }
@@ -438,14 +440,14 @@ export async function handleGatewayDeckCallback(
   const sendOpts = buildPlatformSendOptions(platform, ctx.chatId, ctx.threadId);
 
   if (!res.ok) {
-    const errText = formatDeckErrorForPlatform(res.errorCode, res.message, principal);
+    const errText = formatDeckErrorForPlatform(res.errorCode, res.message, principal, locale);
     await deps.sendMessage(errText, sendOpts).catch(() => {});
     return { ok: false, errorCode: res.errorCode };
   }
 
   const inv = res.data;
   const icon = inv.status === 'succeeded' ? '✅' : inv.status === 'awaiting_approval' ? '⏳' : '❌';
-  const dedupeTag = inv.deduped ? ' (deduped)' : '';
+  const dedupeTag = inv.deduped ? gt(locale, 'gw.deck.deduped') : '';
   const durationTag = inv.durationMs != null ? ` · ${inv.durationMs}ms` : '';
   const summaryBody = inv.summary ? `\n${String(inv.summary).slice(0, 3200)}` : '';
   const replyText = `${icon} **${inv.actionSlug}@r${inv.actionRevision}** — ${inv.status}${dedupeTag}${durationTag}${summaryBody}`;

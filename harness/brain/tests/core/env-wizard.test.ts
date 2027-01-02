@@ -12,6 +12,8 @@ test('wizards module registry exposes init & gateway wizards and resolves aliase
   const all = wizards.listWizards();
   assert.ok(all.some((w) => w.id === 'init'), 'init wizard should be registered');
   assert.ok(all.some((w) => w.id === 'gateway'), 'gateway wizard should be registered');
+  assert.ok(all.some((w) => w.id === 'deck'), 'deck wizard should be registered');
+  assert.strictEqual(wizards.resolveWizardId('action-deck'), 'deck');
   assert.strictEqual(wizards.resolveWizardId('onboarding'), 'init');
   assert.strictEqual(wizards.resolveWizardId('gw'), 'gateway');
   assert.strictEqual(wizards.getWizard('init')?.cliInvocation, 'brain init');

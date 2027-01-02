@@ -35,9 +35,10 @@ CLI/REPL 도움말과 덱 메시지, Cockpit의 버튼·상태·경고 안내는
 
 ## 2. Action Deck
 
-`commands/deck.ts`의 하위 명령 정의마다 이름·별칭·사용법·설명·입력 옵션·허용 표면 및 로컬 실행 콜백을 한 곳에 둔다. `renderDeckHelp`와 `resolveDeckSubcommand`를 Gateway와 공유한다. 메신저 기본값은 panel, 명시적인 조회·버튼만 허용하며 로컬 CLI/API가 등록·수정·권한 관리·승인 역할을 맡는다. `/deck handlers`와 `GET /v1/deck/handlers`는 실제 설치된 typed handler registry에서 목록을 읽는다.
+`commands/deck.ts`의 하위 명령 정의마다 이름·별칭·사용법·설명·입력 옵션·허용 표면 및 로컬 실행 콜백을 한 곳에 둔다. `renderDeckHelp`와 `resolveDeckSubcommand`를 Gateway와 공유한다. 메신저 기본값은 panel, 명시적인 조회·버튼만 허용하며 로컬 CLI/API가 등록·수정·권한 관리·승인 역할을 맡는다. `brain deck handlers`와 `GET /v1/deck/handlers`는 실제 설치된 typed handler registry에서 목록을 읽는다.
 
 ```text
+brain deck setup
 brain help deck
 brain deck handlers
 brain deck register host-status builtin.read.system-status --label "Host status" --enable
@@ -48,6 +49,8 @@ brain deck disable host-status
 ```
 
 `--input`은 JSON 객체를 하나의 인자로 전달한다. 채팅 slash에서는 작은따옴표로 감싼 JSON을 쓰고, 터미널에서는 해당 shell의 quoting 규칙을 적용한다. argv serialization과 structured tokenizer는 공백, 따옴표, 백슬래시, [plan] 등의 리터럴을 보존한다. 중복/미정의 flag, 잘못된 revision/role/approval 값은 실행 전에 거절한다. `--enable=false`는 draft 상태를 유지한다. Assist는 제안/차이 미리보기일 뿐 등록·활성화·실행하지 않으며 모델 사용은 명시적 assist 요청에만 허용된다.
+
+초기 등록은 `brain deck setup`을 권장한다. 자세한 설정 절차, 앱 실행 미지원 범위, i18n 표면별 규칙은 [Action Deck 사용자 가이드](ACTION_DECK_ARCHITECTURE.md#3-사용-및-등록)를 참고한다.
 
 ## 3. 권한 및 안전 경계
 

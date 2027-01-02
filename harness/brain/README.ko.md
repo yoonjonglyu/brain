@@ -393,7 +393,7 @@ brain help deck
 brain deck handlers
 ~~~
 
-Action Deck은 **미출시 개발 브랜치**에 구현된 등록형 직접 실행 및 명시적 모델/에이전트 자동화 기능입니다. [커맨드 레지스트리](docs/COMMAND_REGISTRY.md)와 [Action Deck](docs/ACTION_DECK_ARCHITECTURE.md)을 참고하세요. 이전 명령어 표는 [아카이브](docs/archive/CLI_COMMAND_CATALOG_2027-01-02.md)에 보존합니다.
+Action Deck은 **미출시 개발 브랜치**에 구현된 등록형 직접 실행 및 명시적 모델/에이전트 자동화 기능입니다. 호스트 PC에서 `brain deck setup`으로 초기 설정 후 연결된 메신저에 `/deck`을 입력하세요. [커맨드 레지스트리](docs/COMMAND_REGISTRY.md)와 [Action Deck](docs/ACTION_DECK_ARCHITECTURE.md)을 참고하세요. 이전 명령어 표는 [아카이브](docs/archive/CLI_COMMAND_CATALOG_2027-01-02.md)에 보존합니다.
 
 ---
 

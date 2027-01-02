@@ -393,7 +393,7 @@ brain help deck
 brain deck handlers
 ~~~
 
-Action Deck is in the **unreleased development branch**: deterministic direct actions, explicit model/agent automation, local registration and Telegram/Slack/Discord buttons. See [command registry](docs/COMMAND_REGISTRY.md) and [Action Deck](docs/ACTION_DECK_ARCHITECTURE.md). The previous reference table is [archived](docs/archive/CLI_COMMAND_CATALOG_2027-01-02.md).
+Action Deck is in the **unreleased development branch**: deterministic direct actions, explicit model/agent automation, local registration and Telegram/Slack/Discord buttons. Start with `brain deck setup` on the host PC, then use `/deck` in your bound messenger channel. See [command registry](docs/COMMAND_REGISTRY.md) and [Action Deck](docs/ACTION_DECK_ARCHITECTURE.md). The previous reference table is [archived](docs/archive/CLI_COMMAND_CATALOG_2027-01-02.md).
 
 ---
 

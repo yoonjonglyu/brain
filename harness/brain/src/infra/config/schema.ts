@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { DEFAULT_SERVER_PORT } from '../defaults.js';
 
+export const OUTBOUND_VOICE_REPLY_MODES = ['disabled', 'on-request', 'mirror-voice'] as const;
+
 const AllowedIdsSchema = z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional();
 
 /**
@@ -121,17 +123,17 @@ export const AppConfigSchema = z.object({
       }).passthrough().default({} as any),
       telegram: z.object({
         inboundStt: z.boolean().default(true),
-        outboundVoiceReply: z.enum(['disabled', 'on-request', 'mirror-voice']).default('disabled'),
+        outboundVoiceReply: z.enum(OUTBOUND_VOICE_REPLY_MODES).default('disabled'),
         outboundFormat: z.enum(['ogg-opus', 'mp3']).default('ogg-opus'),
         blockLocalSpeakerFallback: z.boolean().default(true),
       }).passthrough().default({} as any),
       slack: z.object({
         inboundStt: z.boolean().default(true),
-        outboundVoiceReply: z.enum(['disabled', 'on-request', 'mirror-voice']).default('disabled'),
+        outboundVoiceReply: z.enum(OUTBOUND_VOICE_REPLY_MODES).default('disabled'),
       }).passthrough().default({} as any),
       discord: z.object({
         inboundStt: z.boolean().default(true),
-        outboundVoiceReply: z.enum(['disabled', 'on-request', 'mirror-voice']).default('disabled'),
+        outboundVoiceReply: z.enum(OUTBOUND_VOICE_REPLY_MODES).default('disabled'),
       }).passthrough().default({} as any),
       webCockpit: z.object({
         liveStudioEnabled: z.boolean().default(false),

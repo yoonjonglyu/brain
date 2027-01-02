@@ -5,7 +5,9 @@ import type readline from 'readline';
 import { runInteractiveEnvWizard, type EnvWizardOptions } from './init-wizard.js';
 import { runInteractiveGatewayWizard, type GatewayWizardOptions } from './gateway-wizard.js';
 
-export type InteractiveWizardId = 'init' | 'gateway';
+import { runInteractiveDeckWizard, type DeckWizardOptions } from './deck-wizard.js';
+
+export type InteractiveWizardId = 'init' | 'gateway' | 'deck';
 
 export interface WizardDescriptor {
   id: InteractiveWizardId;
@@ -32,6 +34,13 @@ const WIZARD_DESCRIPTORS: WizardDescriptor[] = [
     description: 'Configure and live-verify Telegram, Slack, and Discord gateway bot tokens and channel allowlists.',
     cliInvocation: 'brain gateway setup',
     slashInvocation: '/setup 8',
+  },
+  {
+    id: 'deck',
+    aliases: ['action-deck', 'stream-deck'],
+    title: 'Action Deck Setup Wizard',
+    description: 'Select starter read-only actions and optionally bind a scoped messenger actor.',
+    cliInvocation: 'brain deck setup',
   },
 ];
 
@@ -64,8 +73,12 @@ export async function runWizard(
   options?: GatewayWizardOptions
 ): Promise<Awaited<ReturnType<typeof runInteractiveGatewayWizard>>>;
 export async function runWizard(
+  idOrAlias: 'deck' | 'action-deck' | 'stream-deck',
+  options?: DeckWizardOptions
+): Promise<Awaited<ReturnType<typeof runInteractiveDeckWizard>>>;
+export async function runWizard(
   idOrAlias: string,
-  options?: readline.Interface | EnvWizardOptions | GatewayWizardOptions
+  options?: readline.Interface | EnvWizardOptions | GatewayWizardOptions | DeckWizardOptions
 ): Promise<unknown> {
   const id = resolveWizardId(idOrAlias);
   if (id === 'init') {
@@ -73,6 +86,9 @@ export async function runWizard(
   }
   if (id === 'gateway') {
     return runInteractiveGatewayWizard((options as GatewayWizardOptions) || {});
+  }
+  if (id === 'deck') {
+    return runInteractiveDeckWizard((options as DeckWizardOptions) || {});
   }
   const available = WIZARD_DESCRIPTORS.map((w) => w.id).join(', ');
   throw new Error(`Unknown wizard '${idOrAlias}'. Available wizards: ${available}`);

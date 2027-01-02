@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add local-only Action Deck setup wizard (`brain deck setup`, `brain wizard deck`) with descriptor-driven starter selection, explicit confirmation, scoped messenger bindings and preservation of existing definitions. Extend Korean/English CLI and all three messenger command/panel/callback presentations, including optional localized handler descriptions. Document initial setup and unsupported OS app launching in the Action Deck guide.
+
 - Single-source command catalog: compose localized slash/CLI help, live command maps and Telegram/Discord menus from registered descriptors; registry changes trigger debounced serialized menu refresh. Add Action Deck subcommand definitions and local draft-assist CLI with structured argument round-trip. Document extension and authorization boundaries in `docs/COMMAND_REGISTRY.md`.
 - Fix Action Deck default local API endpoint composition (including authenticated real HTTP coverage), bind ingress/type errors, duplicate callback boolean, local structured JSON/flag parsing, action-scoped remote list/history, and handler-version/revision/approval-input fencing. Run Phase 5 tests using the project's Node test runner. Localize Action Deck CLI and Cockpit (ko/en) including live locale switch, preserve protocol IDs/error codes, and satisfy strict i18n audit.
 - Add **Action Deck Phase 5 (Optional LLM Expansion)**: introduce read-only Draft Assist (`ActionDeckService.assistActionDraft` + `POST /v1/deck/action-drafts/assist`) returning validated proposals and field diffs with zero DB mutations/executions and fail-closed handler allowlist & prototype-pollution checks, add explicit opt-in `model.transform` (`executionKind: 'model'`, `maxTokens <= 4096`, `allowFallback: false` default) and `agent.task` (`executionKind: 'agent'`, Risk Tier 4 forced `awaiting_approval`, `maxIterations <= 10`) handlers in `src/modules/action-deck/llm-handlers.ts` wired via `bootstrap.ts` without breaking direct zero-LLM isolation or layer boundaries, and add Phase 5 test suite (`tests/core/action-deck-llm.test.ts`).
@@ -22,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `sendVoice` / `sendAudio` support to Discord and Slack gateway providers, and expose `GET /v1/voice/status` and `POST /v1/voice/tts` in `@ryuis-brain/api` for Cockpit server TTS playback.
 
 ### Fixed
+
+- Align Action Deck voice-channel policy validation with the shared configuration schema (disabled/on-request/mirror-voice); existing registrations using removed values require review. Remote empty-deck guidance now points to the local setup wizard.
 
 - Stop Live Studio playback and capture on transport loss, interrupt queued PCM on barge-in and keep stale callbacks out of replacement sessions. Close the upstream session when its last event stream ends.
 - Mark speech-eligible chat, SSE and approval results in the API. Cockpit speaks each eligible foreground turn once and cancels pending local speech on navigation, interruption or a new turn.

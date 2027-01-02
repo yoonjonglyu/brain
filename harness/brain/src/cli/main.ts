@@ -88,7 +88,7 @@ ${t('cli.help.usage')}
 
 ${t('cli.help.sectionMgmt')}
   brain init                   ${t('cli.help.init')}
-  brain wizard [list|init|gateway] ${t('cli.help.wizard')}
+  brain wizard [list|id] ${t('cli.help.wizard')}
   brain env [list|set|unset]   ${t('cli.help.env')}
   brain serve [port]           ${t('cli.help.serve')}
   brain api [flags]            ${t('cli.help.api')}
@@ -122,7 +122,15 @@ ${commandRegistry.generateHelpText('brain ')}
       process.exit(0);
     }
 
-    // 0-c. brain wizard [list|init|gateway] (Unified wizard registry CLI)
+    // 0-c. Action Deck local setup alias (never exposed to remote slash execution)
+    if ((subCmd === 'deck' && ['setup', 'wizard'].includes(args[1]?.toLowerCase() || '')) ||
+        (subCmd === 'setup' && args[1]?.toLowerCase() === 'deck')) {
+      const { runWizard } = await import('../wizards/index.js');
+      const result = await runWizard('deck');
+      process.exit(result.errors.length ? 1 : 0);
+    }
+
+    // 0-d. brain wizard [list|id] (Unified wizard registry CLI)
     if (subCmd === 'wizard' || subCmd === 'wizards') {
       const { listWizards, resolveWizardId, runWizard } = await import('../wizards/index.js');
       const target = (args[1] || 'list').toLowerCase();
@@ -148,6 +156,9 @@ ${commandRegistry.generateHelpText('brain ')}
       }
       if (resolved === 'gateway') {
         await runWizard('gateway');
+      } else if (resolved === 'deck') {
+        const result = await runWizard('deck');
+        process.exit(result.errors.length ? 1 : 0);
       } else {
         await runWizard('init');
       }

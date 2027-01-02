@@ -176,9 +176,13 @@ export interface DeckHandlerDescriptor {
   readonly category: DeckHandlerCategory;
   readonly executionKind: DeckExecutionKind;
   readonly description: string;
+  /** Optional presentation-only Korean description. */
+  readonly descriptionKo?: string;
   readonly riskTier: 1 | 2 | 3 | 4;
   readonly exclusiveResourceLock?: boolean;
   readonly defaultTimeoutMs: number;
+  /** Opt-in starter metadata; wizard accepts only direct tier-1 built-in reads. */
+  readonly starter?: Readonly<{ slug: string; label: string; labelKo: string }>;
 }
 
 export interface DeckHandlerContext {

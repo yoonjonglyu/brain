@@ -96,6 +96,8 @@ async function changeActionState({ principal, positional, sub }: DeckCommandCont
 const definitions: readonly DeckCommandDefinition[] = [
   { name: 'help', aliases: ['-h', '--help', '?'], usage: '', description: 'Show available Action Deck commands', descriptionKo: "사용 가능한 액션덱 명령 안내", remote: true,
     async execute() { return result(renderDeckHelp('local')); } },
+  { name: 'setup', aliases: ['wizard'], maxPositionals: 0, usage: '', description: 'Open the local Action Deck setup wizard', descriptionKo: '로컬 액션덱 초기 설정 위자드',
+    async execute() { return result(cliLabel('Run brain deck setup in a local terminal.', '로컬 터미널에서 brain deck setup을 실행하세요.')); } },
   { name: 'panel', aliases: ['open', 'buttons'], usage: '', description: 'Open interactive action buttons', descriptionKo: "인터랙티브 액션 버튼 열기", remote: true },
   { name: "list", maxPositionals: 0, usage: "[--all]", description: "List registered actions", descriptionKo: "등록된 액션 조회", remote: true, remoteUsage: "", remoteDescription: "List enabled actions available to this actor", remoteDescriptionKo: "현재 사용자에게 허용된 활성 액션 조회", booleanFlags: ["all"], valueFlags: [],
     async execute({ principal, positional, flags, sub }) {
@@ -105,7 +107,7 @@ const definitions: readonly DeckCommandDefinition[] = [
       }
       if (res.data.length === 0) {
         return {
-          output: cliLabel('No Action Deck actions registered yet.\nRun /deck handlers and /deck register <slug> <handlerId> --enable to create one.', '등록된 액션이 없습니다.\n/deck handlers에서 핸들러를 확인하고 /deck register <slug> <handlerId> --enable로 등록하세요.'),
+          output: cliLabel('No Action Deck actions registered yet.\nRun brain deck setup in the local terminal, or brain deck handlers and brain deck register <slug> <handlerId> --enable.', '등록된 액션이 없습니다.\n로컬 터미널에서 brain deck setup을 실행하거나 brain deck handlers와 brain deck register <slug> <handlerId> --enable을 사용하세요.'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -125,7 +127,7 @@ const definitions: readonly DeckCommandDefinition[] = [
       }
       const lines = [cliLabel("=== 🔌 Installed Action Deck Handlers ===", "=== 🔌 설치된 액션덱 핸들러 ===")];
       for (const h of handlers) {
-        lines.push(`• ${h.id} (v${h.version}, ${h.category}, tier=${h.riskTier}) — ${h.description}`);
+        lines.push(`• ${h.id} (v${h.version}, ${h.category}, tier=${h.riskTier}) — ${cliLabel(h.description, h.descriptionKo ?? h.description)}`);
       }
       return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
     },
@@ -143,14 +145,14 @@ const definitions: readonly DeckCommandDefinition[] = [
       const a = res.data;
       return {
         output: [
-          `=== 🎛️ Action: ${a.display.label} (${a.slug}) ===`,
-          `• ID / Revision  : ${a.id} (rev ${a.revision}, uiRev ${a.presentationRevision})`,
-          `• State / Kind   : ${a.state} / ${a.executionKind}`,
-          `• Handler        : ${a.handlerId} (v${a.handlerVersion})`,
-          `• Policy / Mode  : ${a.accessPolicyId} / ${a.approvalMode}`,
-          `• Timeout        : ${a.timeoutMs}ms`,
-          `• Definition Hash: ${a.definitionHash.slice(0, 16)}...`,
-          `• Input          : ${JSON.stringify(a.input)}`,
+          `=== 🎛️ ${cliLabel('Action', '액션')}: ${a.display.label} (${a.slug}) ===`,
+          `• ${cliLabel('ID / Revision', 'ID / 리비전')}  : ${a.id} (rev ${a.revision}, uiRev ${a.presentationRevision})`,
+          `• ${cliLabel('State / Kind', '상태 / 종류')}   : ${a.state} / ${a.executionKind}`,
+          `• ${cliLabel('Handler', '핸들러')}        : ${a.handlerId} (v${a.handlerVersion})`,
+          `• ${cliLabel('Policy / Mode', '정책 / 모드')}  : ${a.accessPolicyId} / ${a.approvalMode}`,
+          `• ${cliLabel('Timeout', '제한 시간')}        : ${a.timeoutMs}ms`,
+          `• ${cliLabel('Definition Hash', '정의 해시')}: ${a.definitionHash.slice(0, 16)}...`,
+          `• ${cliLabel('Input', '입력')}          : ${JSON.stringify(a.input)}`,
         ].join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -259,7 +261,7 @@ const definitions: readonly DeckCommandDefinition[] = [
       }
       const inv = res.data;
       const icon = inv.status === 'succeeded' ? '✅' : inv.status === 'awaiting_approval' ? '⏳' : '❌';
-      const dedupeTag = inv.deduped ? ' (deduped)' : '';
+      const dedupeTag = inv.deduped ? cliLabel(' (deduped)', ' (중복 실행 방지)') : '';
       return {
         output: `${icon} [${inv.actionSlug}@r${inv.actionRevision}] ${inv.status}${dedupeTag} (${inv.invocationId}${inv.durationMs != null ? `, ${inv.durationMs}ms` : ''})\n${inv.summary || ''}`,
         stats: { apiCalls: 0, tokens: 0 },
@@ -312,7 +314,7 @@ const definitions: readonly DeckCommandDefinition[] = [
         return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
       return {
-        output: `🛑 Invocation ${res.data.invocationId} → ${res.data.status}: ${res.data.summary || ''}`,
+        output: `🛑 ${cliLabel('Invocation', '실행')} ${res.data.invocationId} → ${res.data.status}: ${res.data.summary || ''}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     },
@@ -398,7 +400,7 @@ const definitions: readonly DeckCommandDefinition[] = [
         return { output: `❌ [${res.errorCode}] ${res.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
       return {
-        output: res.data.revoked ? `${cliLabel('✅ Revoked binding', '✅ 바인딩 폐기')} '${bindingId}' · ${cliLabel('tickets invalidated', '티켓 무효화')}` : `ℹ️ Binding '${bindingId}' was not active or not found.`,
+        output: res.data.revoked ? `${cliLabel('✅ Revoked binding', '✅ 바인딩 폐기')} '${bindingId}' · ${cliLabel('tickets invalidated', '티켓 무효화')}` : `ℹ️ ${cliLabel('Binding', '바인딩')} '${bindingId}' ${cliLabel('was not active or not found.', '활성 상태가 아니거나 찾을 수 없습니다.')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     },
@@ -435,12 +437,12 @@ const definitions: readonly DeckCommandDefinition[] = [
       const inv = res.data;
       return {
         output: [
-          `=== 📋 Invocation ${inv.invocationId} ===`,
-          `• Action   : ${inv.actionSlug} (${inv.actionId} @ rev ${inv.actionRevision})`,
-          `• Status   : ${inv.status}${inv.errorCode ? ` [${inv.errorCode}]` : ''}`,
-          `• Actor    : ${inv.actorId} (${inv.transport})`,
-          `• Duration : ${inv.durationMs ?? '-'}ms`,
-          `• Summary  : ${inv.summary || '-'}`,
+          `=== 📋 ${cliLabel('Invocation', '실행')} ${inv.invocationId} ===`,
+          `• ${cliLabel('Action', '액션')}   : ${inv.actionSlug} (${inv.actionId} @ rev ${inv.actionRevision})`,
+          `• ${cliLabel('Status', '상태')}   : ${inv.status}${inv.errorCode ? ` [${inv.errorCode}]` : ''}`,
+          `• ${cliLabel('Actor', '사용자')}    : ${inv.actorId} (${inv.transport})`,
+          `• ${cliLabel('Duration', '소요 시간')} : ${inv.durationMs ?? '-'}ms`,
+          `• ${cliLabel('Summary', '요약')}  : ${inv.summary || '-'}`,
         ].join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -474,7 +476,7 @@ export function renderDeckHelp(surface: 'local' | 'remote' = 'local'): string {
       const description = surface === 'remote' ? cliLabel(d.remoteDescription ?? d.description, d.remoteDescriptionKo ?? d.descriptionKo) : cliLabel(d.description, d.descriptionKo);
       return `• /deck ${d.name}${usage ? ' ' + usage : ''}${d.aliases?.length ? ' (' + d.aliases.join(', ') + ')' : ''} — ${description}`;
     }),
-    ...(surface === 'remote' ? [cliLabel('Action registration & actor bindings are managed locally via brain deck.', '액션 등록과 사용자 바인딩은 로컬 brain deck에서 관리합니다.')] : []),
+    ...(surface === 'remote' ? [cliLabel('Action registration & actor bindings are managed locally via brain deck. Run brain deck setup to get started.', '액션 등록과 사용자 바인딩은 로컬 brain deck에서 관리합니다. 초기 설정은 brain deck setup을 실행하세요.')] : []),
   ].join('\n');
 }
 

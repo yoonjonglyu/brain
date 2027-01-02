@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import config from './index.js';
+import { OUTBOUND_VOICE_REPLY_MODES } from './schema.js';
 import { requireSelfConfigAdapter, type SettingDescriptor } from './self-registry-types.js';
 
 const VALID_DRIVE_IDS = new Set(['curiosity', 'care', 'craft', 'order']);
@@ -528,10 +529,10 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     category: 'voice',
     description: 'Telegram outbound voice reply policy (disabled | on-request | mirror-voice).',
     valueType: 'enum',
-    allowedValues: ['disabled', 'on-request', 'mirror-voice'],
+    allowedValues: [...OUTBOUND_VOICE_REPLY_MODES],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['disabled', 'on-request', 'mirror-voice']),
+    schema: z.enum(OUTBOUND_VOICE_REPLY_MODES),
     get: async () => ({ value: config.get('voice.channels.telegram.outboundVoiceReply', 'disabled'), source: config.getValueSource('voice.channels.telegram.outboundVoiceReply') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.channels.telegram.outboundVoiceReply', v);
@@ -543,10 +544,10 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     category: 'voice',
     description: 'Slack outbound voice reply policy (disabled | on-request | mirror-voice).',
     valueType: 'enum',
-    allowedValues: ['disabled', 'on-request', 'mirror-voice'],
+    allowedValues: [...OUTBOUND_VOICE_REPLY_MODES],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['disabled', 'on-request', 'mirror-voice']),
+    schema: z.enum(OUTBOUND_VOICE_REPLY_MODES),
     get: async () => ({ value: config.get('voice.channels.slack.outboundVoiceReply', 'disabled'), source: config.getValueSource('voice.channels.slack.outboundVoiceReply') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.channels.slack.outboundVoiceReply', v);
@@ -558,10 +559,10 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     category: 'voice',
     description: 'Discord outbound voice reply policy (disabled | on-request | mirror-voice).',
     valueType: 'enum',
-    allowedValues: ['disabled', 'on-request', 'mirror-voice'],
+    allowedValues: [...OUTBOUND_VOICE_REPLY_MODES],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['disabled', 'on-request', 'mirror-voice']),
+    schema: z.enum(OUTBOUND_VOICE_REPLY_MODES),
     get: async () => ({ value: config.get('voice.channels.discord.outboundVoiceReply', 'disabled'), source: config.getValueSource('voice.channels.discord.outboundVoiceReply') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.channels.discord.outboundVoiceReply', v);

@@ -33,6 +33,7 @@ flowchart LR
 ## 3. 사용 및 등록
 
 ~~~text
+brain deck setup
 brain deck handlers
 brain help deck
 brain deck register host-status builtin.read.system-status --label "Host status" --enable
@@ -41,9 +42,23 @@ brain deck list
 brain deck assist "Check voice status" --kind direct
 ~~~
 
-/help deck, brain help deck, brain deck help는 고정 복제 목록 대신 실제 descriptor로 생성한다. /deck handlers는 현재 설치된 handler 목록이다. --input JSON 및 구조화 옵션은 등록된 parser에서 관리하며 draft는 자동 활성화하지 않는다.
+/help deck, brain help deck, brain deck help는 고정 복제 목록 대신 실제 descriptor로 생성한다. 로컬 `brain deck handlers`는 현재 설치된 handler 목록이다. 원격 메신저에서는 handler 등록·조회 관리 명령을 노출하지 않는다. --input JSON 및 구조화 옵션은 등록된 parser에서 관리하며 draft는 자동 활성화하지 않는다.
 
 로컬 관리자/owner가 actor를 바인딩한다. 실제 사용자·채널·thread는 Gateway ingress에서 검증되어야 한다. 예를 들어 brain deck bind telegram <actorId> --channel <chatId> --role operator 형태로 필요한 스코프를 지정한다. 원격에서 /deck은 버튼 패널, /deck list, history, status, help는 허용된 조회만 수행한다. 원격 직접 run, register, bind, approve는 공개되지 않는다. Slack의 앱 명령 설정은 별도 플랫폼 관리 영역이며 나머지 두 메신저는 registry 변경에 따라 메뉴를 자동 갱신한다.
+
+**초기 설정 위자드:** 로컬 터미널에서 `brain deck setup` (또는 `brain wizard deck`, `brain setup deck`) 실행. 핸들러의 starter metadata에서 Tier 1 direct 조회 기능만 발견해 선택 등록한다. 선택과 확인 없이는 등록하지 않고 기존 초안·비활성·폐기 정의를 덮어쓰거나 다시 활성화하지 않는다. 기존 메신저 바인딩 조회 후 명시적 계정/채널/권한(viewer 또는 operator)을 별도 확인해 등록할 수 있다. 위험 제어·LLM 기능은 초기에 자동 등록하지 않는다. 음성 제어는 공통 설정 스키마의 disabled/on-request/mirror-voice만 수용하며 이전 규격 등록은 검토 후 재등록/갱신해야 한다.
+
+### 처음 쓰는 사용자 / First-time setup
+1. 호스트 PC에서 `brain deck setup` 실행. 시스템 상태(`host-status`), 게이트웨이 상태(`gateway-status`), 음성 상태(`voice-status`), 작업 현황(`tasks-summary`) 중 번호 또는 `all` 선택 후 확인한다.
+2. 필요하면 같은 위자드에서 메신저 계정과 정확한 채널 ID를 입력하고 viewer/operator 권한을 확인한다. 기존 바인딩은 유지한다. 특정 thread/action 범위는 `brain help deck`의 bind 사용법을 확인하고 로컬에서 명시적으로 등록한다.
+3. 메신저에 `/deck`을 보내 버튼을 표시한다. `/deck list`, `/deck history`, `/deck status <invocationId>`, `/deck help`도 사용할 수 있다.
+4. 로컬 `brain deck disable <slug>`로 일시 중지, `brain deck unregister <slug>`로 폐기(복구 불가), `brain deck unbind <bindingId>`로 원격 권한을 폐기한다.
+
+Run `brain deck setup` on the host PC and select the read-only starters. Confirm the selection, optionally bind a messenger actor to an exact channel, then open `/deck` in the messenger. Existing registrations/bindings are preserved. `brain help deck` shows the current local command definitions. Neither setup nor registration executes an action.
+
+**앱 실행 / App launching:** 현재 내장 handler 목록에는 임의의 OS 앱/실행 파일을 시작하는 handler가 없다. `brain deck register`는 이미 설치된 typed handler를 등록하는 명령이며 실행 파일 경로나 shell 명령을 handlerId로 넣을 수 없다. 향후 앱 실행 기능은 로컬 owner가 승인한 앱 목록과 명시적 권한/실행 결과 검증을 갖춘 별도 handler로 설계해야 한다. 이 기능은 아직 구현되지 않았다.
+
+**언어 / Locale:** CLI와 위자드는 configured locale(ko/en), Gateway는 요청별 locale(예: Telegram 사용자 언어, Discord interaction locale, Slack 설정 fallback), Cockpit은 UI 선택 언어를 따른다. 명령어, handler ID, 상태 enum, 오류 코드, 등록된 사용자 라벨 및 실행 원장에 저장된 요약/진단 데이터는 원본을 유지한다. 내장 handler 설명은 한국어 metadata를 제공하며 서드파티 handler는 선택적으로 같은 metadata를 제공할 수 있다. UI 안내는 번역하되 이미 저장된 action label이나 실행 기록을 재작성하지 않는다. 지원하지 않는 언어는 설정 및 기본 영어로 해석한다.
 
 ## 4. HTTP 계약 (현행)
 
@@ -73,6 +88,8 @@ deck은 local/all 프리셋의 인증된 로컬 관리 그룹이다; SaaS/OpenAI
 ## 6. 검증 및 남은 운영 확인
 
 2027-01-02 검증: 전체 harness 118 스위트 실행 (초기 CLI locale·desktop help 계약 2건은 수정 후 해당 테스트 재실행 성공), Action Deck 3개 및 command catalog 신규 회귀, Gateway 9개, API 14개, Cockpit 2개 검증을 수행했다. 전체 생산 build와 배포 CLI smoke에서 실제 격리 등록·JSON 보존·실행·멱등 재호출·폐기 확인. 기본 local API 프리셋에서 인증된 HTTP 경로 접근도 회귀 검사에서 확인했다. CLI/Cockpit 한영 전환 및 UI 동적 문자열 escaping을 포함하고 strict i18n audit을 통과했다.
+
+후속 위자드/i18n 검증: Action Deck 4개 + 동적 command catalog 1개 + env wizard 1개, Gateway 9개 모두 통과. 격리된 로컬 위자드로 기본 액션 4개 등록, 한영 메시지 요청 및 callback 분리, 실제 3개 메신저 패널의 한영 렌더링을 fixture에서 검증했다. strict i18n audit 누락·placeholder 불일치 0, 전체 생산 build 및 dist smoke 통과.
 
 실제 텔레그램/슬랙/디스코드 토큰 호출, 실사용 모델 비용, 사용자 장치, 운영 Gateway 재시작 및 npm 배포는 이 검증에 포함하지 않았다. 하드웨어 Stream Deck 어댑터, 용연 별도 덱 UI, 프로필 공유/드래그 레이아웃, DAG/복합 액션 및 전용 이벤트 스트림은 초기 설계의 후속 로드맵이다. 기존 구현 및 테스트 결과로 오인하지 않는다.
 
