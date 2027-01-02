@@ -5,8 +5,11 @@ import { cloneDeep } from '../infra/fs-utils.js';
 import {
   classifyModel,
   SYNCABLE_MODEL_KINDS,
+  type CatalogSeedEntry,
   type ModelKind,
+  type RemoteOpenCatalogIndex,
 } from './taxonomy.js';
+import { compareSyncCandidateFreshness, inferModelTier } from './model-scoring.js';
 import {
   DEFAULT_SYNC_LIMIT_PER_KIND,
   DEFAULT_SYNC_NEW_LIMIT,
@@ -19,6 +22,37 @@ import {
   type VendorSyncOptions,
   type VendorSyncReport,
 } from './vendor-sync-types.js';
+
+const SOURCE_RANK: Record<string, number> = {
+  user: 4,
+  'vendor-api': 3,
+  'remote-catalog': 3,
+  'seed-catalog': 2,
+  heuristic: 1,
+};
+
+const CONFIDENCE_RANK: Record<string, number> = {
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+function classificationScore(cls?: { source?: string; confidence?: string }): number {
+  if (!cls) return 0;
+  return (SOURCE_RANK[cls.source || ''] || 0) * 10 + (CONFIDENCE_RANK[cls.confidence || ''] || 0);
+}
+
+function lookupRemoteSeed(
+  index: RemoteOpenCatalogIndex | undefined,
+  endpointId: string,
+  modelName: string
+): CatalogSeedEntry | null {
+  if (!index || index.size === 0) return null;
+  const clean = String(modelName || '').trim().toLowerCase().replace(/^models\//i, '').replace(/:latest$/i, '');
+  const ep = String(endpointId || '').trim().toLowerCase();
+  const bare = clean.includes('/') ? clean.slice(clean.indexOf('/') + 1) : clean;
+  return index.get(`${ep}/${clean}`) || index.get(`${ep}/${bare}`) || index.get(clean) || index.get(bare) || null;
+}
 
 function normalizeVendorModelName(name: string, endpointId: string, endpoint?: VendorEndpointConfig): string {
   let clean = String(name || '').trim().toLowerCase();
@@ -184,13 +218,24 @@ export function mergeVendorDiscoveryIntoRegistry(
           delete settings.deprecatedAt;
         }
 
-        // Kind / Runtime / Modalities (strictly respecting userOverrides)
-        if (!overrides.has('kind') && settings.kind !== classified.kind) {
-          if (!isCustom || !settings.kind) {
-            changes.push(`kind: ${settings.kind ?? 'unset'} -> ${classified.kind}`);
-            settings.kind = classified.kind;
-            settings.classification = { source: classified.source, confidence: classified.confidence };
+        // Kind / Runtime / Modalities / Classification confidence (strictly respecting userOverrides)
+        const remoteSeed = lookupRemoteSeed(options.remoteCatalog, endpointId, matched.modelName);
+        if (!overrides.has('kind')) {
+          if (settings.kind !== classified.kind) {
+            if (!isCustom || !settings.kind) {
+              changes.push(`kind: ${settings.kind ?? 'unset'} -> ${classified.kind}`);
+              settings.kind = classified.kind;
+              settings.classification = { source: classified.source, confidence: classified.confidence };
+            }
+          } else if (classificationScore(classified) > classificationScore(settings.classification)) {
+            if (!isCustom || !settings.classification) {
+              settings.classification = { source: classified.source, confidence: classified.confidence };
+              changes.push(`classification: ${classified.source}/${classified.confidence}`);
+            }
           }
+        }
+        if (matched.createdAt && matched.createdAt > 0 && settings.createdAt !== matched.createdAt) {
+          settings.createdAt = matched.createdAt;
         }
         if (!overrides.has('runtime') && settings.runtime !== classified.runtime) {
           if (!isCustom || !settings.runtime) {
@@ -207,34 +252,38 @@ export function mergeVendorDiscoveryIntoRegistry(
         }
 
         // Context window
+        const nextCtx = matched.contextWindow && matched.contextWindow > 0 ? matched.contextWindow : remoteSeed?.contextWindow;
         if (
-          matched.contextWindow &&
-          matched.contextWindow > 0 &&
+          nextCtx &&
+          nextCtx > 0 &&
           !overrides.has('contextWindow') &&
-          settings.contextWindow !== matched.contextWindow
+          settings.contextWindow !== nextCtx
         ) {
           if (!isCustom || !settings.contextWindow) {
-            changes.push(`contextWindow: ${settings.contextWindow ?? 'unset'} -> ${matched.contextWindow}`);
-            settings.contextWindow = matched.contextWindow;
+            changes.push(`contextWindow: ${settings.contextWindow ?? 'unset'} -> ${nextCtx}`);
+            settings.contextWindow = nextCtx;
           }
         }
 
         // Max output tokens
+        const nextMaxOut = matched.maxOutputTokens && matched.maxOutputTokens > 0 ? matched.maxOutputTokens : remoteSeed?.maxOutputTokens;
         if (
-          matched.maxOutputTokens &&
-          matched.maxOutputTokens > 0 &&
+          nextMaxOut &&
+          nextMaxOut > 0 &&
           !overrides.has('maxOutputTokens') &&
-          settings.maxOutputTokens !== matched.maxOutputTokens
+          settings.maxOutputTokens !== nextMaxOut
         ) {
           if (!isCustom || !settings.maxOutputTokens) {
-            changes.push(`maxOutputTokens: ${settings.maxOutputTokens ?? 'unset'} -> ${matched.maxOutputTokens}`);
-            settings.maxOutputTokens = matched.maxOutputTokens;
+            changes.push(`maxOutputTokens: ${settings.maxOutputTokens ?? 'unset'} -> ${nextMaxOut}`);
+            settings.maxOutputTokens = nextMaxOut;
           }
         }
 
         // Pricing
+        const nextPricing = matched.pricing || remoteSeed?.pricing;
+        let pricingUpdated = false;
         if (
-          matched.pricing &&
+          nextPricing &&
           !overrides.has('pricing') &&
           !overrides.has('pricing.inputPer1M') &&
           !overrides.has('pricing.outputPer1M')
@@ -242,11 +291,12 @@ export function mergeVendorDiscoveryIntoRegistry(
           const curIn = settings.pricing?.inputPer1M;
           const curOut = settings.pricing?.outputPer1M;
           if (!isCustom || !settings.pricing) {
-            if (curIn !== matched.pricing.inputPer1M || curOut !== matched.pricing.outputPer1M) {
+            if (curIn !== nextPricing.inputPer1M || curOut !== nextPricing.outputPer1M) {
               changes.push(
-                `pricing: ${curIn ?? '?'}/${curOut ?? '?'} -> ${matched.pricing.inputPer1M}/${matched.pricing.outputPer1M}`
+                `pricing: ${curIn ?? '?'}/${curOut ?? '?'} -> ${nextPricing.inputPer1M}/${nextPricing.outputPer1M}`
               );
-              settings.pricing = { ...matched.pricing };
+              settings.pricing = { ...nextPricing };
+              pricingUpdated = true;
             }
           }
         }
@@ -281,6 +331,7 @@ export function mergeVendorDiscoveryIntoRegistry(
             settings.capabilities.supportsTools = classified.supportsTools;
           }
         }
+        let reasoningUpdated = false;
         if (
           typeof classified.supportsReasoning === 'boolean' &&
           !overrides.has('capabilities') &&
@@ -289,6 +340,26 @@ export function mergeVendorDiscoveryIntoRegistry(
           if (!settings.capabilities || typeof settings.capabilities !== 'object') settings.capabilities = {};
           if (settings.capabilities.supportsReasoning !== classified.supportsReasoning) {
             settings.capabilities.supportsReasoning = classified.supportsReasoning;
+            reasoningUpdated = true;
+          }
+        }
+
+        // Data-driven tier update for vendor-sync models (never overrides user-pinned tier)
+        if (
+          settings.origin === 'vendor-sync' &&
+          !overrides.has('tier') &&
+          (pricingUpdated || reasoningUpdated || settings.tier === undefined || settings.tier === 2)
+        ) {
+          const inferredTier = inferModelTier({
+            modelName: matched.modelName,
+            pricing: settings.pricing,
+            supportsReasoning: settings.capabilities?.supportsReasoning ?? classified.supportsReasoning,
+            contextWindow: settings.contextWindow,
+            maxOutputTokens: settings.maxOutputTokens,
+          });
+          if (settings.tier !== inferredTier) {
+            changes.push(`tier: ${settings.tier ?? 'unset'} -> ${inferredTier}`);
+            settings.tier = inferredTier;
           }
         }
 
@@ -370,15 +441,12 @@ export function mergeVendorDiscoveryIntoRegistry(
         }))
         .filter(({ classified }) => allowedKinds.has(classified.kind));
 
-      classifiedCandidates.sort((a, b) => {
-        const ca = a.dm.createdAt || 0;
-        const cb = b.dm.createdAt || 0;
-        if (cb !== ca) return cb - ca;
-        const cwa = a.dm.contextWindow || 0;
-        const cwb = b.dm.contextWindow || 0;
-        if (cwb !== cwa) return cwb - cwa;
-        return a.dm.modelName.localeCompare(b.dm.modelName);
-      });
+      classifiedCandidates.sort((a, b) =>
+        compareSyncCandidateFreshness(
+          { modelName: a.dm.modelName, createdAt: a.dm.createdAt, contextWindow: a.dm.contextWindow },
+          { modelName: b.dm.modelName, createdAt: b.dm.createdAt, contextWindow: b.dm.contextWindow }
+        )
+      );
 
       // Enforce per-kind quota so a large burst of one kind never starves other kinds
       const keptByKind = new Map<ModelKind, number>();
@@ -411,12 +479,25 @@ export function mergeVendorDiscoveryIntoRegistry(
             : {}),
         };
 
+        const remoteSeed = lookupRemoteSeed(options.remoteCatalog, endpointId, dm.modelName);
+        const resolvedCtx = dm.contextWindow && dm.contextWindow > 0 ? dm.contextWindow : (remoteSeed?.contextWindow || 128000);
+        const resolvedMaxOut = dm.maxOutputTokens && dm.maxOutputTokens > 0 ? dm.maxOutputTokens : remoteSeed?.maxOutputTokens;
+        const resolvedPricing = dm.pricing ? { ...dm.pricing } : (remoteSeed?.pricing ? { ...remoteSeed.pricing } : undefined);
+        const inferredTier = inferModelTier({
+          modelName: dm.modelName,
+          pricing: resolvedPricing,
+          supportsReasoning: classified.supportsReasoning,
+          contextWindow: resolvedCtx,
+          maxOutputTokens: resolvedMaxOut,
+        });
+
         const newEntry: Record<string, any> = {
           endpoint: endpointId,
           modelName: dm.modelName,
           origin: 'vendor-sync' as ModelOrigin,
           vendorStatus: 'available' as VendorStatus,
           lastSyncedAt: syncedAt,
+          ...(dm.createdAt && dm.createdAt > 0 ? { createdAt: dm.createdAt } : {}),
           kind: classified.kind,
           runtime: classified.runtime,
           modalities: classified.modalities,
@@ -424,13 +505,13 @@ export function mergeVendorDiscoveryIntoRegistry(
             source: classified.source,
             confidence: classified.confidence,
           },
-          tier: 2,
+          tier: inferredTier,
           temperature: 0.7,
-          contextWindow: dm.contextWindow && dm.contextWindow > 0 ? dm.contextWindow : 128000,
+          contextWindow: resolvedCtx,
           ...(classified.kind === 'chat' ? { fallback: working.defaultModelId } : {}),
-          ...(dm.maxOutputTokens && dm.maxOutputTokens > 0 ? { maxOutputTokens: dm.maxOutputTokens } : {}),
+          ...(resolvedMaxOut && resolvedMaxOut > 0 ? { maxOutputTokens: resolvedMaxOut } : {}),
           ...(dm.isLocal ? { isLocal: true } : {}),
-          ...(dm.pricing ? { pricing: { ...dm.pricing } } : {}),
+          ...(resolvedPricing ? { pricing: resolvedPricing } : {}),
           capabilities: caps,
         };
 

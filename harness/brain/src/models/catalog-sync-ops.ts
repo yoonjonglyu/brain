@@ -32,6 +32,11 @@ import {
   type ModelCompletenessReport,
 } from './metadata-enricher.js';
 import {
+  compareCatalogModels,
+  compareSyncCandidateFreshness,
+  inferModelTier,
+} from './model-scoring.js';
+import {
   syncVendorCatalogEngine,
   type VendorEndpointConfig,
   type VendorProbeResult,
@@ -100,6 +105,9 @@ export function loadModelRegistryIntoState(ctx: RegistryLoadContext): void {
         ? {
             strategy: registry.routing.strategy || 'balanced',
             autoSpecialized: registry.routing.autoSpecialized !== false,
+            ...(typeof registry.routing.allowPreview === 'boolean'
+              ? { allowPreview: registry.routing.allowPreview }
+              : {}),
           }
         : { strategy: 'balanced', autoSpecialized: true };
     const cfgDefaults = config.get('models.defaults', {});
@@ -241,8 +249,64 @@ export interface VendorSyncContext {
   resolveEndpointApiKey(ep?: VendorEndpointConfig): string | undefined;
   instantiateProvider(settings: Record<string, any>): { instance: any };
   probeModel(modelId: string, opts?: { timeoutMs?: number }): Promise<VendorProbeResult>;
+  healUnavailableSlots?(): Array<{ slot: string; from: string; to: string }>;
   setVerifiedLocalModels(names: string[] | null): void;
   saveRegistry(): boolean;
+}
+
+function selectSmartProbeTargets(
+  modelSettings: Record<string, any>,
+  addedIds: string[],
+  syncedEndpointIds: Set<string>,
+  probeAllEndpoints: boolean,
+  probeLimit: number
+): string[] {
+  if (probeLimit <= 0) return [];
+  const addedSet = new Set(addedIds);
+  const byEndpoint = new Map<string, Array<{ id: string; modelName: string; createdAt?: number; contextWindow?: number }>>();
+
+  for (const [id, settings] of Object.entries(modelSettings)) {
+    if (!settings || settings.vendorStatus === 'deprecated' || settings.vendorStatus === 'removed') continue;
+    if (String(settings.kind || 'chat') !== 'chat') continue;
+    const ep = String(settings.endpoint || '');
+    if (!ep) continue;
+    const eligibleEp =
+      addedSet.has(id) ||
+      (syncedEndpointIds.size > 0 ? syncedEndpointIds.has(ep) : probeAllEndpoints);
+    if (!eligibleEp) continue;
+    if (modelHealthStore.getRuntimeStatus(id, settings.origin) !== 'unverified') continue;
+    const bucket = byEndpoint.get(ep) || [];
+    bucket.push({
+      id,
+      modelName: String(settings.modelName || id),
+      createdAt: settings.createdAt,
+      contextWindow: settings.contextWindow,
+    });
+    byEndpoint.set(ep, bucket);
+  }
+
+  for (const bucket of byEndpoint.values()) {
+    bucket.sort(compareSyncCandidateFreshness);
+  }
+
+  // Round-robin across synced endpoints so one vendor never starves others
+  const epKeys = Array.from(byEndpoint.keys());
+  const selected: string[] = [];
+  let round = 0;
+  while (selected.length < probeLimit) {
+    let pickedAny = false;
+    for (const ep of epKeys) {
+      const bucket = byEndpoint.get(ep)!;
+      if (round < bucket.length) {
+        selected.push(bucket[round].id);
+        pickedAny = true;
+        if (selected.length >= probeLimit) break;
+      }
+    }
+    if (!pickedAny) break;
+    round++;
+  }
+  return selected;
 }
 
 export async function runVendorCatalogSync(
@@ -263,6 +327,9 @@ export async function runVendorCatalogSync(
 
   if (!options.dryRun) {
     const nextSettings = nextState.modelSettings;
+    const syncedOkEndpoints = new Set(
+      report.endpoints.filter((e) => e.status === 'ok').map((e) => e.endpointId)
+    );
 
     for (const pruned of report.pruned) {
       ctx.models.delete(pruned.id);
@@ -294,33 +361,98 @@ export async function runVendorCatalogSync(
       }
     }
 
+    // Auto-enrich missing pricing/context/maxOutputTokens via disk-cached multi open catalogs (0 LLM tokens)
+    const shouldAutoEnrich =
+      options.autoEnrich !== false &&
+      !options.fetchFn &&
+      process.env.BRAIN_MODEL_CATALOG_REMOTE !== 'false' &&
+      !isTestEnvironment() &&
+      syncedOkEndpoints.size > 0;
+    if (shouldAutoEnrich) {
+      try {
+        const multiCatalog = await loadMultiOpenCatalogs({ timeoutMs: Math.min(options.timeoutMs ?? 6000, 5000) });
+        if (multiCatalog.size > 0) {
+          const enriched: Array<{ id: string; fields: string[]; source: string }> = [];
+          for (const [id, existing] of Object.entries(ctx.modelSettings)) {
+            if (!existing || !syncedOkEndpoints.has(String(existing.endpoint || ''))) continue;
+            if (existing.vendorStatus === 'deprecated') continue;
+            if (assessModelMetadataCompleteness(existing).complete) continue;
+            const modelName = String(existing.modelName || id);
+            const ep = String(existing.endpoint || '').toLowerCase();
+            const cleanName = modelName.toLowerCase().replace(/^models\//i, '').replace(/:latest$/i, '');
+            const bare = cleanName.includes('/') ? cleanName.slice(cleanName.indexOf('/') + 1) : cleanName;
+            const patch =
+              multiCatalog.get(`${ep}/${cleanName}`) ||
+              multiCatalog.get(`${ep}/${bare}`) ||
+              multiCatalog.get(cleanName) ||
+              multiCatalog.get(bare);
+            if (!patch) continue;
+            const applied = applyEnrichmentPatch(existing, { ...patch, source: 'multi-catalog' });
+            if (applied.updatedFields.length > 0) {
+              const overrides = new Set<string>(Array.isArray(applied.next.userOverrides) ? applied.next.userOverrides : []);
+              if (
+                applied.next.origin === 'vendor-sync' &&
+                !overrides.has('tier') &&
+                (applied.updatedFields.includes('pricing') || applied.next.tier === undefined || applied.next.tier === 2)
+              ) {
+                const nextTier = inferModelTier({
+                  modelName,
+                  pricing: applied.next.pricing,
+                  supportsReasoning: applied.next.capabilities?.supportsReasoning ?? patch.supportsReasoning,
+                  contextWindow: applied.next.contextWindow,
+                  maxOutputTokens: applied.next.maxOutputTokens,
+                });
+                if (applied.next.tier !== nextTier) {
+                  applied.next.tier = nextTier;
+                  applied.updatedFields.push('tier');
+                }
+              }
+              ctx.modelSettings[id] = applied.next;
+              enriched.push({ id, fields: applied.updatedFields, source: 'multi-catalog' });
+              report.changed = true;
+            }
+          }
+          if (enriched.length > 0) {
+            report.enriched = enriched;
+          }
+        }
+      } catch (err: any) {
+        logger.debug(`[ModelManager] Auto-enrich skipped: ${err?.message || err}`);
+      }
+    }
+
     const probeLimit =
-      typeof options.probeLimit === 'number' && Number.isFinite(options.probeLimit)
+      options.probe === false
+        ? 0
+        : typeof options.probeLimit === 'number' && Number.isFinite(options.probeLimit)
         ? Math.max(0, Math.floor(options.probeLimit))
         : options.probe === true
-        ? 3
+        ? 5
         : 0;
     if (probeLimit > 0) {
-      const toProbeIds = Array.from(
-        new Set([
-          ...report.added.map((m) => m.id),
-          ...(options.probe === true
-            ? Object.keys(ctx.modelSettings).filter(
-                (id) =>
-                  ctx.modelSettings[id]?.vendorStatus !== 'deprecated' &&
-                  modelHealthStore.getRuntimeStatus(id, ctx.modelSettings[id]?.origin) === 'unverified'
-              )
-            : []),
-        ])
-      ).slice(0, probeLimit);
+      const toProbeIds = selectSmartProbeTargets(
+        ctx.modelSettings,
+        report.added.map((m) => m.id),
+        syncedOkEndpoints,
+        options.probe === true,
+        probeLimit
+      );
 
       if (toProbeIds.length > 0) {
         const probeResults: VendorProbeResult[] = [];
-        const probeTimeoutMs = options.probeTimeoutMs ?? 8000;
+        const probeTimeoutMs = options.probeTimeoutMs ?? 12000;
         for (const modelId of toProbeIds) {
           probeResults.push(await ctx.probeModel(modelId, { timeoutMs: probeTimeoutMs }));
         }
         report.probed = probeResults;
+      }
+    }
+
+    if (options.autoHealSlots !== false && typeof ctx.healUnavailableSlots === 'function') {
+      const healed = ctx.healUnavailableSlots();
+      if (healed.length > 0) {
+        report.healedSlots = healed;
+        report.changed = true;
       }
     }
 
@@ -335,6 +467,72 @@ export async function runVendorCatalogSync(
   }
 
   return report;
+}
+
+const DEFAULT_CATALOG_FRESH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+let inFlightFreshnessRefresh: Promise<{ skipped: boolean; reason?: string; report?: VendorSyncReport }> | null = null;
+
+export async function ensureCatalogFreshIfStale(
+  ctx: {
+    modelSettings: Record<string, any>;
+    endpoints: Record<string, any>;
+    resolveEndpointApiKey(ep?: VendorEndpointConfig): string | undefined;
+    syncVendorCatalog(options?: VendorSyncOptions): Promise<VendorSyncReport>;
+  },
+  options: { maxAgeMs?: number; probeLimit?: number; timeoutMs?: number } = {}
+): Promise<{ skipped: boolean; reason?: string; report?: VendorSyncReport }> {
+  if (isTestEnvironment()) {
+    return { skipped: true, reason: 'test-env' };
+  }
+  if (inFlightFreshnessRefresh) {
+    return inFlightFreshnessRefresh;
+  }
+
+  const maxAgeMs = options.maxAgeMs ?? DEFAULT_CATALOG_FRESH_MAX_AGE_MS;
+  const configuredEndpoints = new Set(
+    Object.entries(ctx.endpoints || {})
+      .filter(([id, ep]) => {
+        if (!ep || ep.syncEnabled === false) return false;
+        if (ep.isLocal || id.toLowerCase() === 'ollama') return true;
+        if (!ep.apiKeyConfig) return true;
+        return Boolean(ctx.resolveEndpointApiKey(ep));
+      })
+      .map(([id]) => id)
+  );
+  if (configuredEndpoints.size === 0) {
+    return { skipped: true, reason: 'no-configured-endpoints' };
+  }
+
+  let newestSyncMs = 0;
+  for (const spec of Object.values(ctx.modelSettings || {})) {
+    if (!spec || !configuredEndpoints.has(String(spec.endpoint || ''))) continue;
+    const ts = spec.lastSyncedAt ? Date.parse(String(spec.lastSyncedAt)) : 0;
+    if (Number.isFinite(ts) && ts > newestSyncMs) newestSyncMs = ts;
+  }
+
+  if (newestSyncMs > 0 && Date.now() - newestSyncMs < maxAgeMs) {
+    return { skipped: true, reason: 'fresh' };
+  }
+
+  inFlightFreshnessRefresh = (async () => {
+    try {
+      const report = await ctx.syncVendorCatalog({
+        probe: true,
+        probeLimit: options.probeLimit ?? 3,
+        autoEnrich: true,
+        autoHealSlots: true,
+        timeoutMs: options.timeoutMs ?? 8000,
+      });
+      return { skipped: false, report };
+    } catch (err: any) {
+      logger.debug(`[ModelManager] Background catalog refresh failed: ${err?.message || err}`);
+      return { skipped: true, reason: String(err?.message || err) };
+    } finally {
+      inFlightFreshnessRefresh = null;
+    }
+  })();
+
+  return inFlightFreshnessRefresh;
 }
 
 export function getIncompleteModelsList(
@@ -465,22 +663,23 @@ export async function runModelProbe(
     return { id, endpoint, status: 'non_chat', durationMs: 0, reason: 'Provider not instantiated' };
   }
 
-  const timeoutMs = opts.timeoutMs ?? 8000;
+  const timeoutMs = opts.timeoutMs ?? 12000;
   const start = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await provider.generate('Reply with OK only.', {
       system: '',
-      config: { maxOutputTokens: 16, maxTokens: 16, temperature: 0 },
+      config: { maxOutputTokens: 256, maxTokens: 256, temperature: 0 },
       signal: controller.signal,
       timeoutMs,
     });
     const text = typeof res === 'string' ? res : String(res?.text || '');
     const durationMs = Date.now() - start;
     if (!text.trim()) {
-      modelHealthStore.markStatus(id, 'non_chat', 'Empty probe response', true);
-      return { id, endpoint, status: 'non_chat', durationMs, reason: 'Empty probe response' };
+      // Thinking/reasoning models may consume probe tokens before emitting text; keep unverified instead of falsely marking non_chat.
+      modelHealthStore.markStatus(id, 'unverified', 'Empty probe response', false);
+      return { id, endpoint, status: 'unverified', durationMs, reason: 'Empty probe response' };
     }
     ctx.recordSuccess(id, durationMs);
     modelHealthStore.markStatus(id, 'verified', undefined, true);
@@ -568,6 +767,34 @@ export function reloadAllProviders(ctx: Pick<RegistryCrudContext, 'models' | 'mo
 
 export function persistModelRegistry(ctx: RegistryCrudContext): boolean {
   try {
+    const sortedModelSettings: Record<string, any> = {};
+    const sortedEntries = Object.entries(ctx.modelSettings).sort(([idA, specA], [idB, specB]) =>
+      compareCatalogModels(
+        {
+          id: idA,
+          modelName: specA?.modelName,
+          kind: specA?.kind,
+          vendorStatus: specA?.vendorStatus,
+          runtimeStatus: modelHealthStore.getRuntimeStatus(idA, specA?.origin),
+          tier: specA?.tier,
+          createdAt: specA?.createdAt,
+          contextWindow: specA?.contextWindow,
+        },
+        {
+          id: idB,
+          modelName: specB?.modelName,
+          kind: specB?.kind,
+          vendorStatus: specB?.vendorStatus,
+          runtimeStatus: modelHealthStore.getRuntimeStatus(idB, specB?.origin),
+          tier: specB?.tier,
+          createdAt: specB?.createdAt,
+          contextWindow: specB?.contextWindow,
+        }
+      )
+    );
+    for (const [id, spec] of sortedEntries) {
+      sortedModelSettings[id] = spec;
+    }
     const payload = buildRegistryPayload({
       defaultModelId: ctx.getDefaultModelId(),
       modelDefaults: ctx.modelDefaults,
@@ -580,7 +807,7 @@ export function persistModelRegistry(ctx: RegistryCrudContext): boolean {
       routing: ctx.routing,
       presets: ctx.presets,
       pipelinePresets: ctx.pipelinePresets,
-      modelSettings: ctx.modelSettings,
+      modelSettings: sortedModelSettings,
     });
     let targetPath = ctx.getRegistryPath();
     if (isTestEnvironment()) {

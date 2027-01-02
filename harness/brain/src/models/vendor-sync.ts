@@ -231,6 +231,26 @@ export function formatVendorSyncReport(report: VendorSyncReport): string {
     );
   }
 
+  if (report.enriched && report.enriched.length > 0) {
+    lines.push('');
+    lines.push('Auto-Enriched Metadata:');
+    lines.push(
+      ...formatBoundedList(
+        report.enriched.map((e) => `  ✨ ${e.id}: [${e.fields.join(', ')}] (${e.source})`)
+      )
+    );
+  }
+
+  if (report.healedSlots && report.healedSlots.length > 0) {
+    lines.push('');
+    lines.push('Auto-Healed Unavailable Slots:');
+    lines.push(
+      ...formatBoundedList(
+        report.healedSlots.map((h) => `  🩹 ${h.slot}: ${h.from} -> ${h.to}`)
+      )
+    );
+  }
+
   const omittedEntries = Object.entries(report.omittedNewByEndpoint).filter(([, count]) => count > 0);
   if (omittedEntries.length > 0) {
     lines.push('');

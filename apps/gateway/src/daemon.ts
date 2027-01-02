@@ -37,7 +37,7 @@ import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-bra
 import { setTurnRole } from 'ryuis-brain/runtime';
 import { approvalGrantManager } from 'ryuis-brain/runtime';
 import { auditLogger } from 'ryuis-brain/runtime';
-import { defaultActionDeck, toolExecutionJournal } from 'ryuis-brain/runtime';
+import { defaultActionDeck, toolExecutionJournal, modelManager } from 'ryuis-brain/runtime';
 import { config } from 'ryuis-brain/runtime';
 import { stateManager } from 'ryuis-brain/runtime';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from 'ryuis-brain/runtime';
@@ -942,6 +942,7 @@ export async function main(): Promise<void> {
         try {
           await gateway.Providers.telegram?.ensurePollingHealthy?.();
           try { defaultActionDeck.pruneExpiredTickets(); } catch {}
+          modelManager.ensureCatalogFreshAsync?.({ maxAgeMs: 24 * 60 * 60 * 1000, probeLimit: 3 }).catch(() => {});
           checkpointAllSqliteDatabases('TRUNCATE');
           writeHeartbeat();
           const status = await gateway.getStatus();

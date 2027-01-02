@@ -100,7 +100,10 @@ const BUILTIN_SEED_RULES: BuiltinSeedRule[] = [
   { pattern: /^(?:openai\/)?(?:o1|o3|o4)(?:$|[-.])/i, entry: { kind: 'chat', modalities: { input: ['text', 'image'], output: ['text'] }, supportsTools: true, supportsReasoning: true, supportsStructuredOutput: true } },
   { pattern: /^(?:openai\/)?gpt-(?:4o|4\.1|5|6)/i, entry: { kind: 'chat', modalities: { input: ['text', 'image'], output: ['text'] }, supportsTools: true, supportsStructuredOutput: true } },
 
-  // Google Gemini / Gemma / Imagen / Veo
+  // Google Gemini / Gemma / Imagen / Veo / Specialized non-chat exclusions
+  { pattern: /^(?:google\/)?lyria-/i, entry: { kind: 'other', modalities: { input: ['text'], output: ['audio'] } } },
+  { pattern: /^(?:google\/)?(?:deep-research-|antigravity-preview-)/i, entry: { kind: 'other', modalities: { input: ['text'], output: ['text'] } } },
+  { pattern: /^(?:google\/)?gemini-[a-z0-9.-]*(?:computer-use|robotics|customtools)/i, entry: { kind: 'other', modalities: { input: ['text', 'image'], output: ['text'] } } },
   { pattern: /^(?:google\/)?gemini-[a-z0-9.-]*-tts(?:-preview)?$/i, entry: { kind: 'tts', modalities: { input: ['text'], output: ['audio'] } } },
   { pattern: /^(?:google\/)?gemini-[a-z0-9.-]*-transcribe/i, entry: { kind: 'stt', modalities: { input: ['audio'], output: ['text'] } } },
   { pattern: /^(?:google\/)?(?:gemini-[a-z0-9.-]*-image|gemini-nano-banana|imagen-)/i, entry: { kind: 'image-gen', modalities: { input: ['text', 'image'], output: ['image', 'text'] } } },
@@ -322,7 +325,7 @@ const HEURISTIC_KIND_RULES: Array<{ kind: ModelKind; pattern: RegExp; modalities
   { kind: 'video-gen', pattern: /(?:^|[-_/.:])(?:veo|sora|synthetic-video|wan-video|kling)(?:$|[-_/.:\d])/i, modalities: { input: ['text', 'image'], output: ['video'] } },
   { kind: 'decision', pattern: /(?:^|[-_/.:])(?:decision[a-z0-9-]*|division[a-z0-9-]*|jev|router|reward|judge)(?:$|[-_/.:\d])/i, modalities: { input: ['text'], output: ['decision', 'text'] } },
   { kind: 'moderation', pattern: /(?:^|[-_/.:])(?:moderation|guard|nemoguard|shield|safety|detector|pii|classifier|classify)(?:$|[-_/.:\d])/i, modalities: { input: ['text'], output: ['text'] } },
-  { kind: 'other', pattern: /(?:^|[-_/.:])(?:babbage|davinci|curie|ada|nvclip|clip|ocr|deplot|kosmos|paligemma|grounding|robotics|gliner|calibration|segment[a-z0-9]*)(?:$|[-_/.:\d])/i, modalities: { input: ['text'], output: ['text'] } },
+  { kind: 'other', pattern: /(?:^|[-_/.:])(?:babbage|davinci|curie|ada|nvclip|clip|ocr|deplot|kosmos|paligemma|grounding|robotics|gliner|calibration|segment[a-z0-9]*|lyria|deep-research|computer-use|antigravity-preview|customtools)(?:$|[-_/.:\d])/i, modalities: { input: ['text'], output: ['text'] } },
 ];
 
 const TEXT_ONLY_CHAT_RE =
@@ -442,7 +445,21 @@ export function classifyModel(input: ClassifyModelInput): ModelClassification {
     let kind: ModelKind = 'chat';
     let modalities: ModelModalities = { input: ['text', 'image', 'audio', 'video', 'pdf'], output: ['text'] };
 
-    if ((methods.has('embedContent') || methods.has('batchEmbedContents')) && !methods.has('generateContent')) {
+    if (/(?:^|\/)(?:lyria-|deep-research-|antigravity-preview-)|(?:computer-use|robotics|customtools)/i.test(lower)) {
+      kind = 'other';
+      modalities = lower.includes('lyria-')
+        ? { input: ['text'], output: ['audio'] }
+        : { input: ['text', 'image'], output: ['text'] };
+      return {
+        kind,
+        runtime,
+        modalities,
+        supportsVision: modalities.input.includes('image'),
+        supportsTools: false,
+        source: 'vendor-api',
+        confidence: 'high',
+      };
+    } else if ((methods.has('embedContent') || methods.has('batchEmbedContents')) && !methods.has('generateContent')) {
       kind = 'embedding';
       modalities = { input: ['text'], output: ['embedding'] };
     } else if (methods.has('bidiGenerateContent') && /(?:live|realtime|native-audio)/i.test(lower)) {

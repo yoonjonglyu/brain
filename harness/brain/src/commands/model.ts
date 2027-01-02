@@ -7,6 +7,7 @@ import modelManager, {
   formatVendorSyncReport,
   formatRoutingOverview,
   formatAutoAssignResult,
+  isPreviewOrExperimentalModel,
   SPECIALIZED_TASK_CRITERIA,
 } from '../models/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -34,7 +35,7 @@ export const modelHandler: SlashCommandHandler = {
     }
 
     const sub = (args[0] || '').toLowerCase();
-    const allModelIds = Array.from(modelManager.models.keys());
+    const allModelIds = modelManager.listModels().map((m: any) => m.id);
     const active = modelManager.activeModelId;
     const defaultId = modelManager.defaultModelId;
 
@@ -54,12 +55,23 @@ export const modelHandler: SlashCommandHandler = {
       const filteredIds = kindFilter
         ? allModelIds.filter((m) => String((modelManager.modelSettings as any)[m]?.kind || 'chat').toLowerCase() === kindFilter)
         : allModelIds;
-      const listText = filteredIds.map((m, idx) => {
+      const listLines: string[] = [];
+      let prevKind = '';
+      filteredIds.forEach((m, idx) => {
         const isAct = m === active ? ' ⭐ [Active]' : '';
         const isDef = m === defaultId ? ' [Default]' : '';
         const meta = (modelManager.modelSettings as any)[m];
-        const kindTag = meta?.kind ? `/${meta.kind}` : '';
+        const kind = String(meta?.kind || 'chat');
+        if (!kindFilter && kind !== prevKind) {
+          const kindCount = filteredIds.filter((id) => String((modelManager.modelSettings as any)[id]?.kind || 'chat') === kind).length;
+          if (listLines.length > 0) listLines.push('');
+          listLines.push(`── ${kind} (${kindCount}) ──`);
+          prevKind = kind;
+        }
+        const kindTag = `/${kind}`;
         const ep = meta?.endpoint ? `[${meta.endpoint}${kindTag}]` : `[custom${kindTag}]`;
+        const tierTag = meta?.tier ? ` [T${meta.tier}]` : '';
+        const previewTag = isPreviewOrExperimentalModel(String(meta?.modelName || m)) ? ' [preview]' : '';
         const statusTag = meta?.vendorStatus === 'deprecated' ? ' ⚠️ [Deprecated]' : '';
         const rt = modelManager.getModelRuntimeStatus(m);
         const cbState = modelManager.circuitBreaker.getState(m);
@@ -82,8 +94,9 @@ export const modelHandler: SlashCommandHandler = {
             : meta?.origin === 'local-engine'
             ? ' [local-engine]'
             : '';
-        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(18)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${rtTag}${cbTag}${statusTag}${isDef}${isAct}`;
-      }).join('\n');
+        listLines.push(`[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(18)} (Ctx: ${meta?.contextWindow || 32768})${tierTag}${previewTag}${originTag}${rtTag}${cbTag}${statusTag}${isDef}${isAct}`);
+      });
+      const listText = listLines.join('\n');
       return {
         output: cliMessage("=== 🤖 AI 모델 목록 (번호로 빠르게 전환) ===\n{0}\n\n")`=== 🤖 AI Model List${kindFilter ? ` (kind=${kindFilter})` : ''} (Switch quickly by number) ===\n${listText || '(no matching models)'}\n\n` +
           cliMessage("태그: [custom]=사용자 추가 | [synced]=공급자 동기화 | [unverified]=미검사 | [unavail]=계정/키 사용 불가 | [non-chat]=채팅 미지원 | [incompat]=검사/스키마 오류 | [OPEN]/[HALF_OPEN]=회로 차단기\n\n")`Tags: [custom]=user-added | [synced]=vendor-sync | [local-engine]=local/OS engine | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
@@ -226,6 +239,23 @@ export const modelHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
+      if (action === 'preview') {
+        const toggle = (args[2] || '').toLowerCase();
+        if (toggle !== 'on' && toggle !== 'off' && toggle !== 'auto') {
+          const cur = modelManager.routing?.allowPreview;
+          const label = cur === true ? 'ON' : cur === false ? 'OFF' : 'AUTO';
+          return {
+            output: cliMessage("사용법: /model routing preview <auto|on|off>\n현재 preview 정책: {0}")`Usage: /model routing preview <auto|on|off>\nCurrent preview policy: ${label}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const nextVal = toggle === 'on' ? true : toggle === 'off' ? false : undefined;
+        modelManager.setAllowPreview(nextVal);
+        return {
+          output: `✅ Preview model policy is now ${toggle.toUpperCase()} (${toggle === 'auto' ? 'stable on balanced/economy, preview allowed on flagship' : toggle === 'on' ? 'all strategies allow preview/exp' : 'stable preferred across all strategies'}).`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
       return {
         output: formatRoutingOverview(modelManager.getRoutingSummary()),
         stats: { apiCalls: 0, tokens: 0 },
@@ -280,7 +310,8 @@ export const modelHandler: SlashCommandHandler = {
           : flags.probeLimit !== undefined && Number.isFinite(Number(flags.probeLimit))
           ? Number(flags.probeLimit)
           : undefined;
-      const probeLimit = dryRun || disableProbe ? 0 : (explicitProbeLimit ?? 3);
+      const probeLimit = dryRun || disableProbe ? 0 : (explicitProbeLimit ?? 5);
+      const autoEnrich = !(flags['no-enrich'] || flags.noEnrich);
 
       try {
         const report = await modelManager.syncVendorCatalog({
@@ -291,7 +322,9 @@ export const modelHandler: SlashCommandHandler = {
           filter,
           limit,
           includeUnconfigured,
-          probe: Boolean(flags.probe) && !disableProbe && !dryRun,
+          autoEnrich,
+          autoHealSlots: true,
+          probe: !disableProbe && !dryRun,
           probeLimit,
         });
         return {

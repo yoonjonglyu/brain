@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import readline from 'readline';
 import config from '../infra/config/index.js';
-import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/paths.js';
+import PATHS, { isBrainHomeOverridden, isDataDirOverridden, isTestEnvironment } from '../infra/paths.js';
 import modelManager from '../models/index.js';
 import approvalGrants, { type ApprovalMode } from '../guards/approval-grants.js';
 import { verifyGatewayConnection } from './gateway-wizard.js';
@@ -237,6 +237,33 @@ export async function runInteractiveEnvWizard(
       );
     }
     const effectiveEndpoint = chosenEndpoint || modelManager.resolveConfiguredProvider();
+    if (!isTestEnvironment() && (configuredProviders.length > 0 || effectiveEndpoint !== 'ollama' || localOllamaModels.length > 0)) {
+      try {
+        say(
+          t(
+            `\n🔄 '${effectiveEndpoint}' 최신 모델 카탈로그 동기화 및 검증 중...`,
+            `\n🔄 Syncing & probing latest models for '${effectiveEndpoint}'...`
+          )
+        );
+        const syncReport = await modelManager.syncVendorCatalog({
+          endpoints: [effectiveEndpoint],
+          probe: true,
+          probeLimit: 4,
+          autoEnrich: true,
+          autoHealSlots: true,
+          timeoutMs: 6000,
+        });
+        const verifiedCount = (syncReport.probed || []).filter((p) => p.status === 'verified').length;
+        say(
+          t(
+            `  -> 동기화 완료 (+${syncReport.added.length} 신규, ${verifiedCount} 검증됨).`,
+            `  -> Synced (+${syncReport.added.length} added, ${verifiedCount} verified).`
+          )
+        );
+      } catch {
+        say(t('  -> 온라인 동기화를 건너뛰고 기본/등록 카탈로그를 사용합니다.', '  -> Offline/skipped live sync; using registered/default catalog.'));
+      }
+    }
     const epDefaults = modelManager.getProviderDefaults(effectiveEndpoint);
     const featureBindings = typeof modelManager.getFeatureModels === 'function' ? modelManager.getFeatureModels() : {};
     say(`\n[Step 2/5] ${t(`모델 파이프라인 & 승인 모드 (감지: ${effectiveEndpoint})`, `Model Pipeline & Approval Mode (detected: ${effectiveEndpoint})`)}`);

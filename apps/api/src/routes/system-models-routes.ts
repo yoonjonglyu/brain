@@ -114,6 +114,7 @@ export async function handleSystemModelRoutes(
         ? [body.endpoint.trim()]
         : undefined;
 
+      const disableProbe = body.probe === false || Boolean(body.dryRun);
       const report = await modelManager.syncVendorCatalog({
         ...(endpoints && endpoints.length > 0 ? { endpoints } : {}),
         dryRun: Boolean(body.dryRun),
@@ -122,6 +123,10 @@ export async function handleSystemModelRoutes(
         filter: typeof body.filter === 'string' && body.filter.trim() ? body.filter.trim() : undefined,
         limit: body.limit !== undefined && Number.isFinite(Number(body.limit)) ? Number(body.limit) : undefined,
         includeUnconfigured: Boolean(body.includeUnconfigured),
+        autoEnrich: body.autoEnrich !== false,
+        autoHealSlots: body.autoHealSlots !== false,
+        probe: !disableProbe,
+        probeLimit: disableProbe ? 0 : (Number.isFinite(Number(body.probeLimit)) ? Number(body.probeLimit) : 5),
       });
       sendJson(res, 200, { success: true, report });
     } catch (err: any) {
@@ -185,6 +190,11 @@ export async function handleSystemModelRoutes(
       let applied: any = null;
       if (typeof body.autoSpecialized === 'boolean') {
         modelManager.setAutoSpecialized(body.autoSpecialized);
+      }
+      if (body.allowPreview === true || body.allowPreview === false) {
+        modelManager.setAllowPreview(body.allowPreview);
+      } else if (body.allowPreview === null || body.allowPreview === 'auto') {
+        modelManager.setAllowPreview(undefined);
       }
       if (body.strategy !== undefined && body.strategy !== null && String(body.strategy).trim() !== '') {
         applied = modelManager.applyRoutingStrategy(body.strategy, {

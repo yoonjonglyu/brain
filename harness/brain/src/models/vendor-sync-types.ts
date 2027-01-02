@@ -69,6 +69,8 @@ export interface VendorSyncOptions {
   useRemoteCatalog?: boolean;
   remoteCatalogUrl?: string;
   remoteCatalog?: RemoteOpenCatalogIndex;
+  autoEnrich?: boolean;
+  autoHealSlots?: boolean;
   includeUnconfigured?: boolean;
   timeoutMs?: number;
   probe?: boolean;
@@ -89,6 +91,8 @@ export interface VendorSyncReport {
   pruned: Array<{ id: string; endpoint: string; modelName: string }>;
   protectedFromPrune: Array<{ id: string; reason: string }>;
   probed?: VendorProbeResult[];
+  enriched?: Array<{ id: string; fields: string[]; source: string }>;
+  healedSlots?: Array<{ slot: string; from: string; to: string }>;
   omittedNewByEndpoint: Record<string, number>;
   changed: boolean;
 }

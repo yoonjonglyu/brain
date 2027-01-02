@@ -472,3 +472,68 @@ export function setModelKindEntry(ctx: SlotAssignmentContext, modelId: string, k
   ctx.saveRegistry();
   return { id: normId, kind };
 }
+
+export interface HealSlotsContext {
+  models: Map<string, any>;
+  getDefaultModelId(): string;
+  setDefaultModelId(id: string): void;
+  getActiveModelId(): string;
+  setActiveModelId(id: string): void;
+  getStages(): Record<string, string>;
+  setStages(s: Record<string, string>): void;
+  getSpecialized(): Record<string, string>;
+  setSpecialized(s: Record<string, string>): void;
+  getRouting(): RoutingConfig;
+  isModelVendorAvailable(id: string): boolean;
+  isChatModel(id: string): boolean;
+  getDynamicRoutingProfiles(): DynamicRoutingProfile[];
+}
+
+export function healUnavailableRoutingSlots(
+  ctx: HealSlotsContext
+): Array<{ slot: string; from: string; to: string }> {
+  const isHealthy = (id?: string) =>
+    Boolean(id && ctx.models.has(id) && ctx.isChatModel(id) && ctx.isModelVendorAvailable(id));
+
+  const strategy = normalizeRoutingStrategy(ctx.getRouting()?.strategy || 'balanced') || 'balanced';
+  const profiles = ctx.getDynamicRoutingProfiles();
+  const profile = profiles.find((p) => p.id === strategy) || profiles[0];
+  if (!profile) return [];
+
+  const healed: Array<{ slot: string; from: string; to: string }> = [];
+
+  const curDefault = ctx.getDefaultModelId();
+  if (!isHealthy(curDefault) && isHealthy(profile.defaultModel) && profile.defaultModel !== curDefault) {
+    ctx.setDefaultModelId(profile.defaultModel);
+    if (!isHealthy(ctx.getActiveModelId())) ctx.setActiveModelId(profile.defaultModel);
+    healed.push({ slot: 'default', from: curDefault, to: profile.defaultModel });
+  }
+
+  const stages = { ...(ctx.getStages() || {}) };
+  let stagesChanged = false;
+  for (const key of ['planner', 'worker', 'verifier'] as const) {
+    const cur = stages[key];
+    const target = profile.stages[key];
+    if (!isHealthy(cur) && isHealthy(target) && target !== cur) {
+      stages[key] = target;
+      stagesChanged = true;
+      healed.push({ slot: `stages.${key}`, from: cur || 'unset', to: target });
+    }
+  }
+  if (stagesChanged) ctx.setStages(stages);
+
+  const spec = { ...(ctx.getSpecialized() || {}) };
+  let specChanged = false;
+  for (const key of ['image', 'coding', 'reasoning', 'fast', 'blender'] as const) {
+    const cur = spec[key];
+    const target = profile.specialized[key];
+    if (!isHealthy(cur) && isHealthy(target) && target !== cur) {
+      spec[key] = target;
+      specChanged = true;
+      healed.push({ slot: `specialized.${key}`, from: cur || 'unset', to: target });
+    }
+  }
+  if (specChanged) ctx.setSpecialized(spec);
+
+  return healed;
+}

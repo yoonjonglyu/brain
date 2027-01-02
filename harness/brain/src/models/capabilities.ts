@@ -83,7 +83,7 @@ export function resolveModelCapabilities(
     explicit.capacityClass === 'flagship'
   ) {
     capacityClass = explicit.capacityClass;
-  } else if (isLocal || tier >= 2 || contextWindow <= 65536 || (tpmLimit !== null && tpmLimit <= 32000)) {
+  } else if (isLocal || tier >= 3 || contextWindow <= 65536 || (tpmLimit !== null && tpmLimit <= 32000)) {
     capacityClass = 'compact';
   } else if (tier === 1 && contextWindow >= 200000) {
     capacityClass = 'flagship';

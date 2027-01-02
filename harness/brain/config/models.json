@@ -49,12 +49,12 @@
     },
     "google": {
       "default": "gemini-3.8-flash",
-      "planner": "gemini-3.1-pro",
+      "planner": "gemini-pro-latest",
       "worker": "gemini-3.8-flash",
-      "verifier": "gemini-3.1-pro",
+      "verifier": "gemini-pro-latest",
       "fast": "gemini-flash-lite",
-      "coding": "gemini-3.1-pro",
-      "reasoning": "gemini-3.1-pro",
+      "coding": "gemini-pro-latest",
+      "reasoning": "gemini-pro-latest",
       "image": "gemini-3.8-flash",
       "blender": "gemini-3.8-flash"
     },

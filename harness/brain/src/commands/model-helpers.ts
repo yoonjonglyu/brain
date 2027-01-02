@@ -3,6 +3,8 @@
 
 import { cliLabel, cliMessage } from './locale-messages.js';
 import config from '../infra/config/index.js';
+import { isTestEnvironment } from '../infra/paths.js';
+import modelManager from '../models/index.js';
 import type { SlashCommandHandler, CommandExecutionResult } from './types.js';
 
 export function parseSettingValue(raw: string): any {
@@ -69,6 +71,7 @@ export function formatModelHelpText(): string {
     cliMessage("2) 동적 라우팅 및 자동 배정 (고정 프리셋 없음):\n")`2) Dynamic Routing & Auto-Assignment (Zero Hardcoded Presets):\n` +
     cliMessage("• /model routing                       - 활성 전략, 3단계 파이프라인, 특화 슬롯 및 트리거 확인\n")`• /model routing                       - Inspect active strategy, 3-stage pipeline, specialized slots & triggers\n` +
     cliMessage("• /model routing auto <on|off>         - 특화 작업 자동 라우팅 전환\n")`• /model routing auto <on|off>         - Toggle heuristic auto-routing for specialized tasks\n` +
+    cliMessage("• /model routing preview <auto|on|off> - 프리뷰 모델 자동 라우팅 정책 전환\n")`• /model routing preview <auto|on|off> - Configure preview/experimental model routing policy\n` +
     cliMessage("• /model auto [balanced|economy|flagship|local] [--dry-run] - 현재 사용 가능한 모델에서 역할 자동 배정\n\n")`• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n\n` +
     cliMessage("3) 런타임 상태 및 공급자 카탈로그 동기화 (사용자 모델·설정 유지):\n")`3) Runtime Health & Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
     cliMessage("• /model health [reset [id]]           - 모델 런타임 상태 및 회로 차단기 확인·초기화\n")`• /model health [reset [id]]           - Inspect or reset runtime model health & circuit breaker state\n` +
@@ -136,8 +139,30 @@ export const keyHandler: SlashCommandHandler = {
 
     try {
       const res = config.setApiKey(provider, keyVal);
+      modelManager.reloadProviders();
+      let syncNote = '';
+      if (!isTestEnvironment()) {
+        const matched = config.getKeyRegistryEntries('ai').find((e) => e.id === res.provider || e.aliases.includes(res.provider));
+        const ep = matched?.endpoint || matched?.id;
+        if (ep && modelManager.endpoints?.[ep]) {
+          try {
+            const report = await modelManager.syncVendorCatalog({
+              endpoints: [ep],
+              probe: true,
+              probeLimit: 3,
+              autoEnrich: true,
+              autoHealSlots: true,
+              timeoutMs: 5000,
+            });
+            const verifiedCount = (report.probed || []).filter((p) => p.status === 'verified').length;
+            if (report.added.length > 0 || verifiedCount > 0) {
+              syncNote = `\n` + cliMessage("🔄 [{0}] 자동 동기화 완료: +{1} 신규, {2} 검증됨")`🔄 [${ep}] Auto-synced: +${report.added.length} added, ${verifiedCount} verified`;
+            }
+          } catch {}
+        }
+      }
       return {
-        output: cliMessage("✅ [API 키 저장됨] Key for provider '{0}' saved to .env ({1})!")`✅ [API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!`,
+        output: cliMessage("✅ [API 키 저장됨] Key for provider '{0}' saved to .env ({1})!")`✅ [API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!` + syncNote,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {

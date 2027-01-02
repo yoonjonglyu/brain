@@ -11,10 +11,12 @@ import {
 import {
   buildDynamicModelPresets,
   buildDynamicRoutingProfiles,
+  resolveMergedProviderDefaults,
   type DynamicRoutingProfile,
   type RoutingConfig,
   type RoutingResolverInput,
 } from './routing-profiles.js';
+import { compareCatalogModels } from './model-scoring.js';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
 import tpmPacer, { TpmPacer } from './tpm-pacer.js';
 import fallbackRouter, { FallbackRouter } from './fallback-router.js';
@@ -51,6 +53,7 @@ import {
 import {
   addModelEntry,
   discoverLocalOllamaModelNames,
+  ensureCatalogFreshIfStale,
   getIncompleteModelsList,
   loadModelRegistryIntoState,
   persistModelRegistry,
@@ -71,6 +74,7 @@ import {
   computeFallbackChainPreview,
   getSpecializedModelId,
   getStageModelId,
+  healUnavailableRoutingSlots,
   resolveFeatureModelId,
   resolveHealthyModelChoice,
   resolveSessionActiveModel,
@@ -95,6 +99,7 @@ export * from './metadata-enricher.js';
 export * from './rate-limit-observer.js';
 export * from './vendor-sync.js';
 export * from './routing-profiles.js';
+export * from './model-scoring.js';
 export * from './task-classifier.js';
 export * from './model-health.js';
 export * from './decision/index.js';
@@ -249,11 +254,9 @@ export class ModelManager {
 
   getProviderDefaults(endpoint?: string): Record<string, string> {
     const target = endpoint || this.resolveConfiguredProvider();
-    return (
-      this.providerDefaults[target] ||
-      DEFAULT_PROVIDER_DEFAULTS[target] ||
-      DEFAULT_PROVIDER_DEFAULTS.ollama
-    );
+    const fallback = this.providerDefaults[target] || DEFAULT_PROVIDER_DEFAULTS[target] || DEFAULT_PROVIDER_DEFAULTS.ollama;
+    if (Object.keys(this.modelSettings).length === 0) return fallback;
+    return resolveMergedProviderDefaults(target, fallback, this._buildRoutingResolverInput(), (id) => this.isModelVendorAvailable(id));
   }
 
   applyProviderDefaults(endpoint: string): {
@@ -378,6 +381,7 @@ export class ModelManager {
       },
       isModelEligible: (id) => this.isModelAutoRoutingEligible(id),
       getTrustTier: (id) => this.getModelTrustTier(id),
+      allowPreview: this.routing?.allowPreview,
     };
   }
 
@@ -390,12 +394,15 @@ export class ModelManager {
   }
 
   setAutoSpecialized(enabled: boolean): RoutingConfig {
-    this.routing = {
-      ...(this.routing || { strategy: 'balanced' }),
-      autoSpecialized: Boolean(enabled),
-    };
+    this.routing = { ...(this.routing || { strategy: 'balanced' }), autoSpecialized: Boolean(enabled) };
     this.saveRegistry();
     return this.routing;
+  }
+
+  setAllowPreview(allowPreview: boolean | undefined): RoutingConfig {
+    const next: RoutingConfig = { ...(this.routing || { strategy: 'balanced' }) };
+    if (typeof allowPreview === 'boolean') next.allowPreview = allowPreview; else delete next.allowPreview;
+    this.routing = next; this.saveRegistry(); return this.routing;
   }
 
   applyRoutingStrategy(
@@ -427,6 +434,7 @@ export class ModelManager {
     return {
       strategy: this.routing?.strategy || 'balanced',
       autoSpecialized: this.isAutoSpecializedEnabled(),
+      allowPreview: this.routing?.allowPreview,
       defaultModel: this.defaultModelId,
       activeModel: this.activeModelId,
       stages: this.getStageModels(),
@@ -571,11 +579,23 @@ export class ModelManager {
         resolveEndpointApiKey: (ep) => this._resolveEndpointApiKey(ep),
         instantiateProvider: (settings) => this._instantiateProvider(settings),
         probeModel: (modelId, opts) => this.probeModel(modelId, opts),
+        healUnavailableSlots: () => healUnavailableRoutingSlots({
+          models: this.models, getDefaultModelId: () => this.defaultModelId, setDefaultModelId: (id) => { this.defaultModelId = id; },
+          getActiveModelId: () => this.activeModelId, setActiveModelId: (id) => { this.activeModelId = id; },
+          getStages: () => this.stages, setStages: (s) => { this.stages = s; },
+          getSpecialized: () => this.specialized, setSpecialized: (s) => { this.specialized = s; },
+          getRouting: () => this.routing, isModelVendorAvailable: (id) => this.isModelVendorAvailable(id),
+          isChatModel: (id) => this.isChatModel(id), getDynamicRoutingProfiles: () => this.getDynamicRoutingProfiles(),
+        }),
         setVerifiedLocalModels: (names) => this.setVerifiedLocalModels(names),
         saveRegistry: () => this.saveRegistry(),
       },
       options
     );
+  }
+
+  ensureCatalogFreshAsync(options: { maxAgeMs?: number; probeLimit?: number; timeoutMs?: number } = {}) {
+    return ensureCatalogFreshIfStale({ modelSettings: this.modelSettings, endpoints: this.endpoints || {}, resolveEndpointApiKey: (ep) => this._resolveEndpointApiKey(ep), syncVendorCatalog: (o) => this.syncVendorCatalog(o) }, options);
   }
 
   registerModel(id: string, provider: any, settings: any = {}) {
@@ -913,10 +933,12 @@ export class ModelManager {
   }
 
   listModels() {
-    return Array.from(this.models.keys()).map((id) => ({
-      id,
-      ...this.modelSettings[id],
-    }));
+    return Array.from(this.models.keys())
+      .map((id) => ({ id, ...this.modelSettings[id] }))
+      .sort((a: any, b: any) => compareCatalogModels(
+        { id: a.id, modelName: a.modelName, kind: a.kind, vendorStatus: a.vendorStatus, runtimeStatus: this.getModelRuntimeStatus(a.id), tier: a.tier, createdAt: a.createdAt, contextWindow: a.contextWindow },
+        { id: b.id, modelName: b.modelName, kind: b.kind, vendorStatus: b.vendorStatus, runtimeStatus: this.getModelRuntimeStatus(b.id), tier: b.tier, createdAt: b.createdAt, contextWindow: b.contextWindow }
+      ));
   }
 
   getModelInfo(id: string) {
