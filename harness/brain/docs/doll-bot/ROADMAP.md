@@ -13,7 +13,7 @@
 | R2 자율 실행 신뢰성 (구현 완료) | D-04/05/06/08: fenced lease + renew/CAS, typed receipt/outcome, 이벤트 분류, durable event/outbox, 비용 예약. | 시간 만료와 재시작/중복 crash 시험 통과, 불확실 외부 효과는 재전송 없음, owner 관계 지표 정확성. |
 | R3 역할 모델 shadow (구현 완료, 기본 OFF) | BotRole 및 ChannelBinding metadata, projection/ACL, 기존 Runner context binding. 수신/발신은 기존 경로와 비교만. | 한 identity revision을 여러 역할로 표시, 서로 기억/권한 접근 못함, 기존 사용자 migration no-op, no runtime external effects. |
 | R4 단일 연결 opt-in (구현 완료, 기본 OFF) | 전용 Bot의 인증된 inbound 1개, canonical session routing, callback binding, 실제 연결의 sandbox smoke. | 허용된 테스트 채널/계정에서 응답과 승인 및 중지 정상, 잘못된 연결/사용자 fail closed. |
-| R5 다중 역할·연결 | provider registry by connectionId, 중복 token/설치 검증, 멀티 채널 운영 및 역할별 예산. | 같은 플랫폼 두 Bot 포함 3개 이상의 역할에서 동시 순서·기억·권한 격리, 장애 한 연결에 국한. |
+| R5 다중 역할·연결 (구현 완료, 기본 OFF) | provider registry by connectionId, 중복 token/설치 검증, 멀티 채널 운영 및 역할별 예산. | 같은 플랫폼 두 Bot 포함 3개 이상의 역할에서 동시 순서·기억·권한 격리, 장애 한 연결에 국한. |
 | R6 제한된 proactivity | 중앙 Assistant intention 위임, outbox/retry, event dedup, 운영 UI/감사. | quiet hours/revoke/uncertain/중복 검증, 장기 실행·비용 검증, owner opt-in. |
 | R7 검증된 경험과 방법론 연계 | D-07: typed evidence, candidate knowledge, user-approved evolution; 방법론 draft의 gate contract 호환. | 반복·상충·출처 불명 근거 승격 금지, 진화/되돌리기 일관성, 실제 학습 출처 확인. |
 

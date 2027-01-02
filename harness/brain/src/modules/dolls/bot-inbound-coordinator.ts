@@ -21,6 +21,7 @@ import type {
   EffectiveRolePolicy,
   IncomingRoleEnvelope,
 } from './bot-role-types.js';
+import type { BotBudgetLedger, GlobalBudgetLimit } from './bot-budget-ledger.js';
 
 export const DOLL_ROLE_CALLBACK_PREFIX = 'dollcb:';
 
@@ -95,7 +96,9 @@ export interface BotInboundTurnContext {
   signal: AbortSignal;
 }
 
-export type BotInboundTurnRunner = (ctx: BotInboundTurnContext) => Promise<{ reply: string }>;
+export type BotInboundTurnRunner = (
+  ctx: BotInboundTurnContext
+) => Promise<{ reply: string; usage?: { tokens?: number | null; costUsd?: number | null } }>;
 
 export interface BotInboundTurnResult {
   ok: boolean;
@@ -107,6 +110,8 @@ export interface BotInboundTurnResult {
   mountEpoch?: number;
   roleRevision?: number;
   reply?: string;
+  budgetReservationId?: string;
+  unobservedCost?: boolean;
   code?: string;
   error?: string;
 }
@@ -154,12 +159,14 @@ export type VerifyApprovalCallbackResult =
 export class BotInboundCoordinator {
   private readonly dollStore: DollStore;
   private readonly roleService: BotRoleService;
+  private readonly budgetLedger?: BotBudgetLedger;
   private readonly activeRuns = new Map<string, AbortController>();
   private initialized = false;
 
-  constructor(dollStore: DollStore, roleService: BotRoleService) {
+  constructor(dollStore: DollStore, roleService: BotRoleService, budgetLedger?: BotBudgetLedger) {
     this.dollStore = dollStore;
     this.roleService = roleService;
+    this.budgetLedger = budgetLedger;
   }
 
   private ensureDb(): Database.Database {
@@ -220,6 +227,9 @@ export class BotInboundCoordinator {
       installationId?: string;
       ownerAllowedTools?: readonly string[];
       inboundEnabled?: boolean;
+      estimatedTokens?: number;
+      estimatedCostUsd?: number;
+      globalLimitOverride?: Partial<GlobalBudgetLimit>;
     } = {}
   ): Promise<BotInboundTurnResult> {
     const access = this.verifyAccess(incoming, { inboundEnabled: opts.inboundEnabled });
@@ -272,9 +282,36 @@ export class BotInboundCoordinator {
       threadId: incoming.threadId || '',
     });
 
+    // 2.5 Global + Per-Role budget reservation (T16) when budgetLedger is wired
+    const reservationId = this.budgetLedger
+      ? `bot:${incoming.connectionId}:${incoming.installationId}:${incoming.providerEventId}`
+      : undefined;
+    if (this.budgetLedger && reservationId) {
+      const resv = this.budgetLedger.reserve({
+        reservationId,
+        dollId: mountedGenome.id,
+        botId: role.botId,
+        estimatedTokens: opts.estimatedTokens,
+        estimatedCostUsd: opts.estimatedCostUsd,
+        globalLimitOverride: opts.globalLimitOverride,
+      });
+      if (!resv.ok) {
+        return {
+          ok: false,
+          deduplicated: false,
+          sessionKey: canonicalSession.sessionKey,
+          botId: role.botId,
+          dollId: mountedGenome.id,
+          code: resv.code,
+          error: resv.error,
+        };
+      }
+    }
+
     const runMapKey = `${binding.connectionId}:${canonicalSession.sessionKey}`;
     const ac = new AbortController();
     this.activeRuns.set(runMapKey, ac);
+    let budgetFinalized = false;
 
     try {
       const turnRes = await runTurn({
@@ -289,6 +326,10 @@ export class BotInboundCoordinator {
       });
 
       if (ac.signal.aborted) {
+        if (this.budgetLedger && reservationId && !budgetFinalized) {
+          this.budgetLedger.release(reservationId);
+          budgetFinalized = true;
+        }
         return {
           ok: false,
           deduplicated: false,
@@ -299,6 +340,17 @@ export class BotInboundCoordinator {
           code: 'RUN_ABORTED',
           error: 'Role run was stopped before completion.',
         };
+      }
+
+      // Settle budget once runTurn has completed (idempotent; marks unobservedCost if usage missing)
+      let unobservedCost = false;
+      if (this.budgetLedger && reservationId && !budgetFinalized) {
+        const settled = this.budgetLedger.settle(reservationId, {
+          actualTokens: turnRes?.usage?.tokens ?? null,
+          actualCostUsd: turnRes?.usage?.costUsd ?? null,
+        });
+        unobservedCost = settled.unobservedCost;
+        budgetFinalized = true;
       }
 
       // 3. Pre-commit live re-check (T11): abort fail-closed if role/binding/mount changed mid-turn
@@ -331,6 +383,7 @@ export class BotInboundCoordinator {
           sessionKey: canonicalSession.sessionKey,
           botId: role.botId,
           dollId: mountedGenome.id,
+          ...(reservationId ? { budgetReservationId: reservationId, unobservedCost } : {}),
           code: 'PRECOMMIT_STATE_CHANGED',
           error: 'Role, binding, or mounted Doll state changed during turn; reply withheld fail-closed.',
         };
@@ -357,8 +410,13 @@ export class BotInboundCoordinator {
         mountEpoch: pinnedEpoch,
         roleRevision: pinnedRevision,
         reply,
+        ...(reservationId ? { budgetReservationId: reservationId, unobservedCost } : {}),
       };
     } catch (err: any) {
+      if (this.budgetLedger && reservationId && !budgetFinalized) {
+        this.budgetLedger.release(reservationId);
+        budgetFinalized = true;
+      }
       const aborted = ac.signal.aborted || err?.name === 'AbortError';
       return {
         ok: false,

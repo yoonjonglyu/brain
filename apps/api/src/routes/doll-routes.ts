@@ -398,9 +398,9 @@ export async function handleDollRoutes(
     return true;
   }
 
-  // ── Dolls R3 (Role Model Shadow) local-admin metadata & read-only shadow routes ──
+  // ── Dolls R3/R5 local-admin metadata, shadow, connection health & budget routes ──
   if (pathname === '/v1/dolls/roles' && method === 'GET') {
-    const dollId = typeof parsedUrl.query?.dollId === 'string' ? parsedUrl.query.dollId : undefined;
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : undefined;
     const roles = dollManager.botRoles.listRoles(dollId ? { dollId } : undefined);
     sendJson(res, 200, { success: true, roles });
     return true;
@@ -485,7 +485,7 @@ export async function handleDollRoutes(
   }
 
   if (pathname === '/v1/dolls/bindings' && method === 'GET') {
-    const botId = typeof parsedUrl.query?.botId === 'string' ? parsedUrl.query.botId : undefined;
+    const botId = typeof _parsedUrl.query?.botId === 'string' ? _parsedUrl.query.botId : undefined;
     const bindings = dollManager.botRoles.listBindings(botId ? { botId } : undefined);
     sendJson(res, 200, { success: true, bindings });
     return true;
@@ -500,6 +500,45 @@ export async function handleDollRoutes(
       return true;
     }
     sendJson(res, 201, { success: true, binding: created.data });
+    return true;
+  }
+
+  // GET /v1/dolls/connections/health (R5 per-connection health & backoff snapshot)
+  if (pathname === '/v1/dolls/connections/health' && method === 'GET') {
+    const connections = dollManager.botConnections.listConnectionHealth();
+    sendJson(res, 200, { success: true, connections });
+    return true;
+  }
+
+  // GET /v1/dolls/budgets (R5 global + per-role budget & unobserved cost snapshot)
+  if (pathname === '/v1/dolls/budgets' && method === 'GET') {
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : dollManager.getMountedDoll()?.id;
+    if (!dollId) {
+      sendJson(res, 404, { success: false, error: 'No mounted Doll found.' });
+      return true;
+    }
+    const usageDateKey = typeof _parsedUrl.query?.date === 'string' ? _parsedUrl.query.date : undefined;
+    const snapshot = dollManager.botBudgets.getSnapshot(dollId, { usageDateKey });
+    sendJson(res, 200, { success: true, snapshot });
+    return true;
+  }
+
+  // PUT /v1/dolls/roles/:botId/budget (R5 per-role daily cap)
+  const roleBudgetMatch = pathname.match(/^\/v1\/dolls\/roles\/([^/]+)\/budget$/);
+  if (roleBudgetMatch && method === 'PUT') {
+    const botId = decodeURIComponent(roleBudgetMatch[1]);
+    const role = dollManager.botRoles.getRole(botId);
+    if (!role) {
+      sendJson(res, 404, { success: false, error: `BotRole '${botId}' not found.` });
+      return true;
+    }
+    const body = await parseJsonBody(req);
+    const limit = dollManager.botBudgets.setRoleBudgetLimit(role.botId, role.dollId, {
+      dailyMaxRuns: body?.dailyMaxRuns,
+      dailyMaxTokens: body?.dailyMaxTokens,
+      dailyMaxCostUsd: body?.dailyMaxCostUsd,
+    });
+    sendJson(res, 200, { success: true, limit });
     return true;
   }
 
