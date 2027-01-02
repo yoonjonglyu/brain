@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0f766e" />
-    <title>용연 컴퍼니 · 모바일 승인 & 음성 응답</title>
+    <title>용연 모바일 커맨더</title>
     <link rel="manifest" href="/mobile-manifest.json" />
     <style>
       :root {
@@ -23,21 +23,21 @@
         font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
         background: var(--bg);
         color: var(--text);
-        padding: env(safe-area-inset-top, 12px) 14px calc(env(safe-area-inset-bottom, 16px) + 16px);
+        padding: env(safe-area-inset-top, 12px) 14px calc(env(safe-area-inset-bottom, 16px) + 74px);
       }
       header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 8px 2px 14px;
+        padding: 8px 2px 12px;
       }
-      header h1 { font-size: 17px; margin: 0; }
+      header h1 { font-size: 16px; margin: 0 0 4px; }
       header a { color: var(--accent); font-size: 12px; text-decoration: none; }
       .pill {
         display: inline-block;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
-        padding: 3px 8px;
+        padding: 2px 7px;
         border-radius: 999px;
         background: rgba(20, 184, 166, 0.16);
         color: #5eead4;
@@ -48,52 +48,75 @@
         background: var(--card);
         border: 1px solid var(--border);
         border-radius: 14px;
-        padding: 14px;
-        margin-bottom: 12px;
+        padding: 13px;
+        margin-bottom: 11px;
       }
-      .card h2 { font-size: 14px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+      .card h2 {
+        font-size: 13.5px;
+        margin: 0 0 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
       .item {
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 10px;
-        padding: 10px;
+        padding: 9px 10px;
         margin-bottom: 8px;
         background: rgba(255, 255, 255, 0.02);
       }
       .item:last-child { margin-bottom: 0; }
-      .item-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
-      .item-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; word-break: break-all; }
-      .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+      .item-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+      .item-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 7px; word-break: break-word; }
+      .btn-row { display: flex; gap: 7px; flex-wrap: wrap; }
+      .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
       button {
         border: 1px solid var(--border);
         background: rgba(255, 255, 255, 0.06);
         color: var(--text);
         border-radius: 10px;
-        padding: 9px 13px;
-        font-size: 13px;
+        padding: 8px 11px;
+        font-size: 12.5px;
         font-weight: 600;
         cursor: pointer;
         flex: 1;
-        min-width: 96px;
+        min-width: 72px;
       }
+      button.chip { flex: 0 0 auto; min-width: 0; padding: 5px 10px; font-size: 11.5px; border-radius: 999px; }
       button.primary { background: var(--accent); color: #06201f; border-color: transparent; }
       button.warn { background: var(--warn); color: #1f1404; border-color: transparent; }
       button.danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
-      .voice-form { display: flex; gap: 8px; }
-      input[type="text"] {
-        flex: 1;
+      .voice-form { display: flex; gap: 7px; margin-top: 8px; }
+      input[type="text"], select {
         background: rgba(0, 0, 0, 0.25);
         border: 1px solid var(--border);
         border-radius: 10px;
         color: var(--text);
-        padding: 10px 12px;
-        font-size: 14px;
+        padding: 9px 11px;
+        font-size: 13.5px;
       }
-      .note { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+      input[type="text"] { flex: 1; min-width: 0; }
+      .note { font-size: 11.5px; color: var(--muted); margin: 4px 0 0; }
+      .tab-bar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        gap: 6px;
+        padding: 8px 12px calc(env(safe-area-inset-bottom, 8px) + 8px);
+        background: rgba(11, 25, 32, 0.96);
+        border-top: 1px solid var(--border);
+        backdrop-filter: blur(8px);
+      }
+      .tab-btn { flex: 1; padding: 9px 6px; font-size: 12.5px; border-radius: 10px; background: transparent; border-color: transparent; color: var(--muted); }
+      .tab-btn.active { background: rgba(20, 184, 166, 0.2); border-color: var(--border); color: var(--text); }
       #toast {
         position: fixed;
         left: 14px;
         right: 14px;
-        bottom: 16px;
+        bottom: 72px;
         background: #0f766e;
         color: #ffffff;
         padding: 10px 14px;
@@ -102,6 +125,7 @@
         font-weight: 600;
         text-align: center;
         display: none;
+        z-index: 20;
       }
     </style>
   </head>
@@ -112,7 +136,7 @@
         <span class="pill" id="conn-pill" data-i18n="mobile.connecting">연결 중...</span>
       </div>
       <div style="display:flex;align-items:center;gap:8px">
-        <button type="button" id="btn-mobile-lang" style="flex:0 0 auto;min-width:42px;padding:5px 9px;font-size:12px">EN</button>
+        <button type="button" id="btn-mobile-lang" style="flex:0 0 auto;min-width:40px;padding:5px 8px;font-size:12px">EN</button>
         <a href="/" data-i18n="mobile.desktopLink">데스크톱 오피스 ↗</a>
       </div>
     </header>
@@ -124,294 +148,92 @@
       </h2>
       <div class="btn-row" style="align-items:center">
         <span class="note" id="companion-doll-label" style="flex:1;margin:0"></span>
-        <button type="button" id="btn-mobile-incognito" aria-pressed="false" data-i18n="mobile.incognitoOff" style="flex:0 0 auto;min-width:112px">Incognito</button>
+        <button type="button" id="btn-companion-toggle" style="flex:0 0 auto;min-width:86px;padding:6px 10px;font-size:11.5px"></button>
+        <button type="button" id="btn-mobile-incognito" aria-pressed="false" data-i18n="mobile.incognitoOff" style="flex:0 0 auto;min-width:96px;padding:6px 10px;font-size:11.5px">Incognito</button>
       </div>
     </section>
 
-    <section class="card">
-      <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
-      <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 로그인/2FA/캡차 핸드오버가 없어요.</p></div>
-      <form id="handover-req-form" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)">
-        <div style="display:flex;gap:8px">
-          <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" style="min-width:0;flex:1" />
-          <select id="handover-reason-select" style="background:rgba(0,0,0,0.25);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:8px 10px;font-size:13px">
-            <option value="login">login</option>
-            <option value="2fa">2fa</option>
-            <option value="captcha">captcha</option>
-            <option value="approval">approval</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:8px">
-          <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약 (예: 2FA 확인)" autocomplete="off" style="min-width:0;flex:1" />
-          <button type="submit" class="warn" data-i18n="mobile.handoverRequestBtn" style="flex:0 0 auto;min-width:118px">✋ 제어권 요청</button>
-        </div>
-      </form>
-      <p class="note" id="sync-status"></p>
-    </section>
+    <main>
+      <div data-tab-panel="briefing">
+        <section class="card">
+          <h2 data-i18n="mobile.botsHeading">🤖 봇 로스터 & 예산</h2>
+          <div id="bot-roster"></div>
+        </section>
+        <section class="card">
+          <h2>
+            <span data-i18n="mobile.briefingHeading">📡 실시간 브리핑 피드</span>
+            <button type="button" id="btn-read-briefing" data-i18n="mobile.readBriefingBtn" style="flex:0 0 auto;min-width:0;padding:4px 9px;font-size:11px">🔊 읽어주기</button>
+          </h2>
+          <div class="chip-row" id="briefing-filters"></div>
+          <div id="briefing-list"></div>
+          <p class="note" id="sync-status"></p>
+        </section>
+      </div>
 
-    <section class="card">
-      <h2><span data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트</span> <span class="pill pill-warn" id="approval-count">0</span></h2>
-      <div id="approval-list"><p class="note" data-i18n="mobile.approvalEmpty">승인 대기 중인 작업이 없어요.</p></div>
-    </section>
+      <div data-tab-panel="dispatch" hidden>
+        <section class="card">
+          <h2>
+            <span data-i18n="mobile.dispatchHeading">💬 봇 지정 지시 · 대화</span>
+            <button type="button" id="btn-tts-toggle" aria-pressed="true" class="chip primary">음성 ON</button>
+          </h2>
+          <div class="chip-row" id="target-chips"></div>
+          <div class="btn-row">
+            <button type="button" id="btn-mode-chat" class="primary" data-i18n="mobile.modeChat">대화</button>
+            <button type="button" id="btn-mode-task" data-i18n="mobile.modeTask">작업</button>
+          </div>
+          <form class="voice-form" id="voice-form">
+            <input type="text" id="voice-input" data-i18n-placeholder="mobile.voicePlaceholder" placeholder="지시 또는 음성 입력" autocomplete="off" />
+            <button type="button" id="btn-mic" style="flex:0 0 auto;min-width:44px">🎙️</button>
+            <button type="submit" class="primary" data-i18n="mobile.sendBtn" style="flex:0 0 auto;min-width:60px">전송</button>
+          </form>
+          <p class="note" id="voice-engine-label"></p>
+        </section>
 
-    <section class="card">
-      <h2 data-i18n="mobile.voiceHeading">🎙️ 음성 응답 · 빠른 지시</h2>
-      <form class="voice-form" id="voice-form">
-        <input type="text" id="voice-input" data-i18n-placeholder="mobile.voicePlaceholder" placeholder="Aria에게 짧은 지시 또는 음성 입력" autocomplete="off" />
-        <button type="button" id="btn-mic" style="flex:0 0 auto;min-width:48px">🎙️</button>
-        <button type="submit" class="primary" data-i18n="mobile.sendBtn" style="flex:0 0 auto;min-width:68px">전송</button>
-      </form>
-      <p class="note" id="voice-reply" data-i18n="mobile.voiceHint">승인이나 짧은 음성 지시를 바로 전달할 수 있어요.</p>
-    </section>
+        <section class="card">
+          <div id="dispatch-thread"></div>
+        </section>
+
+        <section class="card">
+          <h2 data-i18n="mobile.activeTasksHeading">⚡ 진행 중 · 대기 작업</h2>
+          <div id="active-tasks-list"></div>
+        </section>
+      </div>
+
+      <div data-tab-panel="actions" hidden>
+        <section class="card">
+          <h2><span data-i18n="mobile.handoverHeading">✋ 브라우저 핸드오버</span> <span class="pill pill-danger" id="handover-count">0</span></h2>
+          <div id="handover-list"><p class="note" data-i18n="mobile.handoverEmpty">대기 중인 핸드오버가 없어요.</p></div>
+          <form id="handover-req-form" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)">
+            <div style="display:flex;gap:8px">
+              <input type="text" id="handover-bot-input" data-i18n-placeholder="mobile.handoverBotPlaceholder" placeholder="봇 ID (예: aria)" value="aria" autocomplete="off" />
+              <select id="handover-reason-select">
+                <option value="login">login</option>
+                <option value="2fa">2fa</option>
+                <option value="captcha">captcha</option>
+                <option value="approval">approval</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px">
+              <input type="text" id="handover-summary-input" data-i18n-placeholder="mobile.handoverSummaryPlaceholder" placeholder="사유/요약" autocomplete="off" />
+              <button type="submit" class="warn" data-i18n="mobile.handoverRequestBtn" style="flex:0 0 auto;min-width:110px">✋ 제어권 요청</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2><span data-i18n="mobile.approvalHeading">🛡️ 승인 대기 큐 & 게이트</span> <span class="pill pill-warn" id="approval-count">0</span></h2>
+          <div id="approval-list"><p class="note" data-i18n="mobile.approvalEmpty">승인 대기 중인 작업이 없어요.</p></div>
+        </section>
+      </div>
+    </main>
+
+    <nav class="tab-bar" role="tablist">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="briefing" data-i18n="mobile.tabBriefing">브리핑</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="dispatch" data-i18n="mobile.tabDispatch">지시/대화</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="actions"><span data-i18n="mobile.tabActions">승인</span><span id="tab-actions-badge"></span></button>
+    </nav>
 
     <div id="toast"></div>
-
-    <script type="module">
-      import { createLipSyncController } from '/lipsync-engine.js';
-      import { createSpeechInputController, cancelActiveSpeechInput } from '/speech-input.js';
-      import { getLang, t, applyI18n, toggleLang, onLangChange } from '/i18n.js';
-
-      applyI18n(document, { titleKey: 'mobile.pageTitle' });
-      document.getElementById('btn-mobile-lang')?.addEventListener('click', () => toggleLang());
-      onLangChange(() => {
-        cancelActiveSpeechInput();
-        applyI18n(document, { titleKey: 'mobile.pageTitle' });
-        refresh();
-      });
-
-      const toastEl = document.getElementById('toast');
-      const showToast = (msg) => {
-        toastEl.textContent = msg;
-        toastEl.style.display = 'block';
-        clearTimeout(showToast._t);
-        showToast._t = setTimeout(() => { toastEl.style.display = 'none'; }, 2400);
-      };
-
-      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-      async function api(url, opts = {}) {
-        const res = await fetch(url, {
-          headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-          ...opts,
-        });
-        return res.json();
-      }
-
-      const setConnState = (mode) => {
-        const connPill = document.getElementById('conn-pill');
-        if (!connPill) return;
-        connPill.classList.remove('pill-warn', 'pill-danger');
-        if (mode === 'connected') {
-          connPill.textContent = t('mobile.connected');
-        } else if (mode === 'reconnecting') {
-          connPill.textContent = t('mobile.reconnecting');
-          connPill.classList.add('pill-warn');
-        } else {
-          connPill.textContent = t('mobile.offline');
-          connPill.classList.add('pill-danger');
-        }
-      };
-
-      async function refresh() {
-        const [compRes, worldRes, handoverRes] = await Promise.all([
-          api('/api/world/company').catch(() => null),
-          api('/api/world/state').catch(() => null),
-          api('/api/work/handovers?activeOnly=1').catch(() => null),
-        ]);
-        if (compRes?.ok || handoverRes?.ok) {
-          setConnState('connected');
-          const syncEl = document.getElementById('sync-status');
-          if (syncEl) syncEl.textContent = t('mobile.syncedAt', { time: new Date().toLocaleTimeString() });
-        } else {
-          setConnState('offline');
-        }
-
-        const c = compRes?.company || { tasks: [], handovers: [] };
-        const activeHandovers = Array.isArray(handoverRes?.handovers)
-          ? handoverRes.handovers.filter((h) => h.state === 'control_requested')
-          : (c.handovers || []).filter((h) => h.state === 'control_requested');
-        document.getElementById('handover-count').textContent = String(activeHandovers.length);
-        const hList = document.getElementById('handover-list');
-        hList.innerHTML = activeHandovers.length
-          ? activeHandovers.map((h) => `
-              <div class="item">
-                <div class="item-title">[${esc(h.reason.toUpperCase())}] ${esc(h.botId)}</div>
-                <div class="item-sub">${esc(h.summary)}${h.targetUrl ? `<br/>${esc(h.targetUrl)}` : ''}</div>
-                <div class="btn-row">
-                  <button type="button" class="warn" data-release-id="${esc(h.id)}">${esc(t('mobile.handoverReleaseBtn'))}</button>
-                </div>
-              </div>
-            `).join('')
-          : `<p class="note">${esc(t('mobile.handoverEmpty'))}</p>`;
-
-        hList.querySelectorAll('[data-release-id]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const id = btn.dataset.releaseId;
-            const r = await api(`/api/work/handovers/${encodeURIComponent(id)}/release`, {
-              method: 'POST',
-              body: JSON.stringify({ actorId: 'user', note: t('mobile.handoverReleasedNote') }),
-            });
-            showToast(r?.ok ? t('mobile.handoverReleasedToast') : (r?.error || t('mobile.handoverReleaseFail')));
-            refresh();
-          });
-        });
-
-        const guardedTasks = (c.tasks || []).filter((task) => task.status === 'needs_approval');
-        const worldGates = (worldRes?.world?.pendingApprovals || []).filter((g) => g.status === 'needs_input');
-        document.getElementById('approval-count').textContent = String(guardedTasks.length + worldGates.length);
-        const aList = document.getElementById('approval-list');
-        const rows = [
-          ...guardedTasks.map((task) => `
-            <div class="item">
-              <div class="item-title">🤖 ${esc(task.title)}</div>
-              <div class="item-sub">${esc(t('mobile.taskMeta', { botId: task.botId, kind: task.kind }))}</div>
-              <div class="btn-row">
-                <button type="button" class="primary" data-task-id="${esc(task.id)}" data-task-act="approve">${esc(t('mobile.btnApprove'))}</button>
-                <button type="button" class="danger" data-task-id="${esc(task.id)}" data-task-act="cancel">${esc(t('mobile.btnReject'))}</button>
-              </div>
-            </div>
-          `),
-          ...worldGates.map((g) => `
-            <div class="item">
-              <div class="item-title">🏮 ${esc(g.title || g.summary || g.id)}</div>
-              <div class="item-sub">${esc(t('mobile.gateSub'))}</div>
-              <div class="btn-row">
-                <button type="button" class="primary" data-gate-id="${esc(g.id)}" data-gate-dec="approve">${esc(t('mobile.btnApprove'))}</button>
-                <button type="button" class="danger" data-gate-id="${esc(g.id)}" data-gate-dec="reject">${esc(t('mobile.btnReject'))}</button>
-              </div>
-            </div>
-          `),
-        ];
-        aList.innerHTML = rows.join('') || `<p class="note">${esc(t('mobile.approvalEmpty'))}</p>`;
-
-        aList.querySelectorAll('[data-task-id]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const r = await api(`/api/world/company/queue/${encodeURIComponent(btn.dataset.taskId)}/transition`, {
-              method: 'POST',
-              body: JSON.stringify({ action: btn.dataset.taskAct, actorId: 'user' }),
-            });
-            showToast(r?.ok ? (btn.dataset.taskAct === 'approve' ? t('mobile.taskApprovedToast') : t('mobile.taskCancelledToast')) : (r?.error || t('mobile.actionFailed')));
-            refresh();
-          });
-        });
-
-        aList.querySelectorAll('[data-gate-id]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const r = await api(`/api/world/approvals/${encodeURIComponent(btn.dataset.gateId)}`, {
-              method: 'POST',
-              body: JSON.stringify({ decision: btn.dataset.gateDec }),
-            });
-            showToast(r?.ok ? t('mobile.gateUpdatedToast') : (r?.error || t('mobile.actionFailed')));
-            refresh();
-          });
-        });
-      }
-
-      const voiceInput = document.getElementById('voice-input');
-      const mobileSpeech = createLipSyncController();
-      let voiceTurn = 0;
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { voiceTurn++; mobileSpeech.stop(); }
-      });
-      const voiceReply = document.getElementById('voice-reply');
-      const mobileMic = document.getElementById('btn-mic');
-      let mobileIncognito = false;
-      const syncMobileIncognitoBtn = () => {
-        const btn = document.getElementById('btn-mobile-incognito');
-        if (!btn) return;
-        btn.setAttribute('aria-pressed', String(mobileIncognito));
-        btn.classList.toggle('warn', mobileIncognito);
-        btn.textContent = t(mobileIncognito ? 'mobile.incognitoOn' : 'mobile.incognitoOff');
-      };
-      document.getElementById('btn-mobile-incognito')?.addEventListener('click', () => {
-        mobileIncognito = !mobileIncognito;
-        syncMobileIncognitoBtn();
-        showToast(t(mobileIncognito ? 'mobile.incognitoOnToast' : 'mobile.incognitoOffToast'));
-      });
-      async function refreshCompanionBar() {
-        const bar = document.getElementById('companion-bar');
-        if (!bar) return;
-        try {
-          const res = await fetch('/v1/dolls/companion');
-          if (!res.ok) { bar.style.display = 'none'; return; }
-          const data = await res.json().catch(() => null);
-          if (!data || !data.config) { bar.style.display = 'none'; return; }
-          bar.style.display = 'block';
-          const pill = document.getElementById('companion-mode-pill');
-          if (pill) {
-            pill.textContent = data.config.enabled ? 'ON' : 'OFF';
-            pill.classList.toggle('pill-warn', !data.config.enabled);
-          }
-          const lbl = document.getElementById('companion-doll-label');
-          if (lbl) lbl.textContent = data.dollName ? t('mobile.companionDoll', { name: data.dollName }) : t('mobile.companionUnmounted');
-          if (data.config.enabled && data.config.incognitoDefault && !mobileIncognito) {
-            mobileIncognito = true;
-          }
-          syncMobileIncognitoBtn();
-        } catch {
-          bar.style.display = 'none';
-        }
-      }
-      const mobileSpeechInput = createSpeechInputController({
-        getContext: () => JSON.stringify([voiceTurn, getLang(), voiceInput.value]),
-        onTranscript: (text) => { voiceInput.value = text; },
-        onStateChange: (active) => {
-          mobileMic.setAttribute('aria-pressed', String(active));
-          if (active) showToast(t('mobile.voiceListening'));
-        },
-        onUnsupported: () => showToast(t('mobile.voiceUnsupported')),
-      });
-      mobileMic.addEventListener('click', () => mobileSpeechInput.toggle(getLang() === 'en' ? 'en-US' : 'ko-KR'));
-
-      document.getElementById('voice-form').addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        cancelActiveSpeechInput();
-        const message = voiceInput.value.trim();
-        if (!message) return;
-        const turn = ++voiceTurn;
-        mobileSpeech.stop();
-        voiceInput.value = '';
-        voiceReply.textContent = t('mobile.voiceWaiting');
-        const r = await api('/api/world/chat', {
-          method: 'POST',
-          body: JSON.stringify({ message, ...(mobileIncognito ? { incognito: true } : {}) }),
-        }).catch(() => null);
-        if (turn !== voiceTurn || document.hidden) return;
-        const replyText = r?.reply || r?.error || t('mobile.voiceNoReply');
-        voiceReply.textContent = replyText;
-        if (r?.reply && r.ok !== false) {
-          await mobileSpeech.speak(r.reply, { voice: 'browser:local', lang: getLang() });
-        }
-      });
-
-      document.getElementById('handover-req-form')?.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const botId = document.getElementById('handover-bot-input')?.value?.trim() || 'aria';
-        const reason = document.getElementById('handover-reason-select')?.value || 'login';
-        const summaryInput = document.getElementById('handover-summary-input');
-        const summary = summaryInput?.value?.trim() || `${reason} handover`;
-        const r = await api('/api/work/handovers', {
-          method: 'POST',
-          body: JSON.stringify({ botId, reason, summary }),
-        }).catch(() => null);
-        if (r?.ok) {
-          if (summaryInput) summaryInput.value = '';
-          showToast(t('mobile.handoverRequestedToast'));
-          refresh();
-        } else {
-          showToast(r?.error || t('mobile.handoverRequestFail'));
-        }
-      });
-
-      const es = new EventSource('/api/events?scope=work');
-      es.onopen = () => setConnState('connected');
-      es.onerror = () => setConnState('reconnecting');
-      es.addEventListener('company', () => refresh());
-      es.addEventListener('work_item', () => refresh());
-      es.addEventListener('work.event', () => refresh());
-      es.addEventListener('delta', () => refresh());
-      refresh();
-      refreshCompanionBar();
-    </script>
+    <script type="module" src="/mobile-app.js"></script>
   </body>
 </html>

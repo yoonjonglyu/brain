@@ -31,6 +31,10 @@ import {
   handleGatewayDeckCommand,
   isDeckSlashCommand,
 } from './action-deck-adapter.js';
+import {
+  handleGatewayBotCommand,
+  isBotSlashCommand,
+} from './bot-briefing-adapter.js';
 import { handlePostTurnVoiceEffect } from './voice-effect-guard.js';
 import { triggerKillSwitchAsync } from 'ryuis-brain/runtime';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-brain/runtime';
@@ -724,6 +728,15 @@ export async function main(): Promise<void> {
                   : {}),
               });
             }
+          }
+
+          // Dedicated /bot mobile briefing & targeted BotRole dispatch
+          if (isBotSlashCommand(cmdInput)) {
+            const botRes = await handleGatewayBotCommand(platform, cmdInput, msg, {
+              runner,
+              resolveRole: (id, p) => resolveSenderRole(id, p),
+            });
+            if (botRes.handled) return botRes.output;
           }
 
           // Invoke global slash command handler (/model, /profile, /switch, /status, /help, etc.)
