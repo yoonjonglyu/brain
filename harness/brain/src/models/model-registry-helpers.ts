@@ -75,6 +75,21 @@ export function pickEndpointModelId(
 ): string {
   const belongs = (id: string | undefined): id is string =>
     Boolean(id && hasModel(id) && modelSettings[id]?.endpoint === endpoint);
+  const isActiveEndpointModel = (id: string | undefined): id is string =>
+    Boolean(belongs(id) && modelSettings[id]?.vendorStatus !== 'deprecated');
+  const isUnconstrained = (id: string): boolean => {
+    const caps = modelSettings[id]?.capabilities;
+    if (!caps || typeof caps !== 'object') return true;
+    const tpm = Number(caps.tpmLimit ?? 0);
+    if (Number.isFinite(tpm) && tpm > 0 && tpm <= 32000) return false;
+    if (caps.supportsSystemInstruction === false) return false;
+    return true;
+  };
+  if (isActiveEndpointModel(candidate)) return candidate;
+  if (isActiveEndpointModel(fallback)) return fallback;
+  const activeIds = Object.keys(modelSettings).filter((id) => isActiveEndpointModel(id));
+  const preferredActive = activeIds.find((id) => isUnconstrained(id)) || activeIds[0];
+  if (preferredActive) return preferredActive;
   if (belongs(candidate)) return candidate;
   if (belongs(fallback)) return fallback;
   const sameEndpoint = Object.keys(modelSettings).find((id) => belongs(id));

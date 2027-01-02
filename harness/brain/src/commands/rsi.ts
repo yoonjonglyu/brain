@@ -93,16 +93,16 @@ function buildRsiHelpText(): string {
   return (
     `${t('cmd.rsi.helpHeader')}\n` +
     `${t('cmd.rsi.helpTip')}\n\n` +
-    `• /rsi [status|inspect]                 - Self-diagnostics + numbered actionable proposals\n` +
-    `• /rsi list [all|<status>]              - Actionable proposals by default (or 'all' / specific status)\n` +
-    `• /rsi diagnoses [open|all|<status>]    - Queued failure-cluster diagnoses awaiting review\n` +
-    `• /rsi <no> | /rsi show <no|id> [--full]- Review card & diff preview (add --full for complete diff)\n` +
-    `• /rsi promote <no|id>                  - Promote approved proposal through safety gates\n` +
-    `• /rsi reject <no|id> [reason]          - Reject proposal with optional reason\n` +
-    `• /rsi reconcile [ref] [--apply]        - Preview or apply upstream reconciliation (default: dry-run)\n` +
-    `• /rsi boundary <path>                  - Classify RSI mutability tier for a file path\n` +
-    `• /rsi help                             - Show this guide\n\n` +
-    `Examples:\n` +
+    `${t('cmd.rsi.helpStatus')}\n` +
+    `${t('cmd.rsi.helpList')}\n` +
+    `${t('cmd.rsi.helpDiagnoses')}\n` +
+    `${t('cmd.rsi.helpShow')}\n` +
+    `${t('cmd.rsi.helpPromote')}\n` +
+    `${t('cmd.rsi.helpReject')}\n` +
+    `${t('cmd.rsi.helpReconcile')}\n` +
+    `${t('cmd.rsi.helpBoundary')}\n` +
+    `${t('cmd.rsi.helpHelp')}\n\n` +
+    `${t('cmd.rsi.helpExamples')}\n` +
     `  /rsi show 1 --full\n` +
     `  /rsi promote 1\n` +
     `  /rsi reject 2 not needed right now\n` +

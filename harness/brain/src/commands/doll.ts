@@ -4,7 +4,7 @@
 import { t } from '../infra/i18n/index.js';
 import dollManager from '../modules/dolls/index.js';
 import type { BeliefCategory, DollInteractionDensity, DriveId } from '../modules/dolls/types.js';
-import { DOLL_BOT_HELP_LINES, executeDollBotSubcommand } from './doll-bot-subcommands.js';
+import { buildDollBotHelpLines, executeDollBotSubcommand } from './doll-bot-subcommands.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 const VALID_DRIVES = new Set<DriveId>(['curiosity', 'care', 'craft', 'order']);
@@ -16,33 +16,33 @@ export function buildDollHelpText(): string {
     t('cmd.doll.helpHeader'),
     t('cmd.doll.helpIntro'),
     '',
-    '[Lifecycle & Status]',
-    '  • /doll | /doll status           - Show mounted Doll, activity, mood, energy, attachment & daily budget',
-    '  • /doll init [name]              - Initialize & mount Doll (default: Aria · Azure Dragon preset)',
-    '  • /doll on | /doll off           - Mount or unmount Doll globally (/doll off = 0 extra tokens)',
+    t('cmd.doll.helpSecLifecycle'),
+    t('cmd.doll.helpStatus'),
+    t('cmd.doll.helpInit'),
+    t('cmd.doll.helpOnOff'),
     '',
-    '[Personality, Beliefs & Drives]',
-    '  • /doll traits                   - Inspect 5-axis trait vector (warmth, directness, curiosity, playfulness, initiative)',
-    '  • /doll beliefs                  - List active/candidate/pending_hitl beliefs',
-    '  • /doll beliefs add <value|interest|habit|opinion> <text> - Record belief evidence (promotes after 3+)',
-    '  • /doll drives                   - Inspect 4 autonomous drives (curiosity, care, craft, order)',
-    '  • /doll drives <id> <on|off>     - Enable or disable a drive',
-    '  • /doll drives <id> weight <0~1> - Tune drive selection weight (e.g. /doll drives curiosity weight 0.9)',
+    t('cmd.doll.helpSecTraits'),
+    t('cmd.doll.helpTraits'),
+    t('cmd.doll.helpBeliefs'),
+    t('cmd.doll.helpBeliefsAdd'),
+    t('cmd.doll.helpDrives'),
+    t('cmd.doll.helpDrivesToggle'),
+    t('cmd.doll.helpDrivesWeight'),
     '',
-    '[Autonomy, Evolution & Channel]',
-    '  /doll intentions                 - List persistent Doll goals and checkpoints',
-    '  /doll intentions cancel <id>     - Cancel an open intention',
-    '  • /doll journal [n]              - View recent autonomous journal entries (default: 10)',
-    '  • /doll heartbeat [--dry-run]    - Run autonomous Life Loop once (--dry-run previews score & focus)',
-    '  • /doll evolve [--force]         - Run bounded reflection cycle (+/-0.03 max) & snapshot',
-    '  • /doll history                  - List evolution snapshots & version history',
-    '  • /doll rollback <version>       - Restore traits & genome to a saved snapshot version',
-    '  • /doll export                     - Export full identity, beliefs & journal as SOUL.md Markdown',
-    '  • /doll channel [shared|dedicated] [ENV_KEY] - View or switch proactive channel mode',
-    '  • /doll channel target <telegram|slack|discord|all|platform:id> - Route proactive heartbeat messages',
-    '  • /doll density [telegram|slack|discord] [quiet|milestone|expressive] [stickers:on|off] [quiet:HH-HH] - Configure reaction density & quiet hours',
-    ...DOLL_BOT_HELP_LINES,
-    '  • /doll help                     - Display this command guide',
+    t('cmd.doll.helpSecAuto'),
+    t('cmd.doll.helpIntentions'),
+    t('cmd.doll.helpIntentionsCancel'),
+    t('cmd.doll.helpJournal'),
+    t('cmd.doll.helpHeartbeat'),
+    t('cmd.doll.helpEvolve'),
+    t('cmd.doll.helpHistory'),
+    t('cmd.doll.helpRollback'),
+    t('cmd.doll.helpExport'),
+    t('cmd.doll.helpChannel'),
+    t('cmd.doll.helpChannelTarget'),
+    t('cmd.doll.helpDensity'),
+    ...buildDollBotHelpLines(),
+    t('cmd.doll.helpHelp'),
   ].join('\n');
 }
 
@@ -86,7 +86,7 @@ export const dollHandler: SlashCommandHandler = {
         const ms = dollManager.store.unmountDoll();
         if (!prevId && ms.mountEpoch === 0) {
           return {
-            output: 'ℹ️ No Doll initialized yet. Run `/doll init [name]` first.',
+            output: t('cmd.doll.notInitYet'),
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
@@ -98,14 +98,14 @@ export const dollHandler: SlashCommandHandler = {
       const requestedId = args[1]?.trim() || dollManager.getStatusSnapshot().genome?.id;
       if (!requestedId) {
         return {
-          output: 'ℹ️ No Doll initialized yet. Run `/doll init [name]` first.',
+          output: t('cmd.doll.notInitYet'),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const mountedRes = dollManager.store.mountDoll(requestedId);
       if (!mountedRes) {
         return {
-          output: `ℹ️ Doll '${requestedId}' not found. Run \`/doll init [name]\` first.`,
+          output: t('cmd.doll.notFoundId', { id: requestedId }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -153,9 +153,9 @@ export const dollHandler: SlashCommandHandler = {
       if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
       if (args[1] === 'cancel') {
         const goal = snap.intentions.find(i => i.id === args[2] && (i.status === 'active' || i.status === 'blocked'));
-        if (!goal) return { output: 'Open intention not found.', stats: { apiCalls: 0, tokens: 0 } };
+        if (!goal) return { output: t('cmd.doll.intentionNotFound'), stats: { apiCalls: 0, tokens: 0 } };
         dollManager.store.saveIntention({ ...goal, status: 'cancelled', updatedAt: new Date().toISOString(), nextEligibleAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() });
-        return { output: 'Intention cancelled: ' + goal.focus, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: t('cmd.doll.intentionCancelled', { focus: goal.focus }), stats: { apiCalls: 0, tokens: 0 } };
       }
       return { output: snap.intentions.map(i => '[' + i.status + '] ' + i.id + ' / ' + i.focus + '\n  ' + i.checkpoint + (i.nextAction ? '\n  Next: ' + i.nextAction : '')).join('\n') || t('cmd.doll.intentionsEmpty'), stats: { apiCalls: 0, tokens: 0 } };
     }
@@ -184,7 +184,7 @@ export const dollHandler: SlashCommandHandler = {
         const stmt = args.slice(3).join(' ').trim();
         if (!VALID_BELIEF_CATEGORIES.has(cat) || !stmt) {
           return {
-            output: 'Usage: /doll beliefs add <value|interest|habit|opinion> <statement>',
+            output: t('cmd.doll.beliefsUsage'),
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
@@ -229,12 +229,12 @@ export const dollHandler: SlashCommandHandler = {
           };
         }
         return {
-          output: `❌ Unknown action '${args[2] || ''}' for drive '${targetDrive}'.\nUsage: /doll drives <curiosity|care|craft|order> <on|off|weight <0~1>>`,
+          output: t('cmd.doll.driveActionUnknown', { action: args[2] || '', drive: targetDrive }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else if (args[1]) {
         return {
-          output: `❌ Unknown drive '${args[1]}'. Valid drives: curiosity, care, craft, order.`,
+          output: t('cmd.doll.driveUnknown', { drive: args[1] }),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -327,13 +327,13 @@ export const dollHandler: SlashCommandHandler = {
 
     if (sub === 'channel') {
       const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      if (!snap.genome) return { output: t('cmd.doll.noDoll'), stats: { apiCalls: 0, tokens: 0 } };
       const mode = (args[1] || '').toLowerCase();
       if (mode === 'target') {
         const targetArg = (args[2] || '').trim();
         if (!targetArg) {
           return {
-            output: `Current proactive heartbeat target: \`${snap.genome.channel.proactiveTarget || 'telegram (default)'}\`\nUsage: /doll channel target <telegram|slack|discord|all|platform:channelId|reset>`,
+            output: t('cmd.doll.proactiveTargetCurrent', { target: snap.genome.channel.proactiveTarget || 'telegram (default)' }),
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
@@ -341,7 +341,7 @@ export const dollHandler: SlashCommandHandler = {
           const nextTarget = targetArg.toLowerCase() === 'reset' ? null : targetArg;
           const updated = dollManager.setProactiveTarget(nextTarget, snap.genome.id);
           return {
-            output: `📡 Proactive heartbeat target updated -> \`${updated.channel.proactiveTarget || 'telegram (default)'}\``,
+            output: t('cmd.doll.proactiveTargetUpdated', { target: updated.channel.proactiveTarget || 'telegram (default)' }),
             stats: { apiCalls: 0, tokens: 0 },
           };
         } catch (err: any) {

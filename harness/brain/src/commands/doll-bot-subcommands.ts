@@ -39,20 +39,38 @@ export const DOLL_BOT_SUBCOMMANDS = new Set([
   'autonomy',
 ]);
 
+export function buildDollBotHelpLines(): string[] {
+  return [
+    '',
+    t('cmd.doll.helpSecCompanion'),
+    t('cmd.doll.helpCompanion'),
+    t('cmd.doll.helpIncognito'),
+    t('cmd.doll.helpDrawer'),
+    t('cmd.doll.helpAutonomy'),
+    '',
+    t('cmd.doll.helpSecBots'),
+    t('cmd.doll.helpRoles'),
+    t('cmd.doll.helpBindings'),
+    t('cmd.doll.helpBudget'),
+    t('cmd.doll.helpProactive'),
+    t('cmd.doll.helpExp'),
+  ];
+}
+
 export const DOLL_BOT_HELP_LINES: string[] = [
   '',
   '[Companion Mode & Memory Drawer (Phase 2)]',
-  '  • /doll companion [show|on|off|style <warm|concise|playful>|set <key> <val>]',
+  '  • /doll companion [show|on|off|style warm|concise|playful|set KEY VAL]',
   '  • /doll incognito [status|on|off]',
   '  • /doll drawer',
-  '  • /doll autonomy [show|budget <0|tokens>|runs <0|n>|interval <min>|pings <n>|quiet <on|off|HH-HH>|tz <IANA|auto>]',
+  '  • /doll autonomy [show|budget 0|TOKENS|runs 0|N|interval MIN|pings N|quiet on|off|HH-HH|tz IANA|auto]',
   '',
   '[Bot Roles, Bindings, Budgets, Proactivity & Experience (R3–R7)]',
-  '  • /doll roles [list] | create <botId> <audience> <alias> [purpose] | status <botId> <state> | preview <botId>',
-  '  • /doll bindings [list] [botId] | add <connId> <botId> <platform> <installRef> <ENV_KEY> [targets] | verify <connId> <installRef> | disable <connId>',
-  '  • /doll budget [show] | set <botId> [runs:<n>] [tokens:<n>] [usd:<n>]',
-  '  • /doll proactive policy <botId> <on|off> [targets:a,b] [cooldown:ms] [max:n] | outbox [botId] | reconcile <opKey> <confirmed|reconciled_rejected> [reason] | audit',
-  '  • /doll experience [list] | evidence <category> <sourceId> <indepKey> <statement> | approve <id> [reason] | correct <id> <text> | revoke <id> [reason]',
+  '  • /doll roles [list] | create BOT AUDIENCE ALIAS [PURPOSE] | status BOT STATE | preview BOT',
+  '  • /doll bindings [list] [BOT] | add CONN BOT PLATFORM INSTALL ENV_KEY [TARGETS] | verify CONN INSTALL | disable CONN',
+  '  • /doll budget [show] | set BOT [runs:N] [tokens:N] [usd:N]',
+  '  • /doll proactive policy BOT on|off [targets:A,B] [cooldown:MS] [max:N] | outbox [BOT] | reconcile OP_KEY confirmed|reconciled_rejected [REASON] | audit',
+  '  • /doll experience [list] | evidence CAT SRC_ID INDEP_KEY TEXT | approve ID [REASON] | correct ID TEXT | revoke ID [REASON]',
 ];
 
 function ok(output: string): CommandExecutionResult {

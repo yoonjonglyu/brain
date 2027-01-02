@@ -35,6 +35,21 @@ export interface FatigueThresholds {
   maxScore: number;
 }
 
+export interface FatigueDecayOptions {
+  /** Idle period before decay starts (active multi-turn work stays untouched). */
+  graceMs: number;
+  /** Half-life for score, source weights, and error-category counts once idle past graceMs. */
+  halfLifeMs: number;
+  /** Idle period after which fatigue resets cleanly to fresh state. */
+  resetAfterMs: number;
+}
+
+export const DEFAULT_FATIGUE_DECAY: Readonly<FatigueDecayOptions> = Object.freeze({
+  graceMs: 5 * 60 * 1000,
+  halfLifeMs: 30 * 60 * 1000,
+  resetAfterMs: 2 * 60 * 60 * 1000,
+});
+
 export const DEFAULT_FATIGUE_THRESHOLDS: Readonly<FatigueThresholds> = Object.freeze({
   elevatedScore: 30,
   fatiguedScore: 60,
@@ -54,6 +69,7 @@ export interface FatigueState {
   turnsCompleted: number;
   errorCategoryCounts: Record<string, number>;
   sourceWeights: Record<FatiguePainSource, number>;
+  lastUpdatedAt?: string;
 }
 
 export interface FatigueSnapshot {
@@ -101,17 +117,69 @@ function clampScore(value: number, maxScore: number): number {
 }
 
 /**
+ * Pure timestamp-driven lazy decay — safe across Gateway downtime, PC sleep, and cold CLI runs.
+ */
+export function applyFatigueTimeDecay(
+  state: FatigueState,
+  nowMs: number = Date.now(),
+  opts: {
+    fallbackLastUpdatedAt?: string;
+    decay?: Partial<FatigueDecayOptions>;
+    maxScore?: number;
+  } = {}
+): FatigueState {
+  const decay = { ...DEFAULT_FATIGUE_DECAY, ...(opts.decay || {}) };
+  const maxScore = opts.maxScore ?? DEFAULT_FATIGUE_THRESHOLDS.maxScore;
+  const refIso = state.lastUpdatedAt || opts.fallbackLastUpdatedAt;
+  if (!refIso) return state;
+
+  const refMs = Date.parse(refIso);
+  if (!Number.isFinite(refMs)) return state;
+  const elapsedMs = nowMs - refMs;
+  if (elapsedMs < decay.graceMs) return state;
+
+  const nowIso = new Date(nowMs).toISOString();
+  if (elapsedMs >= decay.resetAfterMs) {
+    return { ...createInitialFatigueState(), lastUpdatedAt: nowIso };
+  }
+
+  const factor = Math.pow(0.5, elapsedMs / decay.halfLifeMs);
+  const nextWeights: Record<FatiguePainSource, number> = {
+    tool_failure: Math.round((state.sourceWeights.tool_failure || 0) * factor * 10) / 10,
+    compaction_pressure: Math.round((state.sourceWeights.compaction_pressure || 0) * factor * 10) / 10,
+    xml_retry: Math.round((state.sourceWeights.xml_retry || 0) * factor * 10) / 10,
+    security_breach: Math.round((state.sourceWeights.security_breach || 0) * factor * 10) / 10,
+    duplicate_churn: Math.round((state.sourceWeights.duplicate_churn || 0) * factor * 10) / 10,
+  };
+  const nextErrCounts: Record<string, number> = {};
+  for (const [cat, count] of Object.entries(state.errorCategoryCounts || {})) {
+    const decayed = Math.floor(count * factor);
+    if (decayed > 0) nextErrCounts[cat] = decayed;
+  }
+
+  return {
+    ...state,
+    score: clampScore(state.score * factor, maxScore),
+    sourceWeights: nextWeights,
+    errorCategoryCounts: nextErrCounts,
+    lastUpdatedAt: nowIso,
+  };
+}
+
+/**
  * Pure reducer: applies a single fatigue signal event and returns the next state.
  */
 export function reduceFatigueState(
   prev: FatigueState,
   event: FatigueSignalEvent,
-  thresholds: FatigueThresholds = DEFAULT_FATIGUE_THRESHOLDS
+  thresholds: FatigueThresholds = DEFAULT_FATIGUE_THRESHOLDS,
+  nowMs: number = Date.now()
 ): FatigueState {
   const next: FatigueState = {
     ...prev,
     errorCategoryCounts: { ...prev.errorCategoryCounts },
     sourceWeights: { ...prev.sourceWeights },
+    lastUpdatedAt: new Date(nowMs).toISOString(),
   };
 
   switch (event.kind) {
@@ -261,17 +329,26 @@ export function evaluateFatigueSnapshot(
 export class SessionFatigueMonitor {
   private state: FatigueState;
   private readonly thresholds: FatigueThresholds;
+  private turnPainEvents: number = 0;
 
-  constructor(thresholds: Partial<FatigueThresholds> = {}, initialState?: Partial<FatigueState> | null) {
+  constructor(
+    thresholds: Partial<FatigueThresholds> = {},
+    initialState?: Partial<FatigueState> | null,
+    opts: { nowMs?: number; fallbackLastUpdatedAt?: string } = {}
+  ) {
     this.thresholds = { ...DEFAULT_FATIGUE_THRESHOLDS, ...thresholds };
     const base = createInitialFatigueState();
     if (initialState && typeof initialState === 'object') {
-      this.state = {
+      const merged: FatigueState = {
         ...base,
         ...initialState,
         errorCategoryCounts: { ...base.errorCategoryCounts, ...(initialState.errorCategoryCounts || {}) },
         sourceWeights: { ...base.sourceWeights, ...(initialState.sourceWeights || {}) },
       };
+      this.state = applyFatigueTimeDecay(merged, opts.nowMs, {
+        fallbackLastUpdatedAt: opts.fallbackLastUpdatedAt,
+        maxScore: this.thresholds.maxScore,
+      });
     } else {
       this.state = base;
     }
@@ -279,14 +356,28 @@ export class SessionFatigueMonitor {
 
   public static fromState(
     savedState: Partial<FatigueState> | null | undefined,
-    thresholds: Partial<FatigueThresholds> = {}
+    thresholds: Partial<FatigueThresholds> = {},
+    opts: { nowMs?: number; fallbackLastUpdatedAt?: string } = {}
   ): SessionFatigueMonitor {
-    return new SessionFatigueMonitor(thresholds, savedState);
+    return new SessionFatigueMonitor(thresholds, savedState, opts);
   }
 
-  public record(event: FatigueSignalEvent): FatigueSnapshot {
-    this.state = reduceFatigueState(this.state, event, this.thresholds);
+  public record(event: FatigueSignalEvent, nowMs: number = Date.now()): FatigueSnapshot {
+    if (
+      event.kind === 'tool_failure' ||
+      event.kind === 'xml_retry' ||
+      event.kind === 'security_breach' ||
+      event.kind === 'compaction' ||
+      event.kind === 'duplicate_warning'
+    ) {
+      this.turnPainEvents += 1;
+    }
+    this.state = reduceFatigueState(this.state, event, this.thresholds, nowMs);
     return this.getSnapshot();
+  }
+
+  public getTurnPainEvents(): number {
+    return this.turnPainEvents;
   }
 
   public getSnapshot(): FatigueSnapshot {
@@ -303,5 +394,6 @@ export class SessionFatigueMonitor {
 
   public reset(): void {
     this.state = createInitialFatigueState();
+    this.turnPainEvents = 0;
   }
 }

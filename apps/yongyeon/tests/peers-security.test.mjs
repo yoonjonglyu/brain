@@ -357,3 +357,49 @@ test('Security audit regressions: peer overwrite 409, reserved bots, passport re
     await srv.close();
   }
 });
+
+test('Passport Authority stores Ed25519 private key in mode-0600 passport.key and migrates legacy world_meta plaintext', async () => {
+  const crypto = await import('node:crypto');
+  const { SqliteWorldStore } = await import('../src/store/sqlite-store.js');
+  const { createPassportAuthority } = await import('../src/peers/passport.js');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-passport-key-'));
+  try {
+    // 1. Fresh file-backed store writes private key only to passport.key
+    const db1Path = path.join(tmpDir, 'fresh.db');
+    const store1 = new SqliteWorldStore(db1Path);
+    const auth1 = createPassportAuthority({ store: store1 });
+    const key1Path = path.join(tmpDir, 'passport.key');
+    assert.equal(fs.existsSync(key1Path), true);
+    assert.equal(store1.getMeta('passport_privkey_pem'), null);
+    assert.ok(store1.getMeta('passport_pubkey_pem')?.includes('BEGIN PUBLIC KEY'));
+    const issued1 = auth1.issuePassport({ guestName: 'KeyFileGuest', ttlMinutes: 30 });
+    assert.equal(auth1.verifyPassport(issued1.capsule).ok, true);
+    store1.close();
+
+    // 2. Legacy DB with plaintext passport_privkey_pem migrates cleanly preserving exact pubkey & signature parity
+    const legacyDir = path.join(tmpDir, 'legacy');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    const db2Path = path.join(legacyDir, 'yongyeon.db');
+    const store2 = new SqliteWorldStore(db2Path);
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    store2.setMeta('passport_pubkey_pem', pubPem);
+    store2.setMeta('passport_privkey_pem', privPem);
+
+    const auth2 = createPassportAuthority({ store: store2 });
+    const key2Path = path.join(legacyDir, 'passport.key');
+    assert.equal(fs.existsSync(key2Path), true);
+    assert.equal(fs.readFileSync(key2Path, 'utf8'), privPem);
+    assert.equal(store2.getMeta('passport_privkey_pem'), null);
+    assert.equal(store2.getMeta('passport_pubkey_pem'), pubPem);
+
+    const issued2 = auth2.issuePassport({ guestName: 'LegacyGuest', ttlMinutes: 30 });
+    assert.equal(issued2.issuerPubKey, pubPem);
+    assert.equal(auth2.verifyPassport(issued2.capsule).ok, true);
+    store2.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

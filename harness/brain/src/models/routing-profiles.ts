@@ -159,6 +159,14 @@ function sortTierOneCostEffective(a: CandidateEntry, b: CandidateEntry): number 
   return a.id.localeCompare(b.id);
 }
 
+function isSeverelyConstrainedRemote(c: CandidateEntry): boolean {
+  return (
+    !c.isLocal &&
+    ((c.caps.tpmLimit !== null && c.caps.tpmLimit <= 32000) ||
+      c.caps.supportsSystemInstruction === false)
+  );
+}
+
 function resolveVisionFromPool(pool: CandidateEntry[], preferred: CandidateEntry, preferStrong: boolean): CandidateEntry {
   if (preferred.caps.supportsVision !== false) return preferred;
   const visionCapable = pool.filter((m) => m.caps.supportsVision !== false);
@@ -222,10 +230,23 @@ function buildOneProfile(
     };
   }
 
-  const lowestCostAll = [...pool].sort(sortByLowestCost);
-  const tier2Pool = [...pool.filter((m) => m.tier >= 2)].sort(sortByLowestCost);
-  const tier1Pool = [...pool.filter((m) => m.tier === 1)].sort(sortTierOneCostEffective);
-  const highestCapPool = [...pool].sort(sortByHighestCapability);
+  const unconstrainedPool =
+    strategy !== 'local' ? pool.filter((m) => !isSeverelyConstrainedRemote(m)) : pool;
+  const effectivePool = unconstrainedPool.length > 0 ? unconstrainedPool : pool;
+
+  const lowestCostAll = [...effectivePool].sort(sortByLowestCost);
+  const tier2Pool = [...effectivePool.filter((m) => m.tier >= 2)].sort(sortByLowestCost);
+  const tier1Pool = [...effectivePool.filter((m) => m.tier === 1)].sort(sortTierOneCostEffective);
+  const highestCapPool = [...effectivePool].sort(sortByHighestCapability);
+
+  const resolveVision = (preferred: CandidateEntry, preferStrong: boolean) => {
+    if (preferred.caps.supportsVision !== false) return preferred;
+    const fromEffective = effectivePool.filter((m) => m.caps.supportsVision !== false);
+    if (fromEffective.length > 0) {
+      return [...fromEffective].sort(preferStrong ? sortByHighestCapability : sortByLowestCost)[0] || preferred;
+    }
+    return resolveVisionFromPool(pool, preferred, preferStrong);
+  };
 
   let strong: CandidateEntry;
   let work: CandidateEntry;
@@ -240,16 +261,16 @@ function buildOneProfile(
     fast = tier2Pool[0] || lowestCostAll[0];
     work = fast;
     strong = fast;
-    vision = resolveVisionFromPool(pool, fast, false);
+    vision = resolveVision(fast, false);
     name = `Economy / Speed (${work.id})`;
     desc = `Lowest-cost high-speed active model across all stages (${work.id})`;
   } else if (strategy === 'flagship') {
     aliases = ['premium', 'pro'];
     strong = highestCapPool[0];
-    const workCandidates = pool.filter((m) => m.id !== strong.id && m.caps.capacityClass !== 'compact');
+    const workCandidates = effectivePool.filter((m) => m.id !== strong.id && m.caps.capacityClass !== 'compact');
     work = workCandidates.sort(sortByHighestCapability)[0] || tier2Pool[0] || strong;
     fast = tier2Pool[0] || lowestCostAll[0];
-    vision = resolveVisionFromPool(pool, strong, true);
+    vision = resolveVision(strong, true);
     name = `Flagship / High-Capability (${strong.id})`;
     desc = `Strongest reasoning (${strong.id}) + capable worker (${work.id})`;
   } else if (strategy === 'local') {
@@ -258,23 +279,23 @@ function buildOneProfile(
     const localDefault = findById(input.defaultModelId);
     work = (localDefault && localDefault.tier >= 2 ? localDefault : tier2Pool[0]) || lowestCostAll[0];
     fast = tier2Pool[0] || work;
-    vision = resolveVisionFromPool(pool, strong, true);
+    vision = resolveVision(strong, true);
     name = `Local Offline (${work.id})`;
     desc = `Zero-key local models (${strong.id} / ${work.id})`;
   } else {
     // balanced
-    const curDefault = findById(input.defaultModelId);
+    const curDefault = effectivePool.find((m) => m.id === input.defaultModelId);
     const preferredEp = curDefault?.endpoint;
     const sameEpTier2 = preferredEp ? tier2Pool.filter((m) => m.endpoint === preferredEp) : [];
     work = (curDefault && curDefault.tier >= 2 ? curDefault : sameEpTier2[0] || tier2Pool[0] || curDefault || lowestCostAll[0]);
 
     const workEpTier1 = tier1Pool.filter((m) => m.endpoint === work.endpoint);
-    const workEpLargest = [...pool.filter((m) => m.endpoint === work.endpoint && m.id !== work.id)].sort(sortByHighestCapability);
+    const workEpLargest = [...effectivePool.filter((m) => m.endpoint === work.endpoint && m.id !== work.id)].sort(sortByHighestCapability);
     strong = workEpTier1[0] || tier1Pool[0] || workEpLargest[0] || highestCapPool[0] || work;
 
     const workEpFast = tier2Pool.filter((m) => m.endpoint === work.endpoint);
     fast = workEpFast[0] || tier2Pool[0] || work;
-    vision = resolveVisionFromPool(pool, strong, true);
+    vision = resolveVision(strong, true);
     name = `Balanced (${strong.id} / ${work.id})`;
     desc = `Dynamic 4-role balance: ${strong.id} (Plan/Verify) + ${work.id} (Work)`;
   }

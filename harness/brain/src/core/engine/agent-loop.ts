@@ -1,6 +1,7 @@
 // src/core/engine/agent-loop.ts
 // Single Responsibility: Agent Reasoning -> Action -> Observation Loop Controller
 
+import { t, withLocale } from '../../infra/i18n/index.js';
 import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import { AdaptiveExecutionPolicy, type BasicExecutionConfig } from './adaptive-execution.js';
 import logger from '../../infra/log/index.js';
@@ -54,6 +55,7 @@ export class AgentLoop {
   }
 
   private _buildLoopBreakerResult(
+    session: Session,
     category: 'security' | 'xml_format',
     attempts: number,
     maxAllowed: number,
@@ -73,9 +75,11 @@ export class AgentLoop {
       });
     }
 
-    const output = category === 'xml_format'
-      ? `⚠️ [XML Format Error Loop Aborted]\nExecution was halted after failing ${attempts} consecutive times (max allowed: ${maxAllowed}) to generate a valid XML protocol response.\n\n• Last error: ${reason}\n• Recommended action: Clear the model context or switch to a different model (/model) and try again.`
-      : `⚠️ [Security Guardrail Loop Aborted]\nExecution was halted to prevent an infinite feedback loop after ${attempts} consecutive identical or similar security policy violations.\n\n• Block reason: ${reason}\n• Recommended action: Stop directly inspecting secret files (such as .env) and use approved safe methods (e.g., auto-injection principles from memory.recallDomainGuidanceAsync('cron') or tool parameters).`;
+    const output = withLocale(resolveSessionLocale(session), () =>
+      category === 'xml_format'
+        ? t('engine.abort.xmlLoop', { attempts, max: maxAllowed, reason })
+        : t('engine.abort.guardrailLoop', { attempts, max: maxAllowed, reason })
+    );
 
     return {
       output,
@@ -136,7 +140,15 @@ export class AgentLoop {
     const excludedSchemaModels = new Set<string>();
     const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
-    const fatigueMonitor = SessionFatigueMonitor.fromState((session.context?.runtime as any)?.fatigueState);
+    const fallbackLastUpdatedAt =
+      (session.context?.runtime as any)?.fatigueState?.lastUpdatedAt ||
+      (session.context?.runtime as any)?.methodology?.updatedAt ||
+      (session as any).updatedAt;
+    const fatigueMonitor = SessionFatigueMonitor.fromState(
+      (session.context?.runtime as any)?.fatigueState,
+      {},
+      { fallbackLastUpdatedAt }
+    );
     const methodologyCtx = initTurnMethodology(
       session,
       input,
@@ -195,7 +207,7 @@ export class AgentLoop {
             });
           }
           return {
-            output: '🛑 [Emergency Kill-Switch Engaged] Desktop automation was halted immediately by safety policy.',
+            output: withLocale(resolveSessionLocale(session), () => t('engine.abort.desktopKillSwitch')),
             stats,
             history: currentHistory,
             isAborted: true,
@@ -263,7 +275,7 @@ export class AgentLoop {
       const dollBudget = session.context?.unattendedDoll === true ? Number(session.context?.dollRunTokenBudget) : NaN;
       const dollRemaining = Number.isFinite(dollBudget) ? Math.max(0, dollBudget - stats.tokens) : undefined;
       if (dollRemaining !== undefined && dollRemaining < 64) {
-        return { output: 'Doll token budget exhausted.', stats, history: currentHistory, isAborted: true };
+        return { output: withLocale(resolveSessionLocale(session), () => t('engine.abort.dollBudget')), stats, history: currentHistory, isAborted: true };
       }
       try {
         const baseLayer = contextManager.getLayer(session);
@@ -308,7 +320,8 @@ export class AgentLoop {
           proprioceptionMonitor.sample(),
           stats,
           currentHistory,
-          consecutiveXmlFailures > 0 || consecutiveSecurityBreaches > 0
+          consecutiveXmlFailures > 0 || consecutiveSecurityBreaches > 0,
+          fatigueMonitor.getTurnPainEvents() > 0
         );
         if (stepMethodology.escalationResult) {
           return stepMethodology.escalationResult;
@@ -399,6 +412,7 @@ export class AgentLoop {
             }
             if (consecutiveXmlFailures >= maxXmlRetries) {
               return this._buildLoopBreakerResult(
+                session,
                 'xml_format',
                 consecutiveXmlFailures,
                 maxXmlRetries,
@@ -413,6 +427,7 @@ export class AgentLoop {
             recordFatigue({ kind: 'security_breach' });
             if (consecutiveSecurityBreaches >= maxSecurityBreaches) {
               return this._buildLoopBreakerResult(
+                session,
                 'security',
                 consecutiveSecurityBreaches,
                 maxSecurityBreaches,
@@ -474,6 +489,7 @@ export class AgentLoop {
         consecutiveXmlFailures++;
         if (consecutiveXmlFailures >= maxXmlRetries) {
           return this._buildLoopBreakerResult(
+            session,
             'xml_format',
             consecutiveXmlFailures,
             maxXmlRetries,
@@ -626,9 +642,12 @@ export class AgentLoop {
           : Array.isArray(wmRaw)
             ? wmRaw
             : [];
-        const stepLines = wmItems.length > 0 ? `\n\nRecent steps:\n${wmItems.slice(-6).join('\n')}` : '';
+        const output = withLocale(resolveSessionLocale(session), () => {
+          const stepLines = wmItems.length > 0 ? `\n\n${t('engine.abort.recentSteps')}\n${wmItems.slice(-6).join('\n')}` : '';
+          return `${t('engine.abort.maxIterations', { max: maxIterations })}\n\n${cleanObs}${stepLines}`;
+        });
         return {
-          output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}${stepLines}`,
+          output,
           stats,
           history: currentHistory,
           limitReached: true,

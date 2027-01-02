@@ -2,6 +2,8 @@
 // Ed25519 signed Courtyard Visitor Passports powered by Node 22 node:crypto (zero extra deps).
 
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { sanitizePublicText } from '../kernel/rules.js';
 
 function canonicalPayloadBytes(payload) {
@@ -16,7 +18,74 @@ function canonicalPayloadBytes(payload) {
   return Buffer.from(JSON.stringify(ordered), 'utf8');
 }
 
+function resolvePassportKeyPath(store) {
+  if (!store?.dbPath || store.dbPath === ':memory:') return null;
+  return path.join(path.dirname(path.resolve(store.dbPath)), 'passport.key');
+}
+
+function writePrivateKeyFile(keyPath, pem) {
+  const dir = path.dirname(keyPath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmpPath = `${keyPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, pem, { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(tmpPath, keyPath);
+  try { fs.chmodSync(keyPath, 0o600); } catch {}
+}
+
+function scrubLegacyDbPrivateKey(store) {
+  try {
+    store?.db?.prepare("DELETE FROM world_meta WHERE key = 'passport_privkey_pem'").run();
+  } catch {}
+}
+
 function loadOrCreateKeyPair(store) {
+  const keyPath = resolvePassportKeyPath(store);
+
+  if (keyPath) {
+    // 1. Existing mode-0600 sidecar private key file
+    if (fs.existsSync(keyPath)) {
+      try {
+        const privPem = fs.readFileSync(keyPath, 'utf8');
+        const privateKey = crypto.createPrivateKey(privPem);
+        const publicKey = crypto.createPublicKey(privateKey);
+        const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+        if (store?.setMeta) {
+          try { store.setMeta('passport_pubkey_pem', publicKeyPem); } catch {}
+        }
+        scrubLegacyDbPrivateKey(store);
+        return { publicKeyPem, privateKey, publicKey };
+      } catch {}
+    }
+
+    // 2. Migrate legacy plaintext passport_privkey_pem out of SQLite world_meta -> passport.key
+    const legacyPrivPem = store?.getMeta ? store.getMeta('passport_privkey_pem') : null;
+    if (legacyPrivPem) {
+      try {
+        const privateKey = crypto.createPrivateKey(legacyPrivPem);
+        const publicKey = crypto.createPublicKey(privateKey);
+        const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+        writePrivateKeyFile(keyPath, legacyPrivPem);
+        if (store?.setMeta) {
+          try { store.setMeta('passport_pubkey_pem', publicKeyPem); } catch {}
+        }
+        scrubLegacyDbPrivateKey(store);
+        return { publicKeyPem, privateKey, publicKey };
+      } catch {}
+    }
+
+    // 3. Fresh file-backed store: keep private key ONLY in passport.key (mode 0600)
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    writePrivateKeyFile(keyPath, privateKeyPem);
+    if (store?.setMeta) {
+      try { store.setMeta('passport_pubkey_pem', publicKeyPem); } catch {}
+    }
+    scrubLegacyDbPrivateKey(store);
+    return { publicKeyPem, privateKey, publicKey };
+  }
+
+  // In-memory / mock store without dbPath
   if (store?.getMeta && store?.setMeta) {
     const pubPem = store.getMeta('passport_pubkey_pem');
     const privPem = store.getMeta('passport_privkey_pem');

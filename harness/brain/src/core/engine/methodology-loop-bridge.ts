@@ -4,6 +4,8 @@
 
 import factLedger from '../context/fact-ledger.js';
 import intentDictionary from '../intent/intent-dictionary.js';
+import { t, withLocale } from '../../infra/i18n/index.js';
+import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import {
   advanceMethodologyAfterTools,
   buildMethodologyDirective,
@@ -64,6 +66,40 @@ export function initTurnMethodology(
   };
 }
 
+function formatLocalizedFatigueReasons(fatigue: FatigueSnapshot): string[] {
+  const out: string[] = [];
+  if (fatigue.totalFailures > 0) {
+    out.push(
+      t('engine.fatigue.reason.toolFailures', {
+        failed: fatigue.totalFailures,
+        total: fatigue.totalSteps,
+        pct: Math.round(fatigue.failureRate * 100),
+      })
+    );
+  }
+  if (fatigue.repeatedErrorCategory) {
+    out.push(
+      t('engine.fatigue.reason.repeatedError', {
+        category: fatigue.repeatedErrorCategory.category,
+        count: fatigue.repeatedErrorCategory.count,
+      })
+    );
+  }
+  if (fatigue.compactionEvents > 0) {
+    out.push(t('engine.fatigue.reason.compactions', { count: fatigue.compactionEvents }));
+  }
+  if (fatigue.xmlRetries > 0) {
+    out.push(t('engine.fatigue.reason.xmlRetries', { count: fatigue.xmlRetries }));
+  }
+  if (fatigue.securityBreaches > 0) {
+    out.push(t('engine.fatigue.reason.securityBreaches', { count: fatigue.securityBreaches }));
+  }
+  if (fatigue.duplicateWarnings > 0) {
+    out.push(t('engine.fatigue.reason.duplicateWarnings', { count: fatigue.duplicateWarnings }));
+  }
+  return out.length > 0 ? out : fatigue.reasons;
+}
+
 export function evaluateStepMethodology(
   ctx: TurnMethodologySession,
   session: Session,
@@ -72,7 +108,8 @@ export function evaluateStepMethodology(
   host: ProprioceptionSnapshot,
   stats: ExecutionStats,
   history: any[],
-  inActiveGuardrailRetry: boolean = false
+  inActiveGuardrailRetry: boolean = false,
+  turnHasPain: boolean = true
 ): {
   directive: MethodologyDirectiveDto | null;
   pullDomainLessons: boolean;
@@ -82,17 +119,27 @@ export function evaluateStepMethodology(
     return { directive: null, pullDomainLessons: false };
   }
   const reflex = evaluateClosedLoopReflex(ctx.state, fatigue, host, ctx.rules);
-  if (iteration > 0 && reflex.action === 'escalate' && !inActiveGuardrailRetry) {
+  if (iteration > 0 && reflex.action === 'escalate' && !inActiveGuardrailRetry && turnHasPain) {
     ctx.state.phase = 'ESCALATE';
     ctx.state.lastReflexAction = 'escalate';
     const ledgerSnap = factLedger.getSnapshot(session);
     const verifiedLines = ledgerSnap?.actions?.slice(-3).map((a) => `• ${a.tool} (${a.ok ? 'ok' : 'fail'}): ${a.summary}`).join('\n') || '';
-    const reasonLines = reflex.escalationReasons.map((r) => `• ${r}`).join('\n');
+    const output = withLocale(resolveSessionLocale(session), () => {
+      const levelLabel = t(`engine.fatigue.level.${reflex.fatigueLevel}`);
+      const reasonLines = formatLocalizedFatigueReasons(fatigue).map((r) => `• ${r}`).join('\n');
+      return (
+        `${t('engine.escalation.l5Header')}\n` +
+        `${t('engine.escalation.paused', { level: levelLabel })}\n\n` +
+        `${reasonLines ? `${t('engine.escalation.signals')}\n${reasonLines}\n\n` : ''}` +
+        `${verifiedLines ? `${t('engine.escalation.verified')}\n${verifiedLines}\n\n` : ''}` +
+        t('engine.escalation.options')
+      );
+    });
     return {
       directive: null,
       pullDomainLessons: false,
       escalationResult: {
-        output: `⚠️ [Methodology Escalation — L5]\nExecution paused because session fatigue reached ${reflex.fatigueLevel}.\n\n${reasonLines ? `Signals:\n${reasonLines}\n\n` : ''}${verifiedLines ? `Verified actions so far:\n${verifiedLines}\n\n` : ''}Options: (1) Narrow the task scope, (2) Switch model (/model) or reset context (/clear), (3) Provide missing constraints.`,
+        output,
         stats,
         history,
         isLoopBreaker: true,

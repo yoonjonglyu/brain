@@ -22,6 +22,7 @@ import { ToolExecutionJournal } from '../../src/infra/tool-execution-journal.js'
 import { ProfileMemoryManager } from '../../src/core/memory/profile-memory.js';
 import { setCustomEmbedder } from '../../src/core/memory/vector-index.js';
 import { PluginLoader } from '../../src/plugins/loader.js';
+import { resolveCachedNpxBin } from '../../src/plugins/mcp/mcp-transport.js';
 
 async function run() {
   console.log('🧪 [Test Suite] Starting Live Hygiene & Recovery Regression Tests...\n');
@@ -206,6 +207,44 @@ async function run() {
       else process.env.BRAIN_HOME = prevHome;
     }
     console.log('  ✅ PluginLoader dynamic BRAIN_HOME isolation verified');
+
+    // ── 7. resolveCachedNpxBin fast-path & safety guards ─────────────────────
+    console.log('\n▶ 7. Testing resolveCachedNpxBin fast-path & safety guards...');
+    const fakeCache = path.join(tmpRoot, 'npm-cache');
+    const fakePkgDir = path.join(fakeCache, '_npx', 'abc123', 'node_modules', '@scope', 'demo-mcp');
+    fs.mkdirSync(path.join(fakePkgDir, 'dist'), { recursive: true });
+    const fakeBin = path.join(fakePkgDir, 'dist', 'index.js');
+    fs.writeFileSync(fakeBin, 'console.log("ok");\n');
+    fs.writeFileSync(
+      path.join(fakePkgDir, 'package.json'),
+      JSON.stringify({ name: '@scope/demo-mcp', version: '1.0.0', bin: { 'demo-mcp': './dist/index.js' } })
+    );
+    const resolvedFast = resolveCachedNpxBin('npx', ['-y', '@scope/demo-mcp', '/ws'], {
+      cacheDirs: [fakeCache],
+      execPath: '/node',
+    });
+    assert.deepEqual(resolvedFast, { command: '/node', args: [path.resolve(fakeBin), '/ws'] });
+    assert.equal(
+      resolveCachedNpxBin('npx', ['-y', '@scope/demo-mcp@1.2.3', '/ws'], { cacheDirs: [fakeCache] }),
+      null
+    );
+    assert.equal(
+      resolveCachedNpxBin('npx', ['-y', '@scope/missing-mcp'], { cacheDirs: [fakeCache] }),
+      null
+    );
+    // Reject path-escaping bin entries
+    const evilPkgDir = path.join(fakeCache, '_npx', 'abc123', 'node_modules', 'evil-mcp');
+    fs.mkdirSync(evilPkgDir, { recursive: true });
+    fs.writeFileSync(path.join(fakeCache, '_npx', 'abc123', 'evil.js'), 'evil');
+    fs.writeFileSync(
+      path.join(evilPkgDir, 'package.json'),
+      JSON.stringify({ name: 'evil-mcp', bin: '../../evil.js' })
+    );
+    assert.equal(
+      resolveCachedNpxBin('npx', ['-y', 'evil-mcp'], { cacheDirs: [fakeCache] }),
+      null
+    );
+    console.log('  ✅ resolveCachedNpxBin fast-path & safety guards verified');
 
     console.log('\n🎉 All Live Hygiene & Recovery tests passed!');
   } finally {

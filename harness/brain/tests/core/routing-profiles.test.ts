@@ -304,3 +304,103 @@ test('explicit missing model at harness entrypoint never invokes the active prov
     modelManager.setActiveModel(previous);
   }
 });
+
+test('dynamic routing deprioritizes TPM-constrained / no-systemInstruction remote models and pickEndpointModelId skips deprecated', async () => {
+  const { buildDynamicRoutingProfiles } = await import('../../src/models/routing-profiles.js');
+  const { pickEndpointModelId } = await import('../../src/models/model-registry-helpers.js');
+
+  const mixedSettings: Record<string, any> = {
+    'gemma-4-26b': {
+      endpoint: 'google',
+      modelName: 'gemma-4-26b-a4b-it',
+      tier: 2,
+      contextWindow: 262144,
+      capabilities: { capacityClass: 'compact', supportsSystemInstruction: false, tpmLimit: 16000, supportsVision: true },
+      pricing: { inputPer1M: 0.03, outputPer1M: 0.08 },
+    },
+    'gemma-4-31b': {
+      endpoint: 'google',
+      modelName: 'gemma-4-31b-it',
+      tier: 1,
+      contextWindow: 262144,
+      capabilities: { capacityClass: 'compact', supportsSystemInstruction: false, tpmLimit: 16000, supportsVision: true },
+      pricing: { inputPer1M: 0.04, outputPer1M: 0.1 },
+    },
+    'gemini-flash-lite': {
+      endpoint: 'google',
+      modelName: 'gemini-flash-lite-latest',
+      tier: 2,
+      contextWindow: 1048576,
+      capabilities: { supportsVision: true },
+      pricing: { inputPer1M: 0.05, outputPer1M: 0.2 },
+    },
+    'gemini-3.8-flash': {
+      endpoint: 'google',
+      modelName: 'gemini-3.8-flash',
+      tier: 2,
+      contextWindow: 1048576,
+      capabilities: { supportsVision: true },
+      pricing: { inputPer1M: 0.1, outputPer1M: 0.4 },
+    },
+    'gemini-3.1-pro': {
+      endpoint: 'google',
+      modelName: 'gemini-3.1-pro',
+      tier: 1,
+      vendorStatus: 'deprecated',
+      contextWindow: 2097152,
+      pricing: { inputPer1M: 1.25, outputPer1M: 5 },
+    },
+  };
+
+  const makeInput = (settings: Record<string, any>, defaultModelId: string) => ({
+    modelSettings: settings,
+    endpoints: { google: { type: 'google', apiKeyConfig: 'keys.gemini' } },
+    defaultModelId,
+    isEndpointConfigured: () => true,
+    isLocalInstalled: () => false,
+    getCapabilities: (id: string) => resolveModelCapabilities(settings[id]),
+    getCombinedCost: (id: string) => {
+      const p = settings[id]?.pricing;
+      return p ? Number(p.inputPer1M || 0) + Number(p.outputPer1M || 0) : 0;
+    },
+  });
+
+  // 1. Even when defaultModelId was previously gemma-4-26b, balanced/economy/flagship pick unconstrained Gemini
+  const mixedProfiles = buildDynamicRoutingProfiles(makeInput(mixedSettings, 'gemma-4-26b'));
+  for (const id of ['balanced', 'economy', 'flagship'] as const) {
+    const p = mixedProfiles.find((x) => x.id === id)!;
+    assert.ok(!p.defaultModel.startsWith('gemma-'), `${id}.defaultModel should avoid gemma, got ${p.defaultModel}`);
+    assert.ok(!p.stages.planner.startsWith('gemma-'), `${id}.planner should avoid gemma, got ${p.stages.planner}`);
+    assert.ok(!p.stages.worker.startsWith('gemma-'), `${id}.worker should avoid gemma, got ${p.stages.worker}`);
+    assert.ok(!p.stages.verifier.startsWith('gemma-'), `${id}.verifier should avoid gemma, got ${p.stages.verifier}`);
+    assert.ok(!p.specialized.fast.startsWith('gemma-'), `${id}.fast should avoid gemma, got ${p.specialized.fast}`);
+  }
+
+  // 2. When ONLY severely TPM-constrained models exist, routing still falls back cleanly
+  const onlyGemma = {
+    'gemma-4-26b': mixedSettings['gemma-4-26b'],
+    'gemma-4-31b': mixedSettings['gemma-4-31b'],
+  };
+  const fallbackProfiles = buildDynamicRoutingProfiles(makeInput(onlyGemma, 'gemma-4-26b'));
+  assert.strictEqual(fallbackProfiles.find((x) => x.id === 'balanced')!.stages.worker, 'gemma-4-26b');
+  assert.strictEqual(fallbackProfiles.find((x) => x.id === 'balanced')!.stages.planner, 'gemma-4-31b');
+
+  // 3. pickEndpointModelId skips deprecated candidate and avoids constrained model when unconstrained exists
+  const picked = pickEndpointModelId(
+    (id) => Boolean(mixedSettings[id]),
+    mixedSettings,
+    'google',
+    'gemini-3.1-pro', // deprecated
+    'gemini-3.8-flash' // active unconstrained fallback
+  );
+  assert.strictEqual(picked, 'gemini-3.8-flash');
+
+  const pickedNoFallback = pickEndpointModelId(
+    (id) => Boolean(mixedSettings[id]),
+    mixedSettings,
+    'google',
+    'gemini-3.1-pro', // deprecated
+    undefined
+  );
+  assert.strictEqual(pickedNoFallback, 'gemini-flash-lite');
+});

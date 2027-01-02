@@ -1,6 +1,9 @@
 // src/plugins/mcp/mcp-transport.ts
 // Zero-Dependency Stdio & Streamable HTTP JSON-RPC 2.0 Transports for MCP Servers
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { scrubSecretsFromText } from '../../infra/secret-scrubber.js';
 import type { McpRequestOptions, McpTransport } from './mcp-types.js';
@@ -10,6 +13,88 @@ import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 const MAX_STDERR_LINES = 25;
 const WINDOWS_CMD_SHIM_RE = /^(?:npx|npm|pnpm|yarn|uvx)$/i;
 const WINDOWS_CMD_META_RE = /[&|;<>^%!()\r\n"]/;
+const NPX_UNPINNED_PKG_RE = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i;
+
+function isInsideDir(candidate: string, parent: string): boolean {
+  const rel = path.relative(path.resolve(parent), path.resolve(candidate));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/**
+ * Resolves an unpinned `npx [-y|--yes] <pkg> ...args` invocation directly to the cached
+ * JS entrypoint in npm's `_npx` cache when available, avoiding ~10s+ npx cold-spawn overhead.
+ * Returns null on any miss, pinned version tag, or unsafe bin path so npx fallback stays intact.
+ */
+export function resolveCachedNpxBin(
+  command: string,
+  args: string[] = [],
+  opts: { cacheDirs?: string[]; execPath?: string } = {}
+): { command: string; args: string[] } | null {
+  if (String(command || '').trim().toLowerCase() !== 'npx') return null;
+
+  let idx = 0;
+  while (idx < args.length && (args[idx] === '-y' || args[idx] === '--yes')) {
+    idx++;
+  }
+  const pkg = args[idx];
+  if (!pkg || pkg.startsWith('-') || !NPX_UNPINNED_PKG_RE.test(pkg)) return null;
+  const restArgs = args.slice(idx + 1);
+
+  const defaultCaches = [
+    process.env.npm_config_cache,
+    path.join(os.homedir(), 'npm-cache'),
+    path.join(os.homedir(), '.npm'),
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'npm-cache') : '',
+  ].filter(Boolean) as string[];
+  const cacheDirs = Array.from(new Set(opts.cacheDirs || defaultCaches));
+
+  let best: { binPath: string; mtimeMs: number } | null = null;
+  for (const cacheDir of cacheDirs) {
+    const npxRoot = path.join(cacheDir, '_npx');
+    let hashDirs: fs.Dirent[];
+    try {
+      hashDirs = fs.readdirSync(npxRoot, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of hashDirs) {
+      if (!ent.isDirectory()) continue;
+      const pkgDir = path.join(npxRoot, ent.name, 'node_modules', ...pkg.split('/'));
+      const pkgJsonPath = path.join(pkgDir, 'package.json');
+      try {
+        if (!fs.existsSync(pkgJsonPath)) continue;
+        const stat = fs.statSync(pkgJsonPath);
+        const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+        const binField = pkgJson?.bin;
+        let relBin: string | null = null;
+        if (typeof binField === 'string') {
+          relBin = binField;
+        } else if (binField && typeof binField === 'object') {
+          const shortName = pkg.includes('/') ? pkg.split('/')[1] : pkg;
+          const candidateKey =
+            typeof binField[shortName] === 'string'
+              ? shortName
+              : Object.keys(binField).find((k) => typeof binField[k] === 'string');
+          if (candidateKey) relBin = binField[candidateKey];
+        }
+        if (!relBin || !/\.(?:c|m)?js$/i.test(relBin)) continue;
+        const absBin = path.resolve(pkgDir, relBin);
+        if (!isInsideDir(absBin, pkgDir) || !fs.existsSync(absBin)) continue;
+        if (!best || stat.mtimeMs > best.mtimeMs) {
+          best = { binPath: absBin, mtimeMs: stat.mtimeMs };
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  if (!best) return null;
+  return {
+    command: opts.execPath || process.execPath,
+    args: [best.binPath, ...restArgs],
+  };
+}
 
 export function resolveWindowsSpawnCommand(
   command: string,
@@ -106,7 +191,11 @@ export class StdioMcpTransport implements McpTransport {
 
     const sanitizedParentEnv = envSanitizer.sanitize();
 
-    const resolved = resolveWindowsSpawnCommand(this.command, this.args);
+    const fastPath =
+      process.env.BRAIN_MCP_DISABLE_NPX_FASTPATH === 'true'
+        ? null
+        : resolveCachedNpxBin(this.command, this.args);
+    const resolved = fastPath || resolveWindowsSpawnCommand(this.command, this.args);
     this.proc = spawn(resolved.command, resolved.args, {
       env: { ...sanitizedParentEnv, ...this.env },
       stdio: ['pipe', 'pipe', 'pipe'],

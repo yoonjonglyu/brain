@@ -1,11 +1,13 @@
 // Provider menus are a projection of the runtime registry, not another command registry.
-import { commandRegistry } from 'ryuis-brain/runtime';
+import { commandRegistry, type SupportedLocale } from 'ryuis-brain/runtime';
+import { gatewayLocale } from '../locale.js';
 
 type Transport = 'telegram' | 'discord';
 
 interface CommandMenuSource {
   name: string;
   description: string;
+  descriptionKo?: string;
   menu?: {
     description?: string;
     args?: { description: string; required?: boolean };
@@ -58,15 +60,31 @@ function eligible(source: CommandMenuSource, transport: Transport): boolean {
     (Array.isArray(transports) && transports.includes(transport));
 }
 
+function localizeMenuDescription(
+  source: CommandMenuSource,
+  locale: SupportedLocale,
+  limit: number
+): string {
+  if (locale === 'ko') {
+    return (
+      describe(source.descriptionKo, limit) ||
+      describe(source.menu?.description, limit) ||
+      describe(source.description, limit)
+    );
+  }
+  return describe(source.menu?.description, limit) || describe(source.description, limit);
+}
+
 /** A fresh snapshot at the time of sync. Never expand registry aliases implicitly. */
 export function getTelegramBotCommands(
   sources: readonly CommandMenuSource[] = commandRegistry.list(),
+  locale: SupportedLocale = gatewayLocale(),
 ): TelegramBotCommandSpec[] {
   const result: TelegramBotCommandSpec[] = [];
   const seen = new Set<string>();
   for (const source of sources) {
     if (!eligible(source, 'telegram') || seen.has(source.name)) continue;
-    const description = describe(source.menu?.description, 256) || describe(source.description, 256);
+    const description = localizeMenuDescription(source, locale, 256);
     if (!description) continue;
     result.push({ command: source.name, description });
     seen.add(source.name);
@@ -78,12 +96,13 @@ export function getTelegramBotCommands(
 /** Discord currently dispatches all text arguments through one string option. */
 export function getDiscordSlashCommands(
   sources: readonly CommandMenuSource[] = commandRegistry.list(),
+  locale: SupportedLocale = gatewayLocale(),
 ): DiscordSlashCommandSpec[] {
   const result: DiscordSlashCommandSpec[] = [];
   const seen = new Set<string>();
   for (const source of sources) {
     if (!eligible(source, 'discord') || seen.has(source.name)) continue;
-    const description = describe(source.menu?.description, 100) || describe(source.description, 100);
+    const description = localizeMenuDescription(source, locale, 100);
     if (!description) continue;
     const args = source.menu?.args;
     let options: DiscordSlashCommandSpec['options'];

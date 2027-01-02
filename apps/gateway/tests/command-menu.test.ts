@@ -24,6 +24,14 @@ test('menu projections opt in canonical names; transports narrow visibility and 
   const telegram = getTelegramBotCommands(sources);
   assert.deepEqual(telegram.map(command => command.command), ['ordinary', 'telegram_only', 'option']);
   assert.equal(telegram[0].description, 'Generic descriptions');
+  const koSources = [
+    { name: 'doll', description: 'English desc', descriptionKo: 'Doll 정체성·자율성·상태 관리', menu: { description: 'English menu' } },
+    { name: 'fallback_en', description: 'Fallback English', menu: { description: 'English only' } },
+  ];
+  assert.equal(getTelegramBotCommands(koSources, 'ko')[0].description, 'Doll 정체성·자율성·상태 관리');
+  assert.equal(getTelegramBotCommands(koSources, 'ko')[1].description, 'English only');
+  assert.equal(getTelegramBotCommands(koSources, 'en')[0].description, 'English menu');
+  assert.equal(getDiscordSlashCommands(koSources, 'ko')[0].description, 'Doll 정체성·자율성·상태 관리');
   const discord = getDiscordSlashCommands(sources);
   assert.deepEqual(discord.map(command => command.name), ['ordinary', 'discord-only', 'hangul_한글', 'option']);
   assert.deepEqual(discord[1].options, [{ type: 3, name: 'args', description: 'Required text', required: true }]);

@@ -4,6 +4,8 @@
 
 import fs from 'fs';
 import path from 'path';
+import { t, withLocale } from '../../infra/i18n/index.js';
+import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
@@ -197,7 +199,7 @@ export class BrainRunner {
       stateManager.saveSession(session);
     } catch {}
     return {
-      output: `❌ Execution Error: ${errMsg}`,
+      output: withLocale(resolveSessionLocale(session), () => t('engine.error.execution', { error: errMsg })),
       error: error instanceof Error ? error : new Error(errMsg),
       stats: partialStats,
     };
@@ -236,7 +238,7 @@ export class BrainRunner {
       if (!inputCheck.isValid) {
         logger.warn(`[Runner] Input Guardrail breached: ${inputCheck.reason}`);
         return {
-          output: `⚠️ Security Guardrail Violation: ${inputCheck.reason}`,
+          output: withLocale(resolveSessionLocale(session), () => t('engine.error.guardrail', { reason: inputCheck.reason })),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -423,7 +425,7 @@ export class BrainRunner {
         // Interrupted turns are accumulated only on completion, including a failed resume.
         const failure: EngineResult = error?.partialStats
           ? this._handleExecutionError(session, error)
-          : { output: `❌ Resume Error: ${error?.message || String(error)}`, error: error instanceof Error ? error : new Error(String(error)), stats: { apiCalls: 0, tokens: 0 } };
+          : { output: withLocale(resolveSessionLocale(session), () => t('engine.error.resume', { error: error?.message || String(error) })), error: error instanceof Error ? error : new Error(String(error)), stats: { apiCalls: 0, tokens: 0 } };
         logger.error(`[Runner] Resume failed: ${error?.message || String(error)}`, { error } as any);
         if (taskClaim && !attemptedSync && !claimLost) {
           try {
