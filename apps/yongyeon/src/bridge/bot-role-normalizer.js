@@ -35,8 +35,9 @@ export function normalizeBotRoles(raw) {
       : [];
     out.push({
       id,
-      name: cleanId(r.name || id, 48),
-      displayName: cleanId(r.displayName || r.name || id, 64),
+      name: cleanId(r.publicAlias || r.name || id, 48),
+      displayName: cleanId(r.publicAlias || r.displayName || r.name || id, 64),
+      purpose: cleanPathOrSecretText(r.purpose || '', 120),
       status: cleanId(r.status || 'active', 24),
       audienceKind: cleanId(r.audienceKind || r.audience?.kind || 'owner', 24),
       allowedTools: tools,

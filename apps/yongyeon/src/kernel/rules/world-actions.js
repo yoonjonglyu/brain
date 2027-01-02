@@ -296,6 +296,13 @@ export const WORLD_ACTION_HANDLERS = {
         }
       }
     }
+    if (action.companion && typeof action.companion === 'object') {
+      next.companion = {
+        enabled: Boolean(action.companion.enabled),
+        openingStyle: sanitizePublicText(action.companion.openingStyle || 'warm', 24),
+        incognitoDefault: Boolean(action.companion.incognitoDefault),
+      };
+    }
     if (action.weatherHint && VALID_WEATHERS.has(action.weatherHint)) {
       next.atmosphere.weather = action.weatherHint;
       if (action.weatherHint === 'storm') {

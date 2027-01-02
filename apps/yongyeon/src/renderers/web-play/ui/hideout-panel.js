@@ -105,6 +105,9 @@ export function createHideoutPanelController({
       `애착 ${dp.state?.attachment ?? 0}%`,
       `자율 ${dp.state?.dailyRunsUsed ?? 0}${runsMax}`,
       `토큰 ${Math.round((dp.state?.dailyTokensUsed ?? 0) / 1000)}k${tokMax}`,
+      ...(state.world?.companion?.enabled
+        ? [state.world.companion.incognitoDefault ? 'Companion · Incognito' : 'Companion ON']
+        : []),
     ].map((txt) => `<span class="mini-chip">${escapeHtml(txt)}</span>`).join('');
 
     const openIntent = (dp.intentions || []).find((i) => i.status === 'active' || i.status === 'blocked');
@@ -216,7 +219,14 @@ export function createHideoutPanelController({
       ...others.map((e) => {
         const isPending = Boolean(e.state?.pendingApproval);
         const isBot = e.kind === 'agent_bot';
-        const provTag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
+        const provTag = e.provenance === 'brain-bot-role' ? 'bot-role' : e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
+        const isDegraded = e.state?.status === 'offline' || e.state?.status === 'paused' || e.state?.connectionHealthy === false;
+        const budgetSnippet = typeof e.state?.budgetUsed === 'number'
+          ? `tok ${e.state.budgetUsed}/${e.state.budgetLimit ?? '∞'}`
+          : '';
+        const roleDesc = isBot
+          ? [e.state?.audienceKind, budgetSnippet, e.state?.currentTask || e.state?.bio || ''].filter(Boolean).join(' · ')
+          : (e.state?.summary || e.state?.mood || '');
         return {
           id: e.id,
           name: e.name,
@@ -224,8 +234,8 @@ export function createHideoutPanelController({
           badge: isBot
             ? `${e.state?.role || 'bot'} · ${provTag}`
             : isPending ? '승인 대기' : e.kind === 'spirit' ? e.state?.role || '작업 중' : '방문 중',
-          badgeClass: isBot ? 'badge-ready' : isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready',
-          desc: isBot ? (e.state?.currentTask || e.state?.bio || '') : (e.state?.summary || e.state?.mood || ''),
+          badgeClass: isBot ? (isDegraded ? 'badge-needs-input' : 'badge-ready') : isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready',
+          desc: roleDesc,
           canWalk: true,
           isBot,
           rawEntity: e,

@@ -38,6 +38,26 @@ export const HIDEOUT_COLLAB_ACTION_HANDLERS = {
     const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(action.accentColor || '')) ? String(action.accentColor) : '#7dd3fc';
     const bio = sanitizePublicText(action.bio || '', 120);
     const currentTask = action.currentTask ? sanitizePublicText(action.currentTask, 90) : null;
+    const toNonNegInt = (v) => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+    };
+    const audienceKind = action.audienceKind !== undefined
+      ? (action.audienceKind ? sanitizePublicText(action.audienceKind, 24) : null)
+      : (existing?.state?.audienceKind ?? null);
+    const allowedToolsCount = action.allowedToolsCount !== undefined
+      ? toNonNegInt(action.allowedToolsCount)
+      : (existing?.state?.allowedToolsCount ?? null);
+    const budgetUsed = action.budgetUsed !== undefined
+      ? toNonNegInt(action.budgetUsed)
+      : (existing?.state?.budgetUsed ?? null);
+    const budgetLimit = action.budgetLimit !== undefined
+      ? toNonNegInt(action.budgetLimit)
+      : (existing?.state?.budgetLimit ?? null);
+    const connectionHealthy = action.connectionHealthy !== undefined
+      ? (typeof action.connectionHealthy === 'boolean' ? action.connectionHealthy : null)
+      : (existing?.state?.connectionHealthy ?? null);
     const botState = {
       role,
       accentColor,
@@ -46,6 +66,11 @@ export const HIDEOUT_COLLAB_ACTION_HANDLERS = {
       expression: VALID_EXPRESSIONS.has(action.expression) ? action.expression : 'idle',
       mood: sanitizePublicText(action.mood || '집중', 24),
       currentTask,
+      audienceKind,
+      allowedToolsCount,
+      budgetUsed,
+      budgetLimit,
+      connectionHealthy,
       lastEmote: existing?.state?.lastEmote || null,
       lastEmoteAt: existing?.state?.lastEmoteAt || null,
       lastSpeech: existing?.state?.lastSpeech || null,

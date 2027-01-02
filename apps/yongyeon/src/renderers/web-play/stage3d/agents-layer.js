@@ -103,7 +103,7 @@ export function createAgentsLayer({
     g.userData.chibiAvatar = chibi;
     g.userData.archetypeId = archetype.id;
 
-    const tag = ent.provenance === 'brain-profile' ? 'brain' : ent.provenance === 'brain-session' ? 'live' : ent.provenance === 'external-peer' ? 'peer' : 'local';
+    const tag = ent.provenance === 'brain-bot-role' ? 'bot' : ent.provenance === 'brain-profile' ? 'brain' : ent.provenance === 'brain-session' ? 'live' : ent.provenance === 'external-peer' ? 'peer' : 'local';
     const plate = createNameplateSprite(ent.name, `${ent.state?.role || 'bot'} · ${tag}`, colorStr, 2.15, 0.56);
     plate.position.y = 1.92;
     g.add(plate);

@@ -4,6 +4,7 @@
 export function connectWorldStream({
   state,
   soundscape,
+  showSpeech,
   applyWorld,
   avatarCtrl,
   stageCtrl,
@@ -69,6 +70,7 @@ export function connectWorldStream({
       }
       if (data?.emote === 'celebrate' || data?.emote === 'sparkle') soundscape.playChime('celebrate');
       else if (data?.emote === 'wave' || data?.emote === 'tea') soundscape.playChime('greet');
+      if (data?.bubbleText) showSpeech?.(data.bubbleText);
     } catch {}
   });
 

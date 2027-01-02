@@ -168,3 +168,152 @@ export function parseAriaChoreography(rawReply, userMessage = '', fallbackInferF
     actions: actions.slice(0, 3),
   };
 }
+
+const DRIVE_TO_ZONE = {
+  craft: 'craft',
+  curiosity: 'archive',
+  order: 'observatory',
+  care: 'pond',
+};
+
+function sanitizeShortBubble(val, maxLen = 80) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).replace(/\s+/g, ' ').trim();
+  if (!s) return null;
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+}
+
+/**
+ * Deterministic zero-LLM choreography mapper for live Brain Doll/Bot events.
+ * Maps doll_activity, bot_proactive, and agent_activity payloads into bounded zone moves,
+ * expressions, motion clips, emotes, speech bubbles (suppressed when incognito), and collab beams.
+ */
+export function resolveDollEventChoreography(eventType, payload = {}) {
+  const type = String(eventType || payload?.type || '').trim().toLowerCase();
+  const isIncognito = payload?.incognito === true;
+  const rawSummary = payload?.summary || payload?.message || '';
+  const bubbleText = isIncognito ? null : sanitizeShortBubble(rawSummary, 80);
+
+  if (type === 'doll_activity' || type === 'doll:activity') {
+    const evName = String(payload?.event || payload?.kind || '').trim().toLowerCase();
+    if (evName === 'heartbeat_failed') {
+      return {
+        targetZoneId: 'nest',
+        expression: 'resting',
+        motionClip: 'idle_breathe_sway',
+        emote: 'rest',
+        bubbleText: null,
+        collabBeam: null,
+        targetBotId: null,
+      };
+    }
+    const driveZone = payload?.driveId ? (DRIVE_TO_ZONE[String(payload.driveId).toLowerCase()] || null) : null;
+    if (evName === 'heartbeat_completed' || driveZone) {
+      const shared = Boolean(payload?.sharedWithUser);
+      return {
+        targetZoneId: driveZone,
+        expression: shared ? 'success' : 'observing',
+        motionClip: shared ? 'emote_celebrate_twirl' : 'idle_sanctuary_look',
+        emote: shared ? 'sparkle' : 'observe',
+        bubbleText,
+        collabBeam: null,
+        targetBotId: null,
+      };
+    }
+    return {
+      targetZoneId: null,
+      expression: 'observing',
+      motionClip: 'idle_sanctuary_look',
+      emote: null,
+      bubbleText,
+      collabBeam: null,
+      targetBotId: null,
+    };
+  }
+
+  if (type === 'bot_proactive' || type === 'bot:proactive') {
+    const botId = String(payload?.botId || '').trim();
+    const isOtherBot = Boolean(botId && botId !== 'aria');
+    if (isOtherBot) {
+      return {
+        targetZoneId: null,
+        expression: 'success',
+        motionClip: 'emote_celebrate_twirl',
+        emote: 'sparkle',
+        bubbleText,
+        collabBeam: { fromId: botId, toId: 'aria', kind: 'result_reported' },
+        targetBotId: botId,
+      };
+    }
+    return {
+      targetZoneId: null,
+      expression: 'idle',
+      motionClip: 'emote_greeting_bow',
+      emote: 'wave',
+      bubbleText,
+      collabBeam: null,
+      targetBotId: null,
+    };
+  }
+
+  if (type === 'agent_activity' || type === 'agent:activity') {
+    const st = String(payload?.state || '').trim().toLowerCase();
+    const botId = String(payload?.botId || '').trim();
+    const targetBotId = botId && botId !== 'aria' ? botId : null;
+    if (st === 'working') {
+      return {
+        targetZoneId: 'craft',
+        expression: 'working',
+        motionClip: 'idle_breathe_sway',
+        emote: 'focus',
+        bubbleText,
+        collabBeam: null,
+        targetBotId,
+      };
+    }
+    if (st === 'success') {
+      return {
+        targetZoneId: null,
+        expression: 'success',
+        motionClip: 'emote_celebrate_twirl',
+        emote: 'celebrate',
+        bubbleText,
+        collabBeam: null,
+        targetBotId,
+      };
+    }
+    if (st === 'awaiting') {
+      return {
+        targetZoneId: null,
+        expression: 'awaiting',
+        motionClip: 'idle_sanctuary_look',
+        emote: 'observe',
+        bubbleText,
+        collabBeam: null,
+        targetBotId,
+      };
+    }
+  }
+
+  if (type === 'turn_completed' && payload?.isSuccess) {
+    return {
+      targetZoneId: null,
+      expression: 'success',
+      motionClip: 'emote_celebrate_twirl',
+      emote: 'sparkle',
+      bubbleText,
+      collabBeam: null,
+      targetBotId: null,
+    };
+  }
+
+  return {
+    targetZoneId: null,
+    expression: null,
+    motionClip: null,
+    emote: null,
+    bubbleText: null,
+    collabBeam: null,
+    targetBotId: null,
+  };
+}

@@ -331,9 +331,13 @@ test('Work Phase 2B: Bidirectional Handover sync over /api/events?scope=work and
   assert.equal(mobileResp.status, 200);
   const html = await mobileResp.text();
   assert.ok(html.includes('용연 모바일 승인'));
-  assert.ok(html.includes('/api/events?scope=work'));
-  assert.ok(html.includes('/api/work/handovers'));
+  assert.ok(html.includes('/mobile-app.js'));
   assert.ok(html.includes('handover-req-form'));
+  const mobileAppResp = await fetch(`${baseUrl}/mobile-app.js`);
+  assert.equal(mobileAppResp.status, 200);
+  const mobileAppJs = await mobileAppResp.text();
+  assert.ok(mobileAppJs.includes('/api/events?scope=mobile'));
+  assert.ok(mobileAppJs.includes('/api/work/handovers'));
 });
 
 test('Work Phase 2B: DB-persisted Whiteboard, 1-time migration, Focus Report, and SQLite restart persistence', async (t) => {

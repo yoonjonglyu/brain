@@ -31,11 +31,18 @@ export function buildOfficeProjection({
   peers = [],
   company = null,
   agentVisuals = null,
+  botRoles = [],
+  botBindings = [],
+  connectionsHealth = [],
+  botBudgets = null,
+  proactiveOutbox = [],
+  companion = null,
   nowMs = Date.now(),
 } = {}) {
+  const bridgeMode = bridgeStatus?.mode || 'standalone';
   const lastSyncedMs = bridgeStatus?.lastSyncedAt ? Date.parse(bridgeStatus.lastSyncedAt) : NaN;
   const ageSec = Number.isFinite(lastSyncedMs) ? Math.max(0, Math.round((nowMs - lastSyncedMs) / 1000)) : null;
-  const stale = bridgeStatus?.mode === 'standalone'
+  const stale = bridgeMode === 'standalone'
     ? true
     : ageSec !== null
       ? ageSec > 45
@@ -96,6 +103,58 @@ export function buildOfficeProjection({
 
   const entities = Array.isArray(worldState?.entities) ? worldState.entities : [];
   const objects = Array.isArray(worldState?.objects) ? worldState.objects : [];
+
+  const healthByConn = new Map();
+  for (const c of Array.isArray(connectionsHealth) ? connectionsHealth : []) {
+    if (c?.connectionId) healthByConn.set(c.connectionId, c);
+  }
+  const bindingsByBot = new Map();
+  for (const b of Array.isArray(botBindings) ? botBindings : []) {
+    if (!b?.botId) continue;
+    if (!bindingsByBot.has(b.botId)) bindingsByBot.set(b.botId, []);
+    bindingsByBot.get(b.botId).push(b);
+  }
+  const budgetByBot = new Map();
+  for (const br of Array.isArray(botBudgets?.roles) ? botBudgets.roles : []) {
+    const bId = br?.botId || br?.id;
+    if (!bId) continue;
+    budgetByBot.set(bId, br);
+  }
+  const projectedBotRoles = (Array.isArray(botRoles) ? botRoles : []).map((r) => {
+    const id = sanitizePublicText(String(r?.id || r?.botId || ''), 48);
+    const bnds = bindingsByBot.get(id) || [];
+    const healthEntries = bnds.map((b) => healthByConn.get(b.connectionId)).filter(Boolean);
+    const healthy = healthEntries.length > 0 ? healthEntries.every((h) => Boolean(h.healthy)) : null;
+    const budget = budgetByBot.get(id) || null;
+    const kernelEnt = entities.find((e) => e.id === id) || null;
+    const liveStatus = stale || bridgeMode !== 'brain-api'
+      ? 'offline'
+      : r?.status === 'paused'
+        ? 'paused'
+        : healthy === false
+          ? 'degraded'
+          : (kernelEnt?.state?.status || 'idle');
+    return {
+      id,
+      name: sanitizePublicText(String(r?.displayName || r?.publicAlias || r?.name || id), 64),
+      status: sanitizePublicText(String(r?.status || 'active'), 24),
+      liveStatus,
+      audienceKind: sanitizePublicText(String(r?.audienceKind || 'owner'), 24),
+      allowedToolsCount: Array.isArray(r?.allowedTools) ? r.allowedTools.length : 0,
+      zoneId: kernelEnt?.zoneId || null,
+      healthy,
+      bindingsCount: bnds.length,
+      budget: budget
+        ? {
+            dailyTokensUsed: Number(budget.dailyTokensUsed ?? budget.usage?.tokensUsed ?? 0) || 0,
+            dailyTokenLimit: budget.dailyTokenLimit ?? budget.limit?.dailyMaxTokens ?? null,
+            dailyRunsUsed: Number(budget.dailyRunsUsed ?? budget.usage?.runsUsed ?? 0) || 0,
+            dailyRunLimit: budget.dailyRunLimit ?? budget.limit?.dailyMaxRuns ?? null,
+          }
+        : null,
+      provenance: 'brain-bot-role',
+    };
+  });
   const pendingApprovals = Array.isArray(worldState?.pendingApprovals)
     ? worldState.pendingApprovals.filter((g) => g.status === 'needs_input')
     : [];
@@ -143,6 +202,10 @@ export function buildOfficeProjection({
     sessions,
     decision,
     peers: safePeers,
+    botRoles: projectedBotRoles,
+    botBudgets: botBudgets || null,
+    proactiveOutbox: Array.isArray(proactiveOutbox) ? proactiveOutbox.slice(0, 10) : [],
+    companion: companion || worldState?.companion || null,
     pendingApprovalsCount: pendingApprovals.length,
     relics,
     beliefs: Array.isArray(dollProfile?.beliefs) ? dollProfile.beliefs : [],

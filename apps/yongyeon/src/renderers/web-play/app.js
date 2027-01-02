@@ -264,7 +264,7 @@ async function boot() {
   shellRouter.restoreInitialShell();
 
   connectWorldStream({
-    state, soundscape, applyWorld, avatarCtrl, stageCtrl,
+    state, soundscape, showSpeech, applyWorld, avatarCtrl, stageCtrl,
     hideoutPanel, chatVoice, modsPanel, modPlayHud, coopGameHud,
     progressionHud,
     focusWhiteboard,

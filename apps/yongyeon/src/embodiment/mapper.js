@@ -23,7 +23,71 @@ const ACTIVITY_EXPRESSION_MAP = {
   conversing: 'idle',
 };
 
-export function projectBrainSnapshotToActions(currentState, { overview, dollStatus, dollProfile } = {}) {
+export function inferBotRoleZoneAndArchetype(role = {}) {
+  const audience = String(role.audienceKind || 'owner').trim().toLowerCase();
+  const hay = `${role.id || role.botId || ''} ${role.name || ''} ${role.displayName || ''} ${role.purpose || ''}`;
+  if (audience === 'public_community') {
+    return { zoneId: 'courtyard', role: 'operator', accentColor: '#38bdf8' };
+  }
+  if (audience === 'private_dm') {
+    return { zoneId: 'archive', role: 'researcher', accentColor: '#a78bfa' };
+  }
+  if (audience === 'team') {
+    if (/ops|monitor|alert|cron|sec|deploy/i.test(hay)) {
+      return { zoneId: 'observatory', role: 'operator', accentColor: '#2dd4bf' };
+    }
+    return { zoneId: 'craft', role: 'builder', accentColor: '#fbbf24' };
+  }
+  if (/dev|build|code|craft/i.test(hay)) {
+    return { zoneId: 'craft', role: 'builder', accentColor: '#f59e0b' };
+  }
+  return { zoneId: 'observatory', role: 'architect', accentColor: '#818cf8' };
+}
+
+export function reconcileOfflineBotRoles(currentState) {
+  const actions = [];
+  const entities = Array.isArray(currentState?.entities) ? currentState.entities : [];
+  for (const e of entities) {
+    if (e.kind !== 'agent_bot' || e.provenance !== 'brain-bot-role') continue;
+    if (e.state?.status === 'offline' && e.state?.currentTask === null) continue;
+    actions.push({
+      type: 'register_bot',
+      actorId: 'system',
+      botId: e.id,
+      name: e.name,
+      zoneId: e.zoneId,
+      role: e.state?.role || 'operator',
+      accentColor: e.state?.accentColor || '#7dd3fc',
+      bio: e.state?.bio || '',
+      provenance: 'brain-bot-role',
+      status: 'offline',
+      expression: 'idle',
+      currentTask: null,
+      audienceKind: e.state?.audienceKind ?? null,
+      allowedToolsCount: e.state?.allowedToolsCount ?? null,
+      budgetUsed: e.state?.budgetUsed ?? null,
+      budgetLimit: e.state?.budgetLimit ?? null,
+      connectionHealthy: false,
+    });
+  }
+  return actions;
+}
+
+export function projectBrainSnapshotToActions(
+  currentState,
+  {
+    overview,
+    dollStatus,
+    dollProfile,
+    botRoles,
+    botBindings,
+    connectionsHealth,
+    botBudgets,
+    proactiveOutbox,
+    companion,
+    mode,
+  } = {}
+) {
   const actions = [];
   const inner = dollStatus?.state || overview?.doll?.state || null;
   const profile = dollProfile || null;
@@ -35,9 +99,21 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
   const activeIntention = intentions.find((i) => i.status === 'active') || null;
   const blockedIntention = intentions.find((i) => i.status === 'blocked') || null;
   const activeAria = getEntity(currentState, 'aria');
+  const nextCompanion = companion && typeof companion === 'object'
+    ? {
+        enabled: Boolean(companion.enabled),
+        openingStyle: sanitizePublicText(companion.openingStyle || 'warm', 24),
+        incognitoDefault: Boolean(companion.incognitoDefault),
+      }
+    : null;
+  const prevCompanion = currentState.companion ?? null;
+  const companionUnchanged = nextCompanion === null
+    ? true
+    : JSON.stringify(nextCompanion) === JSON.stringify(prevCompanion);
+  const incognitoDefault = Boolean(nextCompanion?.enabled && nextCompanion?.incognitoDefault);
 
-  if (inner || profile) {
-    const activity = String(inner?.activity || profile?.state?.activity || 'observing');
+  if (inner || profile || !companionUnchanged) {
+    const activity = String(inner?.activity || profile?.state?.activity || activeAria?.state?.activity || 'observing');
     const chosenGoal = activeIntention || blockedIntention;
     const targetZoneId = chosenGoal
       ? chosenGoal.driveId === 'craft'
@@ -47,21 +123,26 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
         : chosenGoal.driveId === 'order'
         ? 'observatory'
         : 'pond'
-      : ACTIVITY_ZONE_MAP[activity] || 'pond';
+      : (inner || profile ? ACTIVITY_ZONE_MAP[activity] || 'pond' : activeAria?.zoneId || 'pond');
 
-    let expression = ACTIVITY_EXPRESSION_MAP[activity] || 'idle';
+    let expression = inner || profile
+      ? (ACTIVITY_EXPRESSION_MAP[activity] || 'idle')
+      : (activeAria?.state?.expression || 'idle');
     if ((inner?.unansweredPingCount ?? profile?.state?.unansweredPingCount ?? 0) > 0) expression = 'awaiting';
 
     // Detect upstream model degradation from dashboard overview
-    let weatherHint = 'clear';
-    const cbCount = Number(overview?.models?.openCircuits || overview?.health?.openCircuits || 0);
-    if (cbCount >= 3) {
-      weatherHint = 'storm';
-      expression = 'sweating';
-    } else if (cbCount >= 1) {
-      weatherHint = 'mist';
-    } else if (currentState.atmosphere?.lighting === 'night') {
-      weatherHint = 'starlight';
+    let weatherHint = currentState.atmosphere?.weather || 'clear';
+    if (inner || profile) {
+      weatherHint = 'clear';
+      const cbCount = Number(overview?.models?.openCircuits || overview?.health?.openCircuits || 0);
+      if (cbCount >= 3) {
+        weatherHint = 'storm';
+        expression = 'sweating';
+      } else if (cbCount >= 1) {
+        weatherHint = 'mist';
+      } else if (currentState.atmosphere?.lighting === 'night') {
+        weatherHint = 'starlight';
+      }
     }
 
     const rawEnergy = inner?.energy ?? profile?.state?.energy;
@@ -76,18 +157,19 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
     const nextMood = inner?.mood || profile?.state?.mood || undefined;
     const prevState = activeAria?.state || {};
     const fieldsUnchanged =
-      activeAria &&
-      activeAria.zoneId === targetZoneId &&
-      prevState.activity === activity &&
-      prevState.expression === expression &&
-      (normalizedEnergy === undefined || prevState.energy === normalizedEnergy) &&
-      (nextMood === undefined || prevState.mood === nextMood) &&
-      (prevState.currentFocus ?? null) === (focus ?? null) &&
-      currentState.atmosphere?.weather === weatherHint;
+      !(inner || profile) ||
+      (activeAria &&
+        activeAria.zoneId === targetZoneId &&
+        prevState.activity === activity &&
+        prevState.expression === expression &&
+        (normalizedEnergy === undefined || prevState.energy === normalizedEnergy) &&
+        (nextMood === undefined || prevState.mood === nextMood) &&
+        (prevState.currentFocus ?? null) === (focus ?? null) &&
+        currentState.atmosphere?.weather === weatherHint);
     const profileUnchanged =
       JSON.stringify(profile ?? null) === JSON.stringify(currentState.dollProfile ?? null);
 
-    if (!fieldsUnchanged || !profileUnchanged) {
+    if (!fieldsUnchanged || !profileUnchanged || !companionUnchanged) {
       actions.push({
         type: 'sync_doll',
         actorId: 'aria',
@@ -99,6 +181,7 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
         targetZoneId,
         weatherHint,
         ...(profileUnchanged ? {} : { dollProfile: profile }),
+        ...(companionUnchanged ? {} : { companion: nextCompanion }),
       });
     }
   }
@@ -133,6 +216,7 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
     : [];
   for (const entry of journal.slice(0, 2)) {
     if (!entry?.id || !entry?.summary) continue;
+    if (entry.incognito === true || (incognitoDefault && entry.kind === 'chat')) continue;
     const sourceId = `doll_journal:${entry.id}`;
     if (existingCards.some((c) => c.meta?.sourceId === sourceId)) continue;
     actions.push({
@@ -144,6 +228,141 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
       body: sanitizePublicText(entry.summary, 260),
       meta: { sourceId, driveId: entry.driveId || null, createdAt: entry.createdAt || null },
     });
+  }
+
+  // Project Brain BotRoles (when online) or reconcile existing brain-bot-role entities offline
+  if (mode === 'brain-api' && Array.isArray(botRoles)) {
+    const budgetByBot = new Map();
+    for (const br of Array.isArray(botBudgets?.roles) ? botBudgets.roles : []) {
+      const bId = String(br?.botId || br?.id || '').trim();
+      if (!bId) continue;
+      budgetByBot.set(bId, {
+        used: Number(br.dailyTokensUsed ?? br.usage?.tokensUsed ?? 0) || 0,
+        limit: br.dailyTokenLimit ?? br.limit?.dailyMaxTokens ?? null,
+      });
+    }
+    const healthByConn = new Map();
+    for (const ch of Array.isArray(connectionsHealth) ? connectionsHealth : []) {
+      if (ch?.connectionId) healthByConn.set(ch.connectionId, ch.healthy);
+    }
+    const healthByBot = new Map();
+    for (const bnd of Array.isArray(botBindings) ? botBindings : []) {
+      if (!bnd?.botId || !bnd?.connectionId || !healthByConn.has(bnd.connectionId)) continue;
+      const isHealthy = Boolean(healthByConn.get(bnd.connectionId));
+      const prev = healthByBot.get(bnd.botId);
+      healthByBot.set(bnd.botId, prev === undefined ? isHealthy : (prev && isHealthy));
+    }
+
+    const eligibleRoles = botRoles.filter((r) => r && (r.id || r.botId) && r.status !== 'archived');
+    const existingOtherBots = (currentState.entities || []).filter(
+      (e) => e.kind === 'agent_bot' && e.provenance !== 'brain-bot-role'
+    ).length;
+    const maxProjected = Math.max(0, 8 - existingOtherBots);
+    const desiredRoleIds = new Set();
+
+    for (const r of eligibleRoles.slice(0, maxProjected)) {
+      const botId = String(r.id || r.botId).trim();
+      if (!/^[a-zA-Z0-9_-]{2,48}$/.test(botId)) continue;
+      desiredRoleIds.add(botId);
+      const placement = inferBotRoleZoneAndArchetype(r);
+      const name = sanitizePublicText(r.displayName || r.publicAlias || r.name || botId, 40);
+      const budget = budgetByBot.get(botId) || null;
+      const budgetUsed = budget ? Math.max(0, Math.floor(budget.used)) : null;
+      const budgetLimit = budget && budget.limit !== null && Number.isFinite(Number(budget.limit))
+        ? Math.max(0, Math.floor(Number(budget.limit)))
+        : null;
+      const connectionHealthy = healthByBot.has(botId) ? healthByBot.get(botId) : null;
+      const status = r.status === 'paused' ? 'paused' : connectionHealthy === false ? 'waiting' : 'idle';
+      const currentTask = budget
+        ? sanitizePublicText(`토큰 ${budgetUsed}/${budgetLimit ?? '∞'}`, 90)
+        : (r.purpose ? sanitizePublicText(r.purpose, 90) : null);
+      const audienceKind = sanitizePublicText(r.audienceKind || 'owner', 24);
+      const allowedToolsCount = Array.isArray(r.allowedTools) ? r.allowedTools.length : 0;
+      const bio = sanitizePublicText(r.purpose || `${audienceKind} BotRole`, 120);
+
+      const existing = getEntity(currentState, botId);
+      const unchanged =
+        existing &&
+        existing.kind === 'agent_bot' &&
+        existing.provenance === 'brain-bot-role' &&
+        existing.name === name &&
+        existing.zoneId === placement.zoneId &&
+        existing.state?.status === status &&
+        (existing.state?.currentTask ?? null) === currentTask &&
+        (existing.state?.budgetUsed ?? null) === budgetUsed &&
+        (existing.state?.budgetLimit ?? null) === budgetLimit &&
+        (existing.state?.connectionHealthy ?? null) === connectionHealthy &&
+        (existing.state?.audienceKind ?? null) === audienceKind &&
+        (existing.state?.allowedToolsCount ?? null) === allowedToolsCount;
+
+      if (!unchanged) {
+        actions.push({
+          type: 'register_bot',
+          actorId: 'system',
+          botId,
+          name,
+          zoneId: placement.zoneId,
+          role: placement.role,
+          accentColor: placement.accentColor,
+          bio,
+          provenance: 'brain-bot-role',
+          status,
+          expression: status === 'waiting' ? 'awaiting' : 'idle',
+          currentTask,
+          audienceKind,
+          allowedToolsCount,
+          budgetUsed,
+          budgetLimit,
+          connectionHealthy,
+        });
+      }
+    }
+
+    for (const ent of currentState.entities || []) {
+      if (ent.kind === 'agent_bot' && ent.provenance === 'brain-bot-role' && !desiredRoleIds.has(ent.id)) {
+        actions.push({ type: 'remove_bot', actorId: 'system', botId: ent.id });
+      }
+    }
+  } else {
+    actions.push(...reconcileOfflineBotRoles(currentState));
+  }
+
+  // Deduplicated proactive outbox briefing cards
+  if (Array.isArray(proactiveOutbox) && proactiveOutbox.length > 0) {
+    let added = 0;
+    for (const entry of proactiveOutbox) {
+      if (added >= 3) break;
+      if (!entry || entry.incognito === true) continue;
+      const summary = sanitizePublicText(entry.summary || entry.message || '', 260);
+      if (!summary) continue;
+      const opKey = String(entry.operationKey || entry.id || '').trim();
+      if (!opKey) continue;
+      const sourceId = `bot_proactive:${opKey}`;
+      const status = entry.status === 'confirmed'
+        ? 'ready'
+        : entry.status === 'pending'
+          ? 'working'
+          : 'needs_input';
+      const prev = existingCards.find((c) => c.meta?.sourceId === sourceId);
+      if (prev && prev.status === status && prev.body === summary) continue;
+      const botId = sanitizePublicText(entry.botId || 'aria', 48);
+      actions.push({
+        type: 'record_card',
+        actorId: 'aria',
+        kind: 'proactive',
+        status,
+        title: `[${botId}] 프로액티브 브리핑`,
+        body: summary,
+        meta: {
+          sourceId,
+          botId,
+          operationKey: opKey,
+          channel: sanitizePublicText(entry.channel || 'system', 24),
+          provenance: 'brain-proactive',
+        },
+      });
+      added++;
+    }
   }
 
   // Project live crons & tasks into ephemeral spirit NPCs

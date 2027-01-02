@@ -57,6 +57,7 @@ export function createWorkDomain({
   const getOfficeProjection = () => {
     const st = kernel.getState();
     const company = companyService.getSnapshot({ botIds: getCompanyBotIds() });
+    const botOps = bridge.getBotOperationsSnapshot?.() || {};
     return buildOfficeProjection({
       worldState: st,
       overview: bridge.getLastOverview?.() || null,
@@ -64,6 +65,12 @@ export function createWorkDomain({
       peers: peerGateway.listPeers(),
       company,
       agentVisuals: getAgentVisualsMap(),
+      botRoles: botOps.botRoles || [],
+      botBindings: botOps.botBindings || [],
+      connectionsHealth: botOps.connectionsHealth || [],
+      botBudgets: botOps.botBudgets || null,
+      proactiveOutbox: botOps.proactiveOutbox || [],
+      companion: botOps.companion || null,
     });
   };
 
@@ -100,16 +107,20 @@ export function createWorkDomain({
         };
       }
       const isWorking = b.state?.status === 'working';
+      const isBotRole = b.provenance === 'brain-bot-role';
+      const bridgeLive = bridge.getStatus().mode === 'brain-api';
       const role = b.state?.role || 'assistant';
       return {
         id: b.id,
         name: b.name,
         role,
-        adapter: b.provenance === 'brain-session' ? 'brain-session' : 'builtin',
+        adapter: isBotRole ? 'brain-bot-role' : b.provenance === 'brain-session' ? 'brain-session' : 'builtin',
         connectionMode: 'builtin',
-        lifecycleState: isWorking ? 'working' : 'idle',
+        lifecycleState: isBotRole
+          ? (!bridgeLive ? 'offline' : (b.state?.status || 'idle'))
+          : (isWorking ? 'working' : 'idle'),
         canReceiveRealtime: true,
-        online: true,
+        online: isBotRole ? (bridgeLive && b.state?.connectionHealthy !== false) : true,
         unreadCount: 0,
         lastSeenAt: nowIso,
         lastHeartbeatAt: null,

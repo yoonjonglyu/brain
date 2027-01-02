@@ -39,6 +39,8 @@
   "office.status.working": "Working",
   "office.status.collaborating": "Collaborating",
   "office.status.waiting": "Waiting",
+  "office.status.paused": "Paused",
+  "office.status.offline": "Offline",
   "office.status.idle": "Idle",
   "office.collabKind.chat": "Chat",
   "office.collabKind.huddle": "Huddle",

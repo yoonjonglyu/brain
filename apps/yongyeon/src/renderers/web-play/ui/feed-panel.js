@@ -68,7 +68,7 @@ export function createFeedPanelController({
 
     const mode = state.bridge?.mode || state.setupData?.bridgeMode || 'standalone';
     const brainDone = mode !== 'standalone';
-    const crewCount = (state.world?.entities || []).filter((e) => e.id !== 'aria' && (e.kind === 'bot' || e.kind === 'peer_bot' || e.kind === 'visitor')).length;
+    const crewCount = (state.world?.entities || []).filter((e) => e.id !== 'aria' && (e.kind === 'agent_bot' || e.kind === 'bot' || e.kind === 'peer_bot' || e.kind === 'visitor')).length;
     const crewDone = crewCount > 0;
     const avatarDone = Boolean(state.currentAvatarMeta?.url);
 
@@ -262,7 +262,7 @@ export function createFeedPanelController({
             <span class="status-badge ${badgeClass}">${badgeLabel}</span>
           </div>
           <p class="feed-card-body">${escapeHtml(c.body)}</p>
-          <div class="feed-card-meta">${escapeHtml(c.kind)} · #${c.seq || 0}</div>
+          <div class="feed-card-meta">${escapeHtml(c.kind)}${c.kind === 'proactive' && c.meta?.botId ? ` · ${escapeHtml(c.meta.botId)}` : ''} · #${c.seq || 0}</div>
         `;
 
         if (isPending) {

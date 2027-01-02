@@ -110,7 +110,7 @@ export const VALID_COLLAB_KINDS = new Set([
   'result_reported',
   'acknowledge',
 ]);
-export const VALID_BOT_PROVENANCES = new Set(['brain-session', 'brain-profile', 'external-peer', 'world-local']);
+export const VALID_BOT_PROVENANCES = new Set(['brain-session', 'brain-profile', 'brain-bot-role', 'external-peer', 'world-local']);
 export const VALID_QUEST_STATUSES = new Set(['open', 'in_progress', 'review', 'done']);
 export const VALID_QUEST_PRIORITIES = new Set(['low', 'normal', 'high']);
 export const VALID_NOTE_COLORS = new Set(['jade', 'amber', 'ink', 'rose']);

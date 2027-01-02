@@ -2,7 +2,7 @@
 // Orchestrator for Brain HTTP API, SSE stream, read-only local mirror fallback, and Aria dialogue bridges.
 // Preserves all original public exports via re-exports from focused sibling modules.
 
-import { projectBrainSnapshotToActions } from '../embodiment/mapper.js';
+import { projectBrainSnapshotToActions, reconcileOfflineBotRoles } from '../embodiment/mapper.js';
 import { SANCTUARY_ACTION_GUIDE, parseAriaChoreography } from '../embodiment/choreography.js';
 import {
   buildLiveStudioPrompt,
@@ -173,7 +173,13 @@ export class BrainBridgeClient {
   async syncIntoKernel(kernel) {
     const snap = await this.fetchSnapshot();
     if (snap.mode === 'standalone') {
-      return { mode: snap.mode, applied: 0, lastError: this.lastError };
+      const offlineActions = reconcileOfflineBotRoles(kernel.getState());
+      let applied = 0;
+      for (const act of offlineActions) {
+        const res = kernel.act(act);
+        if (res.ok) applied++;
+      }
+      return { mode: snap.mode, applied, lastError: this.lastError };
     }
     const actions = projectBrainSnapshotToActions(kernel.getState(), snap);
     let applied = 0;

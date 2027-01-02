@@ -39,6 +39,8 @@
   "office.status.working": "작업중",
   "office.status.collaborating": "협업중",
   "office.status.waiting": "대기",
+  "office.status.paused": "일시정지",
+  "office.status.offline": "오프라인",
   "office.status.idle": "휴식",
   "office.collabKind.chat": "대화",
   "office.collabKind.huddle": "모임",

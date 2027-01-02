@@ -62,6 +62,7 @@ export const ROLE_ICON = {
   builder: '⚒',
   researcher: '📜',
   architect: '🧭',
+  operator: '🛡️',
   visitor: '🎐',
   companion: '🐉',
 };
@@ -70,6 +71,8 @@ export const STATUS_STYLE = {
   working: { color: '#10b981', labelKey: 'office.status.working' },
   collaborating: { color: '#f59e0b', labelKey: 'office.status.collaborating' },
   waiting: { color: '#fb923c', labelKey: 'office.status.waiting' },
+  paused: { color: '#eab308', labelKey: 'office.status.paused' },
+  offline: { color: '#64748b', labelKey: 'office.status.offline' },
   idle: { color: '#94a3b8', labelKey: 'office.status.idle' },
 };
 
@@ -111,6 +114,7 @@ export function truncateText(text, maxLen) {
 
 export function provenanceTag(prov) {
   if (prov === 'brain-session') return { text: 'LIVE', bg: '#059669' };
+  if (prov === 'brain-bot-role') return { text: 'BOT', bg: '#7c3aed' };
   if (prov === 'brain-profile') return { text: 'BRAIN', bg: '#2563eb' };
   if (prov === 'external-peer') return { text: 'PEER', bg: '#d97706' };
   return { text: 'LOCAL', bg: '#64748b' };
