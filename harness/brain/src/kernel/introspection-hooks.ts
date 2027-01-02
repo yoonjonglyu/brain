@@ -8,6 +8,7 @@ export interface SelfIntrospectionHooks {
   getPluginLoader?: () => any;
   getMcpClientManager?: () => any;
   getDollManager?: () => any;
+  getActionDeck?: () => any;
 }
 
 let _hooks: SelfIntrospectionHooks = {};

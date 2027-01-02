@@ -30,6 +30,7 @@ import {
   handleGatewayDeckCommand,
   isDeckSlashCommand,
 } from './action-deck-adapter.js';
+import { handlePostTurnVoiceEffect } from './voice-effect-guard.js';
 import { triggerKillSwitchAsync } from 'ryuis-brain/runtime';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-brain/runtime';
 import { setTurnRole } from 'ryuis-brain/runtime';
@@ -189,7 +190,10 @@ export async function main(): Promise<void> {
           await gateway.sendToPlatform(
             platform,
             targetId,
-            `ℹ️ This request has already been processed (Marked ${existing.approved ? 'Approved' : 'Rejected'} by @${existing.userName}).`
+            gt(gatewayLocale(undefined, actor?.locale), 'gw.hitl.alreadyProcessed', {
+              decision: existing.approved ? 'Approved' : 'Rejected',
+              user: existing.userName,
+            })
           );
           return { success: true, duplicate: true };
         }
@@ -302,7 +306,7 @@ export async function main(): Promise<void> {
               await gateway.sendToPlatform(
                 platform,
                 targetId,
-                `ℹ️ This approval request is already completed, superseded, or expired.`
+                gt(gatewayLocale(undefined, actor?.locale), 'gw.hitl.expired')
               );
               return { success: true, duplicate: true };
             }
@@ -316,7 +320,7 @@ export async function main(): Promise<void> {
           await gateway.sendToPlatform(
             platform,
             targetId,
-            `ℹ️ This approval request is already completed, superseded, or expired.`
+            gt(gatewayLocale(undefined, actor?.locale), 'gw.hitl.expired')
           );
           return { success: true, duplicate: true };
         }
@@ -624,12 +628,25 @@ export async function main(): Promise<void> {
                     : undefined;
                 await progressStreamer.finish(finishLabel);
               }
-              const voiceDelivery = await gateway.replyWithVoiceIfEnabled(platform, targetId, {
+              const voiceDetailed = await gateway.replyWithVoiceDetailed(platform, targetId, {
                 mode: String(config.get(`voice.channels.${platform}.outboundVoiceReply`, 'disabled')),
                 input, transcript: voiceTranscript, attachments: rawAttachments, msg, result: runRes, signal: turnSignal, threadId,
               });
-              if (voiceDelivery === 'unconfirmed') {
-                logger.warn(`[Gateway] Voice delivery unconfirmed (${platform}). No automatic retry.`);
+              const voiceGuard = handlePostTurnVoiceEffect({
+                platform,
+                sessionId,
+                turnId: voiceDetailed.outcome.turnId,
+                locale,
+                runOutput: String(runRes?.output || ''),
+                requested: voiceDetailed.requested,
+                incomingVoice: voiceDetailed.incomingVoice,
+                outcome: voiceDetailed.outcome,
+                turnFailedOrAborted: Boolean(
+                  runRes?.error || runRes?.isAborted || runRes?.interrupted || runRes?.isSafetyRefusal || runRes?.isLoopBreaker || runRes?.limitReached
+                ),
+              });
+              if (voiceGuard.notice && typeof runRes?.output === 'string') {
+                return { ...runRes, output: `${runRes.output}\n\n${voiceGuard.notice}` };
               }
               return runRes;
             } catch (runErr) {
@@ -680,7 +697,7 @@ export async function main(): Promise<void> {
           // Dedicated Multi-Platform /deck ingress (Telegram, Slack, Discord — explicit DeckPrincipal + opaque tickets)
           if (isDeckSlashCommand(cmdInput)) {
             const prov: any = gateway.getProvider(platform);
-            if (!prov) return 'Action Deck provider unavailable.';
+            if (!prov) return gt(locale, 'gw.deck.providerUnavailable');
             if (prov) {
               return await handleGatewayDeckCommand(platform, cmdInput, msg, {
                 resolveRole: (id, p) => resolveSenderRole(id, p),

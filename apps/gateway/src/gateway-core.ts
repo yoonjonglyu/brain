@@ -1,5 +1,7 @@
-import type { SupportedLocale } from 'ryuis-brain/runtime';
+import type { EffectOutcome, EffectOutcomeState, SupportedLocale } from 'ryuis-brain/runtime';
 import { gatewayChannelLocale, gt, gatewayLocale } from './locale.js';
+import { PACKAGE_VERSION, isVoiceReplyRequested } from 'ryuis-brain/runtime';
+import crypto from 'crypto';
 /**
  * Multi-Channel Messaging Gateway (Telegram, Slack, Discord)
  * Hybrid IPC / Daemon architecture supporting both Windows and POSIX environments
@@ -125,9 +127,10 @@ export class HarnessGateway {
       } catch (error) {
         console.error('Callback query error:', error);
         if (callback.id) {
+          const cbLocale = gatewayLocale(undefined, gatewayChannelLocale('telegram', callback));
           await this.Providers.telegram!.answerCallbackQuery(
             callback.id,
-            'Error processing request',
+            gt(cbLocale, 'gw.callback.error'),
           ).catch((ackErr: any) => {
             logger.debug(`[Gateway] Callback error ack failed: ${ackErr?.message || ackErr}`);
           });
@@ -504,20 +507,20 @@ export class HarnessGateway {
     return this.sendToPlatform(platform, targetId, caption || '[Photo attachment]');
   }
 
-  async replyWithVoiceIfEnabled(
+  async replyWithVoiceDetailed(
     platform: GatewayPlatform, targetId: string | number,
-    { mode, input, transcript, attachments, msg, result, signal, threadId }: {
+    { mode, input, transcript, attachments, msg, result, signal, threadId, turnId }: {
       mode: string; input: string; transcript?: string;
       attachments?: Array<{ isAudio?: boolean; mimeType?: string }>;
-      msg: any; signal: AbortSignal; threadId?: string | number | null;
+      msg: any; signal: AbortSignal; threadId?: string | number | null; turnId?: string;
       result: { output?: string; error?: unknown; interrupted?: boolean; isAborted?: boolean;
         isSafetyRefusal?: boolean; isLoopBreaker?: boolean; limitReached?: boolean; success?: boolean };
     }
-  ): Promise<'skipped' | 'sent' | 'unconfirmed'> {
+  ): Promise<{ status: 'skipped' | 'sent' | 'unconfirmed'; outcome: EffectOutcome; requested: boolean; incomingVoice: boolean }> {
     const provider = this.getProvider(platform);
-    if (signal.aborted || !result?.output || result.success === false || result.error || result.interrupted ||
-        result.isAborted || result.isSafetyRefusal || result.isLoopBreaker || result.limitReached ||
-        (typeof provider?.sendVoice !== 'function' && typeof provider?.sendAudio !== 'function')) return 'skipped';
+    const now = new Date().toISOString();
+    const resolvedTurnId = turnId || String(msg?.message_id ?? msg?.id ?? msg?.ts ?? `turn-${Date.now()}`);
+    const opId = `voice-${crypto.randomUUID()}`;
     const incomingVoice = Boolean(
       msg?.voice ||
       msg?.audio ||
@@ -531,7 +534,31 @@ export class HarnessGateway {
         attachments.some((a: any) => Boolean(a?.isAudio) || /^audio\//i.test(String(a?.mimeType || ''))))
     );
     const requestText = [input, transcript].filter(Boolean).join('\n');
-    const requested = /(음성\s*으로|목소리\s*로|보이스\s*로|음성\s*(메시지|메세지|답장|답변|응답)|보이스\s*(메시지|메세지|답장)|말로\s*(대답|답변|답장|해\s*줘)|voice\s*(reply|message|note)|reply\s*(with|by|in)\s*voice|send\s*(a\s*)?voice)/i.test(requestText);
+    const requested = isVoiceReplyRequested(requestText);
+    const makeOutcome = (state: EffectOutcomeState, reasonCode: string, evidenceRefs: string[] = []): EffectOutcome => ({
+      operationId: opId,
+      turnId: resolvedTurnId,
+      idempotencyKey: `${platform}:${String(targetId)}:${resolvedTurnId}`,
+      capabilityId: `voice.outbound.${platform}`,
+      scopeRef: `${platform}:${String(targetId)}`,
+      runtimeRevision: PACKAGE_VERSION,
+      state,
+      reasonCode,
+      observedAt: new Date().toISOString(),
+      evidenceRefs,
+    });
+
+    if (signal.aborted) {
+      return { status: 'skipped', requested, incomingVoice, outcome: makeOutcome('cancelled', 'cancelled', ['signal:aborted']) };
+    }
+    if (!result?.output || result.success === false || result.error || result.interrupted ||
+        result.isAborted || result.isSafetyRefusal || result.isLoopBreaker || result.limitReached) {
+      return { status: 'skipped', requested, incomingVoice, outcome: makeOutcome('skipped', 'turn_ineligible') };
+    }
+    if (typeof provider?.sendVoice !== 'function' && typeof provider?.sendAudio !== 'function') {
+      return { status: 'skipped', requested, incomingVoice, outcome: makeOutcome('blocked', 'provider_unsupported', [`provider:${platform}`]) };
+    }
+
     const policy = String(mode || 'disabled').trim().toLowerCase();
     if (!(policy === 'mirror-voice' && incomingVoice) &&
         !(policy === 'on-request' && (incomingVoice || requested))) {
@@ -540,14 +567,35 @@ export class HarnessGateway {
           `[Gateway] Outbound voice reply skipped (${platform}): mode=${policy}, incomingVoice=${incomingVoice}, requested=${requested}.`
         );
       }
-      return 'skipped';
+      return {
+        status: 'skipped',
+        requested,
+        incomingVoice,
+        outcome: makeOutcome(
+          incomingVoice || requested ? 'skipped' : 'not_requested',
+          policy === 'disabled' ? 'policy_disabled' : 'policy_not_matched',
+          [`config:voice.channels.${platform}.outboundVoiceReply=${policy}`]
+        ),
+      };
     }
     try {
       const tts = await synthesizeAudioFileAsync(result.output, { signal });
-      if (signal.aborted || this.getProvider(platform) !== provider) return 'skipped';
+      if (signal.aborted || this.getProvider(platform) !== provider) {
+        return { status: 'skipped', requested, incomingVoice, outcome: makeOutcome('cancelled', 'cancelled', ['signal:aborted_after_tts']) };
+      }
       if (!tts.success || !tts.buffer?.length) {
+        const isDisabled = tts.provider === 'disabled';
         logger.warn(`[Gateway] Outbound voice synthesis failed (${platform}, provider=${tts.provider}): ${tts.error || 'empty audio buffer'}`);
-        return 'unconfirmed';
+        return {
+          status: 'unconfirmed',
+          requested,
+          incomingVoice,
+          outcome: makeOutcome(
+            isDisabled ? 'blocked' : 'failed',
+            isDisabled ? 'tts_disabled' : 'synthesis_failed',
+            [`tts:${tts.provider}`]
+          ),
+        };
       }
       const threadOpts =
         threadId != null
@@ -560,12 +608,43 @@ export class HarnessGateway {
       const ack = await this.sendVoiceToPlatform(platform, targetId, {
         base64: tts.buffer.toString('base64'), mimeType: tts.mimeType, filename: tts.filename,
       }, '', { signal, ...threadOpts });
-      return ack && ack.ok !== false && ack.success !== false ? 'sent' : 'unconfirmed';
+      const accepted = Boolean(ack && ack.ok !== false && ack.success !== false);
+      const msgIdRef = ack?.result?.message_id ?? ack?.message_id ?? ack?.id ?? ack?.ts;
+      const evidence = [`tts:${tts.provider}`, ...(msgIdRef != null ? [`provider_msg:${String(msgIdRef)}`] : [])];
+      return {
+        status: accepted ? 'sent' : 'unconfirmed',
+        requested,
+        incomingVoice,
+        outcome: makeOutcome(
+          accepted ? 'accepted' : 'uncertain',
+          accepted ? 'transport_accepted' : 'transport_uncertain',
+          evidence
+        ),
+      };
     } catch (err: any) {
       logger.warn(`[Gateway] Outbound voice transport error (${platform}): ${err?.message || 'unknown error'}`);
       // The transport may have accepted the audio. Never synthesize or send it again automatically.
-      return 'unconfirmed';
+      return {
+        status: 'unconfirmed',
+        requested,
+        incomingVoice,
+        outcome: makeOutcome('uncertain', 'transport_uncertain', [`observed:${now}`]),
+      };
     }
+  }
+
+  async replyWithVoiceIfEnabled(
+    platform: GatewayPlatform, targetId: string | number,
+    opts: {
+      mode: string; input: string; transcript?: string;
+      attachments?: Array<{ isAudio?: boolean; mimeType?: string }>;
+      msg: any; signal: AbortSignal; threadId?: string | number | null;
+      result: { output?: string; error?: unknown; interrupted?: boolean; isAborted?: boolean;
+        isSafetyRefusal?: boolean; isLoopBreaker?: boolean; limitReached?: boolean; success?: boolean };
+    }
+  ): Promise<'skipped' | 'sent' | 'unconfirmed'> {
+    const detailed = await this.replyWithVoiceDetailed(platform, targetId, opts);
+    return detailed.status;
   }
 
   async sendVoiceToPlatform(
@@ -591,7 +670,7 @@ export class HarnessGateway {
     if (typeof provider.sendAudio === 'function') {
       return provider.sendAudio(voice, caption, callOptions);
     }
-    return this.sendToPlatform(platform, targetId, caption || '[Voice reply unavailable on this channel]');
+    return this.sendToPlatform(platform, targetId, caption || gt(undefined, 'gw.voice.unavailable'));
   }
 
   async sendHitlToPlatform(
@@ -732,7 +811,7 @@ export class HarnessGateway {
     if (!this.Providers.telegram.isChatAllowed(chatId)) {
       console.warn(`[Telegram Security] Unauthorized callback blocked from chatId: ${chatId} (@${userName})`);
       if (callback.id) {
-        await this.Providers.telegram.answerCallbackQuery(callback.id, '⛔ Unauthorized: Approval permission denied.');
+        await this.Providers.telegram.answerCallbackQuery(callback.id, gt(locale, 'gw.callback.unauthorized'));
       }
       return { success: false, error: 'Unauthorized chatId' };
     }
@@ -753,7 +832,7 @@ export class HarnessGateway {
         });
       }
       if (callback.id) {
-        await this.Providers.telegram.answerCallbackQuery(callback.id, '⚠️ Action Deck handler is not active.');
+        await this.Providers.telegram.answerCallbackQuery(callback.id, gt(locale, 'gw.deck.handlerInactive'));
       }
       return { ok: false, error: 'Action Deck callback handler not registered' };
     }

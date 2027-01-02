@@ -181,6 +181,7 @@ export function bootstrapBrainComposition(): void {
     getPluginLoader: () => pluginLoader,
     getMcpClientManager: () => mcpClientManager,
     getDollManager: () => dollManager,
+    getActionDeck: () => defaultActionDeck,
   });
   registerEngineDesktopHooks({
     isKillSwitchEngaged: () => computerUseGuard.isKillSwitchEngaged(),

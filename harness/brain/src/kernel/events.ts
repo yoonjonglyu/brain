@@ -49,3 +49,5 @@ export interface AgentActivityPayload {
   isCritical: boolean;
   timestamp: string;
 }
+
+export type { EffectClaimMismatchPayload } from './contracts/self-awareness.js';

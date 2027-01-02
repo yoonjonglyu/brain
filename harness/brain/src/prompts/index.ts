@@ -4,6 +4,11 @@ import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser.js';
 import { serializeTurnInputToXml } from '../protocol/builder.js';
 import {
+  isVoiceReplyRequested,
+  projectDeckCapability,
+  projectVoiceCapability,
+} from '../core/self-awareness/index.js';
+import {
   renderFactLedgerXml,
   renderLtmXml,
   renderDomainGuidanceXml,
@@ -539,7 +544,25 @@ export class PromptBook {
         ? ' auto_photo_delivery="true" snapshot_cmd="/desktop snap"'
         : '';
       const isOperationalEnv = plan.tier > 0 || (options.iteration || 0) > 0 || showPullCatalog;
+      const isMessengerChannel = channel === 'telegram' || channel === 'slack' || channel === 'discord';
       const deliverAttr = defaultDeliver !== 'local' ? ` default_deliver="${escapeXml(defaultDeliver)}"` : '';
+      let selfAwarenessAttrs = '';
+      if (isOperationalEnv || isMessengerChannel) {
+        try {
+          const voiceSnap = projectVoiceCapability({ channel, session: options.session });
+          const voiceTts = String(voiceSnap.effectiveConfig?.ttsProvider || 'browser:local');
+          const voiceReply = isMessengerChannel
+            ? String(voiceSnap.effectiveConfig?.outboundVoiceReply || 'disabled')
+            : (voiceSnap.availability === 'disabled' ? 'disabled' : 'local');
+          selfAwarenessAttrs += ` voice_reply="${escapeXml(voiceReply)}" voice_tts="${escapeXml(voiceTts)}"`;
+        } catch {}
+        try {
+          const deckSnap = projectDeckCapability({ transport: isMessengerChannel ? channel : 'cli' });
+          if (deckSnap.effectiveConfig?.initialized) {
+            selfAwarenessAttrs += ` deck_actions="${Number(deckSnap.effectiveConfig.enabledActionCount || 0)}"`;
+          }
+        } catch {}
+      }
       if (isOperationalEnv) {
         const activeModel = String(options.session?.context?.activeModel || options.session?.context?.model || modelManager.getActiveModelId?.() || 'unknown');
         let approvalMode = 'auto';
@@ -552,9 +575,9 @@ export class PromptBook {
         } catch {}
         const dollMounted = Boolean(dollIdentityXml || isDollMounted());
         const dirAttrs = ` home_dir="${escapeXml(String(PATHS.brain || ''))}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(String(PATHS.scratch || ''))}"`;
-        runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}"${deliverAttr}${dirAttrs} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
+        runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}"${deliverAttr}${dirAttrs} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${selfAwarenessAttrs}${channelCaps} />`;
       } else {
-        runtimeEnvXml = `  <runtime_environment channel="${escapeXml(channel)}"${deliverAttr} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}"${channelCaps} />`;
+        runtimeEnvXml = `  <runtime_environment channel="${escapeXml(channel)}"${deliverAttr} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}"${selfAwarenessAttrs}${channelCaps} />`;
       }
     }
 
@@ -607,6 +630,21 @@ export class PromptBook {
     const methodologyXml = !isChar && !isUnattendedDoll && options.methodologyDirective
       ? renderMethodologyDirectiveXml(options.methodologyDirective)
       : '';
+    // JIT voice policy awareness: zero tokens on normal turns; emitted only when user asks for voice on a disabled messenger channel.
+    let selfAwarenessDirectiveXml = '';
+    if (!isChar && !isUnattendedDoll && isVoiceReplyRequested(routingInput || queryText)) {
+      try {
+        const voiceSnap = projectVoiceCapability({ session: options.session });
+        if (
+          voiceSnap.capabilityId.startsWith('voice.outbound.') &&
+          voiceSnap.availability === 'disabled'
+        ) {
+          selfAwarenessDirectiveXml =
+            `    <self_awareness capability="${escapeXml(voiceSnap.capabilityId)}" availability="disabled" reason="policy_disabled">Outbound voice replies are disabled for this channel. Answer in text and never claim a voice message was sent; do not enable settings unless explicitly asked.</self_awareness>`;
+        }
+      } catch {}
+    }
+
     const directiveChildren = [
       options.session?.context?.responseLocale
         ? `    <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
@@ -615,6 +653,7 @@ export class PromptBook {
         ? `    <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>`
         : '',
       methodologyXml,
+      selfAwarenessDirectiveXml,
       harnessGuidanceXml ? `    ${harnessGuidanceXml}` : '',
       domainLessonsXml,
     ].filter(Boolean);

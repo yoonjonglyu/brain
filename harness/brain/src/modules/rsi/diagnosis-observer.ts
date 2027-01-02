@@ -5,11 +5,12 @@
 
 import { createHash } from 'crypto';
 import { globalEventBus } from '../../kernel/event-bus.js';
-import type { TurnCompletedPayload } from '../../kernel/events.js';
+import type { EffectClaimMismatchPayload, TurnCompletedPayload } from '../../kernel/events.js';
 import logger from '../../infra/log/index.js';
 import { RsiProposalStore } from './proposal-store.js';
 
 export const DEFAULT_DIAGNOSIS_THRESHOLD = 3;
+const MAX_SEEN_MISMATCH_OPS = 500;
 
 let _activeUnsubscribe: (() => void) | null = null;
 let _defaultStore: RsiProposalStore | null = null;
@@ -90,8 +91,9 @@ export function startRsiDiagnosisObserver(
 
   const targetStore = store || (_defaultStore ||= new RsiProposalStore());
   const threshold = Math.max(1, Number(options.threshold || DEFAULT_DIAGNOSIS_THRESHOLD));
+  const seenMismatchOps = new Set<string>();
 
-  const unsubscribe = globalEventBus.on<TurnCompletedPayload>('turn:completed', (payload) => {
+  const unsubscribeTurn = globalEventBus.on<TurnCompletedPayload>('turn:completed', (payload) => {
     try {
       if (!payload) return;
       if (
@@ -125,6 +127,41 @@ export function startRsiDiagnosisObserver(
       logger.debug(`[RSI Diagnosis] Observer error (ignored): ${err?.message || err}`);
     }
   });
+
+  const unsubscribeMismatch = globalEventBus.on<EffectClaimMismatchPayload>('effect:claim_mismatch', (payload) => {
+    try {
+      if (!payload || !payload.operationId || !payload.capabilityId) return;
+      if (seenMismatchOps.has(payload.operationId)) return;
+      seenMismatchOps.add(payload.operationId);
+      if (seenMismatchOps.size > MAX_SEEN_MISMATCH_OPS) {
+        const oldest = seenMismatchOps.values().next().value;
+        if (oldest) seenMismatchOps.delete(oldest);
+      }
+
+      const rawKey = `${payload.capabilityId}|${payload.effectState}|${payload.reasonCode || 'none'}`;
+      const hash = createHash('sha256').update(rawKey).digest('hex').slice(0, 12);
+      const signature = `self-awareness:${hash}`;
+      const hit = targetStore.recordDiagnosisHit({
+        signature,
+        domain: 'self-awareness',
+        samplePrompt: `capability=${payload.capabilityId} scope=${payload.scopeRef}`,
+        sampleError: String(payload.summary || rawKey).slice(0, 260),
+        threshold,
+      });
+      if (hit.promotedToOpen) {
+        logger.info(
+          `[RSI Diagnosis] Claim-mismatch cluster '${signature}' reached ${hit.record.occurrences} hits and moved to open queue.`
+        );
+      }
+    } catch (err: any) {
+      logger.debug(`[RSI Diagnosis] Claim-mismatch observer error (ignored): ${err?.message || err}`);
+    }
+  });
+
+  const unsubscribe = () => {
+    unsubscribeTurn();
+    unsubscribeMismatch();
+  };
 
   if (!store) {
     _activeUnsubscribe = unsubscribe;

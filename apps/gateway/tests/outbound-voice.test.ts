@@ -2,7 +2,8 @@
 import assert from 'assert';
 import { test } from 'node:test';
 import { bumpSessionCancelEpoch, enqueueSessionTask } from '../src/session-queue.js';
-import { config, synthesizeAudioFileAsync, getVoiceStatusAsync } from 'ryuis-brain/runtime';
+import { config, globalEventBus, synthesizeAudioFileAsync, getVoiceStatusAsync, type EffectClaimMismatchPayload } from 'ryuis-brain/runtime';
+import { handlePostTurnVoiceEffect } from '../src/voice-effect-guard.js';
 import TelegramProvider from '../src/providers/telegram.js';
 import HarnessGateway from '../src/index.js';
 
@@ -159,6 +160,112 @@ test('Gateway queue cancels only the matching synthesis and never retries ambigu
     config.get = originalGet;
     if (prior === undefined) delete process.env.BRAIN_TTS_API_KEY;
     else process.env.BRAIN_TTS_API_KEY = prior;
+  }
+});
+
+test('replyWithVoiceDetailed and voice-effect-guard emit typed outcomes, localized notices, and claim-mismatch events', async () => {
+  const gw = new HarnessGateway();
+  const tg = new TelegramProvider({ botToken: 'fixture', chatId: '123' });
+  gw.registerProvider(tg);
+  const originalFetch = globalThis.fetch;
+  const mismatched: EffectClaimMismatchPayload[] = [];
+  const off = globalEventBus.on<EffectClaimMismatchPayload>('effect:claim_mismatch', (p) => mismatched.push(p));
+
+  try {
+    const controller = new AbortController();
+    // 1. policy_disabled
+    const disabled = await gw.replyWithVoiceDetailed('telegram', '123', {
+      mode: 'disabled',
+      input: '음성으로 답장해줘',
+      msg: { message_id: 1 },
+      result: { output: '음성 메시지를 보냈습니다.' },
+      signal: controller.signal,
+    });
+    assert.strictEqual(disabled.status, 'skipped');
+    assert.strictEqual(disabled.requested, true);
+    assert.strictEqual(disabled.outcome.state, 'skipped');
+    assert.strictEqual(disabled.outcome.reasonCode, 'policy_disabled');
+
+    const guardFalseClaim = handlePostTurnVoiceEffect({
+      platform: 'telegram',
+      sessionId: 'telegram-123',
+      turnId: disabled.outcome.turnId,
+      locale: 'ko',
+      runOutput: '음성 메시지를 보냈습니다.',
+      requested: disabled.requested,
+      incomingVoice: disabled.incomingVoice,
+      outcome: disabled.outcome,
+    });
+    assert.strictEqual(guardFalseClaim.mismatchDetected, true);
+    assert.ok(guardFalseClaim.notice?.includes('비활성화'));
+    assert.strictEqual(mismatched.length, 1);
+
+    // 2. Honest disabled explanation produces notice without mismatch event
+    const guardHonest = handlePostTurnVoiceEffect({
+      platform: 'telegram',
+      sessionId: 'telegram-123',
+      turnId: '2',
+      locale: 'ko',
+      runOutput: '음성 설정이 꺼져 있어 보내지 못했습니다.',
+      requested: true,
+      incomingVoice: false,
+      outcome: disabled.outcome,
+    });
+    assert.strictEqual(guardHonest.mismatchDetected, false);
+    assert.strictEqual(mismatched.length, 1);
+
+    // 3. Accepted transport produces no notice and no mismatch
+    globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 55 } });
+    const accepted = await gw.replyWithVoiceDetailed('telegram', '123', {
+      mode: 'on-request',
+      input: '음성으로 답장해줘',
+      msg: { message_id: 3 },
+      result: { output: '안녕하세요.' },
+      signal: controller.signal,
+    });
+    assert.strictEqual(accepted.status, 'sent');
+    assert.strictEqual(accepted.outcome.state, 'accepted');
+    assert.strictEqual(accepted.outcome.reasonCode, 'transport_accepted');
+    const guardAccepted = handlePostTurnVoiceEffect({
+      platform: 'telegram',
+      sessionId: 'telegram-123',
+      turnId: accepted.outcome.turnId,
+      locale: 'en',
+      runOutput: 'I sent a voice reply!',
+      requested: true,
+      incomingVoice: false,
+      outcome: accepted.outcome,
+    });
+    assert.strictEqual(guardAccepted.notice, null);
+    assert.strictEqual(guardAccepted.mismatchDetected, false);
+
+    // 4. Transport error -> uncertain + notice, never retried
+    let sendCalls = 0;
+    globalThis.fetch = async () => { sendCalls += 1; throw new Error('network dropped'); };
+    const uncertain = await gw.replyWithVoiceDetailed('telegram', '123', {
+      mode: 'on-request',
+      input: 'reply with voice',
+      msg: { message_id: 4 },
+      result: { output: 'Hello.' },
+      signal: controller.signal,
+    });
+    assert.strictEqual(sendCalls, 1);
+    assert.strictEqual(uncertain.outcome.state, 'uncertain');
+    assert.strictEqual(uncertain.outcome.reasonCode, 'transport_uncertain');
+    const guardUncertain = handlePostTurnVoiceEffect({
+      platform: 'telegram',
+      sessionId: 'telegram-123',
+      turnId: uncertain.outcome.turnId,
+      locale: 'en',
+      runOutput: 'Hello.',
+      requested: true,
+      incomingVoice: false,
+      outcome: uncertain.outcome,
+    });
+    assert.ok(guardUncertain.notice?.includes('could not be confirmed'));
+  } finally {
+    off();
+    globalThis.fetch = originalFetch;
   }
 });
 

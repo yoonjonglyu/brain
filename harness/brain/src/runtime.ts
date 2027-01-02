@@ -72,7 +72,15 @@ import {
   type RuntimeLifecycleBridge,
 } from './kernel/bootstrap.js';
 import { globalEventBus } from './kernel/event-bus.js';
-import type { AgentActivityPayload, DollActivityPayload } from './kernel/events.js';
+import type { AgentActivityPayload, DollActivityPayload, EffectClaimMismatchPayload } from './kernel/events.js';
+import {
+  VOICE_REQUEST_REGEX,
+  isVoiceReplyRequested,
+  detectVoiceDeliveryClaim,
+  projectVoiceCapability,
+  projectDeckCapability,
+  projectSelfCapabilities,
+} from './core/self-awareness/index.js';
 import { normalizeAllowedIds, type GatewayPlatform, type GatewaySessionScope } from './kernel/contracts/gateway.js';
 
 import pathGuard from './guards/path-guard.js';
@@ -355,6 +363,12 @@ export {
   // Agent Tools
   skillTool,
   inspectSelfAsync,
+  VOICE_REQUEST_REGEX,
+  isVoiceReplyRequested,
+  detectVoiceDeliveryClaim,
+  projectVoiceCapability,
+  projectDeckCapability,
+  projectSelfCapabilities,
   abortActiveSession,
   analyzeVideoFileAsync,
   getVoiceStatusAsync,
@@ -412,6 +426,7 @@ export type {
   RuntimeLifecycleBridge,
   AgentActivityPayload,
   DollActivityPayload,
+  EffectClaimMismatchPayload,
   GatewayPlatform,
   GatewaySessionScope,
   BeliefCategory,
@@ -431,6 +446,7 @@ export type {
 
 export { canonicalJson } from './infra/canonical-json.js';
 export type * from './kernel/contracts/action-deck.js';
+export type * from './kernel/contracts/self-awareness.js';
 export type {
   RegisterDeckActionInput,
   DeckOperationResult,
