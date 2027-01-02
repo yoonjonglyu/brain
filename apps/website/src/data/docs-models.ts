@@ -80,10 +80,10 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
       },
       callout: {
         variant: 'wood',
-        title: { ko: 'TPM 제약 · compact 분류 보호', en: 'TPM constraints & compact capacity guards' },
+        title: { ko: 'TPM 제약 · 로컬/compact 분류 보호', en: 'TPM constraints & local/compact capacity guards' },
         text: {
-          ko: '원격 Tier 2(128k+) 모델은 standard로 정상 취급하며, 로컬·Tier 3·컨텍스트 65k 이하·TPM 32k 이하 모델만 compact로 분류합니다. 또한 TPM 32k 이하 또는 supportsSystemInstruction: false 원격 모델은 비제약 모델이 존재할 때 자동 라우팅에서 후순위로 밀립니다.',
-          en: 'Remote Tier 2 (128k+) models resolve to standard capacity; only local, Tier 3, <=65k context, or <=32k TPM models use compact mode. Severely constrained remote models (TPM <=32k or no systemInstruction) are deprioritized whenever unconstrained models are available.',
+          ko: '원격 Tier 2(128k+) 모델과 대형 로컬 모델(>=20B, 64k+, Tier 1~2)은 standard(compactPromptMode: false)로 정상 취급하며, 소형 로컬(<=9B → Tier 3)·Tier 3·컨텍스트 65k 이하·TPM 32k 이하 모델만 compact로 분류합니다. 로컬 기본 타임아웃(120s), runtime num_ctx 기반 예산 캡(소형 6k~16k / 대형 24k~32k), Ollama minimal → reasoning_effort: "none" 매핑으로 로컬 에이전트 루프 안정성을 보장합니다.',
+          en: 'Remote Tier 2 (128k+) models and large capable local models (>=20B, 64k+, Tier 1–2) resolve to standard capacity (compactPromptMode: false); only small local (<=9B → Tier 3), Tier 3, <=65k context, or <=32k TPM models use compact mode. Dedicated 120s local timeout defaults, runtime num_ctx soft-budget caps (6k–16k compact / 24k–32k large), and Ollama minimal → reasoning_effort: "none" keep local agent loops reliable.',
         },
       },
     },

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix **local Ollama agent-loop compatibility (`2aa3c903`)**: parse `parameterCountB` and Modelfile `num_ctx` (`ollamaNumCtx`, overriding theoretical `model_info.context_length`) during `/model sync` and infer `<= 9B` models as Tier 3 so small thinking models are not promoted to Tier 1 flagship (`model-scoring.ts`, `vendor-sync-{types,adapters,merge}.ts`); classify large capable local models (`>= 20B`, `>= 64k` context, `tier <= 2`) as `standard` (`compactPromptMode: false`) while giving local endpoints a dedicated `120s` default timeout (`localTimeoutMs`) (`capabilities.ts`); cap local soft budgets by `ollamaNumCtx` / `OLLAMA_CONTEXT_LENGTH` (`×0.78`, max `16k` compact / `32k` large) or safe defaults (`6k` compact / `24k` large) (`slot-inspector.ts`); and map Ollama OpenAI-compatible `minimal` effort to `reasoning_effort: "none"` (defaulting unset compact local thinking models to `"none"` and warning on reasoning-only empty content responses) (`reasoning-effort.ts`, `providers/base.ts`).
+
 ## [2.2.2] - 2027-01-03
 
 ### Added

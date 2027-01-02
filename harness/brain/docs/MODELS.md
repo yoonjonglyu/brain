@@ -201,7 +201,7 @@ Brain은 모델명을 코드에 하드코딩하지 않고, 엔드포인트 프�
 | **`google`** | `type: "google"` | `GET /v1beta/models` (페이지네이션 + `generateContent` 필터) → `inputTokenLimit`, `outputTokenLimit` |
 | **`openrouter`** | `openrouter` / `openrouter.ai` | `GET /api/v1/models` → `context_length`, `pricing` (`inputPer1M`/`outputPer1M`), `supportsVision`, `supportsTools` |
 | **`anthropic`** | `type: "anthropic"` | `GET /v1/models` → 활성 모델 목록, `display_name`, 토큰 제한 |
-| **`ollama`** | `ollama` / `:11434` | `GET /api/tags` + `POST /api/show` → 로컬 설치 모델, `context_length`, `vision` 감지 |
+| **`ollama`** | `ollama` / `:11434` | `GET /api/tags` + `POST /api/show` → 로컬 설치 모델, `parameterCountB`, Modelfile `num_ctx`(`ollamaNumCtx`, `model_info.context_length`보다 우선), `vision`/`tools`/`thinking` 감지 |
 | **`openai-compatible`** | `openai`, `nvidia`, 커스텀 OpenAI 호환 | `GET <baseURL>/models` → 활성 모델 및 선택적 컨텍스트/단가 메타 (vLLM/LM Studio/Groq/사내 게이트웨이 자동 지원) |
 
 - **SSRF 방어 & 로컬 허용**: 원격 `discoveryUrl`은 `assertSafePublicUrl()`로 검증하며, 로컬 루프백(`localhost`/`127.0.0.1`)은 `ollama`·`isLocal` 엔드포인트에 한해 허용합니다.
@@ -319,7 +319,7 @@ See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for exp
    - `lyria-*`, `deep-research-*`, `antigravity-preview-*`, `computer-use`, `robotics`, `customtools` 등 특수 비채팅 모델은 `other`로 분류해 일반 채팅 라우팅 오염을 차단합니다.
    - 기존 모델의 `kind`가 동일해도 더 높은 신뢰도(`vendor-api/high`, `remote-catalog/high`)로 `classification`을 승격합니다.
    - `models.dev` + OpenRouter + LiteLLM 디스크 캐시(6시간 TTL, 0 LLM 토큰)로 결측 `pricing`/`contextWindow`/`maxOutputTokens`를 자동 보강하고, `inferModelTier()`로 `tier(1|2|3)`를 데이터 기반으로 재계산합니다(`userOverrides` 절대 보존).
-   - `capabilities.ts`에서 원격 `tier: 2`(128k+) 모델은 `standard`(`compactPromptMode: false`)로 정상 분류하며, 로컬·`tier >= 3`·`<= 65k`·`TPM <= 32k`만 `compact`로 제한합니다.
+   - `capabilities.ts`에서 원격 `tier: 2`(128k+) 모델 및 대형 로컬 모델(`>=20B`, `>=64k` 컨텍스트, `tier <= 2`)은 `standard`(`compactPromptMode: false`)로 분류하며, 소형 로컬(`<=9B` → Tier 3)·`tier >= 3`·`<= 65k`·`TPM <= 32k`만 `compact`로 제한합니다. 로컬(`isLocal`) 기본 타임아웃은 `120s`(`localTimeoutMs`)로 분리하고, `slot-inspector.ts`는 `ollamaNumCtx`/`OLLAMA_CONTEXT_LENGTH` 기준(`×0.78`, 소형 최대 `16k` / 대형 최대 `32k`) 또는 미지정 시 안전 상한(소형 `6k` / 대형 `24k`)으로 로컬 예산을 제한합니다.
 3. **Endpoint-Scoped Smart Auto-Probe (`catalog-sync-ops.ts`)**:
    - 동기화된(`status === 'ok'`) 엔드포인트 범위 내에서만 미검증 채팅 모델을 최신 안정판 우선 라운드로빈으로 검사합니다(타 엔드포인트 누수 차단).
    - 사고(thinking) 모델이 토큰 부족으로 빈 응답을 반환하지 않도록 프로브 한도를 **`maxOutputTokens: 256` / `12s`**로 두고, 빈 응답은 영구 `non_chat` 격리 대신 `unverified`로 유지합니다.
@@ -363,7 +363,7 @@ See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for exp
 - **우선순위**: 호출 `options.config.reasoningEffort` → 모델별 `modelSettings[id].reasoningEffort` → 전역 `defaults.reasoningEffort` → `auto` 역할 힌트(`probe`/`fast`/`summary`→`minimal`, `heartbeat`/`doll`→`low`, `worker`/`default`→`medium`, `planner`/`verifier`/`coding`/`reasoning`→`high`).
 - **벤더별 매핑**:
   - Google Gemini 3/4/`helium`: `thinkingConfig.thinkingLevel` (`MINIMAL`~`HIGH`) / Gemini 2.5: `thinkingBudget` (`0`/`1024`/`4096`/`16384`) / Gemma 등 비추론 모델 생략
-  - OpenAI 공식(`o*`, `gpt-5/6`): `reasoning_effort` / OpenRouter: `reasoning.effort` / 기타 호환 허브: `supportsReasoning === true`일 때만 전달
+  - OpenAI 공식(`o*`, `gpt-5/6`): `reasoning_effort` / OpenRouter: `reasoning.effort` / Ollama OpenAI 호환(`:11434` / `isLocal`): `supportsReasoning === true`일 때 `minimal`→`reasoning_effort: "none"`, `low|medium|high`는 그대로 전달(소형 `compact` 로컬 thinking 모델은 미지정 시 `"none"` 기본 적용, 추론 토큰만 생성되고 본문이 비어 있으면 경고 로그 출력) / 기타 호환 허브: `supportsReasoning === true`일 때만 전달
   - Anthropic Messages API: `minimal`은 비활성, `low`/`medium`/`high`는 `thinking.budget_tokens` (`1024`/`4096`/`10000`) + `max_tokens` 자동 확보 + `temperature: 1`
 - **자동 400 폴백**: 어떤 모델이 해당 파라미터를 HTTP 400/422로 거부하면 런타임에서 즉시 비활성화하고 1회 자동 재시도합니다.
 - **진입점**: `/model thinking [auto|minimal|low|medium|high] [modelId]`, `POST /v1/models/routing { "reasoningEffort": "..." }`, 웹 콕핏 **Routing & Advisor 모달**.
