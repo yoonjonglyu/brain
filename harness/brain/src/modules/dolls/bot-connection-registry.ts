@@ -412,4 +412,87 @@ export class BotConnectionRegistry {
       }
     });
   }
+
+  /**
+   * Delivers a proactive outbound message strictly through a single pinned connectionId
+   * while honoring per-connection health/backoff/rate-limit isolation (never falls back to another connection).
+   */
+  public async deliverPinnedProactive(
+    connectionId: string,
+    targetId: string,
+    message: string,
+    opts: { threadId?: string; nowMs?: number } = {}
+  ): Promise<{
+    ok: boolean;
+    providerMessageId?: string | null;
+    uncertain?: boolean;
+    code?: string;
+    error?: string;
+    rawError?: unknown;
+  }> {
+    const nowMs = opts.nowMs ?? Date.now();
+    const entry = this.entries.get(connectionId);
+    if (!entry) {
+      return { ok: false, code: 'CONNECTION_NOT_REGISTERED', error: `Connection '${connectionId}' is not registered.` };
+    }
+    if (entry.stopped) {
+      return { ok: false, code: 'CONNECTION_STOPPED', error: `Connection '${connectionId}' is stopped.` };
+    }
+    if (entry.rateLimitUntilMs !== null && entry.rateLimitUntilMs > nowMs) {
+      return { ok: false, code: 'CONNECTION_RATE_LIMITED', error: `Connection '${connectionId}' is rate-limited.` };
+    }
+    if (entry.backoffUntilMs !== null && entry.backoffUntilMs > nowMs) {
+      return { ok: false, code: 'CONNECTION_BACKOFF_ACTIVE', error: `Connection '${connectionId}' is in failure backoff.` };
+    }
+
+    try {
+      const sendRes = await entry.provider.sendReply(targetId, message, { threadId: opts.threadId });
+      entry.consecutiveFailures = 0;
+      entry.lastErrorCode = null;
+      entry.lastErrorMessage = null;
+      entry.backoffUntilMs = null;
+      entry.rateLimitUntilMs = null;
+      entry.lastSuccessAt = new Date(nowMs).toISOString();
+      return {
+        ok: true,
+        providerMessageId: sendRes && typeof sendRes.messageId === 'string' ? sendRes.messageId : null,
+      };
+    } catch (err: any) {
+      const status = Number(err?.status ?? err?.statusCode ?? 0);
+      const is429 = status === 429 || err?.code === 'RATE_LIMITED' || /429|rate.?limit/i.test(String(err?.message || ''));
+      const uncertain = Boolean(
+        err?.uncertain === true ||
+          ['ETIMEDOUT', 'ECONNRESET', 'EPIPE', 'ACK_LOST', 'UNCERTAIN_DELIVERY'].includes(String(err?.code || '').toUpperCase()) ||
+          /timeout|timed out|socket hang up|ack lost|uncertain/i.test(String(err?.message || ''))
+      );
+      entry.totalFailed += 1;
+      entry.consecutiveFailures += 1;
+      entry.lastErrorCode = is429 ? 'PROVIDER_RATE_LIMITED' : uncertain ? 'UNCERTAIN_DELIVERY' : String(err?.code || 'PROVIDER_SEND_FAILED');
+      entry.lastErrorMessage = String(err?.message || 'Provider send failed.').slice(0, 240);
+      entry.lastErrorAt = new Date(nowMs).toISOString();
+
+      if (is429) {
+        entry.totalRateLimited += 1;
+        const retryAfterMs =
+          typeof err?.retryAfterMs === 'number' && Number.isFinite(err.retryAfterMs) && err.retryAfterMs > 0
+            ? Math.floor(err.retryAfterMs)
+            : Math.min(this.maxBackoffMs, this.baseBackoffMs * Math.pow(2, entry.consecutiveFailures - 1));
+        entry.rateLimitUntilMs = nowMs + retryAfterMs;
+      } else {
+        const retryAfterMs = Math.min(
+          this.maxBackoffMs,
+          this.baseBackoffMs * Math.pow(2, Math.max(0, entry.consecutiveFailures - 1))
+        );
+        entry.backoffUntilMs = nowMs + retryAfterMs;
+      }
+
+      return {
+        ok: false,
+        uncertain,
+        code: entry.lastErrorCode,
+        error: entry.lastErrorMessage,
+        rawError: err,
+      };
+    }
+  }
 }

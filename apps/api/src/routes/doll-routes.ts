@@ -542,5 +542,64 @@ export async function handleDollRoutes(
     return true;
   }
 
+  // PUT /v1/dolls/roles/:botId/proactive-policy (R6 owner opt-in proactive policy)
+  const roleProactiveMatch = pathname.match(/^\/v1\/dolls\/roles\/([^/]+)\/proactive-policy$/);
+  if (roleProactiveMatch && method === 'PUT') {
+    const botId = decodeURIComponent(roleProactiveMatch[1]);
+    try {
+      const body = await parseJsonBody(req);
+      const policy = dollManager.botProactive.setPolicy(botId, body || {});
+      sendJson(res, 200, { success: true, policy });
+    } catch (err: any) {
+      sendJson(res, err?.code === 'ROLE_NOT_FOUND' ? 404 : 400, { success: false, code: err?.code, error: err?.message });
+    }
+    return true;
+  }
+
+  // GET /v1/dolls/proactive/outbox (R6 role proactive outbox inspection)
+  if (pathname === '/v1/dolls/proactive/outbox' && method === 'GET') {
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : undefined;
+    const botId = typeof _parsedUrl.query?.botId === 'string' ? _parsedUrl.query.botId : undefined;
+    const entries = dollManager.botProactive.listOutbox({ dollId, botId });
+    sendJson(res, 200, { success: true, entries });
+    return true;
+  }
+
+  // POST /v1/dolls/proactive/outbox/reconcile (R6 manual reconciliation of uncertain sends)
+  if (pathname === '/v1/dolls/proactive/outbox/reconcile' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const operationKey = typeof body?.operationKey === 'string' ? body.operationKey.trim() : '';
+    const status = body?.status;
+    if (!operationKey || (status !== 'confirmed' && status !== 'reconciled_rejected')) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'operationKey and status ("confirmed" | "reconciled_rejected") are required.',
+      });
+      return true;
+    }
+    const result = dollManager.botProactive.reconcileOutbox(operationKey, status, {
+      providerMessageId: typeof body?.providerMessageId === 'string' ? body.providerMessageId : null,
+      reason: typeof body?.reason === 'string' ? body.reason : null,
+    });
+    if (!result.entry) {
+      sendJson(res, 404, { success: false, error: 'Proactive outbox entry not found.' });
+      return true;
+    }
+    sendJson(res, 200, { success: true, ...result });
+    return true;
+  }
+
+  // GET /v1/dolls/proactive/audit (R6 privacy-safe audit trail)
+  if (pathname === '/v1/dolls/proactive/audit' && method === 'GET') {
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : dollManager.getMountedDoll()?.id;
+    if (!dollId) {
+      sendJson(res, 404, { success: false, error: 'No mounted Doll found.' });
+      return true;
+    }
+    const records = dollManager.botProactive.listAudit(dollId);
+    sendJson(res, 200, { success: true, records });
+    return true;
+  }
+
   return false;
 }

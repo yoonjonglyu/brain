@@ -76,10 +76,12 @@ export * from './bot-role-service.js';
 export * from './bot-budget-ledger.js';
 export * from './bot-inbound-coordinator.js';
 export * from './bot-connection-registry.js';
+export * from './bot-proactive-service.js';
 import { BotRoleService } from './bot-role-service.js';
 import { BotBudgetLedger } from './bot-budget-ledger.js';
 import { BotInboundCoordinator } from './bot-inbound-coordinator.js';
 import { BotConnectionRegistry } from './bot-connection-registry.js';
+import { BotProactiveService } from './bot-proactive-service.js';
 
 export class DollManager {
   public readonly store: DollStore;
@@ -94,6 +96,7 @@ export class DollManager {
   public readonly botBudgets: BotBudgetLedger;
   public readonly botInbound: BotInboundCoordinator;
   public readonly botConnections: BotConnectionRegistry;
+  public readonly botProactive: BotProactiveService;
 
   constructor(customDbPath?: string) {
     this.store = new DollStore(customDbPath);
@@ -117,6 +120,12 @@ export class DollManager {
     this.botBudgets = new BotBudgetLedger(this.store);
     this.botInbound = new BotInboundCoordinator(this.store, this.botRoles, this.botBudgets);
     this.botConnections = new BotConnectionRegistry(this.botRoles, this.botInbound);
+    this.botProactive = new BotProactiveService(
+      this.store,
+      this.botRoles,
+      this.botBudgets,
+      this.botConnections
+    );
   }
 
   public initDefaultDoll(opts: CreateDefaultDollOptions = {}): DollIdentityGenome {
