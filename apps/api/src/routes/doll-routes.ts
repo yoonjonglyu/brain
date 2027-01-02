@@ -601,5 +601,57 @@ export async function handleDollRoutes(
     return true;
   }
 
+  // ── Dolls R7 (Verified Experience, Typed Evidence & Approval Gates) ──
+  if (pathname === '/v1/dolls/experience/candidates' && method === 'GET') {
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : undefined;
+    const candidates = dollManager.experience.listCandidates(dollId ? { dollId } : undefined);
+    sendJson(res, 200, { success: true, candidates });
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/experience/evidence' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const resEv = dollManager.experience.recordTypedEvidence(body || {});
+    if (!resEv.ok) {
+      sendJson(res, resEv.code === 'DOLL_NOT_FOUND' ? 404 : 400, { success: false, code: resEv.code, error: resEv.error });
+      return true;
+    }
+    sendJson(res, resEv.inserted ? 201 : 200, { success: true, ...resEv });
+    return true;
+  }
+
+  const candActionMatch = pathname.match(/^\/v1\/dolls\/experience\/candidates\/([^/]+)\/(approve|correct|revoke)$/);
+  if (candActionMatch && method === 'POST') {
+    const candidateId = decodeURIComponent(candActionMatch[1]);
+    const action = candActionMatch[2];
+    const body = await parseJsonBody(req);
+
+    if (action === 'approve') {
+      const resApp = dollManager.experience.approveCandidateEvolution(candidateId, {
+        approvedBy: String(body?.approvedBy || 'owner-api'),
+        reason: typeof body?.reason === 'string' ? body.reason : undefined,
+      });
+      sendJson(res, resApp.ok ? 200 : resApp.code === 'CANDIDATE_NOT_FOUND' ? 404 : 409, { success: resApp.ok, ...resApp });
+      return true;
+    }
+    if (action === 'correct') {
+      const resCor = dollManager.experience.correctCandidate(candidateId, {
+        correctedStatement: String(body?.correctedStatement || ''),
+        actorId: String(body?.actorId || 'owner-api'),
+        reason: typeof body?.reason === 'string' ? body.reason : undefined,
+      });
+      sendJson(res, resCor.ok ? 200 : resCor.code === 'CANDIDATE_NOT_FOUND' ? 404 : 400, { success: resCor.ok, ...resCor });
+      return true;
+    }
+    if (action === 'revoke') {
+      const resRev = dollManager.experience.revokeCandidateApproval(candidateId, {
+        revokedBy: String(body?.revokedBy || 'owner-api'),
+        reason: typeof body?.reason === 'string' ? body.reason : undefined,
+      });
+      sendJson(res, resRev.ok ? 200 : resRev.code === 'CANDIDATE_NOT_FOUND' ? 404 : 400, { success: resRev.ok, ...resRev });
+      return true;
+    }
+  }
+
   return false;
 }
