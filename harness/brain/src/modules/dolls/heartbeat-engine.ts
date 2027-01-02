@@ -9,6 +9,8 @@ import type { DollActivityPayload } from '../../kernel/events.js';
 import stateManager from '../../infra/state/index.js';
 import orchestrator from '../../core/skills/orchestrator.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
+import { getScopedLocale, resolveLocale, type SupportedLocale } from '../../infra/i18n/index.js';
+import { configuredLocale } from '../../infra/i18n/session-locale.js';
 import pathGuard from '../../guards/path-guard.js';
 import { normalizeDollAllowedTools, type DollStore } from './doll-store.js';
 import type { DollStateMachine } from './state-machine.js';
@@ -34,6 +36,7 @@ export interface HeartbeatTickOptions {
   leaseTtlMs?: number;
   operationKey?: string;
   decisionEngine?: DecisionModelAdapter;
+  locale?: SupportedLocale;
 }
 
 function getZonedHour(date: Date, timeZone: string): number {
@@ -280,9 +283,18 @@ export class DollHeartbeatEngine {
     const candidate = { ...selection.candidate, focus: intention.focus };
     const companionCfg = getCompanionConfig();
     const companionAddon = buildConversationalHeartbeatAddon(genome, currentState, companionCfg, now);
+    const effectiveLocale: SupportedLocale = resolveLocale({
+      explicit: opts.locale ?? getScopedLocale(),
+      configured: configuredLocale(),
+    });
+    const localeDirective =
+      effectiveLocale === 'ko'
+        ? '\n[Language Requirement] Write "summary", "shareMessage", and "nextAction" in natural Korean (한국어). Keep JSON keys and enum values ("continue"|"complete"|"blocked"|"no_change") in English.'
+        : '\n[Language Requirement] Write "summary", "shareMessage", and "nextAction" in natural English. Keep JSON keys and enum values ("continue"|"complete"|"blocked"|"no_change") in English.';
     const prompt = selection.plugin.buildPrompt(candidate, driveCtx) + intentionPrompt(intention) +
       (signal ? '\nRecent verified harness event: ' + signal.kind + '. Consider whether it changes this goal.' : '') +
-      companionAddon;
+      companionAddon +
+      localeDirective;
     if (opts.dryRun) {
       return {
         executed: false,
@@ -361,6 +373,8 @@ export class DollHeartbeatEngine {
         dollId: genome.id,
         workspaceRoot: workspaceDir,
         timezone: resolveCronTimezone(policy.timezone),
+        locale: effectiveLocale,
+        responseLocale: effectiveLocale,
         skills: effectiveDollSkills,
         tools: effectiveDollSkills,
         dollAllowedTools: allowedTools,

@@ -6,6 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import pathGuard from '../../src/guards/path-guard.js';
+import config from '../../src/infra/config/index.js';
 import approvalGrantManager, { isDollToolAllowed } from '../../src/guards/approval-grants.js';
 import responseDispatcher from '../../src/core/engine/response-dispatcher.js';
 import promptBook from '../../src/prompts/index.js';
@@ -17,6 +18,7 @@ async function runTests() {
   console.log('🧪 [Dolls Heartbeat Suite] Verifying Pluggable Drives, Guardrails & Isolated Workspace...\n');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-dolls-hb-'));
   const prevDataDir = process.env.BRAIN_DATA_DIR;
+  const prevSystemLocale = config.get('system.locale', undefined);
   process.env.BRAIN_DATA_DIR = tmpDir;
 
   const manager = new DollManager(path.join(tmpDir, 'dolls.db'));
@@ -315,9 +317,78 @@ async function runTests() {
     assert.strictEqual(overnightPingSent, 1);
     console.log('  ✅ 6. quietHoursEnabled default/pause and 0=unlimited budget/runs verified');
 
+    // 7. Locale resolution: system.locale='ko' & explicit opts.locale='en' override (keeps <system> byte-immutable)
+    config.set('system.locale', 'ko');
+    const dryKo = await manager.tickHeartbeatIfDueAsync({
+      force: true,
+      dryRun: true,
+      now: new Date('2026-12-06T10:00:00Z'),
+    });
+    assert.ok(dryKo.prompt?.includes('Korean (한국어)'), 'Heartbeat dry-run prompt must request Korean when system.locale=ko');
+
+    let koSession: any = null;
+    let koPrompt = '';
+    const koRes = await manager.tickHeartbeatIfDueAsync({
+      force: true,
+      now: new Date('2026-12-06T10:00:00Z'),
+      runner: {
+        run: async (sess, prompt) => {
+          koSession = { context: { ...sess.context }, profile: sess.profile };
+          koPrompt = prompt;
+          return {
+            output: JSON.stringify({
+              summary: '한국어 로케일 점검 완료.',
+              shareWithUser: false,
+              shareMessage: '',
+            }),
+            stats: { tokens: 100, apiCalls: 1 },
+          };
+        },
+      },
+    });
+    assert.strictEqual(koRes.executed, true);
+    assert.strictEqual(koSession?.context?.locale, 'ko');
+    assert.strictEqual(koSession?.context?.responseLocale, 'ko');
+    assert.ok(koPrompt.includes('Korean (한국어)'));
+
+    let enSession: any = null;
+    let enPrompt = '';
+    const enRes = await manager.tickHeartbeatIfDueAsync({
+      force: true,
+      locale: 'en',
+      now: new Date('2026-12-06T12:00:00Z'),
+      runner: {
+        run: async (sess, prompt) => {
+          enSession = { context: { ...sess.context }, profile: sess.profile };
+          enPrompt = prompt;
+          return {
+            output: JSON.stringify({
+              summary: 'English override check.',
+              shareWithUser: false,
+              shareMessage: '',
+            }),
+            stats: { tokens: 100, apiCalls: 1 },
+          };
+        },
+      },
+    });
+    assert.strictEqual(enRes.executed, true);
+    assert.strictEqual(enSession?.context?.locale, 'en');
+    assert.strictEqual(enSession?.context?.responseLocale, 'en');
+    assert.ok(enPrompt.includes('natural English'));
+
+    const composedKo = promptBook.compose('chat', '', [], koPrompt, { session: koSession, iteration: 0 });
+    const composedEn = promptBook.compose('chat', '', [], enPrompt, { session: enSession, iteration: 0 });
+    assert.ok(composedKo.user.includes('<response_language>') && composedKo.user.includes('Korean'), 'PromptBook user block must include Korean <response_language>');
+    assert.ok(composedEn.user.includes('<response_language>') && composedEn.user.includes('English'), 'PromptBook user block must include English <response_language>');
+    assert.strictEqual(composedKo.system, composedEn.system, '<system> prompt must remain byte-immutable across locales');
+    console.log('  ✅ 7. Heartbeat locale propagation (ko default + en override + immutable <system>) verified');
+
     console.log('\n🎉 [Success] Dolls Heartbeat Suite passed cleanly!');
   } finally {
     manager.store.close();
+    if (prevSystemLocale === undefined) config.set('system.locale', undefined);
+    else config.set('system.locale', prevSystemLocale);
     if (prevDataDir === undefined) delete process.env.BRAIN_DATA_DIR;
     else process.env.BRAIN_DATA_DIR = prevDataDir;
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}

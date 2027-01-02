@@ -1,7 +1,7 @@
 // src/commands/doll.ts
 // Single-Harness Autonomous Identity Slash Command: /doll
 
-import { t } from '../infra/i18n/index.js';
+import { normalizeLocale, t } from '../infra/i18n/index.js';
 import dollManager from '../modules/dolls/index.js';
 import type { BeliefCategory, DollInteractionDensity, DriveId } from '../modules/dolls/types.js';
 import { buildDollBotHelpLines, executeDollBotSubcommand } from './doll-bot-subcommands.js';
@@ -264,7 +264,12 @@ export const dollHandler: SlashCommandHandler = {
 
     if (sub === 'heartbeat') {
       const dryRun = Boolean(args.includes('--dry-run') || ctx?.flags?.['dry-run'] || ctx?.flags?.dryRun);
-      const res = await dollManager.tickHeartbeatIfDueAsync({ force: true, dryRun });
+      const explicitLocale = normalizeLocale(ctx?.session?.context?.responseLocale ?? ctx?.session?.context?.locale);
+      const res = await dollManager.tickHeartbeatIfDueAsync({
+        force: true,
+        dryRun,
+        ...(explicitLocale ? { locale: explicitLocale } : {}),
+      });
       if (res.dryRun) {
         return {
           output: `${t('cmd.doll.hbDry')}\n• Drive: ${res.selectedDrive} (score=${res.score})\n• Focus: ${res.focus}\n• Workspace: ${res.workspaceDir}`,

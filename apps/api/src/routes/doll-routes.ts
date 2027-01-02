@@ -286,9 +286,11 @@ export async function handleDollRoutes(
   // POST /v1/dolls/heartbeat
   if (pathname === '/v1/dolls/heartbeat' && method === 'POST') {
     const body = await parseJsonBody(req, { requireContentType: false });
+    const reqLocale = body?.locale === 'ko' || body?.locale === 'en' ? body.locale : undefined;
     const result = await dollManager.tickHeartbeatIfDueAsync({
       force: body?.force !== false,
       dryRun: body?.dryRun === true,
+      ...(reqLocale ? { locale: reqLocale } : {}),
     });
     sendJson(res, 200, { success: true, result });
     return true;
