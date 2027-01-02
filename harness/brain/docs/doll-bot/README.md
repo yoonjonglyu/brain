@@ -84,3 +84,10 @@ flowchart TD
 | `companion.openingStyle` | `'warm'` | `'warm' \| 'concise' \| 'playful'` |
 | `companion.liveBindDoll` | `true` | Live Control 음성 세션에 장착된 Doll 말투·기억 단서 바인딩 |
 | `companion.collapseToolLogsInUi` | `true` | Cockpit 채팅의 `<tool_call>` 카드를 요약 `<details>`로 접기 |
+
+### Doll 자율 실행 & 하트비트 예산 (`/doll autonomy` · `/v1/dolls/autonomy`)
+
+- `dailyTokenBudget`: 기본값 **`120,000`** (`0` = 무제한 — `dollRunTokenBudget` 상한 미적용)
+- `maxDailyAutonomousRuns`: 기본값 `6` (`0` = 무제한)
+- `quietHoursEnabled`: 기본값 **`false`**. `true`로 켜면 비강제(`force: false`) 정기 하트비트는 방해 금지 시간대에 실행 자체를 건너뛰어(`quiet_hours_paused`) 낮 예산을 보존합니다.
+- 관리 경로: `/doll autonomy [show|budget <0|토큰>|runs <0|횟수>|interval <분>|pings <횟수>|quiet <on|off|HH-HH>|tz <IANA|auto>]`, `GET|PUT /v1/dolls/autonomy`, Cockpit **Dolls Identity** 패널.

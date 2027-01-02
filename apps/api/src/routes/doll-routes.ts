@@ -256,6 +256,33 @@ export async function handleDollRoutes(
     return true;
   }
 
+  // GET /v1/dolls/autonomy
+  if (pathname === '/v1/dolls/autonomy' && method === 'GET') {
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' && _parsedUrl.query.dollId.trim()
+      ? _parsedUrl.query.dollId.trim()
+      : undefined;
+    const snap = dollManager.getStatusSnapshot(dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    sendJson(res, 200, { success: true, dollId: snap.genome.id, autonomy: snap.genome.autonomy });
+    return true;
+  }
+
+  // PUT|POST /v1/dolls/autonomy
+  if (pathname === '/v1/dolls/autonomy' && (method === 'PUT' || method === 'POST')) {
+    try {
+      const body = await parseJsonBody(req);
+      const updated = dollManager.updateAutonomyPolicy(body || {}, typeof body?.dollId === 'string' ? body.dollId : undefined);
+      sendJson(res, 200, { success: true, dollId: updated.id, autonomy: updated.autonomy });
+    } catch (err: any) {
+      const msg = err?.message || 'Invalid autonomy policy patch.';
+      sendJson(res, /No Doll initialized/i.test(msg) ? 404 : 400, { success: false, error: msg });
+    }
+    return true;
+  }
+
   // POST /v1/dolls/heartbeat
   if (pathname === '/v1/dolls/heartbeat' && method === 'POST') {
     const body = await parseJsonBody(req, { requireContentType: false });

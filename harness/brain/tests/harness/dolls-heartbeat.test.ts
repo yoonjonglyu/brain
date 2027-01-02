@@ -22,7 +22,15 @@ async function runTests() {
   const manager = new DollManager(path.join(tmpDir, 'dolls.db'));
   try {
     const genome = manager.initDefaultDoll({ name: 'Aria' });
+    assert.strictEqual(genome.autonomy.dailyTokenBudget, 120000, 'Default dailyTokenBudget must be raised to 120000');
+    assert.strictEqual(genome.autonomy.quietHoursEnabled, false, 'Default quietHoursEnabled must be false');
+    assert.strictEqual(
+      isInQuietHours(new Date('2026-12-03T02:00:00Z'), { start: 23, end: 8 }, 'UTC', false),
+      false,
+      'isInQuietHours must return false when quietHoursEnabled is false'
+    );
     genome.autonomy.timezone = 'UTC';
+    genome.autonomy.quietHoursEnabled = true;
     genome.autonomy.quietHours = { start: 23, end: 8 };
     genome.autonomy.maxDailyAutonomousRuns = 2;
     genome.autonomy.dailyTokenBudget = 500;
@@ -259,6 +267,53 @@ async function runTests() {
       'Disallowed tool feedback must report Doll Autonomous Sandbox block'
     );
     console.log('  ✅ 5. Autonomous Doll Sandbox allowlist, chat profile & maxIterations cap verified');
+
+    // 6. quietHoursEnabled=true pauses non-forced ticks; quietHoursEnabled=false allows overnight ping; 0=unlimited
+    manager.updateAutonomyPolicy({ quietHoursEnabled: true, quietHours: { start: 23, end: 8 }, maxDailyAutonomousRuns: 0, dailyTokenBudget: 0, maxUnansweredPings: 2 }, genome.id);
+    const pausedQuiet = await manager.tickHeartbeatIfDueAsync({
+      force: false,
+      now: new Date('2026-12-05T02:00:00Z'),
+    });
+    assert.strictEqual(pausedQuiet.executed, false);
+    assert.strictEqual(pausedQuiet.skippedReason, 'quiet_hours_paused');
+
+    // Unlimited 0 budget & runs + quietHoursEnabled=false runs and pings even at 02:00 UTC with prior usage
+    manager.updateAutonomyPolicy({ quietHoursEnabled: false, maxDailyAutonomousRuns: 0, dailyTokenBudget: 0 }, genome.id);
+    const prevUnl = manager.store.getState(genome.id, new Date('2026-12-05T02:00:00Z'));
+    prevUnl.dailyRunsUsed = 99;
+    prevUnl.dailyTokensUsed = 500000;
+    prevUnl.lastHeartbeatAt = new Date('2026-12-04T20:00:00Z').toISOString();
+    prevUnl.unansweredPingCount = 0;
+    manager.store.saveState(prevUnl);
+
+    let unlimitedBudgetSeen: unknown = 'unset';
+    let overnightPingSent = 0;
+    const unlRes = await manager.tickHeartbeatIfDueAsync({
+      force: false,
+      now: new Date('2026-12-05T02:00:00Z'),
+      runner: {
+        run: async (sess) => {
+          unlimitedBudgetSeen = sess.context?.dollRunTokenBudget;
+          return {
+            output: JSON.stringify({
+              summary: 'Unlimited overnight check.',
+              shareWithUser: true,
+              shareMessage: 'Overnight ping with quiet hours disabled!',
+            }),
+            stats: { tokens: 200, apiCalls: 1 },
+          };
+        },
+      },
+      dispatcher: async () => {
+        overnightPingSent++;
+        return true;
+      },
+    });
+    assert.strictEqual(unlRes.executed, true);
+    assert.strictEqual(unlimitedBudgetSeen, undefined, 'dailyTokenBudget=0 must pass undefined dollRunTokenBudget (unlimited)');
+    assert.strictEqual(unlRes.sharedWithUser, true, 'quietHoursEnabled=false must allow overnight proactive pings');
+    assert.strictEqual(overnightPingSent, 1);
+    console.log('  ✅ 6. quietHoursEnabled default/pause and 0=unlimited budget/runs verified');
 
     console.log('\n🎉 [Success] Dolls Heartbeat Suite passed cleanly!');
   } finally {

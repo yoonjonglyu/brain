@@ -24,6 +24,8 @@
   let _drawerOpen = false;
   let _drawer = null;
   let _loadedOnce = false;
+  let _autonomy = null;
+  let _autonomyDollId = null;
 
   function tt(key, params) {
     if (window.BrainI18n && typeof window.BrainI18n.t === 'function') {
@@ -110,6 +112,52 @@
     );
   }
 
+  function renderAutonomySection() {
+    if (!_autonomy) return '';
+    const q = _autonomy.quietHours || { start: 23, end: 8 };
+    const qChecked = _autonomy.quietHoursEnabled === true ? ' checked' : '';
+    return (
+      '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.22);">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
+          '<h4 style="margin:0;font-size:13.5px;">' + esc(tt('dollAutonomyTitle')) + '</h4>' +
+          '<button type="button" class="btn btn-sm" id="btn-doll-autonomy-save">' + esc(tt('dollAutonomySaveBtn')) + '</button>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;font-size:12px;">' +
+          '<label style="display:flex;flex-direction:column;gap:4px;">' +
+            '<span>' + esc(tt('dollAutonomyTokenBudget')) + '</span>' +
+            '<input type="number" id="inp-autonomy-budget" min="0" step="1000" value="' + esc(_autonomy.dailyTokenBudget ?? 120000) + '" />' +
+          '</label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;">' +
+            '<span>' + esc(tt('dollAutonomyMaxRuns')) + '</span>' +
+            '<input type="number" id="inp-autonomy-runs" min="0" step="1" value="' + esc(_autonomy.maxDailyAutonomousRuns ?? 6) + '" />' +
+          '</label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;">' +
+            '<span>' + esc(tt('dollAutonomyInterval')) + '</span>' +
+            '<input type="number" id="inp-autonomy-interval" min="1" step="1" value="' + esc(_autonomy.heartbeatIntervalMinutes ?? 30) + '" />' +
+          '</label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;">' +
+            '<span>' + esc(tt('dollAutonomyMaxPings')) + '</span>' +
+            '<input type="number" id="inp-autonomy-pings" min="0" step="1" value="' + esc(_autonomy.maxUnansweredPings ?? 2) + '" />' +
+          '</label>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:9px;font-size:12px;">' +
+          '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">' +
+            '<input type="checkbox" id="chk-autonomy-quiet-enabled"' + qChecked + ' />' +
+            '<span>' + esc(tt('dollAutonomyQuietEnabled')) + '</span>' +
+          '</label>' +
+          '<label style="display:flex;align-items:center;gap:4px;">' +
+            '<span>' + esc(tt('dollAutonomyQuietStart')) + '</span>' +
+            '<input type="number" id="inp-autonomy-quiet-start" min="0" max="23" style="width:58px;" value="' + esc(q.start ?? 23) + '" />' +
+          '</label>' +
+          '<label style="display:flex;align-items:center;gap:4px;">' +
+            '<span>' + esc(tt('dollAutonomyQuietEnd')) + '</span>' +
+            '<input type="number" id="inp-autonomy-quiet-end" min="0" max="23" style="width:58px;" value="' + esc(q.end ?? 8) + '" />' +
+          '</label>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function renderPanel() {
     const root = document.getElementById('doll-companion-panel-root');
     if (!root) return;
@@ -153,6 +201,7 @@
           '</select>' +
         '</div>' +
         renderDrawerBody() +
+        renderAutonomySection() +
       '</div>';
 
     root.querySelectorAll('[data-companion-toggle]').forEach((input) => {
@@ -184,6 +233,72 @@
         if (_drawerOpen) await refreshDrawer();
         else renderPanel();
       });
+    }
+
+    const saveAutonomyBtn = document.getElementById('btn-doll-autonomy-save');
+    if (saveAutonomyBtn) {
+      saveAutonomyBtn.addEventListener('click', saveAutonomy);
+    }
+  }
+
+  async function refreshAutonomy() {
+    if (typeof window.fetch !== 'function') return null;
+    try {
+      const res = await fetch('/v1/dolls/autonomy');
+      if (!res.ok) {
+        _autonomy = null;
+        _autonomyDollId = null;
+        renderPanel();
+        return null;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data && data.success && data.autonomy) {
+        _autonomy = data.autonomy;
+        _autonomyDollId = data.dollId || null;
+        renderPanel();
+      }
+    } catch (_) {}
+    return _autonomy;
+  }
+
+  async function saveAutonomy() {
+    const numVal = (id, fallback) => {
+      const el = document.getElementById(id);
+      const n = el ? Number(el.value) : NaN;
+      return Number.isFinite(n) ? Math.floor(n) : fallback;
+    };
+    const payload = {
+      ...(_autonomyDollId ? { dollId: _autonomyDollId } : {}),
+      dailyTokenBudget: numVal('inp-autonomy-budget', 120000),
+      maxDailyAutonomousRuns: numVal('inp-autonomy-runs', 6),
+      heartbeatIntervalMinutes: numVal('inp-autonomy-interval', 30),
+      maxUnansweredPings: numVal('inp-autonomy-pings', 2),
+      quietHoursEnabled: Boolean(document.getElementById('chk-autonomy-quiet-enabled')?.checked),
+      quietHours: {
+        start: numVal('inp-autonomy-quiet-start', 23),
+        end: numVal('inp-autonomy-quiet-end', 8),
+      },
+    };
+    try {
+      const res = await fetch('/v1/dolls/autonomy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.autonomy) {
+        _autonomy = data.autonomy;
+        _autonomyDollId = data.dollId || _autonomyDollId;
+        renderPanel();
+        if (window.BrainStore && typeof window.BrainStore.refreshDoll === 'function') {
+          window.BrainStore.refreshDoll();
+        }
+        showMsg(tt('dollAutonomySavedToast'));
+      } else {
+        showMsg(data.error || tt('dollAutonomyErrorToast'));
+      }
+    } catch (err) {
+      showMsg(String((err && err.message) || tt('dollAutonomyErrorToast')));
     }
   }
 
@@ -228,6 +343,7 @@
         syncIncognitoButton();
       }
     } catch (_) {}
+    await refreshAutonomy();
     return _cfg;
   }
 

@@ -146,8 +146,13 @@ export function normalizeDollAllowedTools(tools: unknown): string[] {
 }
 
 function normalizeLoadedGenome(raw: DollIdentityGenome): DollIdentityGenome {
-  if (raw?.autonomy && Array.isArray(raw.autonomy.allowedTools)) {
-    raw.autonomy.allowedTools = normalizeDollAllowedTools(raw.autonomy.allowedTools);
+  if (raw?.autonomy) {
+    if (Array.isArray(raw.autonomy.allowedTools)) {
+      raw.autonomy.allowedTools = normalizeDollAllowedTools(raw.autonomy.allowedTools);
+    }
+    if (typeof raw.autonomy.quietHoursEnabled !== 'boolean') {
+      raw.autonomy.quietHoursEnabled = false;
+    }
   }
   if (raw?.channel) {
     if (!raw.channel.interactionDensity) {
@@ -204,9 +209,10 @@ export function createDefaultDollGenome(opts: CreateDefaultDollOptions = {}): Do
     },
     autonomy: {
       heartbeatIntervalMinutes: 30,
+      quietHoursEnabled: false,
       quietHours: { start: 23, end: 8 },
       maxDailyAutonomousRuns: 6,
-      dailyTokenBudget: 25000,
+      dailyTokenBudget: 120000,
       maxUnansweredPings: 2,
       timezone: null,
       allowedTools: normalizeDollAllowedTools([

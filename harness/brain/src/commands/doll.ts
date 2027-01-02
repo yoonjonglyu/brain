@@ -53,9 +53,9 @@ export const dollHandler: SlashCommandHandler = {
   menu: {"description": "Doll identity and autonomy", "args": {"description": "Subcommand, e.g. status", "required": false}},
   aliases: ['dolls'],
   description:
-    'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density|companion|incognito|drawer])',
+    'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density|companion|incognito|drawer|autonomy])',
   category: 'session',
-  usage: '[help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density|companion|incognito|drawer]',
+  usage: '[help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density|companion|incognito|drawer|autonomy]',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 
@@ -131,12 +131,17 @@ export const dollHandler: SlashCommandHandler = {
       const ambiguousNotice = ms.ambiguous
         ? `\n• ⚠️ Ambiguous mount detected (candidates: ${ms.ambiguousCandidateIds.join(', ')}) — run \`/doll mount <id>\` to select one.`
         : '';
+      const runsCapLabel = g.autonomy.maxDailyAutonomousRuns === 0 ? '∞' : String(g.autonomy.maxDailyAutonomousRuns);
+      const tokCapLabel = g.autonomy.dailyTokenBudget === 0 ? '∞' : String(g.autonomy.dailyTokenBudget);
+      const quietLabel = g.autonomy.quietHoursEnabled === true
+        ? `${String(g.autonomy.quietHours.start).padStart(2, '0')}:00–${String(g.autonomy.quietHours.end).padStart(2, '0')}:00`
+        : 'off';
       return {
         output:
           `${t('cmd.doll.statusHeader', { name: g.anchor.name, id: g.id, ver: g.version })}\n` +
           `• Mounted: ${snap.mounted ? '🟢 YES' : '⚪ NO'} | Epoch: ${ms.mountEpoch} | Channel: \`${g.channel.mode}\`${ambiguousNotice}\n` +
           `• Activity: \`${s.activity}\` | Mood: \`${s.mood}\` | Energy: ${s.energy.toFixed(2)} | Attachment: ${s.attachment}/100\n` +
-          `• Autonomy Today: ${s.dailyRunsUsed}/${g.autonomy.maxDailyAutonomousRuns} runs · ${s.dailyTokensUsed}/${g.autonomy.dailyTokenBudget} tokens\n` +
+          `• Autonomy Today: ${s.dailyRunsUsed}/${runsCapLabel} runs · ${s.dailyTokensUsed}/${tokCapLabel} tokens · quietHours: \`${quietLabel}\`\n` +
           `• Beliefs: ${activeBeliefs} active, ${pendingHitl} pending HITL | Journal entries: ${snap.recentJournal.length}\n` +
           `👉 Help: \`/doll help\` (or \`/help doll\`)`,
         stats: { apiCalls: 0, tokens: 0 },

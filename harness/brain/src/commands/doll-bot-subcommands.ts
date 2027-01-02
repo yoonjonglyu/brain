@@ -36,6 +36,7 @@ export const DOLL_BOT_SUBCOMMANDS = new Set([
   'companion',
   'incognito',
   'drawer',
+  'autonomy',
 ]);
 
 export const DOLL_BOT_HELP_LINES: string[] = [
@@ -44,6 +45,7 @@ export const DOLL_BOT_HELP_LINES: string[] = [
   '  • /doll companion [show|on|off|style <warm|concise|playful>|set <key> <val>]',
   '  • /doll incognito [status|on|off]',
   '  • /doll drawer',
+  '  • /doll autonomy [show|budget <0|tokens>|runs <0|n>|interval <min>|pings <n>|quiet <on|off|HH-HH>|tz <IANA|auto>]',
   '',
   '[Bot Roles, Bindings, Budgets, Proactivity & Experience (R3–R7)]',
   '  • /doll roles [list] | create <botId> <audience> <alias> [purpose] | status <botId> <state> | preview <botId>',
@@ -165,6 +167,79 @@ export async function executeDollBotSubcommand(
     return ok(t('cmd.doll.noDoll'));
   }
   const dollId = snap.genome.id;
+
+  // ── /doll autonomy (budget 0=unlimited, runs 0=unlimited, quiet hours toggle) ──
+  if (sub === 'autonomy') {
+    const action = (args[1] || 'show').toLowerCase();
+    const a = snap.genome.autonomy;
+    const formatPolicy = (p: typeof a) => [
+      t('cmd.doll.autonomyHeader', { name: snap.genome!.anchor.name }),
+      `• dailyTokenBudget: \`${p.dailyTokenBudget === 0 ? '0 (unlimited)' : p.dailyTokenBudget}\``,
+      `• maxDailyAutonomousRuns: \`${p.maxDailyAutonomousRuns === 0 ? '0 (unlimited)' : p.maxDailyAutonomousRuns}\``,
+      `• heartbeatIntervalMinutes: \`${p.heartbeatIntervalMinutes}\``,
+      `• maxUnansweredPings: \`${p.maxUnansweredPings}\``,
+      `• quietHoursEnabled: \`${p.quietHoursEnabled === true}\``,
+      `• quietHours: \`${String(p.quietHours.start).padStart(2, '0')}:00–${String(p.quietHours.end).padStart(2, '0')}:00\``,
+      `• timezone: \`${p.timezone || 'auto'}\``,
+    ].join('\n');
+
+    if (action === 'show' || action === 'status') {
+      return ok(formatPolicy(a));
+    }
+
+    const rawVal = (args[2] || '').trim();
+    if (!rawVal) return ok(t('cmd.doll.autonomyUsage'));
+
+    try {
+      if (action === 'budget') {
+        const n = Number(rawVal);
+        const updated = dollManager.updateAutonomyPolicy({ dailyTokenBudget: n }, dollId);
+        const label = updated.autonomy.dailyTokenBudget === 0 ? '0 (unlimited)' : String(updated.autonomy.dailyTokenBudget);
+        return ok(t('cmd.doll.autonomyUpdated', { summary: `dailyTokenBudget=${label}` }));
+      }
+      if (action === 'runs') {
+        const n = Number(rawVal);
+        const updated = dollManager.updateAutonomyPolicy({ maxDailyAutonomousRuns: n }, dollId);
+        const label = updated.autonomy.maxDailyAutonomousRuns === 0 ? '0 (unlimited)' : String(updated.autonomy.maxDailyAutonomousRuns);
+        return ok(t('cmd.doll.autonomyUpdated', { summary: `maxDailyAutonomousRuns=${label}` }));
+      }
+      if (action === 'interval') {
+        const updated = dollManager.updateAutonomyPolicy({ heartbeatIntervalMinutes: Number(rawVal) }, dollId);
+        return ok(t('cmd.doll.autonomyUpdated', { summary: `heartbeatIntervalMinutes=${updated.autonomy.heartbeatIntervalMinutes}` }));
+      }
+      if (action === 'pings') {
+        const updated = dollManager.updateAutonomyPolicy({ maxUnansweredPings: Number(rawVal) }, dollId);
+        return ok(t('cmd.doll.autonomyUpdated', { summary: `maxUnansweredPings=${updated.autonomy.maxUnansweredPings}` }));
+      }
+      if (action === 'quiet') {
+        const low = rawVal.toLowerCase();
+        if (low === 'on' || low === 'true' || low === '1') {
+          const updated = dollManager.updateAutonomyPolicy({ quietHoursEnabled: true }, dollId);
+          return ok(t('cmd.doll.autonomyUpdated', { summary: `quietHoursEnabled=${updated.autonomy.quietHoursEnabled}` }));
+        }
+        if (low === 'off' || low === 'false' || low === '0') {
+          const updated = dollManager.updateAutonomyPolicy({ quietHoursEnabled: false }, dollId);
+          return ok(t('cmd.doll.autonomyUpdated', { summary: `quietHoursEnabled=${updated.autonomy.quietHoursEnabled}` }));
+        }
+        const m = rawVal.match(/^(\d{1,2})\s*[-:]\s*(\d{1,2})$/);
+        if (!m) return ok(t('cmd.doll.autonomyUsage'));
+        const updated = dollManager.updateAutonomyPolicy(
+          { quietHours: { start: Number(m[1]), end: Number(m[2]) }, quietHoursEnabled: true },
+          dollId
+        );
+        const q = updated.autonomy.quietHours;
+        return ok(t('cmd.doll.autonomyUpdated', { summary: `quietHoursEnabled=true, quietHours=${q.start}-${q.end}` }));
+      }
+      if (action === 'tz' || action === 'timezone') {
+        const tzVal = /^(?:auto|null|default|system)$/i.test(rawVal) ? null : rawVal;
+        const updated = dollManager.updateAutonomyPolicy({ timezone: tzVal }, dollId);
+        return ok(t('cmd.doll.autonomyUpdated', { summary: `timezone=${updated.autonomy.timezone || 'auto'}` }));
+      }
+      return ok(t('cmd.doll.autonomyUsage'));
+    } catch (err: any) {
+      return ok(t('cmd.doll.autonomyError', { error: err?.message || String(err) }));
+    }
+  }
 
   // ── /doll drawer (read-only view over existing beliefs/intentions/journal/experience) ──
   if (sub === 'drawer') {

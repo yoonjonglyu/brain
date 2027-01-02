@@ -60,12 +60,23 @@ export interface DriveConfig {
 
 export interface DollAutonomyPolicy {
   heartbeatIntervalMinutes: number;
+  quietHoursEnabled?: boolean;
   quietHours: { start: number; end: number };
   maxDailyAutonomousRuns: number;
   dailyTokenBudget: number;
   maxUnansweredPings: number;
   timezone?: string | null;
   allowedTools: string[];
+}
+
+export interface DollAutonomyPatch {
+  heartbeatIntervalMinutes?: number;
+  quietHoursEnabled?: boolean;
+  quietHours?: { start: number; end: number };
+  maxDailyAutonomousRuns?: number;
+  dailyTokenBudget?: number;
+  maxUnansweredPings?: number;
+  timezone?: string | null;
 }
 
 export type DollExpressionState =

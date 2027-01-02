@@ -269,6 +269,39 @@ async function run() {
     assert.ok(dollManager.getStatusSnapshot() !== undefined);
     console.log('  ✅ 5. /doll companion, /doll incognito, and /doll drawer CLI verified');
 
+    // 6. /doll autonomy CLI (budget 0, runs 0, quiet on/HH-HH/off) on isolated DollManager
+    await withTempDoll(async (tmpMgr) => {
+      const origSnap = dollManager.getStatusSnapshot;
+      const origUpdate = dollManager.updateAutonomyPolicy;
+      (dollManager as any).getStatusSnapshot = (id?: string) => tmpMgr.getStatusSnapshot(id);
+      (dollManager as any).updateAutonomyPolicy = (patch: any, id?: string) => tmpMgr.updateAutonomyPolicy(patch, id);
+      try {
+        tmpMgr.initDefaultDoll({ name: 'Aria' });
+        const showAuto = await dollHandler.execute(['autonomy', 'show'], baseCtx(cliSession, '/doll autonomy show'));
+        assert.ok(showAuto && showAuto.output.includes('120000'));
+        assert.ok(showAuto && showAuto.output.includes('quietHoursEnabled: `false`'));
+
+        const b0 = await dollHandler.execute(['autonomy', 'budget', '0'], baseCtx(cliSession, '/doll autonomy budget 0'));
+        assert.ok(b0 && b0.output.includes('unlimited'));
+        assert.equal(tmpMgr.getStatusSnapshot().genome?.autonomy.dailyTokenBudget, 0);
+
+        const r0 = await dollHandler.execute(['autonomy', 'runs', '0'], baseCtx(cliSession, '/doll autonomy runs 0'));
+        assert.ok(r0 && r0.output.includes('unlimited'));
+        assert.equal(tmpMgr.getStatusSnapshot().genome?.autonomy.maxDailyAutonomousRuns, 0);
+
+        await dollHandler.execute(['autonomy', 'quiet', '22-7'], baseCtx(cliSession, '/doll autonomy quiet 22-7'));
+        assert.equal(tmpMgr.getStatusSnapshot().genome?.autonomy.quietHoursEnabled, true);
+        assert.deepEqual(tmpMgr.getStatusSnapshot().genome?.autonomy.quietHours, { start: 22, end: 7 });
+
+        await dollHandler.execute(['autonomy', 'quiet', 'off'], baseCtx(cliSession, '/doll autonomy quiet off'));
+        assert.equal(tmpMgr.getStatusSnapshot().genome?.autonomy.quietHoursEnabled, false);
+        console.log('  ✅ 6. /doll autonomy CLI (budget/runs 0=unlimited, quiet on/HH-HH/off) verified');
+      } finally {
+        (dollManager as any).getStatusSnapshot = origSnap;
+        (dollManager as any).updateAutonomyPolicy = origUpdate;
+      }
+    });
+
     console.log('🎉 [dolls-companion-mode] All Phase 2 Companion Mode tests passed!');
   } finally {
     config.unsetRuntime('companion');

@@ -87,11 +87,15 @@
     const energyPct = pct(st.energy ?? 0.85, 1);
     const attachPct = pct(st.attachment ?? 20, 100);
     const runsUsed = Number(st.dailyRunsUsed || 0);
-    const maxRuns = Math.max(1, Number(genome.autonomy?.maxDailyAutonomousRuns || 6));
-    const runsPct = pct(runsUsed, maxRuns);
+    const rawMaxRuns = Number(genome.autonomy?.maxDailyAutonomousRuns ?? 6);
+    const runsUnlimited = rawMaxRuns === 0;
+    const runsPct = runsUnlimited ? 0 : pct(runsUsed, Math.max(1, rawMaxRuns));
+    const runsLabel = runsUnlimited ? `${runsUsed} / ∞` : `${runsUsed}/${rawMaxRuns}`;
     const tokUsed = Number(st.dailyTokensUsed || 0);
-    const tokCap = Math.max(1, Number(genome.autonomy?.dailyTokenBudget || 25000));
-    const tokPct = pct(tokUsed, tokCap);
+    const rawTokCap = Number(genome.autonomy?.dailyTokenBudget ?? 120000);
+    const tokUnlimited = rawTokCap === 0;
+    const tokPct = tokUnlimited ? 0 : pct(tokUsed, Math.max(1, rawTokCap));
+    const tokLabel = tokUnlimited ? `${tokUsed.toLocaleString()} / ∞` : `${tokUsed.toLocaleString()} / ${rawTokCap.toLocaleString()}`;
 
     return `
       <div class="bento-card">
@@ -118,12 +122,12 @@
           <div class="doll-meter-row tabular-nums">
             <span>${esc(t('dollDailyRuns'))}</span>
             <div class="doll-meter-track"><div class="doll-meter-fill meter-amber" style="width:${runsPct}%"></div></div>
-            <strong>${runsUsed}/${maxRuns}</strong>
+            <strong>${runsLabel}</strong>
           </div>
           <div class="doll-meter-row tabular-nums">
             <span>${esc(t('dollDailyTokens'))}</span>
             <div class="doll-meter-track"><div class="doll-meter-fill meter-violet" style="width:${tokPct}%"></div></div>
-            <strong>${tokUsed.toLocaleString()} / ${tokCap.toLocaleString()}</strong>
+            <strong>${tokLabel}</strong>
           </div>
         </div>
         <div class="doll-focus-line">

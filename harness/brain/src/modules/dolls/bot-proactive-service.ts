@@ -628,7 +628,12 @@ export class BotProactiveService {
 
     // 3. Quiet hours (both Doll global quiet hours AND role-specific quiet hours)
     if (
-      isInQuietHours(now, mountedGenome.autonomy.quietHours, mountedGenome.autonomy.timezone) ||
+      isInQuietHours(
+        now,
+        mountedGenome.autonomy.quietHours,
+        mountedGenome.autonomy.timezone,
+        mountedGenome.autonomy.quietHoursEnabled === true
+      ) ||
       isInQuietHours(now, policy.quietHours, policy.timezone)
     ) {
       return block('QUIET_HOURS_ACTIVE', 'Proactive dispatch blocked during quiet hours.');

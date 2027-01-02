@@ -71,6 +71,10 @@ export const COMMANDS_AI_CATALOG = {
     'cmd.doll.incognitoNoSession': '⚠️ No active session context to toggle incognito.',
     'cmd.doll.drawerHeader': '=== 🗂️ Companion Memory Drawer ({name}) ===',
     'cmd.doll.drawerEmpty': 'No active companion memories, intentions, journal entries, or experience candidates yet.',
+    'cmd.doll.autonomyHeader': '=== ⏱️ Doll Autonomy & Heartbeat Policy ({name}) ===',
+    'cmd.doll.autonomyUpdated': '✅ Autonomy policy updated: {summary}',
+    'cmd.doll.autonomyError': '❌ Autonomy policy error: {error}',
+    'cmd.doll.autonomyUsage': 'Usage: /doll autonomy [show|budget <0|tokens>|runs <0|n>|interval <min>|pings <n>|quiet <on|off|HH-HH>|tz <IANA|auto>]',
 
     // /tasks, /task, /worktree, /briefing, /cron, /goal
     'cmd.task.badFilter': "❌ Unknown task status filter '{filter}'. Valid filters: all, pending, running, completed, failed, cancelled.",
@@ -173,6 +177,10 @@ export const COMMANDS_AI_CATALOG = {
     'cmd.doll.incognitoNoSession': '⚠️ 인코그니토를 전환할 활성 세션 컨텍스트가 없습니다.',
     'cmd.doll.drawerHeader': '=== 🗂️ 컴패니언 메모리 서랍 ({name}) ===',
     'cmd.doll.drawerEmpty': '아직 표시할 신념·의도·저널·경험 후보가 없습니다.',
+    'cmd.doll.autonomyHeader': '=== ⏱️ Doll 자율 실행 & 하트비트 정책 ({name}) ===',
+    'cmd.doll.autonomyUpdated': '✅ 자율 실행 정책 업데이트 완료: {summary}',
+    'cmd.doll.autonomyError': '❌ 자율 실행 정책 오류: {error}',
+    'cmd.doll.autonomyUsage': '사용법: /doll autonomy [show|budget <0|토큰>|runs <0|횟수>|interval <분>|pings <횟수>|quiet <on|off|HH-HH>|tz <IANA|auto>]',
 
     // /tasks, /task, /worktree, /briefing, /cron, /goal
     'cmd.task.badFilter': "❌ 알 수 없는 작업 상태 필터 '{filter}'입니다. 사용 가능: all, pending, running, completed, failed, cancelled.",

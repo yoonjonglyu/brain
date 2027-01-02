@@ -54,8 +54,12 @@ function getZonedHour(date: Date, timeZone: string): number {
 export function isInQuietHours(
   now: Date,
   quietHours: { start: number; end: number },
-  timeZone?: string | null
+  timeZone?: string | null,
+  enabled: boolean = true
 ): boolean {
+  if (enabled === false) {
+    return false;
+  }
   const start = Number(quietHours?.start ?? 23);
   const end = Number(quietHours?.end ?? 8);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start === end) {
@@ -206,11 +210,24 @@ export class DollHeartbeatEngine {
       }
     }
 
-    if (currentState.dailyRunsUsed >= policy.maxDailyAutonomousRuns) {
+    if (
+      !opts.force &&
+      !opts.dryRun &&
+      isInQuietHours(now, policy.quietHours, policy.timezone, policy.quietHoursEnabled === true)
+    ) {
+      return { executed: false, dollId: genome.id, skippedReason: 'quiet_hours_paused' };
+    }
+
+    if (policy.maxDailyAutonomousRuns > 0 && currentState.dailyRunsUsed >= policy.maxDailyAutonomousRuns) {
       return { executed: false, dollId: genome.id, skippedReason: 'daily_run_cap_reached' };
     }
+    const hasTokenCap = Number.isFinite(policy.dailyTokenBudget) && policy.dailyTokenBudget > 0;
     const minTokenReserve = !opts.runner && policy.dailyTokenBudget >= 4000 ? 1800 : 64;
-    if (!Number.isFinite(policy.dailyTokenBudget) || policy.dailyTokenBudget - currentState.dailyTokensUsed < minTokenReserve) {
+    if (
+      !Number.isFinite(policy.dailyTokenBudget) ||
+      policy.dailyTokenBudget < 0 ||
+      (hasTokenCap && policy.dailyTokenBudget - currentState.dailyTokensUsed < minTokenReserve)
+    ) {
       return { executed: false, dollId: genome.id, skippedReason: 'daily_token_budget_exhausted' };
     }
     if (currentState.energy < 0.15) {
@@ -347,7 +364,7 @@ export class DollHeartbeatEngine {
         skills: effectiveDollSkills,
         tools: effectiveDollSkills,
         dollAllowedTools: allowedTools,
-        dollRunTokenBudget: Math.max(0, policy.dailyTokenBudget - currentState.dailyTokensUsed),
+        dollRunTokenBudget: hasTokenCap ? Math.max(0, policy.dailyTokenBudget - currentState.dailyTokensUsed) : undefined,
         runtime: {
           ...(session.context?.runtime || {}),
           maxIterations: 4,
@@ -405,7 +422,12 @@ export class DollHeartbeatEngine {
       if (!latest) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: false };
       const livePolicy = latest.autonomy;
       const liveState = this.store.getState(genome.id, finishedAt, livePolicy.timezone);
-      const quiet = isInQuietHours(finishedAt, livePolicy.quietHours, livePolicy.timezone);
+      const quiet = isInQuietHours(
+        finishedAt,
+        livePolicy.quietHours,
+        livePolicy.timezone,
+        livePolicy.quietHoursEnabled === true
+      );
       const stillMounted = this.store.getMountedDoll()?.id === genome.id;
       const cadenceCheck = shouldDeferProactiveByCadence(liveState, livePolicy, companionCfg, finishedAt);
       const canPing =

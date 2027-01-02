@@ -206,6 +206,7 @@ import dollManager, {
 import { emitAgentActivityFromSignal } from './modules/dolls/activity-emitter.js';
 import type {
   BeliefCategory,
+  DollAutonomyPatch,
   DollExpressionResolution,
   DollExpressionState,
   DollInteractionDensity,
@@ -462,6 +463,7 @@ export type {
   GatewayPlatform,
   GatewaySessionScope,
   BeliefCategory,
+  DollAutonomyPatch,
   DollExpressionResolution,
   DollExpressionState,
   DollInteractionDensity,

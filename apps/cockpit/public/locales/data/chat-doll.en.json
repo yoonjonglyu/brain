@@ -159,5 +159,16 @@
   "compDrawerBeliefs": "Active Beliefs",
   "compDrawerIntentions": "Open Intentions",
   "compDrawerJournal": "Recent Journal",
-  "compDrawerCandidates": "Experience Candidates"
+  "compDrawerCandidates": "Experience Candidates",
+  "dollAutonomyTitle": "Autonomy & Heartbeat Budget",
+  "dollAutonomyTokenBudget": "Daily token budget (0 = Unlimited)",
+  "dollAutonomyMaxRuns": "Max daily runs (0 = Unlimited)",
+  "dollAutonomyInterval": "Heartbeat interval (minutes)",
+  "dollAutonomyMaxPings": "Max unanswered pings",
+  "dollAutonomyQuietEnabled": "Enable Quiet Hours (skip scheduled runs)",
+  "dollAutonomyQuietStart": "Quiet start hour (0-23)",
+  "dollAutonomyQuietEnd": "Quiet end hour (0-23)",
+  "dollAutonomySaveBtn": "Save Autonomy",
+  "dollAutonomySavedToast": "Autonomy policy saved.",
+  "dollAutonomyErrorToast": "Failed to save autonomy policy."
 }

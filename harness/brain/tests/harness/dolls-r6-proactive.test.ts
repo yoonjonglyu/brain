@@ -34,6 +34,7 @@ async function withFixture(fn: (fx: FixtureState) => Promise<void> | void) {
 
   try {
     const doll = mgr.initDefaultDoll({ id: 'aria', name: 'Aria' });
+    doll.autonomy.quietHoursEnabled = true;
     doll.autonomy.quietHours = { start: 23, end: 8 };
     doll.autonomy.timezone = 'UTC';
     mgr.store.saveDoll(doll);

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import url from 'node:url';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
-import { config, DEFAULT_COMPANION_CONFIG, stateManager, updateCompanionConfig } from 'ryuis-brain/runtime';
+import { config, DEFAULT_COMPANION_CONFIG, dollManager, stateManager, updateCompanionConfig } from 'ryuis-brain/runtime';
 import { handleDollRoutes } from '../src/routes/doll-routes.js';
 import { handleSessionRoutes } from '../src/routes/session-routes.js';
 
@@ -122,6 +122,49 @@ test('GET/PUT /v1/dolls/companion, memory-drawer, live-instruction, and /v1/sess
     const incOff = await callSession('POST', `/v1/sessions/${sessionId}/incognito`, { enabled: false });
     assert.equal(incOff.status, 200);
     assert.equal(incOff.json.incognito, false);
+
+    // Autonomy policy API (mock dollManager methods so live user DB is never mutated)
+    const origSnap = dollManager.getStatusSnapshot;
+    const origUpdate = dollManager.updateAutonomyPolicy;
+    const fakeGenome: any = {
+      id: 'aria-api-test',
+      anchor: { name: 'Aria' },
+      autonomy: {
+        heartbeatIntervalMinutes: 30,
+        quietHoursEnabled: false,
+        quietHours: { start: 23, end: 8 },
+        maxDailyAutonomousRuns: 6,
+        dailyTokenBudget: 120000,
+        maxUnansweredPings: 2,
+        timezone: null,
+        allowedTools: [],
+      },
+    };
+    (dollManager as any).getStatusSnapshot = () => ({ genome: fakeGenome, mounted: true });
+    (dollManager as any).updateAutonomyPolicy = (patch: any) => {
+      if (typeof patch.dailyTokenBudget === 'number' && patch.dailyTokenBudget < 0) {
+        throw new Error("Autonomy 'dailyTokenBudget' must be an integer between 0 and 50000000.");
+      }
+      fakeGenome.autonomy = { ...fakeGenome.autonomy, ...patch };
+      return fakeGenome;
+    };
+    try {
+      const autoGet = await callDoll('GET', '/v1/dolls/autonomy');
+      assert.equal(autoGet.status, 200);
+      assert.equal(autoGet.json.autonomy.dailyTokenBudget, 120000);
+      assert.equal(autoGet.json.autonomy.quietHoursEnabled, false);
+
+      const autoPut = await callDoll('PUT', '/v1/dolls/autonomy', { dailyTokenBudget: 0, maxDailyAutonomousRuns: 0, quietHoursEnabled: false });
+      assert.equal(autoPut.status, 200);
+      assert.equal(autoPut.json.autonomy.dailyTokenBudget, 0);
+      assert.equal(autoPut.json.autonomy.maxDailyAutonomousRuns, 0);
+
+      const autoBad = await callDoll('PUT', '/v1/dolls/autonomy', { dailyTokenBudget: -10 });
+      assert.equal(autoBad.status, 400);
+    } finally {
+      (dollManager as any).getStatusSnapshot = origSnap;
+      (dollManager as any).updateAutonomyPolicy = origUpdate;
+    }
   } finally {
     config.unsetRuntime('companion');
     if (hadSettingsFile && prevSettingsRaw !== null) {

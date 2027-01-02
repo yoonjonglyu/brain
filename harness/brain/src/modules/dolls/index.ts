@@ -37,6 +37,7 @@ import {
 import type {
   BeliefAtom,
   BeliefCategory,
+  DollAutonomyPatch,
   DollExpressionResolution,
   DollExpressionState,
   DollIdentityGenome,
@@ -232,6 +233,64 @@ export class DollManager {
         : {}),
     };
     return this.store.saveDoll(genome);
+  }
+
+  public updateAutonomyPolicy(patch: DollAutonomyPatch, dollId?: string): DollIdentityGenome {
+    const target = dollId
+      ? this.store.getDoll(dollId)
+      : (this.store.getMountedDoll() || this.store.getDoll());
+    if (!target) throw new Error('No Doll initialized.');
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new Error('Autonomy policy patch must be a plain object.');
+    }
+
+    const next = { ...target.autonomy };
+    const assertIntRange = (name: string, val: unknown, min: number, max: number): number => {
+      if (typeof val !== 'number' || !Number.isFinite(val) || !Number.isInteger(val) || val < min || val > max) {
+        throw new Error(`Autonomy '${name}' must be an integer between ${min} and ${max}.`);
+      }
+      return val;
+    };
+
+    if (patch.heartbeatIntervalMinutes !== undefined) {
+      next.heartbeatIntervalMinutes = assertIntRange('heartbeatIntervalMinutes', patch.heartbeatIntervalMinutes, 1, 1440);
+    }
+    if (patch.quietHoursEnabled !== undefined) {
+      if (typeof patch.quietHoursEnabled !== 'boolean') {
+        throw new Error("Autonomy 'quietHoursEnabled' must be a boolean.");
+      }
+      next.quietHoursEnabled = patch.quietHoursEnabled;
+    }
+    if (patch.quietHours !== undefined) {
+      if (!patch.quietHours || typeof patch.quietHours !== 'object' || Array.isArray(patch.quietHours)) {
+        throw new Error("Autonomy 'quietHours' must be { start, end }.");
+      }
+      next.quietHours = {
+        start: assertIntRange('quietHours.start', patch.quietHours.start, 0, 23),
+        end: assertIntRange('quietHours.end', patch.quietHours.end, 0, 23),
+      };
+    }
+    if (patch.maxDailyAutonomousRuns !== undefined) {
+      next.maxDailyAutonomousRuns = assertIntRange('maxDailyAutonomousRuns', patch.maxDailyAutonomousRuns, 0, 1000);
+    }
+    if (patch.dailyTokenBudget !== undefined) {
+      next.dailyTokenBudget = assertIntRange('dailyTokenBudget', patch.dailyTokenBudget, 0, 50_000_000);
+    }
+    if (patch.maxUnansweredPings !== undefined) {
+      next.maxUnansweredPings = assertIntRange('maxUnansweredPings', patch.maxUnansweredPings, 0, 20);
+    }
+    if (patch.timezone !== undefined) {
+      if (patch.timezone === null || String(patch.timezone).trim() === '') {
+        next.timezone = null;
+      } else {
+        const tz = String(patch.timezone).trim();
+        if (tz.length > 64) throw new Error("Autonomy 'timezone' must be <= 64 characters.");
+        next.timezone = tz;
+      }
+    }
+
+    target.autonomy = next;
+    return this.store.saveDoll(target);
   }
 
   public async tickHeartbeatIfDueAsync(opts: HeartbeatTickOptions = {}): Promise<HeartbeatResult> {
