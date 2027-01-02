@@ -113,14 +113,14 @@ IdentityRevision을 불변 snapshot으로 생성하고 현재 포인터로 선�
 
 ## 8. 기존 코드 접점
 
-| 위치 | 수정 방향 (후속 구현) |
+| 위치 | 구현 상태 / 역할 |
 | --- | --- |
-| harness/brain/src/modules/dolls/doll-store.ts | 단일 포인터, migration, revisions 및 atomic settle |
-| harness/brain/src/modules/dolls/index.ts / identity-compiler.ts | pin된 context & audience-bound projection, 이벤트 출처 |
-| heartbeat-engine.ts / intention-engine.ts | generation, receipt, strict outcomes, budget 예약 연계 |
-| evolution-engine.ts | revision transaction, provenance/rollback |
-| channel-bridge.ts / interaction-policy.ts | 안전 route binding, 정책 보존, 공통 outbox |
-| apps/api/src/routes/doll-routes.ts, CLI doll commands | owner-only mount/role 관리와 진단 |
-| apps/cockpit/public/doll-view.js, apps/yongyeon/src/bridge/doll-normalizer.js | 단일 자아/다중 활동 표시, 실제 상태 조회 |
+| `harness/brain/src/modules/dolls/doll-store.ts`, `store-integrity.ts` | ✅ 단일 mount 포인터, monotonic epoch, legacy migration, fenced lease, outbox, monotonic event log |
+| `harness/brain/src/modules/dolls/index.ts`, `identity-compiler.ts`, `event-classifier.ts` | ✅ 턴 시작 identity pinning, 출처별 이벤트 분류/중복 제거 |
+| `harness/brain/src/modules/dolls/heartbeat-engine.ts`, `intention-engine.ts` | ✅ generation fencing, 엄격 JSON 스키마, outbox 중복 차단 |
+| `harness/brain/src/modules/dolls/evolution-engine.ts`, `verified-experience.ts` | ✅ atomic revision/belief rollback(정책 보존), typed evidence/provenance/비파괴 교정·취소 |
+| `harness/brain/src/modules/dolls/channel-bridge.ts`, `interaction-policy.ts` | ✅ patch 보존, fail-closed dedicated 발신(shared fallback 제거) |
+| `apps/api/src/routes/doll-routes.ts`, `harness/brain/src/commands/doll*.ts` | ✅ R1–R7 전체 REST API 및 `/doll roles\|bindings\|budget\|proactive\|experience` CLI |
+| `apps/cockpit/public/doll-view.js`, `doll-bots-panel.js`, `apps/yongyeon/src/bridge/local-mirror.js` | ✅ 단일 자아 + 역할/연결/예산/Outbox reconcile/경험 후보 UI, mount state mirror |
 
 정확한 파일 분리와 API 명칭은 코드 변경 단계에서 확정한다. 기존 아키텍처의 정책 경계를 우회하는 새 실행 엔진은 금지.

@@ -123,9 +123,12 @@ Bot 간 자동 대화는 기본 차단한다. 내부 협업이 필요하면 기�
 
 모든 효과는 명시적 recipient route와 동일한 credential/connection binding을 갖는 outbox 경로를 사용한다. `dedicated`가 실패하면 결과는 failed/uncertain이며 shared로 조용히 이전하지 않는다. fallback은 사람이 확인한 동등한 audience 및 명시적 정책이 있는 경우 새 operation으로만 제안. 실제 보내기 직전 current mount/role/consent/route/budget/quiet hours와 rate limit 확인. 채팅 수신이 없는 role은 새로운 외부 메시지를 마음대로 시작하지 않는다. 공급사 API가 exactly-once를 보장하지 않으면 unknown 결과의 재발신은 수동 reconciliation. 전송 결과 상태는 UI에서 queued/running/sent/confirmed/failed/unknown 구분.
 
-## 8. 사용자 인터페이스
+## 8. 사용자 인터페이스 및 런타임 배선
 
-CLI 및 Cockpit은 `Doll: Aria (mounted)`, `Roles: Development / Community / Personal`, `Connections: Telegram #1 / #2, Discord ...` 계층으로 표시한다. 역할별 상태·정책·연결 검증 날짜·audience·예산·작업 이력 및 revoke/kill switch를 제공한다. 원래 /doll, /profile, Gateway 설정과 충돌하지 않는 namespace로 role 관리. 기존 Gateway가 명시적인 Bot role을 사용하지 않을 경우 현행 UX 유지. 외부 키/URL 공개, 전역 자아 기억 접근, 무제한 자율화는 초기 기본값이 아니다.
+- **Gateway 데몬 런타임 (`apps/gateway/src/doll-bot-role-runtime.ts`)**: `daemon.ts`에 연결된 `DollBotRoleDaemonRuntime`이 `BRAIN_DOLL_BOT_INBOUND_ENABLED=true`일 때만 기동되며, 활성 역할의 검증된 `ChannelBinding`을 `process.env[credentialRef]`로만 로드하고 `createBrainRunnerTurnAdapter`로 `BrainRunner`·격리 세션·`/stop` `AbortSignal`·`dollcb:` 콜백(`runner.resume`)을 직결합니다.
+- **CLI (`/doll`)**: `harness/brain/src/commands/doll-bot-subcommands.ts`가 `/doll roles`, `/doll bindings`, `/doll budget`, `/doll proactive`, `/doll experience` 서브커맨드를 제공합니다.
+- **Web Cockpit (`apps/cockpit/public/doll-bots-panel.js`)**: `Doll → Bounded Bot Roles → Connection Health / Dual Budgets → Proactive Outbox (Confirm/Reject Reconcile) → Verified Experience Candidates (Approve/Revoke)` 계층 UI를 제공합니다.
+- 기존 Gateway가 명시적인 Bot role 플래그를 켜지 않을 경우 현행 UX·단일 Doll 동작을 그대로 유지합니다. 외부 키/URL 공개, 전역 자아 기억 접근, 무제한 자율화는 기본 OFF입니다.
 
 ## 9. 대안 비교
 

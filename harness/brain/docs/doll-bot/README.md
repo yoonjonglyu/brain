@@ -9,7 +9,17 @@
 2. [Bot architecture: 동일한 자아의 다중 역할 및 채널](BOT_ARCHITECTURE.md)
 3. [Implementation roadmap: 이관·검증·출시 단계](ROADMAP.md)
 
-기존 [DOLLS_ARCHITECTURE](../DOLLS_ARCHITECTURE.md), [DOLL_EMBODIMENT](../DOLL_EMBODIMENT.md), [GATEWAY](../GATEWAY.md), [CORE_ARCHITECTURE](../CORE_ARCHITECTURE.md) 및 [인지 방법론 후속 초안](../methodology/README.md)을 계승한다. 구현은 `harness/brain/src/modules/dolls/` (`store-integrity.ts`, `event-classifier.ts`, `bot-role-types.ts`, `bot-role-store.ts`, `bot-role-service.ts`, `bot-inbound-coordinator.ts`, `bot-budget-ledger.ts`, `bot-connection-registry.ts`, `bot-proactive-service.ts`, `verified-experience.ts`), `apps/gateway/src/doll-bot-role-adapter.ts`, `apps/api/src/routes/doll-routes.ts`에 반영되어 있으며, `tests/harness/dolls-{integrity,r3-roles,r4-inbound,r5-multirole,r6-proactive,r7-experience}.test.ts`로 회귀 검증한다.
+기존 [DOLLS_ARCHITECTURE](../DOLLS_ARCHITECTURE.md), [DOLL_EMBODIMENT](../DOLL_EMBODIMENT.md), [GATEWAY](../GATEWAY.md), [CORE_ARCHITECTURE](../CORE_ARCHITECTURE.md) 및 [인지 방법론 후속 초안](../methodology/README.md)을 계승한다.
+
+### 구현 인벤토리
+
+- **코어 도메인 (`harness/brain/src/modules/dolls/`)**: `store-integrity.ts`, `event-classifier.ts`, `bot-role-types.ts`, `bot-role-store.ts`, `bot-role-service.ts`, `bot-inbound-coordinator.ts`, `bot-budget-ledger.ts`, `bot-connection-registry.ts`, `bot-proactive-service.ts`, `verified-experience.ts`
+- **런타임 · CLI · API · UI 배선**:
+  - Gateway 데몬 런타임: `apps/gateway/src/doll-bot-role-adapter.ts`, `apps/gateway/src/doll-bot-role-runtime.ts` (`daemon.ts` 통합, 기본 OFF)
+  - CLI 명령: `harness/brain/src/commands/doll.ts`, `harness/brain/src/commands/doll-bot-subcommands.ts` (`/doll roles|bindings|budget|proactive|experience`)
+  - REST API: `apps/api/src/routes/doll-routes.ts` (`/v1/dolls/*`)
+  - Web Cockpit UI: `apps/cockpit/public/doll-view.js`, `apps/cockpit/public/doll-bots-panel.js` (역할 · 연결 상태 · 이중 예산 · Outbox reconcile · 경험 후보 승인/취소)
+- **회귀 테스트**: `tests/harness/dolls-{integrity,r3-roles,r4-inbound,r5-multirole,r6-proactive,r7-experience,cli-bot-roles}.test.ts`, `apps/gateway/tests/doll-bot-role-runtime.test.ts`
 
 ## 설계 결정
 
@@ -46,3 +56,16 @@ flowchart TD
 ## 개발 순서의 핵심
 
 먼저 기존 Doll 정체성·임대·권한·진화 결함을 해결한 뒤 Bot 모델을 확장한다. 초기에는 읽기 전용으로 역할 투영을 검증하고, 수신 한 개 → 독립 연결 여러 개 → 제한된 자율 발신 순으로 늘린다. 다른 인지 방법론 초안 전체를 선행 구현할 필요는 없다. 실제 운영 전에는 사용자의 명시적인 대상·연결·권한 승인이 필요하다.
+
+## Companion Mode (Dot / Muse 스타일 재사용 청사진)
+
+별도의 신규 DB·스케줄러·음성 엔진을 중복 구축하지 않고, 이미 구현된 Brain 하위 시스템을 얇은 접착(Wiring)으로 묶어 동반자 경험을 제공한다.
+
+| 체감 요소 | 재사용하는 기존 모듈 | 후속 얇은 접착(Phase 2 UX) |
+| --- | --- | --- |
+| 생활 기억 & 먼저 떠올리기 | `Memory(L0–L5)`, `ProfileMemory`, `Chronicle`, `Doll(beliefs/journal/intentions)`, `R7 VerifiedExperience` | 시간·미완료 약속 기반 회상 큐 1줄 + 턴 단위 `incognito`(기억 제외) 플래그 + 기억 서랍 UI |
+| 눈치 있는 선톡 & 리듬 | `DollHeartbeatEngine`, `DollStateMachine`, `R6 BotProactiveService`, `should_ping_user` | `lastInteractionAt` 기반 선호 시간대/길이 가중치 + 보고서 톤 → 생활형 짧은 오프닝 |
+| 미니멀 컴패니언 UI | `apps/yongyeon`(`/mobile` PWA), `apps/cockpit`, `apps/api` SSE | 도구 XML/JSON 로그를 기본 접고 대화·음성·기억 카드만 노출하는 컴패니언 뷰 모드 |
+| 실시간 음성 & 표현 | `apps/live-control`(barge-in), `apps/yongyeon`(VRM/2D·립싱크·표정), `DollExpressionMapper` | Live Control 세션에 Mounted Doll 컨텍스트 연결 + 감정 이벤트 구독 |
+| 보이지 않는 손 (실행력) | `BrainRunner`, `Action Deck`, `Tasks/Cron`, `HITL` | 대화 중 위임 작업 결과를 기본 접힘 + 요약 카드 1장으로 반환 |
+| 개인↔외부 역할 분리 | `R3–R6 BotRole/Registry`, `doll-bot-role-runtime.ts`, `/doll roles`, Cockpit 패널 | 운영자 opt-in 플래그 활성화 및 실제 테스트 채널 샌드박스 검증 |

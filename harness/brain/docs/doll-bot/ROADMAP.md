@@ -17,6 +17,16 @@
 | R6 제한된 proactivity (구현 완료, 기본 OFF) | 중앙 Assistant intention 위임, outbox/retry, event dedup, 운영 UI/감사. | quiet hours/revoke/uncertain/중복 검증, 장기 실행·비용 검증, owner opt-in. |
 | R7 검증된 경험과 방법론 연계 (구현 완료) | D-07: typed evidence, candidate knowledge, user-approved evolution; 방법론 draft의 gate contract 호환. | 반복·상충·출처 불명 근거 승격 금지, 진화/되돌리기 일관성, 실제 학습 출처 확인. |
 
+### 제품 배선 현황
+
+| 영역 | 상태 | 파일 / 엔드포인트 |
+| --- | --- | --- |
+| 코어 도메인 · 저장소 · REST API (R1–R7) | ✅ 완료 | `harness/brain/src/modules/dolls/*`, `apps/api/src/routes/doll-routes.ts` |
+| Gateway 데몬 + `BrainRunner` 런타임 | ✅ 완료 (기본 OFF opt-in) | `apps/gateway/src/doll-bot-role-runtime.ts`, `daemon.ts`, `doll-bot-role-adapter.ts` |
+| `/doll` CLI (R1–R7) | ✅ 완료 | `harness/brain/src/commands/doll.ts`, `doll-bot-subcommands.ts` |
+| Web Cockpit 관리 패널 | ✅ 완료 | `apps/cockpit/public/doll-view.js`, `doll-bots-panel.js` |
+| 실제 메신저 샌드박스 E2E | ⏳ 운영자 토큰/승인 대기 | `BRAIN_DOLL_BOT_{ROLES,INBOUND,MULTI,PROACTIVE}_ENABLED=true` |
+
 R1~R2는 Bot 기능 없이도 가치 있는 안정성 패치다. R3~R6은 별도 feature flag로 단계별 활성화하고 default는 off. R7은 방법론 전체 구현되기 전 독립 adapter가 가능하지만 원칙 변경은 승인 모델이 완성될 때까지 비활성.
 
 ## 2. 이관 원칙
