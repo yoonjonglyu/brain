@@ -311,7 +311,7 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     assert.match(avatarRes.headers.get('content-type') || '', /text\/javascript/);
     assert.match(await avatarRes.text(), /export function createAriaAvatar/);
     const styleCss = await (await fetch(`${baseUrl}/style.css`)).text();
-    for (const sheet of ['tokens.css', 'layout.css', 'popovers.css', 'hud.css']) {
+    for (const sheet of ['tokens.css', 'layout.css', 'popovers.css', 'hud.css', 'hud-collab-mods.css']) {
       assert.match(styleCss, new RegExp(`./styles/${sheet.replace('.', '\\.')}`));
       const sheetRes = await fetch(`${baseUrl}/styles/${sheet}`);
       assert.equal(sheetRes.status, 200);

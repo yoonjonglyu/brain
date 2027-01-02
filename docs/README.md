@@ -51,7 +51,8 @@
 | 문서 | 상태 | 핵심 내용 |
 | :--- | :--- | :--- |
 | **[용연 v2 도메인 분리 아키텍처](YONGYEON_V2_DOMAIN_ARCHITECTURE.md)** | **구현 완료 (Phase 0–2B · SSOT)** | **`Play` / `Work` 독립 도메인 분리, `.yymod` 경계 통합, `Work → Play` 단방향 투영 브리지, 통합 `WorkItem`, 4-Shell UI** |
-| **[Doll · Bot · 용연 통합 및 모바일 커맨더 설계서](DOLL_BOT_YONGYEON_UNIFIED_PLAN.md)** | **Draft (Review)** | **`BotRole`·Companion·통합 TTS 브리지, Openbot형 모바일 실시간 브리핑/지시 허브(Gateway + `/mobile` PWA 3탭), 보안·React 이관 대비** |
+| **[Doll · Bot · 용연 통합 및 모바일 커맨더 설계서](DOLL_BOT_YONGYEON_UNIFIED_PLAN.md)** | **구현 완료 (Phase 1–4)** | **`BotRole`·Companion·통합 TTS 브리지, Openbot형 모바일 커맨더(`/mobile` 3탭 + Gateway `/bot`), 2D/3D 오피스 투영, 보안·계약 고정** |
+| **[Asharyu 디자인 시스템 통합 전환 설계서](REACT_ASHARYU_MIGRATION_PLAN.md)** | **Blueprint (Wave 1 대기)** | **`asharyu-design-web@1.1.0` (Zero-Build 권장) + `asharyu-design-react@1.1.0` (선택) · `asharyu-design-token@2.1.3` 기준 Web Cockpit · Yongyeon 전환 계획** |
 | [용연(龍淵) 기존 아키텍처 설계서](YONGYEON_ARCHITECTURE.md) | Implemented (v0.4–v0.5) | 헤드리스 6구역 월드모델, 3D 수묵 신사, `dolls.db` 미러, VRM 아바타·모션 |
 | [용연 아지트 / 버추얼 오피스](YONGYEON_VIRTUAL_OFFICE.md) | Implemented (Phase 1–5) | 컴퍼니 운영(권한 3단계·큐·감사·Skill/Routine·핸드오버), MCP 14도구, `/mobile` PWA |
 | [용연 모드 플랫폼 RFC v0.3](YONGYEON_MOD_PLATFORM_RFC.md) | Implemented (P0–P3) | 선언형 `.yymod` 스키마·보안·해시 저장소·카탈로그·무료/유료 모델 |

@@ -163,6 +163,57 @@ export const doctorHandler: SlashCommandHandler = {
       }
     } catch (_) {}
 
+    // Yongyeon Ed25519 Passport Key isolation check (legacy plaintext world_meta.passport_privkey_pem)
+    const passportKeyFixed: string[] = [];
+    const yongyeonDbPath = path.join(PATHS.data, 'yongyeon', 'yongyeon.db');
+    if (fs.existsSync(yongyeonDbPath)) {
+      const passportKeyPath = path.join(path.dirname(yongyeonDbPath), 'passport.key');
+      let legacyPrivPem: string | null = null;
+      try {
+        const yyDb = new Database(yongyeonDbPath, { readonly: true });
+        try {
+          const table = yyDb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='world_meta'").get() as { name?: string } | undefined;
+          if (table?.name) {
+            const row = yyDb.prepare("SELECT value FROM world_meta WHERE key = 'passport_privkey_pem'").get() as { value?: string } | undefined;
+            if (typeof row?.value === 'string' && row.value.trim().length > 0) {
+              legacyPrivPem = row.value;
+            }
+          }
+        } finally {
+          yyDb.close();
+        }
+      } catch (_) {}
+
+      if (!legacyPrivPem) {
+        if (fs.existsSync(passportKeyPath)) {
+          lines.push(t('cmd.doctor.passportKeyOk'));
+        }
+      } else if (fixMode) {
+        try {
+          if (!fs.existsSync(passportKeyPath)) {
+            const dir = path.dirname(passportKeyPath);
+            fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+            const tmpPath = `${passportKeyPath}.${process.pid}.${Date.now()}.tmp`;
+            fs.writeFileSync(tmpPath, legacyPrivPem, { encoding: 'utf8', mode: 0o600 });
+            fs.renameSync(tmpPath, passportKeyPath);
+            try { fs.chmodSync(passportKeyPath, 0o600); } catch {}
+          }
+          const yyWriteDb = new Database(yongyeonDbPath);
+          try {
+            yyWriteDb.prepare("DELETE FROM world_meta WHERE key = 'passport_privkey_pem'").run();
+          } finally {
+            yyWriteDb.close();
+          }
+          passportKeyFixed.push(t('cmd.doctor.fixPassportKey'));
+          lines.push(t('cmd.doctor.passportKeyOk'));
+        } catch (_) {
+          lines.push(t('cmd.doctor.passportKeyWarn'));
+        }
+      } else {
+        lines.push(t('cmd.doctor.passportKeyWarn'));
+      }
+    }
+
     // 3. AI Providers & API Keys (dynamically derived from ENV_DEFINITIONS)
     lines.push(`\n${t('cmd.doctor.sectionProviders')}`);
     const aiProviders = config.getKeyRegistryEntries('ai');
@@ -275,7 +326,7 @@ export const doctorHandler: SlashCommandHandler = {
 
     // 7. Scratch Retention & Safe Auto-Fix (--fix)
     const scratchRes = reapScratchDirectory({ dryRun: !fixMode });
-    const fixedItems: string[] = [];
+    const fixedItems: string[] = [...passportKeyFixed];
     if (fixMode) {
       if (cleanStaleGatewayPid()) {
         fixedItems.push(t('cmd.doctor.fixPid'));

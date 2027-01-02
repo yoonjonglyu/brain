@@ -1,6 +1,6 @@
 # Doll · Bot · 용연 통합 및 모바일 커맨더 설계서
 
-> **Status**: **Draft (Review)** — 설계 검토용 (코드 변경·커밋 전)  
+> **Status**: **Implemented (Phase 1–4 Complete)** — 브리지·모바일 커맨더·오피스 투영·보안/계약 고정 완료 (실제 React 전환은 [REACT_ASHARYU_MIGRATION_PLAN.md](./REACT_ASHARYU_MIGRATION_PLAN.md) 참조)  
 > **Scope**: `harness/brain/src/modules/dolls/*` · `apps/api/src/routes/doll-routes.ts` · `apps/gateway/*` · `apps/yongyeon/*`  
 > **Related Docs**: [Dolls Architecture](../harness/brain/docs/DOLLS_ARCHITECTURE.md) · [Doll Embodiment](../harness/brain/docs/DOLL_EMBODIMENT.md) · [용연 v2 도메인 분리 설계](./YONGYEON_V2_DOMAIN_ARCHITECTURE.md) · [용연 버추얼 오피스/컴퍼니](./YONGYEON_VIRTUAL_OFFICE.md) · [i18n 아키텍처](./I18N_ARCHITECTURE.md) · [전체 문서 허브](./README.md)
 
@@ -167,6 +167,15 @@ sequenceDiagram
 | **Phase 2: Openbot형 모바일 커맨더 & Gateway Push** | `/mobile` PWA 3탭 리디자인 + Gateway(Telegram/Discord) 실시간 브리핑 푸시 및 봇 지정 지시 | `apps/yongyeon/src/renderers/web-play/mobile.html`, `apps/yongyeon/src/i18n/data/*`, `apps/gateway/src/*` | 모바일 375px 뷰포트에서 브리핑 스트림·봇 선택 지시·중단·핸드오버·Companion ON/OFF·통합 TTS 재생 E2E, `audit:i18n --strict` PASS, Gateway 브리핑 푸시/중복 방지 테스트 |
 | **Phase 3: 용연 3D/2D 오피스 `BotRole` 투영 & Doll 연출** | 실제 `BotRole`을 2D/3D 로스터·구역·협업 빔에 실시간 반영하고 하트비트/저널/프로액티브 연출 강화 | `apps/yongyeon/src/embodiment/{office-projection,mapper,choreography}.js`, `apps/yongyeon/src/renderers/ui/{hideout-panel,feed-panel}.js` | `provenance: 'brain-bot-role'` 정직 표기, 오프라인 시 가짜 "작업 중" 0건, 유휴 LLM 호출 0건, 기존 `apps/yongyeon/tests/*` 전체 PASS |
 | **Phase 4: 보안 · 품질 하드닝 & React 이관 준비** | `passport_privkey_pem` 보호, `hud.css` `< 1,000`줄 분리, i18n 잔여 하드코딩 축소, API 스키마 확정 | `apps/yongyeon/src/peers/*`, `apps/yongyeon/src/renderers/web-play/styles/hud*.css`, `docs/DOLL_BOT_YONGYEON_UNIFIED_PLAN.md` | 암호화 키 마이그레이션/복구 테스트, 모든 수기 파일 `< 1,000` 물리 줄, `audit:i18n --strict` PASS, `architecture-fitness` `sccCount=0` |
+
+### 구현 기록 (Phase 1–4 완료)
+
+| Phase | 상태 | 핵심 산출물 |
+| :--- | :--- | :--- |
+| **Phase 1** | 완료 (`43951f0c`) | `bot-role-normalizer.js`, 확장 `brain-bridge.js`, Brain `/v1/voice/*` 통합 TTS 위임(`live-voice.js`), `/api/mobile/*` (`routes/mobile.js`), `scope=mobile` SSE |
+| **Phase 2** | 완료 (`e35639ad`) | 3탭 `/mobile` PWA 커맨더(`mobile-app.js`, `mobile.html`), Gateway `/bot [list\|briefing\|send]` (`bot-briefing-adapter.ts`, RBAC + 격리 세션), EN/KO i18n |
+| **Phase 3** | 완료 (`0bb1835c`) | `brain-bot-role` 2D/3D 오피스 투영(`mapper.js`, `office-projection.js`, `domains/work/index.js`), 오프라인 `offline` 정합, 결정론적 Doll 이벤트 연출(`choreography.js`, `bridge-lifecycle.js`), `office-botrole-p3.test.mjs` |
+| **Phase 4** | 완료 | `brain doctor` 용연 `passport_privkey_pem` 평문 키 점검 및 `--fix` 격리(`doctor.ts`, `doctor-passport-check.test.ts`), `hud.css` → `hud.css`(533줄) + `hud-collab-mods.css`(584줄) 분리, 타입 계약 고정(`apps/yongyeon/src/contracts/api-contracts.d.ts`), `asharyu-design-react` 기반 통합 전환 설계서([REACT_ASHARYU_MIGRATION_PLAN.md](./REACT_ASHARYU_MIGRATION_PLAN.md)) |
 
 ---
 
