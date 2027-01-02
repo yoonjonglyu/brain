@@ -11,7 +11,30 @@ import {
   type UpdateDeckActionSemanticsInput,
 } from '../../infra/action-deck/store.js';
 import {
-  DECK_CALLBACK_PREFIX,
+  assertValidInputObject,
+  cancelInvocationOp,
+  invokeByTicketOp,
+  invocationFingerprint,
+  isLocalTrustedTransport,
+  issueTicketOp,
+  reconcileInvocationOp,
+  rejectInvocationOp,
+  SLUG_REGEX,
+  type DeckOpResult,
+} from './ticket-helpers.js';
+import { assistActionDraftOp } from './draft-assist.js';
+import {
+  deleteProfileOp,
+  deleteSequenceOp,
+  getProfileOp,
+  getSequenceOp,
+  listProfilesOp,
+  listSequencesOp,
+  runSequenceOp,
+  saveProfileOp,
+  saveSequenceOp,
+} from './profiles-and-sequences.js';
+import {
   type DeckActionDefinition,
   type DeckActionDisplay,
   type DeckActionState,
@@ -20,8 +43,6 @@ import {
   type DeckDraftAssistProvider,
   type DeckDraftAssistRequest,
   type DeckDraftAssistResult,
-  type DeckDraftDiffEntry,
-  type DeckDraftProposal,
   type DeckErrorCode,
   type DeckEventPayload,
   type DeckExecutionKind,
@@ -34,8 +55,6 @@ import {
   type DeckRole,
   type DeckSequenceDefinition,
   type DeckSequenceRunResult,
-  type DeckSequenceStep,
-  type DeckSequenceStepResult,
   type DeckTicketInvokeRequest,
   type DeckTransport,
   type IssueDeckTicketRequest,
@@ -43,11 +62,6 @@ import {
   type SaveDeckProfileInput,
   type SaveDeckSequenceInput,
 } from '../../kernel/contracts/action-deck.js';
-
-const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_INPUT_DEPTH = 8;
-const MAX_INPUT_JSON_BYTES = 16_384;
-const SLUG_REGEX = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 
 export interface RegisterDeckActionInput {
   id?: string;
@@ -64,77 +78,7 @@ export interface RegisterDeckActionInput {
   enableImmediately?: boolean;
 }
 
-export type DeckOperationResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; errorCode: DeckErrorCode; message: string; existing?: DeckInvocationRecord };
-
-function validateSafeJsonInput(
-  value: unknown,
-  depth: number = 0
-): { ok: true } | { ok: false; error: string } {
-  if (depth > MAX_INPUT_DEPTH) {
-    return { ok: false, error: `Input exceeds maximum nesting depth (${MAX_INPUT_DEPTH}).` };
-  }
-  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-    return { ok: true };
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const check = validateSafeJsonInput(item, depth + 1);
-      if (!check.ok) return check;
-    }
-    return { ok: true };
-  }
-  if (typeof value === 'object') {
-    const keys = Object.keys(value as Record<string, unknown>);
-    for (const key of keys) {
-      if (FORBIDDEN_OBJECT_KEYS.has(key)) {
-        return { ok: false, error: `Forbidden input key '${key}'.` };
-      }
-      const check = validateSafeJsonInput((value as Record<string, unknown>)[key], depth + 1);
-      if (!check.ok) return check;
-    }
-    return { ok: true };
-  }
-  return { ok: false, error: `Unsupported input type '${typeof value}'.` };
-}
-
-function assertValidInputObject(input: unknown): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
-  if (input === undefined || input === null) {
-    return { ok: true, value: {} };
-  }
-  if (typeof input !== 'object' || Array.isArray(input)) {
-    return { ok: false, error: 'Action input must be a plain JSON object.' };
-  }
-  const safeCheck = validateSafeJsonInput(input);
-  if (!safeCheck.ok) return safeCheck;
-  try {
-    const serialized = JSON.stringify(input);
-    if (Buffer.byteLength(serialized, 'utf8') > MAX_INPUT_JSON_BYTES) {
-      return { ok: false, error: `Action input exceeds ${MAX_INPUT_JSON_BYTES} bytes.` };
-    }
-    // Check raw keys including own non-enumerable or prototype keys
-    for (const k of Object.getOwnPropertyNames(input)) {
-      if (FORBIDDEN_OBJECT_KEYS.has(k)) {
-        return { ok: false, error: `Forbidden input key '${k}'.` };
-      }
-    }
-  } catch {
-    return { ok: false, error: 'Action input is not valid JSON.' };
-  }
-  return { ok: true, value: input as Record<string, unknown> };
-}
-
-function isLocalTrustedTransport(transport: DeckTransport): boolean {
-  return transport === 'cli' || transport === 'local-api';
-}
-
-function invocationFingerprint(action: DeckActionDefinition, revision: number, input: Record<string, unknown>): string {
-  return computeCanonicalSha256({
-    actionId: action.id, revision, handlerId: action.handlerId, handlerVersion: action.handlerVersion,
-    workspaceId: action.workspaceId || null, accessPolicyId: action.accessPolicyId, input,
-  });
-}
+export type DeckOperationResult<T> = DeckOpResult<T>;
 
 export class DeckUncertainOutcomeError extends Error {
   constructor(message: string) {
@@ -877,71 +821,24 @@ export class ActionDeckService {
     return this.executeClaimedInvocation(principal, claimed.record, claimed.action, handler, { ...claimed.action.input });
   }
 
-  public rejectInvocation(
-    principal: DeckPrincipal,
-    invocationId: string,
-    reason?: string
-  ): DeckOperationResult<DeckInvocationRecord> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) return auth;
-    if (auth.role !== 'owner' && auth.role !== 'admin') {
-      this.safeAudit(principal, `reject:${invocationId}`, 'deny', `Role '${auth.role}' cannot reject invocations`);
-      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Only owner or admin can reject pending invocations.' };
-    }
-    const cleanReason = scrubSecretsFromText(reason || `Rejected by ${principal.actorId}`).slice(0, 500);
-    const res = this.store.rejectAwaitingApproval(invocationId, cleanReason);
-    if (!res.ok) {
-      this.safeAudit(principal, `reject:${invocationId}`, 'deny', `${res.errorCode}: ${res.message}`);
-      return res;
-    }
-    try {
-      this.journal.markApprovalDecision(invocationId, false, 'once', cleanReason);
-    } catch {}
-    this.safeAudit(principal, `reject:${res.record.actionSlug}`, 'allow', `Rejected ${invocationId}: ${cleanReason}`);
-    this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: res.record });
-    return { ok: true, data: res.record };
+  private controlDeps() {
+    return {
+      store: this.store,
+      journal: this.journal,
+      activeControllers: this.activeControllers,
+      resolveEffectiveRole: this.resolveEffectiveRole.bind(this),
+      requireAdminPrincipal: this.requireAdminPrincipal.bind(this),
+      safeAudit: this.safeAudit.bind(this),
+      emitEvent: this.emitEvent.bind(this),
+    };
   }
 
-  public cancelInvocation(
-    principal: DeckPrincipal,
-    invocationId: string,
-    reason?: string
-  ): DeckOperationResult<DeckInvocationRecord> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) return auth;
-    const existing = this.store.getInvocation(invocationId);
-    if (!existing) {
-      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Invocation not found: ${invocationId}` };
-    }
-    if (auth.role !== 'owner' && auth.role !== 'admin' && existing.actorId !== principal.actorId) {
-      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to cancel this invocation.' };
-    }
-    const cleanReason = scrubSecretsFromText(reason || `Cancelled by ${principal.actorId}`).slice(0, 500);
-    const res = this.store.requestCancelInvocation(invocationId, cleanReason);
-    if (!res.ok) {
-      this.safeAudit(principal, `cancel:${invocationId}`, 'deny', `${res.errorCode}: ${res.message}`);
-      return res;
-    }
+  public rejectInvocation(principal: DeckPrincipal, invocationId: string, reason?: string): DeckOperationResult<DeckInvocationRecord> {
+    return rejectInvocationOp(this.controlDeps(), principal, invocationId, reason);
+  }
 
-    const controller = this.activeControllers.get(invocationId);
-    if (controller && !controller.signal.aborted) {
-      controller.abort(new Error(cleanReason));
-    }
-
-    if (res.immediate) {
-      try {
-        this.journal.markOutcome(invocationId, { status: 'failed', error: cleanReason, policyDecision: 'cancelled' });
-      } catch {}
-    }
-
-    this.safeAudit(
-      principal,
-      `cancel:${res.record.actionSlug}`,
-      'allow',
-      `${res.immediate ? 'Cancelled' : 'Cancel requested'} (${invocationId}): ${cleanReason}`
-    );
-    this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: res.record });
-    return { ok: true, data: res.record };
+  public cancelInvocation(principal: DeckPrincipal, invocationId: string, reason?: string): DeckOperationResult<DeckInvocationRecord> {
+    return cancelInvocationOp(this.controlDeps(), principal, invocationId, reason);
   }
 
   public reconcileInvocation(
@@ -950,31 +847,7 @@ export class ActionDeckService {
     finalStatus: 'succeeded' | 'failed' | 'cancelled',
     note?: string
   ): DeckOperationResult<DeckInvocationRecord> {
-    const admin = this.requireAdminPrincipal(principal);
-    if (!admin.ok) return admin;
-    const cleanNote = scrubSecretsFromText(
-      note || `Reconciled as ${finalStatus} by ${principal.actorId}`
-    ).slice(0, 500);
-    const res = this.store.reconcileUncertainInvocation(invocationId, finalStatus, cleanNote);
-    if (!res.ok) {
-      this.safeAudit(principal, `reconcile:${invocationId}`, 'deny', `${res.errorCode}: ${res.message}`);
-      return res;
-    }
-    try {
-      this.journal.markOutcome(invocationId, {
-        status: finalStatus === 'succeeded' ? 'succeeded' : 'failed',
-        summary: cleanNote,
-        policyDecision: `reconciled_${finalStatus}`,
-      });
-    } catch {}
-    this.safeAudit(
-      principal,
-      `reconcile:${res.record.actionSlug}`,
-      'allow',
-      `Reconciled ${invocationId} -> ${finalStatus}: ${cleanNote}`
-    );
-    this.emitEvent({ type: 'invocation_updated', timestamp: new Date().toISOString(), invocation: res.record });
-    return { ok: true, data: res.record };
+    return reconcileInvocationOp(this.controlDeps(), principal, invocationId, finalStatus, note);
   }
 
   public recoverInterruptedInvocations(): number {
@@ -1003,71 +876,32 @@ export class ActionDeckService {
    * (bindingId, actorId, transport, channelId, threadId, actionId, actionRevision).
    * Only the SHA-256 hash of the raw token is stored in SQLite.
    */
+  private ticketDeps() {
+    return {
+      store: this.store,
+      handlers: this.handlers,
+      resolveEffectiveRole: this.resolveEffectiveRole.bind(this),
+      safeAudit: this.safeAudit.bind(this),
+      invoke: this.invoke.bind(this),
+    };
+  }
+
+  private profileSequenceDeps() {
+    return {
+      store: this.store,
+      resolveEffectiveRole: this.resolveEffectiveRole.bind(this),
+      requireAdminPrincipal: this.requireAdminPrincipal.bind(this),
+      safeAudit: this.safeAudit.bind(this),
+      emitEvent: this.emitEvent.bind(this),
+      invoke: this.invoke.bind(this),
+    };
+  }
+
   public issueTicket(
     principal: DeckPrincipal,
     request: IssueDeckTicketRequest
   ): DeckOperationResult<IssuedDeckTicket> {
-    const action = this.store.getActionByIdOrSlug(request.actionId);
-    const auth = this.resolveEffectiveRole(principal, action?.id);
-    if (!auth.ok) {
-      this.safeAudit(principal, `ticket:issue:${request.actionId}`, 'deny', auth.message);
-      return auth;
-    }
-    if (!action) {
-      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Action not found: ${request.actionId}` };
-    }
-    if (action.state !== 'enabled') {
-      const errorCode: DeckErrorCode =
-        action.state === 'revoked' ? 'ACTION_REVOKED' : action.state === 'disabled' ? 'ACTION_DISABLED' : 'ACTION_DRAFT';
-      return { ok: false, errorCode, message: `Action '${action.slug}' is ${action.state} and cannot issue tickets.` };
-    }
-    if (request.actionRevision !== undefined && action.revision !== request.actionRevision) {
-      return {
-        ok: false,
-        errorCode: 'REVISION_CONFLICT',
-        message: `Action '${action.slug}' revision mismatch (expected ${request.actionRevision}, current ${action.revision}).`,
-      };
-    }
-    const handler = this.handlers.get(action.handlerId);
-    if (!handler) {
-      return { ok: false, errorCode: 'HANDLER_NOT_FOUND', message: `Handler '${action.handlerId}' is not installed.` };
-    }
-    if (handler.descriptor.version !== action.handlerVersion || handler.descriptor.executionKind !== action.executionKind) {
-      return { ok: false, errorCode: 'REVISION_CONFLICT', message: 'Registered handler changed; update the action and re-enable it.' };
-    }
-    if (auth.role === 'viewer' && handler.descriptor.category !== 'builtin.read') {
-      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Viewers may only issue tickets for builtin.read actions.' };
-    }
-
-    const ttlMs = Math.max(10_000, Math.min(24 * 60 * 60 * 1000, Number(request.ttlMs ?? 15 * 60 * 1000)));
-    const expiresAt = new Date(Date.now() + ttlMs).toISOString();
-    // 24 bytes base64url = 32 chars; with 'deck:' prefix = 37 bytes (< Telegram 64-byte callback_data limit)
-    const rawToken = crypto.randomBytes(24).toString('base64url');
-    this.store.createTicket({
-      rawToken,
-      bindingId: auth.bindingId || `local:${principal.actorId}`,
-      actorId: principal.actorId,
-      transport: principal.transport,
-      channelId: principal.channelId || '',
-      threadId: principal.threadId || '',
-      actionId: action.id,
-      actionRevision: action.revision,
-      messageRef: request.messageRef || '',
-      expiresAt,
-    });
-
-    return {
-      ok: true,
-      data: {
-        token: rawToken,
-        callbackData: `${DECK_CALLBACK_PREFIX}${rawToken}`,
-        actionId: action.id,
-        actionSlug: action.slug,
-        actionRevision: action.revision,
-        label: action.display.label || action.slug,
-        expiresAt,
-      },
-    };
+    return issueTicketOp(this.ticketDeps(), principal, request);
   }
 
   public bindTicketMessageRef(rawToken: string, messageRef: string): boolean {
@@ -1078,749 +912,72 @@ export class ActionDeckService {
     return this.store.revokeTicket(rawToken);
   }
 
-  /**
-   * Validates an opaque callback ticket against persisted SQLite state and the current
-   * principal context (transport, actorId, channelId, threadId, messageRef), then invokes
-   * the bound action deterministically with zero LLM calls.
-   */
   public async invokeByTicket(
     principal: DeckPrincipal,
     request: DeckTicketInvokeRequest
   ): Promise<DeckOperationResult<DeckInvocationRecord>> {
-    const rawToken = String(request.token || '').trim();
-    if (!rawToken) {
-      this.safeAudit(principal, 'ticket:invoke', 'deny', 'Empty callback ticket');
-      return { ok: false, errorCode: 'TICKET_INVALID', message: 'Invalid or missing callback ticket.' };
-    }
-
-    const ticket = this.store.getTicketByToken(rawToken);
-    if (!ticket) {
-      this.safeAudit(principal, 'ticket:invoke', 'deny', 'Unknown/forged callback ticket');
-      return { ok: false, errorCode: 'TICKET_INVALID', message: 'Unknown or invalid callback ticket. Run /deck to refresh.' };
-    }
-
-    if (ticket.revoked) {
-      this.safeAudit(principal, `ticket:invoke:${ticket.actionId}`, 'deny', 'Ticket revoked');
-      return { ok: false, errorCode: 'TICKET_REVOKED', message: 'This Action Deck button is no longer active. Run /deck to refresh.' };
-    }
-
-    const expiresMs = Date.parse(ticket.expiresAt);
-    if (!Number.isFinite(expiresMs) || Date.now() > expiresMs) {
-      this.safeAudit(principal, `ticket:invoke:${ticket.actionId}`, 'deny', 'Ticket expired');
-      return { ok: false, errorCode: 'TICKET_EXPIRED', message: 'This Action Deck button has expired. Run /deck to refresh.' };
-    }
-
-    const principalChannel = String(principal.channelId || '');
-    const principalThread = String(principal.threadId || '');
-    const messageRef = String(request.messageRef || '');
-    const contextMismatch =
-      ticket.transport !== principal.transport ||
-      ticket.actorId !== principal.actorId ||
-      ticket.channelId !== principalChannel ||
-      ticket.threadId !== principalThread ||
-      (ticket.messageRef !== '' && messageRef !== '' && ticket.messageRef !== messageRef);
-
-    if (contextMismatch) {
-      this.safeAudit(
-        principal,
-        `ticket:invoke:${ticket.actionId}`,
-        'deny',
-        `Ticket context mismatch (expected ${ticket.transport}/${ticket.actorId}/${ticket.channelId}/${ticket.threadId})`
-      );
-      return {
-        ok: false,
-        errorCode: 'TICKET_CONTEXT_MISMATCH',
-        message: 'This Action Deck button belongs to a different user, chat, or topic.',
-      };
-    }
-
-    return this.invoke(principal, {
-      actionId: ticket.actionId,
-      revision: ticket.actionRevision,
-      eventKey: request.eventKey,
-    });
+    return invokeByTicketOp(this.ticketDeps(), principal, request);
   }
 
-  /**
-   * Read-only draft assistant (Phase 5).
-   * Produces a validated action proposal + field diff preview without mutating SQLite,
-   * activating any action, or executing any handler.
-   */
   public async assistActionDraft(
     principal: DeckPrincipal,
     request: DeckDraftAssistRequest
   ): Promise<DeckOperationResult<DeckDraftAssistResult>> {
-    const admin = this.requireAdminPrincipal(principal);
-    if (!admin.ok) {
-      this.safeAudit(principal, 'draft:assist', 'deny', admin.message);
-      return admin;
-    }
-
-    const prompt = String(request?.prompt || '').trim();
-    if (!prompt || prompt.length > 2000) {
-      return {
-        ok: false,
-        errorCode: 'INVALID_INPUT',
-        message: 'Draft assist prompt is required and must be <= 2000 characters.',
-      };
-    }
-
-    const availableHandlers = this.listHandlers();
-    if (availableHandlers.length === 0) {
-      return {
-        ok: false,
-        errorCode: 'HANDLER_NOT_FOUND',
-        message: 'No Action Deck handlers are currently installed.',
-      };
-    }
-
-    let existingAction: DeckActionDefinition | undefined;
-    if (request.targetActionId) {
-      existingAction = this.store.getActionByIdOrSlug(request.targetActionId) ?? undefined;
-      if (!existingAction) {
-        return {
-          ok: false,
-          errorCode: 'ACTION_NOT_FOUND',
-          message: `Target action not found for diff preview: ${request.targetActionId}`,
-        };
-      }
-    }
-
-    const warnings: string[] = [];
-    let source: 'model' | 'heuristic' = 'heuristic';
-    let rawProposal: {
-      slug?: string;
-      display?: Partial<DeckActionDisplay>;
-      executionKind?: DeckExecutionKind;
-      handlerId: string;
-      input?: Record<string, unknown>;
-      approvalMode?: DeckApprovalMode;
-      resourceKeys?: readonly string[];
-      timeoutMs?: number;
-      warnings?: readonly string[];
-    };
-
-    if (this.draftAssistProvider) {
-      source = 'model';
-      try {
-        rawProposal = await this.draftAssistProvider.proposeDraft({
-          prompt,
-          availableHandlers,
-          existingAction,
-          preferredExecutionKind: request.preferredExecutionKind,
-        });
-      } catch (err: any) {
-        return {
-          ok: false,
-          errorCode: 'EXECUTION_FAILED',
-          message: scrubSecretsFromText(err?.message || 'Draft assist provider failed.').slice(0, 400),
-        };
-      }
-    } else {
-      rawProposal = this.buildHeuristicDraft(prompt, availableHandlers, existingAction, request.preferredExecutionKind);
-    }
-
-    if (Array.isArray(rawProposal.warnings)) {
-      for (const w of rawProposal.warnings) {
-        if (typeof w === 'string' && w.trim()) warnings.push(w.trim());
-      }
-    }
-
-    // Strict allowlist verification: reject unknown/hallucinated handlers (fail-closed)
-    const handlerId = String(rawProposal.handlerId || '').trim();
-    const handler = this.handlers.get(handlerId);
-    if (!handler) {
-      this.safeAudit(principal, 'draft:assist', 'deny', `Proposed unknown handler '${handlerId}'`);
-      return {
-        ok: false,
-        errorCode: 'HANDLER_NOT_FOUND',
-        message: `Draft proposal referenced an uninstalled handler '${handlerId}'.`,
-      };
-    }
-
-    const executionKind = rawProposal.executionKind || handler.descriptor.executionKind;
-    if (executionKind !== handler.descriptor.executionKind) {
-      this.safeAudit(
-        principal,
-        'draft:assist',
-        'deny',
-        `Execution kind mismatch: proposed '${executionKind}' for handler '${handler.descriptor.id}' (${handler.descriptor.executionKind})`
-      );
-      return {
-        ok: false,
-        errorCode: 'HANDLER_UNSUPPORTED',
-        message: `Handler '${handler.descriptor.id}' requires executionKind '${handler.descriptor.executionKind}', not '${executionKind}'.`,
-      };
-    }
-
-    const rawSlug = String(rawProposal.slug || existingAction?.slug || this.slugifyPrompt(prompt, handler.descriptor.id))
-      .trim()
-      .toLowerCase();
-    const slug = SLUG_REGEX.test(rawSlug) ? rawSlug : this.slugifyPrompt(prompt, handler.descriptor.id);
-
-    const safeInput = assertValidInputObject(rawProposal.input ?? existingAction?.input ?? {});
-    if (!safeInput.ok) {
-      this.safeAudit(principal, 'draft:assist', 'deny', `Unsafe proposed input: ${safeInput.error}`);
-      return { ok: false, errorCode: 'INVALID_INPUT', message: safeInput.error };
-    }
-    let validatedInput = safeInput.value;
-    if (handler.validateInput) {
-      const hCheck = handler.validateInput(validatedInput);
-      if (!hCheck.ok) {
-        return { ok: false, errorCode: 'INVALID_INPUT', message: hCheck.error };
-      }
-      validatedInput = hCheck.value;
-    }
-
-    let approvalMode: DeckApprovalMode =
-      rawProposal.approvalMode === 'always_confirm'
-        ? 'always_confirm'
-        : handler.descriptor.riskTier >= 4
-          ? 'always_confirm'
-          : 'policy';
-    if (handler.descriptor.riskTier >= 4 && rawProposal.approvalMode === 'policy') {
-      warnings.push('Risk Tier 4 handlers always require explicit approval; upgraded approvalMode to always_confirm.');
-      approvalMode = 'always_confirm';
-    }
-
-    const resourceKeys = Array.isArray(rawProposal.resourceKeys)
-      ? rawProposal.resourceKeys.map((k) => String(k).trim()).filter(Boolean)
-      : existingAction
-        ? [...existingAction.resourceKeys]
-        : [];
-    const timeoutMs = Math.max(
-      500,
-      Math.min(120_000, Number(rawProposal.timeoutMs ?? existingAction?.timeoutMs ?? handler.descriptor.defaultTimeoutMs))
-    );
-
-    const draft: DeckDraftProposal = {
-      slug,
-      display: {
-        label: String(rawProposal.display?.label || existingAction?.display.label || slug).trim().slice(0, 80),
-        ...(rawProposal.display?.iconKey
-          ? { iconKey: String(rawProposal.display.iconKey).slice(0, 32) }
-          : existingAction?.display.iconKey
-            ? { iconKey: existingAction.display.iconKey }
-            : {}),
-        ...(rawProposal.display?.description
-          ? { description: String(rawProposal.display.description).slice(0, 240) }
-          : existingAction?.display.description
-            ? { description: existingAction.display.description }
-            : { description: handler.descriptor.description.slice(0, 240) }),
+    return assistActionDraftOp(
+      {
+        store: this.store,
+        handlers: this.handlers,
+        listHandlers: this.listHandlers.bind(this),
+        draftAssistProvider: this.draftAssistProvider,
+        requireAdminPrincipal: this.requireAdminPrincipal.bind(this),
+        safeAudit: this.safeAudit.bind(this),
       },
-      executionKind,
-      handlerId: handler.descriptor.id,
-      input: validatedInput,
-      approvalMode,
-      resourceKeys,
-      timeoutMs,
-    };
-
-    const diff = this.computeDraftDiff(existingAction, draft);
-    this.safeAudit(
       principal,
-      'draft:assist',
-      'allow',
-      `Read-only draft proposal (${source}) -> ${draft.slug} [${draft.handlerId}/${draft.executionKind}]`
+      request
     );
-
-    return {
-      ok: true,
-      data: {
-        draft,
-        diff,
-        warnings,
-        source,
-        readOnly: true,
-      },
-    };
-  }
-
-  private slugifyPrompt(prompt: string, fallbackHandlerId: string): string {
-    const cleaned = prompt
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48);
-    if (cleaned.length >= 2 && SLUG_REGEX.test(cleaned)) {
-      return cleaned;
-    }
-    const fallback = fallbackHandlerId.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
-    return SLUG_REGEX.test(fallback) ? fallback : 'deck-action';
-  }
-
-  private buildHeuristicDraft(
-    prompt: string,
-    availableHandlers: readonly DeckHandlerDescriptor[],
-    existingAction?: DeckActionDefinition,
-    preferredExecutionKind?: DeckExecutionKind
-  ): {
-    slug: string;
-    display: Partial<DeckActionDisplay>;
-    executionKind: DeckExecutionKind;
-    handlerId: string;
-    input: Record<string, unknown>;
-    approvalMode: DeckApprovalMode;
-    resourceKeys: readonly string[];
-    timeoutMs: number;
-    warnings: string[];
-  } {
-    const lower = prompt.toLowerCase();
-    const byId = new Map(availableHandlers.map((h) => [h.id, h]));
-
-    let chosen: DeckHandlerDescriptor | undefined =
-      existingAction ? byId.get(existingAction.handlerId) : undefined;
-    let input: Record<string, unknown> = existingAction ? { ...existingAction.input } : {};
-
-    if (!chosen) {
-      if (preferredExecutionKind === 'agent' && byId.has('agent.task')) {
-        chosen = byId.get('agent.task');
-        input = { goal: prompt.slice(0, 2000), maxIterations: 4 };
-      } else if (preferredExecutionKind === 'model' && byId.has('model.transform')) {
-        chosen = byId.get('model.transform');
-        input = { promptTemplate: prompt.slice(0, 4000), maxTokens: 512, allowFallback: false };
-      } else if ((lower.includes('voice') || lower.includes('음성')) && (lower.includes('disable') || lower.includes('enable') || lower.includes('끄') || lower.includes('켜')) && byId.has('builtin.control.voice-channel-policy')) {
-        chosen = byId.get('builtin.control.voice-channel-policy');
-        const platform = lower.includes('slack') ? 'slack' : lower.includes('discord') ? 'discord' : 'telegram';
-        const enabled = lower.includes('enable') || lower.includes('켜');
-        input = { platform, outboundVoiceReply: enabled };
-      } else if ((lower.includes('voice') || lower.includes('음성')) && byId.has('builtin.read.voice-status')) {
-        chosen = byId.get('builtin.read.voice-status');
-      } else if ((lower.includes('task') || lower.includes('작업')) && byId.has('builtin.read.tasks-summary')) {
-        chosen = byId.get('builtin.read.tasks-summary');
-      } else if ((lower.includes('checkpoint') || lower.includes('sqlite') || lower.includes('wal')) && byId.has('builtin.control.sqlite-checkpoint')) {
-        chosen = byId.get('builtin.control.sqlite-checkpoint');
-      } else if ((lower.includes('kill') || lower.includes('중단') || lower.includes('stop')) && byId.has('builtin.control.session-kill-switch')) {
-        chosen = byId.get('builtin.control.session-kill-switch');
-        input = { reason: 'Triggered via Action Deck' };
-      } else if (byId.has('builtin.read.system-status')) {
-        chosen = byId.get('builtin.read.system-status');
-      } else {
-        chosen = availableHandlers[0];
-      }
-    }
-
-    const descriptor = chosen!;
-    return {
-      slug: existingAction?.slug || this.slugifyPrompt(prompt, descriptor.id),
-      display: {
-        label: existingAction?.display.label || prompt.slice(0, 60),
-        description: descriptor.description,
-      },
-      executionKind: descriptor.executionKind,
-      handlerId: descriptor.id,
-      input,
-      approvalMode: descriptor.riskTier >= 4 ? 'always_confirm' : existingAction?.approvalMode || 'policy',
-      resourceKeys: existingAction ? [...existingAction.resourceKeys] : [],
-      timeoutMs: existingAction?.timeoutMs ?? descriptor.defaultTimeoutMs,
-      warnings: ['Generated via deterministic local heuristic (no external LLM call). Review before registering.'],
-    };
-  }
-
-  private computeDraftDiff(
-    existing: DeckActionDefinition | undefined,
-    draft: DeckDraftProposal
-  ): DeckDraftDiffEntry[] {
-    if (!existing) {
-      return [
-        { field: 'slug', before: null, after: draft.slug },
-        { field: 'display.label', before: null, after: draft.display.label },
-        { field: 'executionKind', before: null, after: draft.executionKind },
-        { field: 'handlerId', before: null, after: draft.handlerId },
-        { field: 'approvalMode', before: null, after: draft.approvalMode },
-        { field: 'input', before: null, after: draft.input },
-        { field: 'timeoutMs', before: null, after: draft.timeoutMs },
-      ];
-    }
-
-    const diff: DeckDraftDiffEntry[] = [];
-    const pairs: Array<[string, unknown, unknown]> = [
-      ['slug', existing.slug, draft.slug],
-      ['display.label', existing.display.label, draft.display.label],
-      ['executionKind', existing.executionKind, draft.executionKind],
-      ['handlerId', existing.handlerId, draft.handlerId],
-      ['approvalMode', existing.approvalMode, draft.approvalMode],
-      ['input', existing.input, draft.input],
-      ['resourceKeys', existing.resourceKeys, draft.resourceKeys],
-      ['timeoutMs', existing.timeoutMs, draft.timeoutMs],
-    ];
-    for (const [field, before, after] of pairs) {
-      if (JSON.stringify(before) !== JSON.stringify(after)) {
-        diff.push({ field, before, after });
-      }
-    }
-    return diff;
   }
 
   public listProfiles(principal: DeckPrincipal): DeckOperationResult<DeckProfile[]> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) return auth;
-    const profiles = this.store.listProfiles(
-      auth.role === 'owner' || auth.role === 'admin' ? undefined : auth.ownerId
-    );
-    return { ok: true, data: profiles };
+    return listProfilesOp(this.profileSequenceDeps(), principal);
   }
 
   public getProfile(principal: DeckPrincipal, profileId: string): DeckOperationResult<DeckProfile> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) return auth;
-    const profile = this.store.getProfile(String(profileId || '').trim());
-    if (!profile) {
-      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Profile not found: ${profileId}` };
-    }
-    if (auth.role !== 'owner' && auth.role !== 'admin' && profile.ownerId !== auth.ownerId) {
-      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to access this profile.' };
-    }
-    return { ok: true, data: profile };
+    return getProfileOp(this.profileSequenceDeps(), principal, profileId);
   }
 
-  public saveProfile(
-    principal: DeckPrincipal,
-    input: SaveDeckProfileInput
-  ): DeckOperationResult<DeckProfile> {
-    const admin = this.requireAdminPrincipal(principal);
-    if (!admin.ok) {
-      this.safeAudit(principal, 'profile:save', 'deny', admin.message);
-      return admin;
-    }
-
-    const id = String(input?.id || '').trim().toLowerCase();
-    if (!SLUG_REGEX.test(id)) {
-      return {
-        ok: false,
-        errorCode: 'INVALID_INPUT',
-        message: 'Profile id must be 2–64 chars of lowercase alphanumeric, dot, underscore, or hyphen.',
-      };
-    }
-
-    const label = String(input?.label || '').trim().slice(0, 80);
-    if (!label) {
-      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Profile label is required.' };
-    }
-
-    if (!Array.isArray(input?.tiles) || input.tiles.length > 64) {
-      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Profile tiles must be an array of at most 64 items.' };
-    }
-
-    const occupiedCells = new Set<string>();
-    const normalizedTiles: Array<{ id: string; actionId: string; actionRevision: number; row: number; col: number }> = [];
-    for (let i = 0; i < input.tiles.length; i += 1) {
-      const rawTile = input.tiles[i];
-      const action = this.store.getActionByIdOrSlug(String(rawTile?.actionId || '').trim());
-      if (!action) {
-        return {
-          ok: false,
-          errorCode: 'ACTION_NOT_FOUND',
-          message: `Tile #${i + 1} references unknown action '${rawTile?.actionId}'.`,
-        };
-      }
-      if (action.state === 'revoked') {
-        return {
-          ok: false,
-          errorCode: 'ACTION_REVOKED',
-          message: `Tile #${i + 1} references revoked action '${action.slug}'.`,
-        };
-      }
-      const row = Number(rawTile?.row);
-      const col = Number(rawTile?.col);
-      if (!Number.isInteger(row) || row < 0 || row > 32 || !Number.isInteger(col) || col < 0 || col > 12) {
-        return {
-          ok: false,
-          errorCode: 'INVALID_INPUT',
-          message: `Tile #${i + 1} has invalid grid coordinates (row=${rawTile?.row}, col=${rawTile?.col}).`,
-        };
-      }
-      const cellKey = `${row}:${col}`;
-      if (occupiedCells.has(cellKey)) {
-        return {
-          ok: false,
-          errorCode: 'INVALID_INPUT',
-          message: `Duplicate tile coordinates (${row}, ${col}) in profile '${id}'.`,
-        };
-      }
-      occupiedCells.add(cellKey);
-      normalizedTiles.push({
-        id: String(rawTile?.id || `tile_${crypto.randomBytes(4).toString('hex')}`).trim(),
-        actionId: action.id,
-        actionRevision: rawTile?.actionRevision !== undefined ? Number(rawTile.actionRevision) : action.revision,
-        row,
-        col,
-      });
-    }
-
-    try {
-      const saved = this.store.upsertProfile({
-        id,
-        ownerId: admin.ownerId,
-        label,
-        expectedRevision: input.expectedRevision,
-        tiles: normalizedTiles,
-      });
-      this.safeAudit(principal, `profile:save:${saved.id}`, 'allow', `Saved profile ${saved.id} rev=${saved.revision} tiles=${saved.tiles.length}`);
-      this.emitEvent({ type: 'profile_updated', timestamp: new Date().toISOString(), profile: saved });
-      return { ok: true, data: saved };
-    } catch (err: any) {
-      const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
-      return { ok: false, errorCode: code, message: err?.message || 'Failed to save profile.' };
-    }
+  public saveProfile(principal: DeckPrincipal, input: SaveDeckProfileInput): DeckOperationResult<DeckProfile> {
+    return saveProfileOp(this.profileSequenceDeps(), principal, input);
   }
 
   public deleteProfile(principal: DeckPrincipal, profileId: string): DeckOperationResult<{ deleted: boolean }> {
-    const admin = this.requireAdminPrincipal(principal);
-    if (!admin.ok) return admin;
-    const id = String(profileId || '').trim();
-    const deleted = this.store.deleteProfile(id);
-    if (deleted) {
-      this.safeAudit(principal, `profile:delete:${id}`, 'allow', `Deleted profile ${id}`);
-      this.emitEvent({ type: 'profile_deleted', timestamp: new Date().toISOString(), profileId: id });
-    }
-    return { ok: true, data: { deleted } };
+    return deleteProfileOp(this.profileSequenceDeps(), principal, profileId);
   }
 
   public listSequences(principal: DeckPrincipal): DeckOperationResult<DeckSequenceDefinition[]> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) return auth;
-    const sequences = this.store.listSequences(
-      auth.role === 'owner' || auth.role === 'admin' ? undefined : auth.ownerId
-    );
-    return { ok: true, data: sequences };
+    return listSequencesOp(this.profileSequenceDeps(), principal);
   }
 
   public getSequence(principal: DeckPrincipal, sequenceId: string): DeckOperationResult<DeckSequenceDefinition> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) return auth;
-    const seq = this.store.getSequence(String(sequenceId || '').trim());
-    if (!seq) {
-      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Sequence not found: ${sequenceId}` };
-    }
-    if (auth.role !== 'owner' && auth.role !== 'admin' && seq.ownerId !== auth.ownerId) {
-      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to access this sequence.' };
-    }
-    return { ok: true, data: seq };
+    return getSequenceOp(this.profileSequenceDeps(), principal, sequenceId);
   }
 
   public saveSequence(
     principal: DeckPrincipal,
     input: SaveDeckSequenceInput
   ): DeckOperationResult<DeckSequenceDefinition> {
-    const admin = this.requireAdminPrincipal(principal);
-    if (!admin.ok) {
-      this.safeAudit(principal, 'sequence:save', 'deny', admin.message);
-      return admin;
-    }
-
-    const id = String(input?.id || '').trim().toLowerCase();
-    if (!SLUG_REGEX.test(id)) {
-      return {
-        ok: false,
-        errorCode: 'INVALID_INPUT',
-        message: 'Sequence id must be 2–64 chars of lowercase alphanumeric, dot, underscore, or hyphen.',
-      };
-    }
-
-    const label = String(input?.label || '').trim().slice(0, 80);
-    if (!label) {
-      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Sequence label is required.' };
-    }
-
-    if (!Array.isArray(input?.steps) || input.steps.length === 0 || input.steps.length > 20) {
-      return { ok: false, errorCode: 'INVALID_INPUT', message: 'Sequence steps must be a non-empty array of at most 20 items.' };
-    }
-
-    const normalizedSteps: DeckSequenceStep[] = [];
-    for (let i = 0; i < input.steps.length; i += 1) {
-      const rawStep = input.steps[i];
-      const action = this.store.getActionByIdOrSlug(String(rawStep?.actionId || '').trim());
-      if (!action) {
-        return {
-          ok: false,
-          errorCode: 'ACTION_NOT_FOUND',
-          message: `Step #${i + 1} references unknown action '${rawStep?.actionId}'.`,
-        };
-      }
-      if (action.state === 'revoked') {
-        return {
-          ok: false,
-          errorCode: 'ACTION_REVOKED',
-          message: `Step #${i + 1} references revoked action '${action.slug}'.`,
-        };
-      }
-      normalizedSteps.push({
-        actionId: action.id,
-        ...(rawStep?.actionRevision !== undefined ? { actionRevision: Number(rawStep.actionRevision) } : {}),
-        ...(typeof rawStep?.label === 'string' && rawStep.label.trim() ? { label: rawStep.label.trim().slice(0, 80) } : {}),
-        ...(rawStep?.continueOnError === true ? { continueOnError: true } : {}),
-      });
-    }
-
-    const description = typeof input?.description === 'string' && input.description.trim()
-      ? input.description.trim().slice(0, 240)
-      : undefined;
-
-    try {
-      const saved = this.store.upsertSequence({
-        id,
-        ownerId: admin.ownerId,
-        label,
-        description,
-        expectedRevision: input.expectedRevision,
-        steps: normalizedSteps,
-      });
-      this.safeAudit(principal, `sequence:save:${saved.id}`, 'allow', `Saved sequence ${saved.id} rev=${saved.revision} steps=${saved.steps.length}`);
-      this.emitEvent({ type: 'sequence_updated', timestamp: new Date().toISOString(), sequence: saved });
-      return { ok: true, data: saved };
-    } catch (err: any) {
-      const code: DeckErrorCode = err?.code || 'INVALID_INPUT';
-      return { ok: false, errorCode: code, message: err?.message || 'Failed to save sequence.' };
-    }
+    return saveSequenceOp(this.profileSequenceDeps(), principal, input);
   }
 
   public deleteSequence(principal: DeckPrincipal, sequenceId: string): DeckOperationResult<{ deleted: boolean }> {
-    const admin = this.requireAdminPrincipal(principal);
-    if (!admin.ok) return admin;
-    const id = String(sequenceId || '').trim();
-    const deleted = this.store.deleteSequence(id);
-    if (deleted) {
-      this.safeAudit(principal, `sequence:delete:${id}`, 'allow', `Deleted sequence ${id}`);
-      this.emitEvent({ type: 'sequence_deleted', timestamp: new Date().toISOString(), sequenceId: id });
-    }
-    return { ok: true, data: { deleted } };
+    return deleteSequenceOp(this.profileSequenceDeps(), principal, sequenceId);
   }
 
-  /**
-   * Executes a persisted multi-step DeckSequence sequentially.
-   * Direct steps remain strictly zero-LLM; explicit model/agent steps preserve full approval & fencing gates.
-   * Pauses immediately on `awaiting_approval` or `uncertain` (never bypassing HITL or fencing).
-   */
   public async runSequence(
     principal: DeckPrincipal,
     sequenceId: string,
-    options?: {
-      clientIdempotencyKey?: string;
-      eventKey?: string;
-      expectedRevision?: number;
-    }
+    options?: { clientIdempotencyKey?: string; eventKey?: string; expectedRevision?: number }
   ): Promise<DeckOperationResult<DeckSequenceRunResult>> {
-    const auth = this.resolveEffectiveRole(principal);
-    if (!auth.ok) {
-      this.safeAudit(principal, `sequence:run:${sequenceId}`, 'deny', auth.message);
-      return auth;
-    }
-    const seq = this.store.getSequence(String(sequenceId || '').trim());
-    if (!seq) {
-      return { ok: false, errorCode: 'ACTION_NOT_FOUND', message: `Sequence not found: ${sequenceId}` };
-    }
-    if (auth.role !== 'owner' && auth.role !== 'admin' && seq.ownerId !== auth.ownerId) {
-      return { ok: false, errorCode: 'PERMISSION_DENIED', message: 'Not permitted to run this sequence.' };
-    }
-    if (options?.expectedRevision !== undefined && seq.revision !== options.expectedRevision) {
-      return {
-        ok: false,
-        errorCode: 'REVISION_CONFLICT',
-        message: `Sequence '${seq.id}' revision mismatch (expected ${options.expectedRevision}, current ${seq.revision}).`,
-      };
-    }
-
-    const startedMs = Date.now();
-    const stepResults: DeckSequenceStepResult[] = [];
-    let finalStatus: DeckSequenceRunResult['status'] = 'succeeded';
-    let pausedAtStepIndex: number | undefined;
-
-    for (let i = 0; i < seq.steps.length; i += 1) {
-      const step = seq.steps[i];
-      const invRes = await this.invoke(principal, {
-        actionId: step.actionId,
-        expectedRevision: step.actionRevision,
-        clientIdempotencyKey: options?.clientIdempotencyKey ? `${options.clientIdempotencyKey}:step:${i}` : undefined,
-        eventKey: options?.eventKey ? `${options.eventKey}:step:${i}` : undefined,
-      });
-
-      if (!invRes.ok) {
-        stepResults.push({
-          stepIndex: i,
-          actionId: step.actionId,
-          status: 'error',
-          errorCode: invRes.errorCode,
-          summary: invRes.message,
-        });
-        if (!step.continueOnError) {
-          finalStatus = 'failed';
-          break;
-        }
-        continue;
-      }
-
-      const rec = invRes.data;
-      if (rec.status === 'awaiting_approval') {
-        stepResults.push({
-          stepIndex: i,
-          actionId: step.actionId,
-          status: 'awaiting_approval',
-          invocationId: rec.invocationId,
-          summary: rec.summary,
-        });
-        finalStatus = 'paused_for_approval';
-        pausedAtStepIndex = i;
-        break;
-      }
-
-      if (rec.status === 'uncertain') {
-        stepResults.push({
-          stepIndex: i,
-          actionId: step.actionId,
-          status: 'uncertain',
-          invocationId: rec.invocationId,
-          errorCode: rec.errorCode,
-          summary: rec.summary,
-        });
-        finalStatus = 'uncertain';
-        break;
-      }
-
-      if (rec.status === 'failed' || rec.status === 'rejected' || rec.status === 'cancelled') {
-        stepResults.push({
-          stepIndex: i,
-          actionId: step.actionId,
-          status: rec.status,
-          invocationId: rec.invocationId,
-          errorCode: rec.errorCode,
-          summary: rec.summary,
-        });
-        if (!step.continueOnError) {
-          finalStatus = 'failed';
-          break;
-        }
-        continue;
-      }
-
-      stepResults.push({
-        stepIndex: i,
-        actionId: step.actionId,
-        status: 'succeeded',
-        invocationId: rec.invocationId,
-        summary: rec.summary,
-      });
-    }
-
-    const durationMs = Math.max(0, Date.now() - startedMs);
-    this.safeAudit(
-      principal,
-      `sequence:run:${seq.id}`,
-      finalStatus === 'succeeded' || finalStatus === 'paused_for_approval' ? 'allow' : 'deny',
-      `Sequence ${seq.id} rev=${seq.revision} -> ${finalStatus} (${stepResults.length}/${seq.steps.length} steps, ${durationMs}ms)`
-    );
-
-    return {
-      ok: true,
-      data: {
-        sequenceId: seq.id,
-        sequenceRevision: seq.revision,
-        status: finalStatus,
-        ...(pausedAtStepIndex !== undefined ? { pausedAtStepIndex } : {}),
-        steps: stepResults,
-        durationMs,
-      },
-    };
+    return runSequenceOp(this.profileSequenceDeps(), principal, sequenceId, options);
   }
 }
 
