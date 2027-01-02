@@ -179,7 +179,34 @@ function hideModalSafely(backdrop) {
   backdrop.style.display = 'none';
 }
 
+function getInitialCockpitTheme() {
+  try {
+    const saved = localStorage.getItem('brain_theme') || localStorage.getItem('brain-site-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {}
+  return 'dark';
+}
+
+function applyCockpitTheme(theme) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  if (document.body) document.body.classList.toggle('dark-theme', next === 'dark');
+  try { localStorage.setItem('brain_theme', next); } catch {}
+  const btn = document.getElementById('btn-cockpit-theme');
+  if (btn) btn.textContent = next === 'dark' ? '☀️' : '🌙';
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', next === 'dark' ? '#0c0c0c' : '#fdfaf4');
+}
+
 function initShellUiBindings() {
+  applyCockpitTheme(getInitialCockpitTheme());
+  const themeBtn = document.getElementById('btn-cockpit-theme');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      applyCockpitTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+  }
   const langBtn = document.getElementById('btn-lang-toggle');
   if (langBtn) {
     langBtn.addEventListener('click', () => {

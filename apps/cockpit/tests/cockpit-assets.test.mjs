@@ -267,6 +267,23 @@ async function run() {
     const cssRes = await rawGet(port, '/style.css');
     assert.equal(cssRes.statusCode, 200);
     assert.ok(String(cssRes.headers['content-type']).includes('text/css'));
+    for (const sheet of [
+      '/vendor/asharyu/tokens.css',
+      '/vendor/asharyu/asharyu-design-web.css',
+      '/styles/01-tokens-base.css',
+      '/styles/02-layout-shell.css',
+      '/styles/03-chat-composer.css',
+      '/styles/04-modals-forms.css',
+      '/styles/05-companion-remote.css',
+      '/styles/06-views-dolls.css',
+    ]) {
+      const sRes = await rawGet(port, sheet);
+      assert.equal(sRes.statusCode, 200, `Expected 200 for ${sheet}`);
+      assert.ok(String(sRes.headers['content-type']).includes('text/css'), `Expected text/css for ${sheet}`);
+      if (sheet === '/vendor/asharyu/tokens.css') {
+        assert.ok(sRes.body.includes('--asharyu-color-semantic-background'));
+      }
+    }
 
     const logoRes = await rawGet(port, '/aria-logo.svg');
     assert.equal(logoRes.statusCode, 200);

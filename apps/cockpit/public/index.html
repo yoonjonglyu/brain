@@ -8,6 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    try {
+      var t = localStorage.getItem('brain_theme') || localStorage.getItem('brain-site-theme') || 'dark';
+      if (t !== 'light' && t !== 'dark') t = 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="./style.css">
   <link rel="icon" type="image/png" href="./aria-logo.png">
 </head>
@@ -171,6 +178,7 @@
         </div>
 
         <div class="sidebar-footer-actions">
+          <button id="btn-cockpit-theme" class="btn-utility" title="Toggle Yang (Light) / Yin (Dark) theme" data-i18n-title="switchThemeTitle" aria-label="Theme">☀️</button>
           <button id="btn-lang-toggle" class="btn-utility" title="Switch Language (EN | KO)" data-i18n-title="switchLanguageTitle">🌐 EN</button>
           <button id="btn-reset" class="btn-utility btn-utility-danger" title="Reset Session History" data-i18n-title="btnResetTitle">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

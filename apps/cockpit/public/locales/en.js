@@ -39,6 +39,7 @@
     "settingsTitle": "Configure .env Environment & API Keys",
     "checkUpdatesTitle": "Check Brain version & system updates",
     "switchLanguageTitle": "Switch language (EN | KO)",
+    "switchThemeTitle": "Toggle Yang (Light) / Yin (Dark) theme",
     "toggleSidebar": "Toggle sidebar",
     "activeProfileTitle": "Active profile",
     "activeModelTitle": "Active model",

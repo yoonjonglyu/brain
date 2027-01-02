@@ -5,7 +5,10 @@ import vm from 'node:vm';
 
 const dir = path.resolve(import.meta.dirname, '..', 'public');
 const source = fs.readFileSync(path.join(dir, 'companion-ui.js'), 'utf8');
-const css = fs.readFileSync(path.join(dir, 'style.css'), 'utf8');
+const css = [
+  fs.readFileSync(path.join(dir, 'style.css'), 'utf8'),
+  ...fs.readdirSync(path.join(dir, 'styles')).filter((f) => f.endsWith('.css')).sort().map((f) => fs.readFileSync(path.join(dir, 'styles', f), 'utf8')),
+].join('\n');
 const ids = new Map();
 function el() {
   const classes = new Set();

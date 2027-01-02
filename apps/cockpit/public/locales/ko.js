@@ -39,6 +39,7 @@
     "settingsTitle": ".env 환경 및 API 키 설정",
     "checkUpdatesTitle": "Brain 버전 및 시스템 업데이트 확인",
     "switchLanguageTitle": "언어 전환 (EN | KO)",
+    "switchThemeTitle": "양(월백) / 음(밤빛) 테마 전환",
     "toggleSidebar": "사이드바 전환",
     "activeProfileTitle": "활성 프로필",
     "activeModelTitle": "활성 모델",

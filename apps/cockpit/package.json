@@ -11,9 +11,14 @@
   "scripts": {
     "serve": "node src/server.js",
     "sync:locales": "node scripts/sync-locales.mjs",
+    "sync:asharyu": "node scripts/sync-asharyu.mjs",
     "test": "node tests/cockpit-assets.test.mjs && node tests/doll-embodiment.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "asharyu-design-token": "2.1.3",
+    "asharyu-design-web": "1.1.0"
   }
 }
