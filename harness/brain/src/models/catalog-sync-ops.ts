@@ -390,11 +390,7 @@ export async function runVendorCatalogSync(
             const applied = applyEnrichmentPatch(existing, { ...patch, source: 'multi-catalog' });
             if (applied.updatedFields.length > 0) {
               const overrides = new Set<string>(Array.isArray(applied.next.userOverrides) ? applied.next.userOverrides : []);
-              if (
-                applied.next.origin === 'vendor-sync' &&
-                !overrides.has('tier') &&
-                (applied.updatedFields.includes('pricing') || applied.next.tier === undefined || applied.next.tier === 2)
-              ) {
+              if (applied.next.origin === 'vendor-sync' && !overrides.has('tier')) {
                 const nextTier = inferModelTier({
                   modelName,
                   pricing: applied.next.pricing,

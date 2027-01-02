@@ -47,9 +47,14 @@ test('inferModelTier infers tier 1/2/3 from pricing, reasoning, and generic cues
   assert.strictEqual(inferModelTier({ modelName: 'gemini-3.1-pro-preview' }), 1);
   assert.strictEqual(inferModelTier({ modelName: 'anthropic/claude-opus-4-6' }), 1);
   assert.strictEqual(inferModelTier({ modelName: 'unknown-day0-model', pricing: { inputPer1M: 2.5, outputPer1M: 10 } }), 1);
+  assert.strictEqual(inferModelTier({ modelName: 'gemini-4-neon', pricing: { inputPer1M: 3, outputPer1M: 15 } }), 1);
+  assert.strictEqual(inferModelTier({ modelName: 'gemini-pro-latest', pricing: { inputPer1M: 2, outputPer1M: 12 } }), 1);
   assert.strictEqual(inferModelTier({ modelName: 'unknown-reasoner', supportsReasoning: true }), 1);
+  assert.strictEqual(inferModelTier({ modelName: 'gemini-4-helium', pricing: { inputPer1M: 1.5, outputPer1M: 7.5 } }), 2);
+  assert.strictEqual(inferModelTier({ modelName: 'gemini-4-hydrogen', pricing: { inputPer1M: 1.5, outputPer1M: 7.5 } }), 2);
   assert.strictEqual(inferModelTier({ modelName: 'gemini-4-neon' }), 2);
-  assert.strictEqual(inferModelTier({ modelName: 'gemini-3.8-flash', pricing: { inputPer1M: 0.1, outputPer1M: 0.4 } }), 2);
+  assert.strictEqual(inferModelTier({ modelName: 'gemini-3.8-flash', pricing: { inputPer1M: 1.5, outputPer1M: 7.5 } }), 2);
+  assert.strictEqual(inferModelTier({ modelName: 'gemini-3.1-flash-lite', pricing: { inputPer1M: 0.25, outputPer1M: 1.5 } }), 3);
   assert.strictEqual(inferModelTier({ modelName: 'gemini-3.5-flash-lite', pricing: { inputPer1M: 0.05, outputPer1M: 0.2 } }), 3);
   assert.strictEqual(inferModelTier({ modelName: 'gpt-5-mini' }), 3);
   assert.strictEqual(inferModelTier({ modelName: 'claude-haiku-4-5' }), 3);

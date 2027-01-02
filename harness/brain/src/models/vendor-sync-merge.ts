@@ -345,11 +345,7 @@ export function mergeVendorDiscoveryIntoRegistry(
         }
 
         // Data-driven tier update for vendor-sync models (never overrides user-pinned tier)
-        if (
-          settings.origin === 'vendor-sync' &&
-          !overrides.has('tier') &&
-          (pricingUpdated || reasoningUpdated || settings.tier === undefined || settings.tier === 2)
-        ) {
+        if (settings.origin === 'vendor-sync' && !overrides.has('tier')) {
           const inferredTier = inferModelTier({
             modelName: matched.modelName,
             pricing: settings.pricing,

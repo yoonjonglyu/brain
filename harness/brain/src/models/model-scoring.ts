@@ -205,10 +205,10 @@ export function inferModelTier(params: InferModelTierInput): 1 | 2 | 3 {
   if (hasPrice) {
     const safeIn = Number.isFinite(pIn) && pIn >= 0 ? pIn : 0;
     const safeOut = Number.isFinite(pOut) && pOut >= 0 ? pOut : 0;
-    if (!isLight && (safeOut >= 4.0 || safeIn >= 1.0)) {
+    if (!isLight && (safeOut >= 10.0 || safeIn >= 2.0)) {
       return 1;
     }
-    if (isLight && safeIn <= 0.25 && safeOut <= 1.0) {
+    if (isLight && safeIn <= 0.35 && safeOut <= 2.5) {
       return 3;
     }
   }
