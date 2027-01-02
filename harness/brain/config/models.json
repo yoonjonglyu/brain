@@ -6,6 +6,7 @@
     "autoSpecialized": true
   },
   "defaults": {
+    "localTimeoutMs": 120000,
     "compactTimeoutMs": 75000,
     "standardTimeoutMs": 90000,
     "compactMaxRetries": 1,
