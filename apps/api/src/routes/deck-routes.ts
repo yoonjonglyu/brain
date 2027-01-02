@@ -5,6 +5,8 @@ import http from 'http';
 import url from 'url';
 import {
   defaultActionDeck,
+  findAppsAsync,
+  isLaunchAppTargetAllowed,
   type ActionDeckService,
   type DeckErrorCode,
   type DeckPrincipal,
@@ -15,6 +17,7 @@ import { parseJsonBody, sendJson } from '../middleware/http-utils.js';
 
 export interface DeckRouteOptions {
   actionDeck?: ActionDeckService;
+  findApps?: (query: string, limit?: number) => Promise<{ apps: Array<{ name: string; executablePath: string; source: string }> }>;
 }
 
 const LOCAL_OWNER_PRINCIPAL: DeckPrincipal = {
@@ -79,6 +82,29 @@ export async function handleDeckRoutes(
   // GET /v1/deck/handlers
   if (pathname === '/v1/deck/handlers' && method === 'GET') {
     sendJson(res, 200, { ok: true, handlers: deck.listHandlers() });
+    return true;
+  }
+
+  // GET /v1/deck/apps — safe installed app suggestions for beginner-friendly Action Deck UI
+  if (pathname === '/v1/deck/apps' && method === 'GET') {
+    const query = typeof parsedUrl.query?.q === 'string' ? parsedUrl.query.q.trim() : '';
+    const rawLimit = Number(parsedUrl.query?.limit ?? 15);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(25, Math.floor(rawLimit))) : 15;
+    const lookup = options.findApps || findAppsAsync;
+    const found = await lookup(query, limit);
+    const rawApps: Array<{ name?: unknown; executablePath?: unknown; source?: unknown }> = Array.isArray(found?.apps) ? found.apps : [];
+    const safeApps = rawApps
+      .filter((app): app is { name: string; executablePath: string; source: string } =>
+        Boolean(app) && typeof app.name === 'string' && typeof app.executablePath === 'string'
+      )
+      .filter((app) => isLaunchAppTargetAllowed(app.name) && isLaunchAppTargetAllowed(app.executablePath))
+      .slice(0, limit)
+      .map((app) => ({
+        name: app.name,
+        executablePath: app.executablePath,
+        source: app.source,
+      }));
+    sendJson(res, 200, { ok: true, apps: safeApps });
     return true;
   }
 

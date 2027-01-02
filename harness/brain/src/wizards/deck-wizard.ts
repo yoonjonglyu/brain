@@ -112,6 +112,10 @@ export async function runInteractiveDeckWizard(options: DeckWizardOptions = {}):
     for (const error of result.errors) say(error);
     if (result.bindingId) say(label('Binding: ', '바인딩: ') + result.bindingId);
     say(label('Use /deck in the messenger or brain deck list locally. No action was executed.', '메신저에서 /deck 또는 로컬에서 brain deck list를 사용하세요. 액션이 실행된 것은 아닙니다.'));
+    say(label(
+      'Tip: Add personal app/website shortcuts without JSON via `brain deck add app chrome`, `brain deck add url https://chatgpt.com`, or Web Cockpit Action Deck.',
+      '팁: 개인 앱·웹사이트 바로가기는 JSON 없이 `brain deck add app chrome`, `brain deck add url https://chatgpt.com` 또는 웹 콕핏 액션 덱에서 쉽게 추가하세요.'
+    ));
     return result;
   } catch (error) {
     result.errors.push(error instanceof Error ? error.message : String(error));

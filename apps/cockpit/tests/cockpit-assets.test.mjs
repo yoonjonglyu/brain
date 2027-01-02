@@ -189,11 +189,18 @@ async function run() {
   rtSandbox.document.getElementById = deckNode;
   const mockAction = { id: '<id>', slug: 'demo', revision: 1, state: 'enabled', executionKind: 'direct', display: { label: '<script>unsafe</script>' } };
   const mockInv = { invocationId: 'inv-1', actionSlug: 'demo', actionRevision: 1, status: 'awaiting_approval', errorCode: 'APPROVAL_REQUIRED', summary: '<b>unsafe</b>' };
-  rtSandbox.fetch = async (url) => ({ status: 200, json: async () => ({
-    ok: true, actions: url.includes('/actions') ? [mockAction] : [],
-    handlers: [{ id: 'sys.health', category: 'builtin.read', riskTier: 1 }],
-    invocations: [mockInv],
-  }) });
+  const postedBodies = [];
+  rtSandbox.fetch = async (url, opts) => {
+    if (opts?.method === 'POST') postedBodies.push(JSON.parse(opts.body));
+    return { status: 200, json: async () => ({
+      ok: true,
+      action: { id: 'act-easy', slug: 'url-chatgpt-com', revision: 1, state: 'enabled' },
+      actions: url.includes('/actions') ? [mockAction] : [],
+      handlers: [{ id: 'sys.health', category: 'builtin.read', riskTier: 1 }],
+      invocations: [mockInv],
+      apps: [{ name: 'Google Chrome', executablePath: 'C:\\chrome.exe', source: 'registry' }],
+    }) };
+  };
   vm.runInNewContext(fs.readFileSync(path.join(COCKPIT_PUBLIC_DIR, 'cockpit-deck.js'), 'utf8'), rtSandbox);
   const deck = rtSandbox.window.BrainDeckView;
   deck.initBindings();
@@ -214,6 +221,18 @@ async function run() {
   assert.match(deckNode('deck-status-banner').textContent, /올바른 JSON/);
   rt.setLocale('en');
   assert.match(deckNode('deck-tiles-grid').innerHTML, /Run/);
+  // Beginner Quick Add (zero JSON): switches to URL mode and auto-prepends https://
+  deckNode('btn-deck-mode-url').listeners.click();
+  assert.match(deckNode('deck-preset-chips').innerHTML, /ChatGPT/);
+  deckNode('deck-easy-label').value = 'ChatGPT';
+  deckNode('deck-easy-url').value = 'chatgpt.com';
+  await deckNode('deck-easy-form').listeners.submit({ preventDefault() {} });
+  assert.equal(postedBodies.length, 1);
+  assert.equal(postedBodies[0].handlerId, 'builtin.control.open-url');
+  assert.equal(postedBodies[0].input.url, 'https://chatgpt.com');
+  assert.equal(postedBodies[0].display.label, 'ChatGPT');
+  assert.equal(postedBodies[0].enableImmediately, true);
+  assert.match(deckNode('deck-easy-title').textContent, /Quick Add/);
   for (const match of html.matchAll(/data-i18n-(?:target|aria|placeholder)="(deck[^"]+)"/g)) {
     assert.ok(enKeys.has(match[1]) && koKeys.has(match[1]), 'Missing deck HTML translation: ' + match[1]);
   }

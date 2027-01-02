@@ -1,6 +1,7 @@
 // src/commands/deck.ts
 // Action Deck slash command & CLI subcommand (/deck, brain deck).
 
+import crypto from 'node:crypto';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 import { cliLabel } from './locale-messages.js';
 import { defaultActionDeck } from '../modules/action-deck/index.js';
@@ -91,6 +92,41 @@ async function changeActionState({ principal, positional, sub }: DeckCommandCont
   if (!positional[0]) return result(deckUsage(sub));
   const res = defaultActionDeck.setActionState(principal, positional[0], state);
   return result(res.ok ? `${cliLabel('✅ Action', '✅ 액션')} '${res.data.slug}' ${cliLabel('state updated', '상태 변경')} → ${res.data.state}` : `❌ [${res.errorCode}] ${res.message}`);
+}
+
+const BARE_DOMAIN_RE = /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:[/?#].*)?$/;
+
+function buildAutoDeckSlug(kind: 'app' | 'url', rawTarget: string, existingSlugs: Set<string>): string {
+  let rawStem = rawTarget;
+  if (kind === 'url') {
+    try {
+      rawStem = new URL(rawTarget).hostname.replace(/^www\./i, '');
+    } catch {}
+  }
+  const kebab = rawStem
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  const fallbackHash = crypto.createHash('sha256').update(`${kind}:${rawTarget}`).digest('hex').slice(0, 6);
+  const base = `${kind}-${kebab || fallbackHash}`;
+  if (!existingSlugs.has(base)) return base;
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base}-${n}`;
+    if (!existingSlugs.has(candidate)) return candidate;
+  }
+  return `${base}-${fallbackHash}`;
+}
+
+function defaultDeckShortcutLabel(kind: 'app' | 'url', rawTarget: string): string {
+  if (kind === 'url') {
+    try {
+      return new URL(rawTarget).hostname.replace(/^www\./i, '') || rawTarget;
+    } catch {
+      return rawTarget;
+    }
+  }
+  return rawTarget;
 }
 
 const definitions: readonly DeckCommandDefinition[] = [
@@ -209,13 +245,75 @@ const definitions: readonly DeckCommandDefinition[] = [
     },
   },
   {
+    name: "add",
+    aliases: ['shortcut', 'macro'],
+    maxPositionals: 2,
+    usage: "<app|url> <target|url> [--label <text>] [--slug <id>] [--approval policy|always_confirm] [--draft]",
+    description: "Quickly register an app or website macro without writing JSON",
+    descriptionKo: "JSON 없이 앱 실행 또는 웹사이트 바로가기를 간편하게 등록",
+    booleanFlags: ['draft'],
+    valueFlags: ['label', 'slug', 'approval'],
+    async execute({ principal, positional, flags, sub }) {
+      const kindRaw = String(positional[0] || '').trim().toLowerCase();
+      const targetRaw = String(positional[1] || '').trim();
+      if ((kindRaw !== 'app' && kindRaw !== 'url') || !targetRaw) {
+        return result(
+          `${deckUsage(sub)}\n` +
+          cliLabel(
+            'Examples:\n  • brain deck add app chrome\n  • brain deck add url https://chatgpt.com --label "ChatGPT"',
+            '예시:\n  • brain deck add app chrome\n  • brain deck add url https://chatgpt.com --label "ChatGPT"'
+          )
+        );
+      }
+      const kind = kindRaw as 'app' | 'url';
+      const normalizedTarget =
+        kind === 'url' && !targetRaw.includes('://') && BARE_DOMAIN_RE.test(targetRaw)
+          ? `https://${targetRaw}`
+          : targetRaw;
+
+      if (flags.approval !== undefined && flags.approval !== 'policy' && flags.approval !== 'always_confirm') {
+        return result(cliLabel("❌ [INVALID_INPUT] --approval must be policy or always_confirm.", "❌ [INVALID_INPUT] --approval은 policy 또는 always_confirm이어야 합니다."));
+      }
+      const approvalMode = flags.approval === 'always_confirm' ? ('always_confirm' as const) : ('policy' as const);
+
+      const existing = defaultActionDeck.listActions(principal, { includeRevoked: true });
+      const existingSlugs = new Set<string>(existing.ok ? existing.data.map((a) => a.slug) : []);
+      const slug = typeof flags.slug === 'string' && flags.slug.trim()
+        ? flags.slug.trim()
+        : buildAutoDeckSlug(kind, normalizedTarget, existingSlugs);
+      const label = typeof flags.label === 'string' && flags.label.trim()
+        ? flags.label.trim()
+        : defaultDeckShortcutLabel(kind, normalizedTarget);
+
+      const handlerId = kind === 'app' ? 'builtin.control.launch-app' : 'builtin.control.open-url';
+      const input = kind === 'app' ? { target: normalizedTarget } : { url: normalizedTarget };
+      const res = defaultActionDeck.registerAction(principal, {
+        slug,
+        handlerId,
+        display: { label },
+        input,
+        approvalMode,
+        enableImmediately: !Boolean(flags.draft),
+      });
+      if (!res.ok) {
+        return result(`❌ [${res.errorCode}] ${res.message}`);
+      }
+      const a = res.data;
+      return result(
+        `${cliLabel('✅ Added shortcut', '✅ 바로가기 등록')} '${a.display.label}' (${a.slug}, rev ${a.revision}, state=${a.state})\n` +
+        `• ${cliLabel('Run', '실행')}: brain deck run ${a.slug}\n` +
+        `• ${cliLabel('Edit / Remove', '수정 / 해제')}: brain deck update ${a.slug} --label "..." · brain deck unregister ${a.slug}`
+      );
+    },
+  },
+  {
     name: "update",
     aliases: ['edit'],
     maxPositionals: 1,
-    usage: "<id|slug> [--rev N] [--label <text>] [--description <text>] [--handler <handlerId>] [--input <JSON>] [--approval policy|always_confirm] [--resource <key>]",
+    usage: "<id|slug> [--rev N] [--label <text>] [--description <text>] [--handler <handlerId>] [--input <JSON>] [--approval policy|always_confirm] [--resource <key>] [--enable]",
     description: "Update an existing action's label, handler, input, or approval policy",
     descriptionKo: "기존 액션의 이름, 핸들러, 입력 또는 승인 정책 수정",
-    booleanFlags: [],
+    booleanFlags: ["enable"],
     valueFlags: ["rev", "label", "description", "handler", "input", "approval", "resource"],
     async execute({ principal, positional, flags, sub }) {
       const target = positional[0];
@@ -278,11 +376,18 @@ const definitions: readonly DeckCommandDefinition[] = [
       if (!res.ok) {
         return result(`❌ [${res.errorCode}] ${res.message}`);
       }
-      const a = res.data;
-      const reenableHint = a.state === 'draft'
-        ? cliLabel(` · run \`brain deck enable ${a.slug}\` to re-enable`, ` · 다시 활성화: brain deck enable ${a.slug}`)
+      let finalAction = res.data;
+      if (flags.enable && finalAction.state === 'draft') {
+        const enabledRes = defaultActionDeck.setActionState(principal, target, 'enabled');
+        if (!enabledRes.ok) {
+          return result(`❌ [${enabledRes.errorCode}] ${enabledRes.message}`);
+        }
+        finalAction = enabledRes.data;
+      }
+      const reenableHint = finalAction.state === 'draft'
+        ? cliLabel(` · run \`brain deck enable ${finalAction.slug}\` to re-enable`, ` · 다시 활성화: brain deck enable ${finalAction.slug}`)
         : '';
-      return result(`${cliLabel('✅ Updated action', '✅ 액션 수정')} '${a.slug}' (rev ${a.revision}, state=${a.state}) → ${a.handlerId}${reenableHint}`);
+      return result(`${cliLabel('✅ Updated action', '✅ 액션 수정')} '${finalAction.slug}' (rev ${finalAction.revision}, state=${finalAction.state}) → ${finalAction.handlerId}${reenableHint}`);
     },
   },
   { name: 'assist', usage: '<prompt> [--target <id|slug>] [--kind direct|model|agent]', description: 'Preview a draft proposal (may use configured model; no registration)', descriptionKo: "실행하지 않고 제안 미리보기 (설정된 모델 사용 가능)", valueFlags: ['target', 'kind'],

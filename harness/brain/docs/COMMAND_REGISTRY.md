@@ -41,9 +41,10 @@ CLI/REPL 도움말과 덱 메시지, Cockpit의 버튼·상태·경고 안내는
 brain deck setup
 brain help deck
 brain deck handlers
+brain deck add app chrome
+brain deck add url https://chatgpt.com --label "ChatGPT"
 brain deck register host-status builtin.read.system-status --label "Host status" --enable
-brain deck register open-gpt builtin.control.open-url --label "ChatGPT" --input '{"url":"https://chatgpt.com"}' --enable
-brain deck update open-gpt --label "ChatGPT Web" --input '{"url":"https://chatgpt.com"}'
+brain deck update app-chrome --label "Chrome Browser" --enable
 brain deck list
 brain deck run host-status --rev 1 --key read-001
 brain deck assist "Check voice status" --kind direct

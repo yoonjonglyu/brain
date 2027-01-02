@@ -246,5 +246,18 @@
   "deckSaveEdit": "Save Changes",
   "deckCancelEdit": "Cancel Edit",
   "deckEdited": "✅ Saved changes to '{slug}' (rev {revision}, state={state}).",
-  "deckExampleInput": "Example input: {json}"
+  "deckExampleInput": "Example input: {json}",
+  "deckEasyTitle": "⚡ Quick Add (App / Website)",
+  "deckModeApp": "🖥️ Open App",
+  "deckModeUrl": "🌐 Open Website",
+  "deckEasyLabel": "Button name (e.g. Chrome, ChatGPT)",
+  "deckEasyAppPlaceholder": "App name (e.g. chrome, vscode, chatgpt)",
+  "deckEasyUrlPlaceholder": "Website URL (e.g. https://chatgpt.com)",
+  "deckFindApps": "🔍 Find Installed",
+  "deckAppsEmpty": "No matching safe apps found.",
+  "deckEasyAdd": "＋ Add Button",
+  "deckReenableAfterEdit": "Re-enable immediately after saving",
+  "deckAdvancedSummary": "⚙️ Advanced Action (All Handlers & JSON)",
+  "deckPresetHint": "Quick presets (fills form only):",
+  "deckEasyMissingTarget": "Enter an app name or website URL first."
 }

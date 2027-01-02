@@ -137,6 +137,8 @@ import {
   registerBuiltinDeckHandlers,
   registerExplicitLlmDeckHandlers,
 } from './modules/action-deck/index.js';
+import { isLaunchAppTargetAllowed } from './modules/action-deck/builtin-handlers.js';
+import { findAppsAsync } from './agent-tools/system/process-app-ops.js';
 
 import skillTool from './agent-tools/skill/index.js';
 import { inspectSelfAsync } from './agent-tools/self/index.js';
@@ -360,6 +362,8 @@ export {
   defaultActionDeck,
   registerBuiltinDeckHandlers,
   registerExplicitLlmDeckHandlers,
+  isLaunchAppTargetAllowed,
+  findAppsAsync,
   // Agent Tools
   skillTool,
   inspectSelfAsync,

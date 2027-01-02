@@ -117,3 +117,32 @@ test('approved invocations reject runtime input drift and changed handler versio
   assert.equal((await defaultActionDeck.invoke(local, { actionId: 'version-fixture' })).ok, false);
   assert.equal(calls, 0);
 });
+
+test('beginner-friendly /deck add creates zero-JSON shortcuts, avoids collisions, rejects shells, and supports update --enable', async () => {
+  const { createBuiltinControlHandlers } = await import('../../src/modules/action-deck/builtin-handlers.js');
+  for (const h of createBuiltinControlHandlers({
+    launchApp: async (target) => ({ success: true, target, pid: 1001, verified: true, message: `Launched ${target}` }),
+  })) {
+    defaultActionDeck.registerHandler(h);
+  }
+  const runLocal = (raw: string) => command(`/deck ${raw}`);
+
+  const appRes = await runLocal('add app chrome');
+  assert.ok(appRes && /app-chrome/.test(appRes.output));
+  assert.match(appRes.output, /state=enabled/);
+
+  // Auto-prepends https:// and resolves duplicate slug collision automatically
+  const urlRes1 = await runLocal('add url chatgpt.com --label "ChatGPT"');
+  assert.ok(urlRes1 && /url-chatgpt-com/.test(urlRes1.output));
+  const urlRes2 = await runLocal('add url https://chatgpt.com --label "ChatGPT 2"');
+  assert.ok(urlRes2 && /url-chatgpt-com-2/.test(urlRes2.output));
+
+  // Blocked shell fails closed even through beginner shortcut
+  const badShell = await runLocal('add app powershell.exe');
+  assert.ok(badShell && /INVALID_INPUT/.test(badShell.output));
+
+  // Update with --enable modifies and re-enables in one command
+  const upd = await runLocal('update app-chrome --label "Chrome Browser" --input \'{"target":"chrome"}\' --enable');
+  assert.ok(upd && /rev 2/.test(upd.output));
+  assert.match(upd.output, /state=enabled/);
+});

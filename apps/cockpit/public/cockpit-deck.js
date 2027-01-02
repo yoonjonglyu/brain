@@ -43,6 +43,24 @@
   let cachedInvocations = [];
   let filterQuery = '';
   let editingAction = null;
+  let easyMode = 'app';
+  let easyEditing = null;
+
+  const EASY_PRESETS = {
+    app: [
+      { label: 'Chrome', value: 'chrome' },
+      { label: 'ChatGPT', value: 'chatgpt' },
+      { label: 'VS Code', value: 'vscode' },
+      { label: 'Notepad', value: 'notepad' },
+    ],
+    url: [
+      { label: 'ChatGPT', value: 'https://chatgpt.com' },
+      { label: 'Claude', value: 'https://claude.ai' },
+      { label: 'GitHub', value: 'https://github.com' },
+      { label: 'YouTube', value: 'https://youtube.com' },
+      { label: 'Yongyeon', value: 'http://127.0.0.1:3299' },
+    ],
+  };
 
   const HANDLER_INPUT_EXAMPLES = {
     'builtin.control.launch-app': '{"target":"chrome"}',
@@ -54,6 +72,113 @@
   function getActiveLocale() {
     const loc = window.BrainI18n?.getLocale?.() || window.BrainStore?.getState?.()?.locale || document.documentElement.lang || 'en';
     return String(loc).toLowerCase().startsWith('ko') ? 'ko' : 'en';
+  }
+
+  function buildEasySlug(mode, value) {
+    let stem = String(value || '');
+    if (mode === 'url') {
+      try { stem = new URL(stem).hostname.replace(/^www\./i, ''); } catch {}
+    }
+    const clean = stem.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 38);
+    const base = `${mode}-${clean || Date.now().toString(36).slice(-5)}`;
+    const taken = new Set(cachedActions.map((a) => a.slug));
+    if (!taken.has(base)) return base;
+    for (let i = 2; i < 1000; i++) {
+      if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+    }
+    return `${base}-${Date.now().toString(36).slice(-4)}`;
+  }
+
+  function normalizeEasyUrl(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    if (!trimmed.includes('://') && /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:[/?#].*)?$/.test(trimmed)) {
+      return `https://${trimmed}`;
+    }
+    return trimmed;
+  }
+
+  function renderEasyPresets() {
+    const box = document.getElementById('deck-preset-chips');
+    if (!box) return;
+    const list = EASY_PRESETS[easyMode] || [];
+    box.innerHTML = list
+      .map(
+        (p) =>
+          `<button type="button" class="btn-pill btn-xs" data-deck-preset-label="${esc(p.label)}" data-deck-preset-val="${esc(p.value)}">${esc(p.label)}</button>`
+      )
+      .join('');
+  }
+
+  function syncEasyModeUi() {
+    const appSec = document.getElementById('deck-easy-app-section');
+    const urlSec = document.getElementById('deck-easy-url-section');
+    const appBtn = document.getElementById('btn-deck-mode-app');
+    const urlBtn = document.getElementById('btn-deck-mode-url');
+    const titleEl = document.getElementById('deck-easy-title');
+    const submitEl = document.getElementById('btn-deck-easy-submit');
+    const cancelEl = document.getElementById('btn-deck-easy-cancel');
+    const reenableRow = document.getElementById('deck-easy-reenable-row');
+    const isApp = easyMode === 'app';
+    const isEdit = Boolean(easyEditing);
+    if (appSec) appSec.style.display = isApp ? 'flex' : 'none';
+    if (urlSec) urlSec.style.display = isApp ? 'none' : 'block';
+    if (appBtn) appBtn.setAttribute?.('aria-pressed', isApp ? 'true' : 'false');
+    if (urlBtn) urlBtn.setAttribute?.('aria-pressed', isApp ? 'false' : 'true');
+    if (titleEl) titleEl.textContent = isEdit ? t('deckEditTitle') : t('deckEasyTitle');
+    if (submitEl) submitEl.textContent = isEdit ? t('deckSaveEdit') : t('deckEasyAdd');
+    if (cancelEl) cancelEl.style.display = isEdit ? 'inline-flex' : 'none';
+    if (reenableRow) reenableRow.style.display = isEdit ? 'flex' : 'none';
+    renderEasyPresets();
+  }
+
+  function exitEasyEditMode(resetForm = true) {
+    easyEditing = null;
+    if (resetForm) {
+      document.getElementById('deck-easy-form')?.reset?.();
+    }
+    const appResults = document.getElementById('deck-app-results');
+    if (appResults) appResults.innerHTML = '';
+    syncEasyModeUi();
+  }
+
+  function enterEasyEditMode(action) {
+    exitEditMode(true);
+    easyMode = action.handlerId === 'builtin.control.open-url' ? 'url' : 'app';
+    easyEditing = {
+      id: action.id,
+      slug: action.slug,
+      revision: action.revision,
+      wasEnabled: action.state === 'enabled',
+    };
+    const labelEl = document.getElementById('deck-easy-label');
+    const appEl = document.getElementById('deck-easy-app-target');
+    const urlEl = document.getElementById('deck-easy-url');
+    const reenableEl = document.getElementById('deck-easy-reenable');
+    if (labelEl) labelEl.value = action.display?.label || action.slug || '';
+    if (easyMode === 'app' && appEl) appEl.value = String(action.input?.target || '');
+    if (easyMode === 'url' && urlEl) urlEl.value = String(action.input?.url || '');
+    if (reenableEl) reenableEl.checked = action.state === 'enabled';
+    syncEasyModeUi();
+    labelEl?.focus?.();
+  }
+
+  async function searchInstalledApps() {
+    const query = String(document.getElementById('deck-easy-app-target')?.value || '').trim();
+    const box = document.getElementById('deck-app-results');
+    if (!box) return;
+    const res = await deckFetch(`/v1/deck/apps?q=${encodeURIComponent(query)}&limit=12`);
+    const apps = res.data?.ok && Array.isArray(res.data.apps) ? res.data.apps : [];
+    if (apps.length === 0) {
+      box.innerHTML = `<span style="font-size: 11px; opacity: 0.75;">${esc(t('deckAppsEmpty'))}</span>`;
+      return;
+    }
+    box.innerHTML = apps
+      .map(
+        (app) =>
+          `<button type="button" class="btn-pill btn-xs" data-deck-pick-app="${esc(app.name)}">${esc(app.name)}</button>`
+      )
+      .join('');
   }
 
   function renderHandlerHint() {
@@ -247,6 +372,7 @@
       renderHandlerHint();
       renderDeckTiles();
       renderDeckHistory();
+      syncEasyModeUi();
       syncFormModeUi();
     } catch (err) {
       showDeckNotice('deckLoadFailed', true, { message: err?.message || err });
@@ -276,7 +402,16 @@
 
     if (op === 'edit') {
       const target = cachedActions.find((a) => a.id === id);
-      if (target) enterEditMode(target);
+      if (target) {
+        if (target.handlerId === 'builtin.control.launch-app' || target.handlerId === 'builtin.control.open-url') {
+          enterEasyEditMode(target);
+        } else {
+          exitEasyEditMode(false);
+          const adv = document.getElementById('deck-advanced-details');
+          if (adv) adv.open = true;
+          enterEditMode(target);
+        }
+      }
       return;
     }
 
@@ -335,11 +470,92 @@
       renderHandlerHint();
       renderDeckTiles();
       renderDeckHistory();
+      syncEasyModeUi();
       syncFormModeUi();
       if (lastNotice) showDeckNotice(lastNotice.key, lastNotice.isError, lastNotice.params);
     });
     document.getElementById('btn-deck-refresh')?.addEventListener('click', () => {
       void refreshDeck();
+    });
+    document.getElementById('btn-deck-mode-app')?.addEventListener('click', () => {
+      easyMode = 'app';
+      syncEasyModeUi();
+    });
+    document.getElementById('btn-deck-mode-url')?.addEventListener('click', () => {
+      easyMode = 'url';
+      syncEasyModeUi();
+    });
+    document.getElementById('btn-deck-find-apps')?.addEventListener('click', () => {
+      void searchInstalledApps();
+    });
+    document.getElementById('btn-deck-easy-cancel')?.addEventListener('click', () => {
+      exitEasyEditMode(true);
+    });
+    document.getElementById('deck-easy-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const label = String(document.getElementById('deck-easy-label')?.value || '').trim();
+      const rawVal = easyMode === 'app'
+        ? String(document.getElementById('deck-easy-app-target')?.value || '').trim()
+        : normalizeEasyUrl(document.getElementById('deck-easy-url')?.value || '');
+      if (!rawVal) {
+        showDeckNotice('deckEasyMissingTarget', true);
+        return;
+      }
+      const handlerId = easyMode === 'app' ? 'builtin.control.launch-app' : 'builtin.control.open-url';
+      const input = easyMode === 'app' ? { target: rawVal } : { url: rawVal };
+      const finalLabel = label || rawVal;
+
+      if (easyEditing) {
+        const res = await deckFetch(`/v1/deck/actions/${encodeURIComponent(easyEditing.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            expectedRevision: easyEditing.revision,
+            display: { label: finalLabel },
+            handlerId,
+            input,
+          }),
+        });
+        if (!res.data?.ok) {
+          showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckUpdateFailed') });
+          return;
+        }
+        let settledAction = res.data.action;
+        const shouldReenable = Boolean(document.getElementById('deck-easy-reenable')?.checked);
+        if (shouldReenable && settledAction.state === 'draft') {
+          const enRes = await deckFetch(`/v1/deck/actions/${encodeURIComponent(easyEditing.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ state: 'enabled' }),
+          });
+          if (enRes.data?.ok) settledAction = enRes.data.action;
+        }
+        showDeckNotice('deckEdited', false, {
+          slug: settledAction.slug,
+          revision: settledAction.revision,
+          state: settledAction.state,
+        });
+        exitEasyEditMode(true);
+        await refreshDeck();
+        return;
+      }
+
+      const slug = buildEasySlug(easyMode, rawVal);
+      const res = await deckFetch('/v1/deck/actions', {
+        method: 'POST',
+        body: JSON.stringify({
+          slug,
+          handlerId,
+          display: { label: finalLabel },
+          input,
+          enableImmediately: true,
+        }),
+      });
+      if (!res.data?.ok) {
+        showDeckNotice('deckError', true, { code: res.data?.errorCode || res.status, message: res.data?.message || t('deckRegistrationFailed') });
+        return;
+      }
+      showDeckNotice('deckRegistered', false, { slug: res.data.action.slug, state: res.data.action.state });
+      exitEasyEditMode(true);
+      await refreshDeck();
     });
     document.getElementById('deck-reg-handler')?.addEventListener('change', () => {
       renderHandlerHint();
@@ -419,6 +635,25 @@
     });
 
     document.getElementById('view-deck')?.addEventListener('click', (e) => {
+      const presetBtn = e.target.closest('[data-deck-preset-val]');
+      if (presetBtn) {
+        const pLabel = presetBtn.getAttribute('data-deck-preset-label') || '';
+        const pVal = presetBtn.getAttribute('data-deck-preset-val') || '';
+        const labelEl = document.getElementById('deck-easy-label');
+        if (labelEl) labelEl.value = pLabel;
+        const targetEl = document.getElementById(easyMode === 'app' ? 'deck-easy-app-target' : 'deck-easy-url');
+        if (targetEl) targetEl.value = pVal;
+        return;
+      }
+      const pickAppBtn = e.target.closest('[data-deck-pick-app]');
+      if (pickAppBtn) {
+        const name = pickAppBtn.getAttribute('data-deck-pick-app') || '';
+        const appEl = document.getElementById('deck-easy-app-target');
+        const labelEl = document.getElementById('deck-easy-label');
+        if (appEl) appEl.value = name;
+        if (labelEl && !String(labelEl.value || '').trim()) labelEl.value = name;
+        return;
+      }
       const tileBtn = e.target.closest('[data-deck-op]');
       if (tileBtn) {
         void handleTileOp(tileBtn);
@@ -429,6 +664,7 @@
         void handleInvocationOp(invBtn);
       }
     });
+    syncEasyModeUi();
   }
 
   window.BrainDeckView = {

@@ -92,6 +92,33 @@ test('/v1/deck/* supports full CRUD, zero-LLM invoke, 202 approval flow, binding
     assert.strictEqual(hRes.status, 200);
     assert.strictEqual(hRes.json.handlers.length, 1);
 
+    // 1b. GET /v1/deck/apps filters out blocked shells/scripts fail-closed
+    const mockAppsRes = await new Promise<{ status: number; json: any }>((resolve, reject) => {
+      const req: any = { method: 'GET', url: '/v1/deck/apps?q=ch&limit=10', headers: {}, on: (e: string, fn: any) => { if (e === 'end') fn(); } };
+      let body = '';
+      const res: any = {
+        statusCode: 200,
+        headers: {} as Record<string, string>,
+        writeHead(s: number, h?: Record<string, string>) { this.statusCode = s; if (h) Object.assign(this.headers, h); },
+        setHeader(k: string, v: string) { this.headers[k] = v; },
+        end(chunk?: string) { if (chunk) body += chunk; resolve({ status: this.statusCode, json: JSON.parse(body || '{}') }); },
+      };
+      const parsed = new URL(req.url, 'http://127.0.0.1');
+      handleDeckRoutes(req, res, parsed.pathname, req.method, { pathname: parsed.pathname, query: Object.fromEntries(parsed.searchParams) } as any, {
+        actionDeck: deck,
+        findApps: async () => ({
+          apps: [
+            { name: 'Google Chrome', executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', source: 'registry' },
+            { name: 'PowerShell', executablePath: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', source: 'system' },
+            { name: 'Helper Script', executablePath: 'C:\\Tools\\run.bat', source: 'shortcut' },
+          ],
+        }),
+      }).catch(reject);
+    });
+    assert.strictEqual(mockAppsRes.status, 200);
+    assert.strictEqual(mockAppsRes.json.apps.length, 1);
+    assert.strictEqual(mockAppsRes.json.apps[0].name, 'Google Chrome');
+
     // 2. POST /v1/deck/actions (422 on invalid input, 201 on valid)
     const badReg = await callDeckApi(deck, 'POST', '/v1/deck/actions', { slug: '' });
     assert.strictEqual(badReg.status, 422);

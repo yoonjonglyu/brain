@@ -165,6 +165,38 @@ export function createBuiltinReadHandlers(hooks: BuiltinDeckRuntimeHooks = {}): 
   return [systemStatusHandler, gatewayStatusHandler, voiceStatusHandler, tasksSummaryHandler];
 }
 
+function validateLaunchAppTarget(targetRaw: unknown): { ok: true; target: string } | { ok: false; error: string } {
+  const target = typeof targetRaw === 'string' ? targetRaw.trim() : '';
+  if (!target || target.length > 260) {
+    return { ok: false, error: 'target is required and must be 1..260 characters.' };
+  }
+  if (URL_SCHEME_RE.test(target)) {
+    return { ok: false, error: 'URLs are not allowed in launch-app. Use builtin.control.open-url instead.' };
+  }
+  if (UNSAFE_TARGET_CHARS_RE.test(target)) {
+    return { ok: false, error: 'target contains unsafe shell metacharacters or control characters.' };
+  }
+  if (PATH_TRAVERSAL_RE.test(target)) {
+    return { ok: false, error: 'Path traversal (..) is not allowed in launch-app target.' };
+  }
+  const base = path.win32.basename(target).toLowerCase();
+  const ext = path.win32.extname(base).toLowerCase();
+  if (BLOCKED_SCRIPT_EXTENSIONS.has(ext)) {
+    return { ok: false, error: `Script/installer extension '${ext}' is blocked for launch-app.` };
+  }
+  const stem = ext && ['.exe', '.cmd', '.bat', '.com', '.vbs', '.js', '.ps1'].includes(ext)
+    ? base.slice(0, -ext.length)
+    : base;
+  if (BLOCKED_LAUNCH_BINARIES.has(stem)) {
+    return { ok: false, error: `Executable '${stem}' is blocked for launch-app.` };
+  }
+  return { ok: true, target };
+}
+
+export function isLaunchAppTargetAllowed(target: string): boolean {
+  return validateLaunchAppTarget(target).ok;
+}
+
 const VALID_VOICE_PLATFORMS = new Set(['telegram', 'slack', 'discord']);
 const VALID_VOICE_MODES = new Set<string>(OUTBOUND_VOICE_REPLY_MODES);
 
@@ -331,31 +363,9 @@ export function createBuiltinControlHandlers(hooks: BuiltinDeckRuntimeHooks = {}
       if (input.args !== undefined) {
         return { ok: false, error: 'Custom command-line args are not allowed for launch-app.' };
       }
-      const target = typeof input.target === 'string' ? input.target.trim() : '';
-      if (!target || target.length > 260) {
-        return { ok: false, error: 'target is required and must be 1..260 characters.' };
-      }
-      if (URL_SCHEME_RE.test(target)) {
-        return { ok: false, error: 'URLs are not allowed in launch-app. Use builtin.control.open-url instead.' };
-      }
-      if (UNSAFE_TARGET_CHARS_RE.test(target)) {
-        return { ok: false, error: 'target contains unsafe shell metacharacters or control characters.' };
-      }
-      if (PATH_TRAVERSAL_RE.test(target)) {
-        return { ok: false, error: 'Path traversal (..) is not allowed in launch-app target.' };
-      }
-      const base = path.win32.basename(target).toLowerCase();
-      const ext = path.win32.extname(base).toLowerCase();
-      if (BLOCKED_SCRIPT_EXTENSIONS.has(ext)) {
-        return { ok: false, error: `Script/installer extension '${ext}' is blocked for launch-app.` };
-      }
-      const stem = ext && ['.exe', '.cmd', '.bat', '.com', '.vbs', '.js', '.ps1'].includes(ext)
-        ? base.slice(0, -ext.length)
-        : base;
-      if (BLOCKED_LAUNCH_BINARIES.has(stem)) {
-        return { ok: false, error: `Executable '${stem}' is blocked for launch-app.` };
-      }
-      return { ok: true, value: { target } };
+      const checked = validateLaunchAppTarget(input.target);
+      if (!checked.ok) return checked;
+      return { ok: true, value: { target: checked.target } };
     },
     async execute(ctx) {
       if (!hooks.launchApp) {

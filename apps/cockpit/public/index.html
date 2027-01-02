@@ -277,26 +277,61 @@
             <div id="deck-status-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px;"></div>
             <div id="deck-tiles-grid" class="bento-grid" style="margin-bottom: 18px;"></div>
             <div class="bento-grid">
-              <div class="bento-card">
-                <h3 id="deck-form-title" style="margin-top: 0;" data-i18n-target="deckRegisterTitle">Register Action</h3>
-                <form id="deck-register-form" style="display: flex; flex-direction: column; gap: 8px;">
-                  <input id="deck-reg-slug" data-i18n-placeholder="deckSlug" type="text" placeholder="slug (e.g. sys-health)" required />
-                  <input id="deck-reg-label" data-i18n-placeholder="deckLabel" type="text" placeholder="Button label (e.g. System Health)" />
-                  <select id="deck-reg-handler" aria-label="Action handler" data-i18n-aria="deckHandler" required></select>
-                  <div id="deck-handler-hint" class="cockpit-view-sub" style="font-size: 11px; margin: -2px 0 2px;"></div>
-                  <select id="deck-reg-approval" aria-label="Approval mode" data-i18n-aria="deckApproval">
-                    <option value="policy" data-i18n-target="deckPolicy">Approval: Policy default</option>
-                    <option value="always_confirm" data-i18n-target="deckAlwaysConfirm">Approval: Always confirm (HITL)</option>
-                  </select>
-                  <textarea id="deck-reg-input" data-i18n-placeholder="deckInput" rows="2" placeholder='Optional JSON input (e.g. {"platform":"telegram","inboundStt":true})'></textarea>
-                  <label id="deck-reg-enable-row" style="display: flex; align-items: center; gap: 6px; font-size: 13px;">
-                    <input id="deck-reg-enable" type="checkbox" checked /> <span data-i18n-target="deckEnableImmediately">Enable immediately</span>
-                  </label>
-                  <div class="inline-controls" style="gap: 6px;">
-                    <button id="btn-deck-submit" type="submit" class="btn-pill" data-i18n-target="deckRegister">＋ Register Action</button>
-                    <button id="btn-deck-cancel-edit" type="button" class="btn-pill" style="display: none;" data-i18n-target="deckCancelEdit">Cancel Edit</button>
+              <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="bento-card">
+                  <h3 id="deck-easy-title" style="margin-top: 0;" data-i18n-target="deckEasyTitle">⚡ Quick Add (App / Website)</h3>
+                  <div class="inline-controls" style="gap: 6px; margin-bottom: 8px;">
+                    <button type="button" id="btn-deck-mode-app" class="btn-pill btn-xs" data-deck-mode="app" data-i18n-target="deckModeApp">🖥️ Open App</button>
+                    <button type="button" id="btn-deck-mode-url" class="btn-pill btn-xs" data-deck-mode="url" data-i18n-target="deckModeUrl">🌐 Open Website</button>
                   </div>
-                </form>
+                  <div style="font-size: 11px; opacity: 0.8; margin-bottom: 4px;" data-i18n-target="deckPresetHint">Quick presets (fills form only):</div>
+                  <div id="deck-preset-chips" class="inline-controls" style="flex-wrap: wrap; gap: 6px; margin-bottom: 10px;"></div>
+                  <form id="deck-easy-form" style="display: flex; flex-direction: column; gap: 8px;">
+                    <input id="deck-easy-label" data-i18n-placeholder="deckEasyLabel" type="text" placeholder="Button name (e.g. Chrome, ChatGPT)" required />
+                    <div id="deck-easy-app-section" style="display: flex; flex-direction: column; gap: 6px;">
+                      <div class="inline-controls" style="gap: 6px;">
+                        <input id="deck-easy-app-target" data-i18n-placeholder="deckEasyAppPlaceholder" type="text" placeholder="App name (e.g. chrome, vscode, chatgpt)" style="flex: 1;" />
+                        <button type="button" id="btn-deck-find-apps" class="btn-pill btn-xs" data-i18n-target="deckFindApps">🔍 Find Installed</button>
+                      </div>
+                      <div id="deck-app-results" class="inline-controls" style="flex-wrap: wrap; gap: 6px;"></div>
+                    </div>
+                    <div id="deck-easy-url-section" style="display: none;">
+                      <input id="deck-easy-url" data-i18n-placeholder="deckEasyUrlPlaceholder" type="text" placeholder="Website URL (e.g. https://chatgpt.com)" style="width: 100%;" />
+                    </div>
+                    <label id="deck-easy-reenable-row" style="display: none; align-items: center; gap: 6px; font-size: 13px;">
+                      <input id="deck-easy-reenable" type="checkbox" checked /> <span data-i18n-target="deckReenableAfterEdit">Re-enable immediately after saving</span>
+                    </label>
+                    <div class="inline-controls" style="gap: 6px;">
+                      <button id="btn-deck-easy-submit" type="submit" class="btn-pill" data-i18n-target="deckEasyAdd">＋ Add Button</button>
+                      <button id="btn-deck-easy-cancel" type="button" class="btn-pill" style="display: none;" data-i18n-target="deckCancelEdit">Cancel Edit</button>
+                    </div>
+                  </form>
+                </div>
+
+                <details id="deck-advanced-details" class="bento-card">
+                  <summary style="cursor: pointer; font-weight: 600;" data-i18n-target="deckAdvancedSummary">⚙️ Advanced Action (All Handlers &amp; JSON)</summary>
+                  <div style="margin-top: 10px;">
+                    <h3 id="deck-form-title" style="margin-top: 0;" data-i18n-target="deckRegisterTitle">Register Action</h3>
+                    <form id="deck-register-form" style="display: flex; flex-direction: column; gap: 8px;">
+                      <input id="deck-reg-slug" data-i18n-placeholder="deckSlug" type="text" placeholder="slug (e.g. sys-health)" required />
+                      <input id="deck-reg-label" data-i18n-placeholder="deckLabel" type="text" placeholder="Button label (e.g. System Health)" />
+                      <select id="deck-reg-handler" aria-label="Action handler" data-i18n-aria="deckHandler" required></select>
+                      <div id="deck-handler-hint" class="cockpit-view-sub" style="font-size: 11px; margin: -2px 0 2px;"></div>
+                      <select id="deck-reg-approval" aria-label="Approval mode" data-i18n-aria="deckApproval">
+                        <option value="policy" data-i18n-target="deckPolicy">Approval: Policy default</option>
+                        <option value="always_confirm" data-i18n-target="deckAlwaysConfirm">Approval: Always confirm (HITL)</option>
+                      </select>
+                      <textarea id="deck-reg-input" data-i18n-placeholder="deckInput" rows="2" placeholder='Optional JSON input (e.g. {"platform":"telegram","inboundStt":true})'></textarea>
+                      <label id="deck-reg-enable-row" style="display: flex; align-items: center; gap: 6px; font-size: 13px;">
+                        <input id="deck-reg-enable" type="checkbox" checked /> <span data-i18n-target="deckEnableImmediately">Enable immediately</span>
+                      </label>
+                      <div class="inline-controls" style="gap: 6px;">
+                        <button id="btn-deck-submit" type="submit" class="btn-pill" data-i18n-target="deckRegister">＋ Register Action</button>
+                        <button id="btn-deck-cancel-edit" type="button" class="btn-pill" style="display: none;" data-i18n-target="deckCancelEdit">Cancel Edit</button>
+                      </div>
+                    </form>
+                  </div>
+                </details>
               </div>
               <div class="bento-card">
                 <h3 style="margin-top: 0;" data-i18n-target="deckHistoryTitle">Recent Invocations</h3>
