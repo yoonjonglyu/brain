@@ -73,7 +73,9 @@ export * from './store-integrity.js';
 export * from './bot-role-types.js';
 export * from './bot-role-store.js';
 export * from './bot-role-service.js';
+export * from './bot-inbound-coordinator.js';
 import { BotRoleService } from './bot-role-service.js';
+import { BotInboundCoordinator } from './bot-inbound-coordinator.js';
 
 export class DollManager {
   public readonly store: DollStore;
@@ -85,6 +87,7 @@ export class DollManager {
   public readonly evolution: DollEvolutionEngine;
   public readonly stickers: StickerPackManager;
   public readonly botRoles: BotRoleService;
+  public readonly botInbound: BotInboundCoordinator;
 
   constructor(customDbPath?: string) {
     this.store = new DollStore(customDbPath);
@@ -105,6 +108,7 @@ export class DollManager {
     this.evolution = new DollEvolutionEngine(this.store);
     this.stickers = customDbPath ? new StickerPackManager() : defaultStickerPackManager;
     this.botRoles = new BotRoleService(this.store);
+    this.botInbound = new BotInboundCoordinator(this.store, this.botRoles);
   }
 
   public initDefaultDoll(opts: CreateDefaultDollOptions = {}): DollIdentityGenome {
