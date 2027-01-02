@@ -170,7 +170,7 @@ function deduplicateEntries(entries: InstalledAppEntry[]): InstalledAppEntry[] {
   return Array.from(byExe.values());
 }
 
-function scanWindowsApps(): Promise<InstalledAppEntry[]> {
+function scanWindowsApps(): Promise<{ entries: InstalledAppEntry[]; failed: boolean }> {
   const psScript = `
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -268,18 +268,18 @@ $entries | ConvertTo-Json -Compress -Depth 4
     execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', b64],
-      { timeout: 10_000, maxBuffer: 10 * 1024 * 1024, windowsHide: true },
+      { timeout: 15_000, maxBuffer: 10 * 1024 * 1024, windowsHide: true },
       (err, stdout) => {
         if (err || !stdout) {
-          resolve([]);
+          resolve({ entries: [], failed: true });
           return;
         }
         try {
           const parsed = JSON.parse(String(stdout).trim());
           const list = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
-          resolve(deduplicateEntries(list));
+          resolve({ entries: deduplicateEntries(list), failed: false });
         } catch {
-          resolve([]);
+          resolve({ entries: [], failed: true });
         }
       }
     );
@@ -398,14 +398,30 @@ export class AppCatalog {
     }
 
     let entries: InstalledAppEntry[];
+    let failed = false;
     if (this.customProvider) {
-      entries = deduplicateEntries(await this.customProvider());
+      try {
+        entries = deduplicateEntries(await this.customProvider());
+      } catch {
+        entries = [];
+        failed = true;
+      }
     } else if (process.platform === 'win32') {
-      entries = await scanWindowsApps();
+      const scan = await scanWindowsApps();
+      entries = scan.entries;
+      failed = scan.failed;
     } else if (process.platform === 'darwin') {
       entries = scanDarwinApps();
     } else {
       entries = scanLinuxApps();
+    }
+
+    if (failed || (entries.length === 0 && (process.platform === 'win32' || Boolean(this.customProvider)))) {
+      if (this.cache && this.cache.entries.length > 0) {
+        return this.cache.entries;
+      }
+      this.cache = null;
+      return [];
     }
 
     this.cache = { entries, at: now };

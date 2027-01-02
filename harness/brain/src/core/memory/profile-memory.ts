@@ -27,6 +27,7 @@ import {
   type MicroHeaderSnapshotOptions,
 } from './profile-memory-snapshot.js';
 import {
+  backfillMissingAtomVectorsInDb,
   deleteAtomInDb,
   indexAtomEmbeddingInDb,
   listOpenCommitmentsInDb,
@@ -366,6 +367,10 @@ export class ProfileMemoryManager {
     } = {}
   ): Promise<MemoryAtom[]> {
     return queryAtomsSemanticInDb(this._atomCtx(), scopeIdOrScopes, query, options);
+  }
+
+  async backfillMissingAtomVectorsAsync(limit: number = 50): Promise<{ attempted: number; indexed: number }> {
+    return backfillMissingAtomVectorsInDb(this._atomCtx(), limit);
   }
 
   exportSnapshot(profileId: string): ProfileSnapshot {

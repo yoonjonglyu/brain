@@ -438,6 +438,33 @@ export class ToolExecutionJournal {
     return chain;
   }
 
+  /**
+   * Recovers tool execution rows stranded in 'pending' or 'executing' beyond staleAfterMs
+   * (e.g. after an abrupt process crash or restart) by marking them 'uncertain'.
+   */
+  public recoverStaleExecutions(staleAfterMs: number = 15 * 60 * 1000): number {
+    try {
+      const db = this.ensureDb();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const cutoffIso = new Date(nowMs - Math.max(0, staleAfterMs)).toISOString();
+      const res = db
+        .prepare(`
+          UPDATE tool_executions
+          SET status = 'uncertain',
+              error = COALESCE(error, 'Recovered stale in-flight tool execution after process restart'),
+              updated_at = ?
+          WHERE status IN ('pending', 'executing')
+            AND updated_at < ?
+        `)
+        .run(nowIso, cutoffIso);
+      return Number(res.changes || 0);
+    } catch (err: any) {
+      logger.debug(`[ToolExecutionJournal] recoverStaleExecutions failed: ${err?.message || err}`);
+      return 0;
+    }
+  }
+
   public close(): void {
     safeCloseDatabase(this.db, 'ToolExecutionJournal');
     this.db = null;

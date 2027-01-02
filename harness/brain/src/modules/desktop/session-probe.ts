@@ -75,7 +75,7 @@ export function evaluateWindowsSessionState(
   };
 }
 
-function queryWindowsSessionSnapshot(): Promise<WindowsSessionSnapshot> {
+function queryWindowsSessionSnapshotOnce(): Promise<{ snapshot: WindowsSessionSnapshot; transientError: boolean }> {
   const script =
     "$p=[System.Diagnostics.Process]::GetCurrentProcess();@{sessionId=$p.SessionId;userInteractive=[Environment]::UserInteractive;userName=[Environment]::UserName}|ConvertTo-Json -Compress";
   const b64 = Buffer.from(script, 'utf16le').toString('base64');
@@ -84,40 +84,69 @@ function queryWindowsSessionSnapshot(): Promise<WindowsSessionSnapshot> {
     execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-EncodedCommand', b64],
-      { timeout: 5000, windowsHide: true },
+      { timeout: 10_000, windowsHide: true },
       (err, stdout) => {
         const userProfile = process.env.USERPROFILE || '';
         const envUser = process.env.USERNAME || os.userInfo().username || '';
         if (err || !stdout) {
           const isSys = SYSTEM_ACCOUNT_REGEX.test(envUser) || SYSTEM_PROFILE_REGEX.test(userProfile);
           resolve({
-            sessionId: isSys ? 0 : null,
-            userInteractive: false,
-            userName: envUser,
-            userProfile,
+            snapshot: {
+              sessionId: isSys ? 0 : null,
+              userInteractive: false,
+              userName: envUser,
+              userProfile,
+            },
+            transientError: !isSys,
           });
           return;
         }
         try {
           const parsed = JSON.parse(String(stdout).trim());
           resolve({
-            sessionId: typeof parsed.sessionId === 'number' ? parsed.sessionId : null,
-            userInteractive: parsed.userInteractive === true,
-            userName: String(parsed.userName || envUser),
-            userProfile,
+            snapshot: {
+              sessionId: typeof parsed.sessionId === 'number' ? parsed.sessionId : null,
+              userInteractive: parsed.userInteractive === true,
+              userName: String(parsed.userName || envUser),
+              userProfile,
+            },
+            transientError: false,
           });
         } catch {
           const isSys = SYSTEM_ACCOUNT_REGEX.test(envUser) || SYSTEM_PROFILE_REGEX.test(userProfile);
           resolve({
-            sessionId: isSys ? 0 : null,
-            userInteractive: false,
-            userName: envUser,
-            userProfile,
+            snapshot: {
+              sessionId: isSys ? 0 : null,
+              userInteractive: false,
+              userName: envUser,
+              userProfile,
+            },
+            transientError: !isSys,
           });
         }
       }
     );
   });
+}
+
+async function queryWindowsSessionSnapshot(): Promise<WindowsSessionSnapshot> {
+  const first = await queryWindowsSessionSnapshotOnce();
+  if (!first.transientError) return first.snapshot;
+  const second = await queryWindowsSessionSnapshotOnce();
+  return second.snapshot;
+}
+
+/**
+ * Returns true when a Windows probe result indicates an unverified/transient failure
+ * that should NOT be negatively cached for the full TTL.
+ */
+export function isTransientProbeFailure(health: DesktopSessionHealth): boolean {
+  return (
+    health.platform === 'win32' &&
+    !health.interactive &&
+    health.sessionId === null &&
+    !health.isSystemAccount
+  );
 }
 
 function checkDarwinWindowServer(): Promise<boolean> {
@@ -228,7 +257,11 @@ export class DesktopSessionProbe {
           };
     }
 
-    this.cache = result;
+    if (!isTransientProbeFailure(result)) {
+      this.cache = result;
+    } else {
+      this.cache = null;
+    }
     return result;
   }
 }

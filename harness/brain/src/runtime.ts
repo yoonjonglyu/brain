@@ -37,6 +37,7 @@ import brainUpdater from './infra/updater.js';
 import stateManager from './infra/state/index.js';
 import dataManager from './infra/data-manager.js';
 import auditLogger from './infra/audit-logger.js';
+import toolExecutionJournal from './infra/tool-execution-journal.js';
 import agentIdentityStore from './infra/agent-identity.js';
 import { buildExecutionReceipt } from './infra/execution-receipt.js';
 import { apiResponseCache, buildApiCacheKey } from './infra/cache/index.js';
@@ -299,6 +300,7 @@ export {
   stateManager,
   dataManager,
   auditLogger,
+  toolExecutionJournal,
   agentIdentityStore,
   buildExecutionReceipt,
   apiResponseCache,

@@ -38,6 +38,38 @@ export interface CheckpointDiffResult {
   error?: string;
 }
 
+export const DEFAULT_CHECKPOINT_EXCLUDE_MARKER = '# brain-checkpoint-default-excludes';
+export const DEFAULT_CHECKPOINT_EXCLUDES = [
+  'node_modules/',
+  '.venv/',
+  'venv/',
+  'dist/',
+  'build/',
+  '.git/',
+  '*.vrm',
+  '*.yymod',
+  '*.glb',
+  '*.fbx',
+  '*.blend',
+  '*.blend1',
+  '*.zip',
+  '*.tar.gz',
+  '*.7z',
+  '*.mp4',
+  '*.mov',
+  '*.wav',
+  '*.mp3',
+  '*.ogg',
+  '*.db',
+  '*.db-wal',
+  '*.db-shm',
+  '*.sqlite',
+  '*.bin',
+  '*.onnx',
+  '*.pt',
+  '*.safetensors',
+];
+
 export class CheckpointManager {
   private static instance: CheckpointManager | null = null;
 
@@ -82,9 +114,27 @@ export class CheckpointManager {
           logger.warn(`[CheckpointManager] git init --bare failed: ${gitErr.message}`);
         }
       }
+      this._ensureDefaultExcludes();
       this._initialized = true;
     } catch (err: any) {
       logger.warn(`[CheckpointManager] Initialization error: ${err.message}`);
+    }
+  }
+
+  private _ensureDefaultExcludes(): void {
+    try {
+      const infoDir = path.join(this.storeDir, 'info');
+      if (!fs.existsSync(infoDir)) {
+        fs.mkdirSync(infoDir, { recursive: true });
+      }
+      const excludePath = path.join(infoDir, 'exclude');
+      const existing = fs.existsSync(excludePath) ? fs.readFileSync(excludePath, 'utf8') : '';
+      if (existing.includes(DEFAULT_CHECKPOINT_EXCLUDE_MARKER)) return;
+      const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
+      const block = `${prefix}${DEFAULT_CHECKPOINT_EXCLUDE_MARKER}\n${DEFAULT_CHECKPOINT_EXCLUDES.join('\n')}\n`;
+      fs.appendFileSync(excludePath, block, 'utf8');
+    } catch (err: any) {
+      logger.warn(`[CheckpointManager] Failed writing default exclude rules: ${err.message}`);
     }
   }
 
@@ -240,6 +290,9 @@ export class CheckpointManager {
           fs.mkdirSync(projMetaDir, { recursive: true });
         }
         fs.writeFileSync(path.join(projMetaDir, `${checkpoint.id}.json`), JSON.stringify(checkpoint, null, 2), 'utf8');
+
+        // 6. Automatically bound checkpoint count per workspace
+        this.pruneCheckpoints(workspaceRoot, 20);
 
         logger.info(`[CheckpointManager] Created snapshot [${checkpoint.id}] for turn ${turnIndex} (commit: ${commitHash.substring(0, 7)})`);
         return checkpoint;
@@ -427,6 +480,65 @@ export class CheckpointManager {
         if (fs.existsSync(p)) fs.unlinkSync(p);
       } catch {}
     }
+  }
+
+  /**
+   * Removes orphaned checkpoint refs (projects with no metadata JSON files) and compacts the shadow git store.
+   */
+  public async compactStore(): Promise<{ prunedRefs: number; gcRan: boolean }> {
+    this.init();
+    this._ensureDefaultExcludes();
+    const gitEnv = {
+      ...(process.env as Record<string, string>),
+      GIT_DIR: this.storeDir,
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'commit.gpgsign',
+      GIT_CONFIG_VALUE_0: 'false',
+      GIT_CONFIG_KEY_1: 'tag.gpgsign',
+      GIT_CONFIG_VALUE_1: 'false',
+    };
+
+    let prunedRefs = 0;
+    try {
+      const { stdout } = await execFileAsync(
+        'git',
+        ['for-each-ref', '--format=%(refname)', 'refs/checkpoints'],
+        { cwd: this.storeDir, env: gitEnv, windowsHide: true }
+      );
+      const refs = stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      for (const ref of refs) {
+        const hash = ref.replace(/^refs\/checkpoints\//, '');
+        const projMetaDir = path.join(this.metaDir, hash);
+        const hasMeta =
+          fs.existsSync(projMetaDir) &&
+          fs.readdirSync(projMetaDir).some((f) => f.endsWith('.json'));
+        if (!hasMeta) {
+          await execFileAsync('git', ['update-ref', '-d', ref], {
+            cwd: this.storeDir,
+            env: gitEnv,
+            windowsHide: true,
+          }).catch(() => {});
+          prunedRefs++;
+        }
+      }
+    } catch (err: any) {
+      logger.debug(`[CheckpointManager] Ref scan skipped: ${err?.message || err}`);
+    }
+
+    let gcRan = false;
+    try {
+      await execFileAsync('git', ['gc', '--prune=now'], {
+        cwd: this.storeDir,
+        env: gitEnv,
+        windowsHide: true,
+        timeout: 120_000,
+      });
+      gcRan = true;
+    } catch (err: any) {
+      logger.warn(`[CheckpointManager] git gc failed: ${err?.message || err}`);
+    }
+
+    return { prunedRefs, gcRan };
   }
 }
 

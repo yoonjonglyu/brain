@@ -473,7 +473,10 @@ export class PluginLoader {
       };
     }
 
-    const baseDir = path.resolve(options.baseDir || path.join(PATHS.userHome, 'plugins'));
+    const defaultPluginsDir = process.env.BRAIN_HOME
+      ? path.join(path.resolve(process.env.BRAIN_HOME), 'plugins')
+      : path.join(PATHS.userHome, 'plugins');
+    const baseDir = path.resolve(options.baseDir || defaultPluginsDir);
     const pluginDir = path.resolve(baseDir, cleanName);
     const rel = path.relative(baseDir, pluginDir);
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {

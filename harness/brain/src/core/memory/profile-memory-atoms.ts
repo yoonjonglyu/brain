@@ -189,6 +189,22 @@ export function deleteAtomInDb(
   return res.changes > 0;
 }
 
+function touchAtomRecallInDb(db: Database.Database, items: MemoryAtom[]): void {
+  if (items.length === 0) return;
+  const recallTs = new Date().toISOString();
+  const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
+  const tx = db.transaction((rows: MemoryAtom[]) => {
+    for (const item of rows) {
+      stmt.run(recallTs, item.id);
+      item.recallCount += 1;
+      item.lastRecalledAt = recallTs;
+    }
+  });
+  try {
+    tx(items);
+  } catch (_) {}
+}
+
 export function listOpenCommitmentsInDb(
   ctx: Pick<AtomDbContext, 'getDb' | 'rowToAtom'>,
   scopeIdOrScopes: string | string[],
@@ -297,18 +313,7 @@ export function queryAtomsInDb(
   const selected = scored.slice(0, limit).map((s) => s.atom);
 
   if (options.touchRecall !== false && selected.length > 0) {
-    const recallTs = new Date().toISOString();
-    const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
-    const tx = db.transaction((items: MemoryAtom[]) => {
-      for (const item of items) {
-        stmt.run(recallTs, item.id);
-        item.recallCount += 1;
-        item.lastRecalledAt = recallTs;
-      }
-    });
-    try {
-      tx(selected);
-    } catch (_) {}
+    touchAtomRecallInDb(db, selected);
   }
 
   return selected;
@@ -392,7 +397,11 @@ export async function queryAtomsSemanticInDb(
   ).all(...scopes) as Array<{ atom_id: string; vector: Buffer; model: string }>;
 
   if (vecRows.length === 0) {
-    return lexicalHits.slice(0, limit);
+    const selected = lexicalHits.slice(0, limit);
+    if (options.touchRecall !== false && selected.length > 0) {
+      touchAtomRecallInDb(db, selected);
+    }
+    return selected;
   }
 
   let qVec: Float32Array | null = options.queryVector ? toFloat32Array(options.queryVector) : null;
@@ -440,19 +449,34 @@ export async function queryAtomsSemanticInDb(
   const selected = fuseSemanticAndLexicalAtoms(lexicalHits, vectorScored, candidateMap, limit);
 
   if (options.touchRecall !== false && selected.length > 0) {
-    const recallTs = new Date().toISOString();
-    const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
-    const tx = db.transaction((items: MemoryAtom[]) => {
-      for (const item of items) {
-        stmt.run(recallTs, item.id);
-        item.recallCount += 1;
-        item.lastRecalledAt = recallTs;
-      }
-    });
-    try {
-      tx(selected);
-    } catch (_) {}
+    touchAtomRecallInDb(db, selected);
   }
 
   return selected;
+}
+
+export async function backfillMissingAtomVectorsInDb(
+  ctx: Pick<AtomDbContext, 'getDb' | 'indexAtomEmbeddingAsync'>,
+  limit: number = 50
+): Promise<{ attempted: number; indexed: number }> {
+  if (!isEmbeddingConfigured()) {
+    return { attempted: 0, indexed: 0 };
+  }
+  const db = ctx.getDb();
+  const maxItems = Math.max(1, Math.min(500, Math.floor(limit || 50)));
+  const rows = db.prepare(`
+    SELECT id, slot_key, content
+    FROM memory_atoms
+    WHERE status = 'active'
+      AND id NOT IN (SELECT atom_id FROM memory_atom_vectors)
+    ORDER BY importance DESC, updated_at DESC
+    LIMIT ?
+  `).all(maxItems) as Array<{ id: string; slot_key: string | null; content: string }>;
+
+  let indexed = 0;
+  for (const row of rows) {
+    const ok = await ctx.indexAtomEmbeddingAsync(row.id, `${row.slot_key || ''} ${row.content || ''}`).catch(() => false);
+    if (ok) indexed++;
+  }
+  return { attempted: rows.length, indexed };
 }

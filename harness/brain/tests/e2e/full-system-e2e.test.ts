@@ -8,7 +8,6 @@
 //   5. Plugin scaffold/load/inspect/unload + PathGuard, ShellGuard & SelfBoundaryGuard Tier-0 invariants
 //   6. Layer-5 BrainRuntime services & Layer-0 RunnerFacade wiring invariants
 
-import '../../src/composition/bootstrap.js';
 import assert from 'assert';
 import fs from 'fs';
 import http from 'http';
@@ -137,6 +136,7 @@ async function run() {
   process.env.BRAIN_SERVER_TOKEN = testToken;
   process.env.BRAIN_DISABLE_WORKER = 'true';
 
+  await import('../../src/composition/bootstrap.js');
   const { default: runner } = await import('../../src/core/engine/runner.js');
   const { default: stateManager } = await import('../../src/infra/state/index.js');
   const { default: pathGuard } = await import('../../src/guards/path-guard.js');
@@ -236,9 +236,14 @@ async function run() {
     // ── Scenario 5: Plugin Scaffold/Load/Unload & Security Guardrails ──
     const scaffold = pluginLoader.scaffoldPlugin('e2e-temp-plugin', {
       description: 'Temporary E2E plugin',
+      baseDir: path.join(brainHome, 'plugins'),
       overwrite: true,
     });
     assert.strictEqual(scaffold.success, true, `scaffoldPlugin failed: ${scaffold.error}`);
+    assert.ok(
+      scaffold.pluginDir && path.resolve(scaffold.pluginDir).startsWith(path.resolve(brainHome) + path.sep),
+      `Scaffolded plugin escaped temp brainHome: ${scaffold.pluginDir}`
+    );
     const loaded = await pluginLoader.loadFromDirectory(scaffold.pluginDir!);
     assert.ok(loaded && loaded.name === 'e2e-temp-plugin', 'Scaffolded plugin must load cleanly');
     assert.ok(pluginLoader.getPluginDetails().some((p: any) => p.name === 'e2e-temp-plugin'));

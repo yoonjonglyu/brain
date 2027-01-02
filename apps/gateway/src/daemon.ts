@@ -37,6 +37,7 @@ import { canApproveGate, canRunSlashCommand, resolveSenderRole } from 'ryuis-bra
 import { setTurnRole } from 'ryuis-brain/runtime';
 import { approvalGrantManager } from 'ryuis-brain/runtime';
 import { auditLogger } from 'ryuis-brain/runtime';
+import { defaultActionDeck, toolExecutionJournal } from 'ryuis-brain/runtime';
 import { config } from 'ryuis-brain/runtime';
 import { stateManager } from 'ryuis-brain/runtime';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from 'ryuis-brain/runtime';
@@ -87,6 +88,16 @@ export async function main(): Promise<void> {
 
   // 1. Initialize harness runtime and start 24/7 assistant background worker
   await runner.initialize();
+  try {
+    const recoveredTools = toolExecutionJournal.recoverStaleExecutions();
+    const recoveredDeck = defaultActionDeck.recoverInterruptedInvocations();
+    const prunedTickets = defaultActionDeck.pruneExpiredTickets();
+    if (recoveredTools > 0 || recoveredDeck > 0 || prunedTickets > 0) {
+      logger.info(`[Gateway] Startup recovery: staleTools=${recoveredTools}, deckInterrupted=${recoveredDeck}, expiredTicketsPruned=${prunedTickets}`);
+    }
+  } catch (recErr: any) {
+    logger.debug(`[Gateway] Startup recovery skipped: ${recErr?.message || recErr}`);
+  }
   console.log('[Gateway Runner] Harness Runtime & Models initialized.');
 
   // 2. Helper to safely extract optional config values
@@ -930,6 +941,7 @@ export async function main(): Promise<void> {
       healthTimer = setInterval(async () => {
         try {
           await gateway.Providers.telegram?.ensurePollingHealthy?.();
+          try { defaultActionDeck.pruneExpiredTickets(); } catch {}
           checkpointAllSqliteDatabases('TRUNCATE');
           writeHeartbeat();
           const status = await gateway.getStatus();

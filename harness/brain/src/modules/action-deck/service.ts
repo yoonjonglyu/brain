@@ -854,6 +854,10 @@ export class ActionDeckService {
     return this.store.recoverInterruptedInvocations();
   }
 
+  public pruneExpiredTickets(nowIso?: string): number {
+    return this.store.pruneExpiredTickets(nowIso);
+  }
+
   public listBindings(
     principal: DeckPrincipal,
     filter?: { transport?: DeckTransport; actorId?: string; includeDisabled?: boolean }
