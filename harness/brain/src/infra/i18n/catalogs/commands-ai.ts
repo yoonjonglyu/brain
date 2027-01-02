@@ -61,6 +61,16 @@ export const COMMANDS_AI_CATALOG = {
     'cmd.doll.evolveSkip': 'ℹ️ Evolution skipped: {reason}',
     'cmd.doll.evolveDone': "🧬 Evolved '{id}' v{from} -> v{to} (snapshot={snap}, promoted={promoted})",
     'cmd.doll.rollbackUsage': 'Usage: /doll rollback <version>',
+    'cmd.doll.companionHeader': '=== 🤝 Companion Mode Settings ===',
+    'cmd.doll.companionUpdated': '✅ Companion Mode updated: {key} = `{value}`',
+    'cmd.doll.companionError': '❌ Companion Mode error: {error}',
+    'cmd.doll.companionUsage': 'Usage: /doll companion [show|on|off|style <warm|concise|playful>|set <key> <value>]',
+    'cmd.doll.incognitoStatus': '🕵️ Incognito Mode: session=`{session}`, globalDefault=`{globalDefault}`, effective=`{effective}`',
+    'cmd.doll.incognitoUpdated': '🕵️ Session Incognito Mode -> `{state}` (zero memory/episode/chronicle persistence)',
+    'cmd.doll.incognitoUsage': 'Usage: /doll incognito [status|on|off]',
+    'cmd.doll.incognitoNoSession': '⚠️ No active session context to toggle incognito.',
+    'cmd.doll.drawerHeader': '=== 🗂️ Companion Memory Drawer ({name}) ===',
+    'cmd.doll.drawerEmpty': 'No active companion memories, intentions, journal entries, or experience candidates yet.',
 
     // /tasks, /task, /worktree, /briefing, /cron, /goal
     'cmd.task.badFilter': "❌ Unknown task status filter '{filter}'. Valid filters: all, pending, running, completed, failed, cancelled.",
@@ -153,6 +163,16 @@ export const COMMANDS_AI_CATALOG = {
     'cmd.doll.evolveSkip': 'ℹ️ 진화 건너뜀: {reason}',
     'cmd.doll.evolveDone': "🧬 '{id}' 진화 완료 v{from} -> v{to} (snapshot={snap}, promoted={promoted})",
     'cmd.doll.rollbackUsage': '사용법: /doll rollback <version>',
+    'cmd.doll.companionHeader': '=== 🤝 컴패니언 모드 설정 ===',
+    'cmd.doll.companionUpdated': '✅ 컴패니언 모드 업데이트 완료: {key} = `{value}`',
+    'cmd.doll.companionError': '❌ 컴패니언 모드 오류: {error}',
+    'cmd.doll.companionUsage': '사용법: /doll companion [show|on|off|style <warm|concise|playful>|set <key> <value>]',
+    'cmd.doll.incognitoStatus': '🕵️ 인코그니토 모드: 세션=`{session}`, 기본값=`{globalDefault}`, 적용값=`{effective}`',
+    'cmd.doll.incognitoUpdated': '🕵️ 세션 인코그니토 모드 -> `{state}` (메모리·에피소드·일대기 저장 생략)',
+    'cmd.doll.incognitoUsage': '사용법: /doll incognito [status|on|off]',
+    'cmd.doll.incognitoNoSession': '⚠️ 인코그니토를 전환할 활성 세션 컨텍스트가 없습니다.',
+    'cmd.doll.drawerHeader': '=== 🗂️ 컴패니언 메모리 서랍 ({name}) ===',
+    'cmd.doll.drawerEmpty': '아직 표시할 신념·의도·저널·경험 후보가 없습니다.',
 
     // /tasks, /task, /worktree, /briefing, /cron, /goal
     'cmd.task.badFilter': "❌ 알 수 없는 작업 상태 필터 '{filter}'입니다. 사용 가능: all, pending, running, completed, failed, cancelled.",

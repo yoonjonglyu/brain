@@ -3,14 +3,20 @@
 // Bounded Proactivity & Verified Experience management under /doll.
 
 import { t } from '../infra/i18n/index.js';
-import dollManager, { computeEffectiveRolePolicy } from '../modules/dolls/index.js';
+import dollManager, {
+  buildMemoryDrawerSnapshot,
+  computeEffectiveRolePolicy,
+  getCompanionConfig,
+  resolveEffectiveIncognito,
+  updateCompanionConfig,
+} from '../modules/dolls/index.js';
 import type {
   BotAudienceKind,
   BotRoleStatus,
   ChannelBindingPlatform,
 } from '../modules/dolls/bot-role-types.js';
 import type { BeliefCategory } from '../modules/dolls/types.js';
-import type { CommandExecutionResult } from './types.js';
+import type { CommandContext, CommandExecutionResult } from './types.js';
 
 const VALID_AUDIENCES = new Set<BotAudienceKind>(['owner', 'private_dm', 'team', 'public_community']);
 const VALID_ROLE_STATUSES = new Set<BotRoleStatus>(['draft', 'active', 'paused', 'archived']);
@@ -27,9 +33,17 @@ export const DOLL_BOT_SUBCOMMANDS = new Set([
   'proactive',
   'experience',
   'exp',
+  'companion',
+  'incognito',
+  'drawer',
 ]);
 
 export const DOLL_BOT_HELP_LINES: string[] = [
+  '',
+  '[Companion Mode & Memory Drawer (Phase 2)]',
+  '  • /doll companion [show|on|off|style <warm|concise|playful>|set <key> <val>]',
+  '  • /doll incognito [status|on|off]',
+  '  • /doll drawer',
   '',
   '[Bot Roles, Bindings, Budgets, Proactivity & Experience (R3–R7)]',
   '  • /doll roles [list] | create <botId> <audience> <alias> [purpose] | status <botId> <state> | preview <botId>',
@@ -48,14 +62,146 @@ function parseKvArg(args: string[], prefix: string): string | undefined {
   return found ? found.slice(prefix.length) : undefined;
 }
 
-export async function executeDollBotSubcommand(sub: string, args: string[]): Promise<CommandExecutionResult | null> {
+function parseCompanionSettingValue(key: string, raw: string): boolean | string {
+  if (key === 'openingStyle') return raw.trim().toLowerCase();
+  const normalized = raw.trim().toLowerCase();
+  if (['true', 'on', '1', 'yes'].includes(normalized)) return true;
+  if (['false', 'off', '0', 'no'].includes(normalized)) return false;
+  return raw;
+}
+
+export async function executeDollBotSubcommand(
+  sub: string,
+  args: string[],
+  ctx?: CommandContext
+): Promise<CommandExecutionResult | null> {
   if (!DOLL_BOT_SUBCOMMANDS.has(sub)) return null;
+
+  // ── /doll companion (works even before a Doll is mounted) ──
+  if (sub === 'companion') {
+    const action = (args[1] || 'show').toLowerCase();
+    if (action === 'show' || action === 'status') {
+      const cfg = getCompanionConfig();
+      const mounted = dollManager.getMountedDoll();
+      return ok(
+        [
+          t('cmd.doll.companionHeader'),
+          `• mountedDoll: \`${mounted ? `${mounted.anchor.name} (${mounted.id})` : 'none'}\``,
+          `• enabled: \`${cfg.enabled}\``,
+          `• incognitoDefault: \`${cfg.incognitoDefault}\``,
+          `• recallCuesEnabled: \`${cfg.recallCuesEnabled}\``,
+          `• conversationalHeartbeat: \`${cfg.conversationalHeartbeat}\``,
+          `• cadenceAdaptive: \`${cfg.cadenceAdaptive}\``,
+          `• openingStyle: \`${cfg.openingStyle}\``,
+          `• liveBindDoll: \`${cfg.liveBindDoll}\``,
+          `• collapseToolLogsInUi: \`${cfg.collapseToolLogsInUi}\``,
+        ].join('\n')
+      );
+    }
+
+    if (action === 'on' || action === 'off') {
+      const enabled = action === 'on';
+      updateCompanionConfig({ enabled }, { persist: true });
+      return ok(t('cmd.doll.companionUpdated', { key: 'enabled', value: String(enabled) }));
+    }
+
+    if (action === 'style') {
+      const style = (args[2] || '').trim().toLowerCase();
+      if (!style) return ok(t('cmd.doll.companionUsage'));
+      try {
+        const updated = updateCompanionConfig({ openingStyle: style as any }, { persist: true });
+        return ok(t('cmd.doll.companionUpdated', { key: 'openingStyle', value: updated.openingStyle }));
+      } catch (err: any) {
+        return ok(t('cmd.doll.companionError', { error: err?.message || String(err) }));
+      }
+    }
+
+    if (action === 'set') {
+      const key = (args[2] || '').trim();
+      const rawVal = (args[3] || '').trim();
+      if (!key || !rawVal) return ok(t('cmd.doll.companionUsage'));
+      try {
+        const parsed = parseCompanionSettingValue(key, rawVal);
+        updateCompanionConfig({ [key]: parsed } as any, { persist: true });
+        const after = getCompanionConfig() as unknown as Record<string, unknown>;
+        return ok(t('cmd.doll.companionUpdated', { key, value: String(after[key]) }));
+      } catch (err: any) {
+        return ok(t('cmd.doll.companionError', { error: err?.message || String(err) }));
+      }
+    }
+
+    return ok(t('cmd.doll.companionUsage'));
+  }
+
+  // ── /doll incognito (per-session zero-persistence toggle) ──
+  if (sub === 'incognito') {
+    const action = (args[1] || 'status').toLowerCase();
+    const session = ctx?.session as any;
+    const cfg = getCompanionConfig();
+    if (action === 'status' || action === 'show') {
+      const sessionFlag =
+        typeof session?.context?.incognito === 'boolean' ? String(session.context.incognito) : 'inherit';
+      const effective = resolveEffectiveIncognito(session?.context);
+      return ok(
+        t('cmd.doll.incognitoStatus', {
+          session: sessionFlag,
+          globalDefault: String(cfg.enabled && cfg.incognitoDefault),
+          effective: String(effective),
+        })
+      );
+    }
+    if (action === 'on' || action === 'off') {
+      if (!session) return ok(t('cmd.doll.incognitoNoSession'));
+      if (!session.context) session.context = {};
+      const next = action === 'on';
+      session.context.incognito = next;
+      return ok(t('cmd.doll.incognitoUpdated', { state: next ? 'on' : 'off' }));
+    }
+    return ok(t('cmd.doll.incognitoUsage'));
+  }
 
   const snap = dollManager.getStatusSnapshot();
   if (!snap.genome) {
     return ok(t('cmd.doll.noDoll'));
   }
   const dollId = snap.genome.id;
+
+  // ── /doll drawer (read-only view over existing beliefs/intentions/journal/experience) ──
+  if (sub === 'drawer') {
+    const drawer = buildMemoryDrawerSnapshot(dollManager, dollId);
+    const activeBeliefs = drawer.beliefs.filter((b) => b.status === 'active').slice(0, 5);
+    const openIntentions = drawer.intentions.filter((i) => i.status === 'active').slice(0, 5);
+    const recentJournal = drawer.recentJournal.slice(0, 5);
+    const candidates = drawer.experienceCandidates.slice(0, 5);
+
+    if (
+      activeBeliefs.length === 0 &&
+      openIntentions.length === 0 &&
+      recentJournal.length === 0 &&
+      candidates.length === 0
+    ) {
+      return ok(`${t('cmd.doll.drawerHeader', { name: drawer.dollName || dollId })}\n${t('cmd.doll.drawerEmpty')}`);
+    }
+
+    const lines = [t('cmd.doll.drawerHeader', { name: drawer.dollName || dollId })];
+    if (activeBeliefs.length > 0) {
+      lines.push(`[Beliefs (${activeBeliefs.length})]`);
+      for (const b of activeBeliefs) lines.push(`  • (${b.category}) ${b.statement}`);
+    }
+    if (openIntentions.length > 0) {
+      lines.push(`[Open Intentions (${openIntentions.length})]`);
+      for (const i of openIntentions) lines.push(`  • (${i.driveId}) ${i.focus}`);
+    }
+    if (recentJournal.length > 0) {
+      lines.push(`[Recent Journal (${recentJournal.length})]`);
+      for (const j of recentJournal) lines.push(`  • (${j.kind}) ${j.summary}`);
+    }
+    if (candidates.length > 0) {
+      lines.push(`[Experience Candidates (${candidates.length})]`);
+      for (const c of candidates) lines.push(`  • [${c.approvalStatus}/${c.supportStatus}] ${c.statement}`);
+    }
+    return ok(lines.join('\n'));
+  }
 
   // ── /doll roles ──
   if (sub === 'roles' || sub === 'role') {

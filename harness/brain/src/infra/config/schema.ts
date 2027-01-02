@@ -6,6 +6,18 @@ export const OUTBOUND_VOICE_REPLY_MODES = ['disabled', 'on-request', 'mirror-voi
 export const TTS_PROVIDERS = ['browser:local', 'os:local', 'edge-tts', 'custom', 'custom-url', 'custom-cmd', 'gemini', 'openai', 'disabled'] as const;
 export const TTS_PROTOCOLS = ['generic', 'openai', 'openai-compatible'] as const;
 export const STT_PROVIDERS = ['auto', 'local', 'local-cmd', 'gemini', 'google', 'openai', 'groq', 'disabled'] as const;
+export const COMPANION_OPENING_STYLES = ['warm', 'concise', 'playful'] as const;
+
+export const CompanionConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  incognitoDefault: z.boolean().default(false),
+  recallCuesEnabled: z.boolean().default(true),
+  conversationalHeartbeat: z.boolean().default(true),
+  cadenceAdaptive: z.boolean().default(true),
+  openingStyle: z.enum(COMPANION_OPENING_STYLES).default('warm'),
+  liveBindDoll: z.boolean().default(true),
+  collapseToolLogsInUi: z.boolean().default(true),
+}).passthrough().default({} as any);
 
 const AllowedIdsSchema = z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional();
 
@@ -157,6 +169,8 @@ export const AppConfigSchema = z.object({
       bargeInKeywords: z.array(z.string()).default(['stop', 'cancel', '멈춰']),
     }).passthrough().default({} as any),
   }).passthrough().default({} as any),
+
+  companion: CompanionConfigSchema,
 }).passthrough();
 
 export type AppConfigData = z.infer<typeof AppConfigSchema>;

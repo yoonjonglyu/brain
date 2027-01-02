@@ -53,9 +53,9 @@ export const dollHandler: SlashCommandHandler = {
   menu: {"description": "Doll identity and autonomy", "args": {"description": "Subcommand, e.g. status", "required": false}},
   aliases: ['dolls'],
   description:
-    'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density])',
+    'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density|companion|incognito|drawer])',
   category: 'session',
-  usage: '[help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density]',
+  usage: '[help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density|companion|incognito|drawer]',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 
@@ -449,7 +449,7 @@ export const dollHandler: SlashCommandHandler = {
       };
     }
 
-    const botSubRes = await executeDollBotSubcommand(sub, args);
+    const botSubRes = await executeDollBotSubcommand(sub, args, ctx);
     if (botSubRes) {
       return botSubRes;
     }

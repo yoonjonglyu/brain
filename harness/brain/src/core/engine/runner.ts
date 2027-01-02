@@ -517,6 +517,18 @@ export class BrainRunner {
         session?.metadata?.isTest === true ||
         (sessionIdVal && (sessionIdVal.startsWith('test-') || sessionIdVal.includes('test_')));
 
+      const isIncognito =
+        typeof session?.context?.incognito === 'boolean'
+          ? session.context.incognito
+          : Boolean(
+              config.get('companion.enabled', false) === true &&
+              config.get('companion.incognitoDefault', false) === true
+            );
+      if (isIncognito) {
+        logger.debug('[Runner] Incognito turn: skipping reflection, memory, episode, and chronicle persistence.');
+        return;
+      }
+
       // 1. Reflect into Google Research Harness² technical lesson library
       // Skip conversational profiles and pure text Q&A turns (zero tools & no error) to avoid generic [general] clutter
       const tenantIdVal = typeof session?.context?.tenantId === 'string' ? session.context.tenantId.trim() : '';

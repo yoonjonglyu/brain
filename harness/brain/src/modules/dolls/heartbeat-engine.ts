@@ -15,6 +15,11 @@ import type { DollStateMachine } from './state-machine.js';
 import type { DriveRegistry } from './drives/drive-registry.js';
 import type { DollChannelBridge, ProactiveDispatcherFn } from './channel-bridge.js';
 import { newIntention, intentionPrompt, finishIntention, type IntentionOutcome } from './intention-engine.js';
+import {
+  buildConversationalHeartbeatAddon,
+  getCompanionConfig,
+  shouldDeferProactiveByCadence,
+} from './companion-mode.js';
 import type { DecisionModelAdapter } from '../../models/decision/types.js';
 import { getRunnerFacade } from '../../kernel/contracts/runner.js';
 import type { DriveContext, HeartbeatResult, HeartbeatRunnerLike } from './types.js';
@@ -256,8 +261,11 @@ export class DollHeartbeatEngine {
     const intention = this.store.getOpenIntention(genome.id, selection.plugin.id) ??
       newIntention(genome.id, selection.candidate, now);
     const candidate = { ...selection.candidate, focus: intention.focus };
+    const companionCfg = getCompanionConfig();
+    const companionAddon = buildConversationalHeartbeatAddon(genome, currentState, companionCfg, now);
     const prompt = selection.plugin.buildPrompt(candidate, driveCtx) + intentionPrompt(intention) +
-      (signal ? '\nRecent verified harness event: ' + signal.kind + '. Consider whether it changes this goal.' : '');
+      (signal ? '\nRecent verified harness event: ' + signal.kind + '. Consider whether it changes this goal.' : '') +
+      companionAddon;
     if (opts.dryRun) {
       return {
         executed: false,
@@ -399,8 +407,10 @@ export class DollHeartbeatEngine {
       const liveState = this.store.getState(genome.id, finishedAt, livePolicy.timezone);
       const quiet = isInQuietHours(finishedAt, livePolicy.quietHours, livePolicy.timezone);
       const stillMounted = this.store.getMountedDoll()?.id === genome.id;
+      const cadenceCheck = shouldDeferProactiveByCadence(liveState, livePolicy, companionCfg, finishedAt);
       const canPing =
         stillMounted && latest.enabled && Boolean(this.store.getOpenIntention(genome.id, selection.plugin.id)?.id === intention.id) && !failed && !quiet &&
+        !cadenceCheck.defer &&
         parsed.shareWithUser &&
         Boolean(parsed.shareMessage) &&
         liveState.unansweredPingCount < livePolicy.maxUnansweredPings;
@@ -418,6 +428,8 @@ export class DollHeartbeatEngine {
         shareDecisionReason = 'empty_share_message';
       } else if (liveState.unansweredPingCount >= livePolicy.maxUnansweredPings) {
         shareDecisionReason = 'unanswered_ping_cap';
+      } else if (cadenceCheck.defer) {
+        shareDecisionReason = cadenceCheck.reason || 'cadence_deferred';
       } else if (canPing) {
         let suppressedByGate = false;
         if (opts.decisionEngine) {

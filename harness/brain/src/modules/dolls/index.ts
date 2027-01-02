@@ -6,6 +6,7 @@ import type { TurnCompletedPayload } from '../../kernel/events.js';
 import {
   registerIdentityProvider,
   registerDollMountedChecker,
+  registerPromptContributor,
 } from '../../prompts/contributors.js';
 import {
   DEFAULT_ARIA_SEED_BELIEFS,
@@ -78,6 +79,12 @@ export * from './bot-inbound-coordinator.js';
 export * from './bot-connection-registry.js';
 export * from './bot-proactive-service.js';
 export * from './verified-experience.js';
+export * from './companion-mode.js';
+import {
+  buildConversationalRecallCue,
+  getCompanionConfig,
+  resolveEffectiveIncognito,
+} from './companion-mode.js';
 import { BotRoleService } from './bot-role-service.js';
 import { BotBudgetLedger } from './bot-budget-ledger.js';
 import { BotInboundCoordinator } from './bot-inbound-coordinator.js';
@@ -522,6 +529,9 @@ export function handleTurnCompletedForDoll(
 ): { applied: boolean; deduplicated?: boolean; sourceClass: TurnEventSourceClass } {
   clearSessionDollPin(payload?.session);
   const sourceClass = classifyTurnCompletedEvent(payload);
+  if (resolveEffectiveIncognito(payload?.session?.context)) {
+    return { applied: false, deduplicated: false, sourceClass };
+  }
   if (sourceClass === 'ignored' || sourceClass === 'autonomous_doll' || sourceClass === 'non_owner') {
     return { applied: false, sourceClass };
   }
@@ -617,6 +627,24 @@ export function registerDollListeners(): void {
 
   globalEventBus.on<TurnCompletedPayload>('turn:completed', (payload) => {
     handleTurnCompletedForDoll(getDollManager(), payload);
+  });
+
+  registerPromptContributor({
+    id: 'doll-companion-recall',
+    target: 'user',
+    priority: 45,
+    render: (ctx) => {
+      const cfg = getCompanionConfig();
+      if (!cfg.enabled || !cfg.recallCuesEnabled) return '';
+      if (resolveEffectiveIncognito(ctx.session?.context)) return '';
+      if (ctx.session?.context?.unattendedDoll === true) return '';
+      if (String(ctx.session?.sessionId || '').startsWith('saas_')) return '';
+      if ((ctx.iteration ?? 0) > 0) return '';
+      const mgr = getDollManager();
+      const mounted = mgr.getMountedDoll();
+      if (!mounted || !mounted.enabled) return '';
+      return buildConversationalRecallCue(mgr.store, mounted.id)?.xml || '';
+    },
   });
 }
 

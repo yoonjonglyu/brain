@@ -3,7 +3,13 @@
 
 import { z } from 'zod';
 import config from './index.js';
-import { OUTBOUND_VOICE_REPLY_MODES, STT_PROVIDERS, TTS_PROTOCOLS, TTS_PROVIDERS } from './schema.js';
+import {
+  COMPANION_OPENING_STYLES,
+  OUTBOUND_VOICE_REPLY_MODES,
+  STT_PROVIDERS,
+  TTS_PROTOCOLS,
+  TTS_PROVIDERS,
+} from './schema.js';
 import { requireSelfConfigAdapter, type SettingDescriptor } from './self-registry-types.js';
 
 const VALID_DRIVE_IDS = new Set(['curiosity', 'care', 'craft', 'order']);
@@ -681,6 +687,119 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.safety.allowSilentCloudFallback', Boolean(v));
       else config.set('voice.safety.allowSilentCloudFallback', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.enabled',
+    category: 'doll',
+    description: 'Master toggle for configurable Companion Mode (recall cues, lifestyle heartbeat, Live Doll binding, compact UI).',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: Boolean(config.get('companion.enabled', false)), source: config.getValueSource('companion.enabled') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.enabled', Boolean(v));
+      else config.set('companion.enabled', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.incognitoDefault',
+    category: 'doll',
+    description: 'Default turns to incognito (zero-persistence: skips memory, episode, lesson, and Doll state writes).',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: Boolean(config.get('companion.incognitoDefault', false)), source: config.getValueSource('companion.incognitoDefault') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.incognitoDefault', Boolean(v));
+      else config.set('companion.incognitoDefault', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.recallCuesEnabled',
+    category: 'doll',
+    description: 'Inject a bounded <companion_cue> into dynamic user turn context from existing Doll intentions and journal.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('companion.recallCuesEnabled', true) !== false, source: config.getValueSource('companion.recallCuesEnabled') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.recallCuesEnabled', Boolean(v));
+      else config.set('companion.recallCuesEnabled', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.conversationalHeartbeat',
+    category: 'doll',
+    description: 'Use natural conversational openings instead of status-report style during proactive Doll heartbeats.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('companion.conversationalHeartbeat', true) !== false, source: config.getValueSource('companion.conversationalHeartbeat') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.conversationalHeartbeat', Boolean(v));
+      else config.set('companion.conversationalHeartbeat', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.cadenceAdaptive',
+    category: 'doll',
+    description: 'Adapt proactive heartbeat ping timing when previous pings are unanswered.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('companion.cadenceAdaptive', true) !== false, source: config.getValueSource('companion.cadenceAdaptive') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.cadenceAdaptive', Boolean(v));
+      else config.set('companion.cadenceAdaptive', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.openingStyle',
+    category: 'doll',
+    description: 'Preferred conversational heartbeat opening style (warm | concise | playful).',
+    valueType: 'enum',
+    allowedValues: [...COMPANION_OPENING_STYLES],
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.enum(COMPANION_OPENING_STYLES),
+    get: async () => ({ value: config.get('companion.openingStyle', 'warm'), source: config.getValueSource('companion.openingStyle') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.openingStyle', v);
+      else config.set('companion.openingStyle', v);
+    },
+  },
+  {
+    key: 'companion.liveBindDoll',
+    category: 'doll',
+    description: 'Inject mounted Doll identity and active recall cues into Live Control voice sessions.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('companion.liveBindDoll', true) !== false, source: config.getValueSource('companion.liveBindDoll') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.liveBindDoll', Boolean(v));
+      else config.set('companion.liveBindDoll', Boolean(v));
+    },
+  },
+  {
+    key: 'companion.collapseToolLogsInUi',
+    category: 'doll',
+    description: 'Collapse <tool_call> cards in Cockpit chat while Companion Mode is enabled.',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('companion.collapseToolLogsInUi', true) !== false, source: config.getValueSource('companion.collapseToolLogsInUi') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('companion.collapseToolLogsInUi', Boolean(v));
+      else config.set('companion.collapseToolLogsInUi', Boolean(v));
     },
   },
 ];
