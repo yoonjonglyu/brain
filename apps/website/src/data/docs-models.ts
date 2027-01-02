@@ -1,0 +1,177 @@
+import type { DocPage } from './docs';
+
+export const MODEL_ROUTING_DOC_PAGE: DocPage = {
+  slug: 'model-routing',
+  group: 'start',
+  eyebrow: { ko: '시작하기 · 모델 라우팅', en: 'Getting Started · Model Routing' },
+  title: { ko: '동적 모델 라우팅 & 카탈로그 자동화', en: 'Dynamic Model Routing & Catalog Automation' },
+  lead: {
+    ko: '고정된 모델명 목록에 묶이지 않고 14개 내장 프로바이더와 커스텀 OpenAI 호환 엔드포인트 전체에서 최신 모델을 자동 수집·보강·검증·정렬해 역할별로 배정합니다.',
+    en: 'Discover, enrich, verify, sort, and route the latest models across 14 built-in providers and any custom OpenAI-compatible endpoint — without hardcoded model presets.',
+  },
+  sections: [
+    {
+      heading: { ko: '1. 무하드코딩 · 프로바이더 독립 설계', en: '1. Provider-agnostic, zero-hardcoded design' },
+      body: {
+        ko: '정적 모델 리스트는 신규 모델이 출시될 때마다 빠르게 낡고, 구형 모델이나 폐기(deprecated) 모델이 계속 선택되는 문제를 만듭니다. Brain은 모든 프로바이더(Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity, 로컬 Ollama, 커스텀 엔드포인트)를 하나의 데이터 기반 수명주기로 통합합니다.',
+        en: 'Static model tables rot quickly whenever vendors ship new generations or deprecate older models. Brain runs every built-in provider (Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, xAI, Mistral, Together, Fireworks, Cerebras, Perplexity, local Ollama) and custom OpenAI-compatible endpoint through one unified data-driven lifecycle.',
+      },
+      bullets: {
+        ko: [
+          '수동 지정(userOverrides)과 사용자가 고정한 전략(custom)은 항상 보존됩니다.',
+          '기본 설정·위자드(brain init)·/key 등록·/model sync·24시간 백그라운드 갱신이 모두 같은 파이프라인을 공유합니다.',
+          '오프라인이나 테스트 환경에서는 외부 호출 없이 기존 등록 카탈로그로 안전하게 폴백합니다.',
+        ],
+        en: [
+          'Explicit userOverrides and custom-pinned slots are always preserved across syncs.',
+          'Onboarding (brain init), /key registration, /model sync, and 24-hour background refresh all share one pipeline.',
+          'Offline and test environments fall back cleanly to the local registry with zero blocking calls.',
+        ],
+      },
+    },
+    {
+      heading: { ko: '2. 4단계 자동 수명주기', en: '2. Four-stage automated lifecycle' },
+      table: {
+        headers: {
+          ko: ['단계', '역할', '핵심 안전 장치'],
+          en: ['Stage', 'What happens', 'Key safeguards'],
+        },
+        rows: {
+          ko: [
+            ['1. Discovery', 'GET /models 계열 어댑터로 실제 API 키에서 접근 가능한 모델·컨텍스트·모달리티 수집', 'SSRF 검증, 키 미설정/오류 시 기존 모델 deprecated 미처리'],
+            ['2. Auto-Enrich & Taxonomy', 'models.dev + OpenRouter + LiteLLM 디스크 캐시(6h TTL, 0 토큰)로 가격·출력한도·tier(1/2/3) 자동 보강', 'lyria/deep-research/antigravity-preview/computer-use/robotics 등 비채팅 모델을 other로 자동 분리'],
+            ['3. Smart Auto-Probe', '동기화된 엔드포인트 범위의 미검증 채팅 모델을 최신 안정판 우선 라운드로빈으로 경량 검증', 'maxOutputTokens: 256 / 12s(thinking 모델 보호), 빈 응답은 unverified 유지, 404/403은 즉시 차단'],
+            ['4. Routing & Self-Heal', '검증된 활성 모델 풀에서 역할별 최적 모델 배정 + 깨진 슬롯만 자동 복구', 'Gateway 5분 healthTimer에서 24h TTL 경과 시 비차단 1회 자동 갱신'],
+          ],
+          en: [
+            ['1. Discovery', 'Protocol adapters fetch live models, token limits, and modalities accessible by your API key', 'SSRF-guarded URLs; skipped/unreachable/error responses never falsely deprecate existing models'],
+            ['2. Auto-Enrich & Taxonomy', 'Disk-cached models.dev + OpenRouter + LiteLLM catalogs (6h TTL, 0 LLM tokens) fill pricing, limits, and inferred tier (1/2/3)', 'Non-chat specialists (lyria, deep-research, antigravity-preview, computer-use, robotics) are isolated as kind=other'],
+            ['3. Smart Auto-Probe', 'Round-robin lightweight check on unverified chat models scoped strictly to synced endpoints, newest stable first', 'maxOutputTokens: 256 / 12s protects thinking models; empty replies stay unverified; 404/403 are quarantined'],
+            ['4. Routing & Self-Heal', 'Computes dynamic role assignments from verified active models and heals only broken or deprecated slots', 'Gateway healthTimer triggers non-blocking refresh when last sync exceeds 24h'],
+          ],
+        },
+      },
+    },
+    {
+      heading: { ko: '3. 동적 전략, 3단계 파이프라인 & 역량 보호', en: '3. Dynamic strategies, 3-stage pipeline & capacity guards' },
+      body: {
+        ko: 'Brain은 4가지 전략 프로필에서 Planner · Worker · Verifier 3단계 역할과 5개 특화 슬롯(image, coding, reasoning, fast, blender)을 실시간으로 계산합니다.',
+        en: 'Four dynamic strategy profiles compute Planner, Worker, Verifier, and five specialized task slots (image, coding, reasoning, fast, blender) directly from your active verified pool.',
+      },
+      table: {
+        headers: {
+          ko: ['전략', '목표', '선정 기준'],
+          en: ['Strategy', 'Goal', 'Selection rule'],
+        },
+        rows: {
+          ko: [
+            ['balanced (권장)', '성능·비용·속도 균형', 'Planner/Verifier: 최신 Tier 1 · Worker: 일반 표준 Tier 2(lite 후순위) · Fast: Tier 3 최저가'],
+            ['economy', '속도·비용 최우선', '전 슬롯을 검증된 최저가·경량 모델(Tier 3/2) 중심으로 배정'],
+            ['flagship', '최대 추론·성능', '최고 역량·최신 세대 모델(기본 auto 정책에서 최신 preview 포함)을 Planner/Verifier에 배정'],
+            ['local', '키 없는 오프라인 실행', '로컬 Ollama에 실제 설치된 모델만 사용해 3단계 파이프라인 구성'],
+          ],
+          en: [
+            ['balanced (Recommended)', 'Balanced capability, cost & speed', 'Planner/Verifier: newest Tier 1 · Worker: standard Tier 2 (non-lite) · Fast: lowest-cost Tier 3'],
+            ['economy', 'Lowest cost & latency', 'Routes all stages to the cheapest verified Tier 3/2 model'],
+            ['flagship', 'Maximum reasoning power', 'Assigns highest-capacity, newest-generation model (including latest preview under auto policy)'],
+            ['local', 'Zero-key offline execution', 'Uses locally installed Ollama models exclusively'],
+          ],
+        },
+      },
+      callout: {
+        variant: 'wood',
+        title: { ko: 'TPM 제약 · compact 분류 보호', en: 'TPM constraints & compact capacity guards' },
+        text: {
+          ko: '원격 Tier 2(128k+) 모델은 standard로 정상 취급하며, 로컬·Tier 3·컨텍스트 65k 이하·TPM 32k 이하 모델만 compact로 분류합니다. 또한 TPM 32k 이하 또는 supportsSystemInstruction: false 원격 모델은 비제약 모델이 존재할 때 자동 라우팅에서 후순위로 밀립니다.',
+          en: 'Remote Tier 2 (128k+) models resolve to standard capacity; only local, Tier 3, <=65k context, or <=32k TPM models use compact mode. Severely constrained remote models (TPM <=32k or no systemInstruction) are deprioritized whenever unconstrained models are available.',
+        },
+      },
+    },
+    {
+      heading: { ko: '4. 세대 점수 & Preview 기본 정책', en: '4. Generation scoring & preview policy' },
+      body: {
+        ko: '모델 ID의 semver 세대 점수(예: gemini-4-neon, gemini-3.8-flash, qwen/qwen3.8-flash, claude-sonnet-4-6, gpt-6.1-sol)를 추출해 구형 모델이 싸다는 이유만으로 상위 슬롯을 독점하지 않도록 합니다. 아직 가격이 카탈로그에 없는 Day-0 최신 모델도 balanced/flagship에서 Infinity 페널티 없이 정상 경쟁합니다.',
+        en: 'Semantic generation scores extracted from model IDs prevent older models from winning strong/work roles solely because they are cheaper. Day-0 models whose pricing has not landed in public catalogs yet still compete fairly in balanced and flagship (only economy sorts strictly by lowest known cost).',
+      },
+      table: {
+        headers: {
+          ko: ['routing.allowPreview', 'balanced / economy', 'flagship', '설정 명령'],
+          en: ['routing.allowPreview', 'balanced / economy', 'flagship', 'Command'],
+        },
+        rows: {
+          ko: [
+            ['auto (기본·권장)', '안정판(stable) 우선', '최신 preview 포함', '/model routing preview auto'],
+            ['on', 'preview/exp 허용', 'preview/exp 허용', '/model routing preview on'],
+            ['off', '안정판 우선', '안정판 우선', '/model routing preview off'],
+          ],
+          en: [
+            ['auto (Default)', 'Prefer stable releases', 'Allow latest preview', '/model routing preview auto'],
+            ['on', 'Allow preview/exp', 'Allow preview/exp', '/model routing preview on'],
+            ['off', 'Prefer stable releases', 'Prefer stable releases', '/model routing preview off'],
+          ],
+        },
+      },
+    },
+    {
+      heading: { ko: '5. 종류별 카탈로그 정렬 & 동적 기본값', en: '5. Kind-grouped catalog sorting & dynamic defaults' },
+      bullets: {
+        ko: [
+          '일관된 정렬 순서: /model list, listModels(), GET /v1/models, models.json 저장 순서가 모두 kind(chat → realtime → tts → stt → ...) → 활성 → verified → stable(preview 후순위) → 최신 세대순 → tier 오름차순으로 통일됩니다.',
+          '빠른 탐색 UI: /model list는 종류별 섹션 헤더와 [T1/T2/T3] · [preview] 배지를 표시하며, /model <번호> 전환도 같은 순서를 따릅니다.',
+          '동적 providerDefaults 병합: 정상·동일 메이저 세대의 큐레이션 슬롯은 유지하되, deprecated·누락·구세대 슬롯은 방금 동기화된 라이브 모델로 자동 교체합니다.',
+          '위자드 & 키 즉시 연동: brain init(Step 1→2)와 /key <provider> <KEY>는 해당 엔드포인트를 즉시 동기화·검증하고 최신 파이프라인을 제안합니다.',
+        ],
+        en: [
+          'Unified sort order: /model list, listModels(), GET /v1/models, and models.json persistence all sort by kind (chat → realtime → tts → stt → ...) → active → verified → stable before preview → newest generation → tier asc.',
+          'Clear CLI scannability: /model list prints kind section headers plus [T1/T2/T3] and [preview] badges, and numeric switching (/model <n>) uses the exact same order.',
+          'Dynamic providerDefaults merge: Healthy curated assignments in the same major generation are kept, while missing, deprecated, or older-major slots automatically upgrade to live candidates.',
+          'Instant wizard & key sync: brain init (between Steps 1 and 2) and /key <provider> <KEY> automatically sync, enrich, and probe that endpoint before proposing your pipeline.',
+        ],
+      },
+    },
+    {
+      heading: { ko: '6. 주요 CLI & REST API 레퍼런스', en: '6. CLI & REST API reference' },
+      code: {
+        label: 'CLI / Slash Commands',
+        content: `# View kind-grouped catalog (newest stable verified models at the top)
+/model list
+/model list --kind tts
+
+# Sync, auto-enrich (0 tokens), smart-probe (default 5), and self-heal slots
+/model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-enrich] [--prune]
+
+# Inspect routing, preview policy, and auto-assign strategies
+/model routing
+/model routing preview <auto|on|off>
+/model routing auto <on|off>
+/model auto [balanced|economy|flagship|local] [--dry-run]
+
+# Inspect/reset runtime health & manage endpoints / overrides
+/model health [reset [modelId]]
+/model endpoint [list|add <name> <type> [baseURL]|remove <name>]
+/model enrich [modelId|--missing] [--web] [--dry-run]
+/model set-type <modelId> <kind>
+/model feature [stt|tts|embedding|imageGen|video|realtime|decision|worldModel] [modelId|auto]`,
+      },
+      table: {
+        headers: { ko: ['엔드포인트', '설명'], en: ['Endpoint', 'Purpose'] },
+        rows: {
+          ko: [
+            ['GET /v1/models[?kind=...]', '정렬된 모델 카탈로그·엔드포인트·기능 슬롯·활성 모델 조회'],
+            ['GET /v1/models/routing', '활성 전략, allowPreview 정책, 3단계 역할, 특화 슬롯 및 동적 프로필 요약'],
+            ['POST /v1/models/routing', '전략 자동 배정(strategy), allowPreview(true|false|"auto"), autoSpecialized 변경'],
+            ['POST /v1/models/sync', '벤더 동기화 + autoEnrich + 스마트 probe + autoHealSlots 실행'],
+            ['POST /v1/models/enrich', '멀티 카탈로그 및 선택적 공식 문서 웹 검색(--web) 메타데이터 보강'],
+          ],
+          en: [
+            ['GET /v1/models[?kind=...]', 'Sorted model catalog, endpoints, feature bindings, and active model'],
+            ['GET /v1/models/routing', 'Active strategy, allowPreview policy, stages, specialized slots & dynamic profiles'],
+            ['POST /v1/models/routing', 'Apply strategy, toggle allowPreview (true|false|"auto") or autoSpecialized'],
+            ['POST /v1/models/sync', 'Run vendor discovery + autoEnrich + smart probe + autoHealSlots'],
+            ['POST /v1/models/enrich', 'Enrich missing specs via multi-catalog cache or opt-in official docs search'],
+          ],
+        },
+      },
+    },
+  ],
+};

@@ -1,7 +1,7 @@
 # Brain Model Subsystem Specification (Production Major Version)
 
 ---
-- **문서 버전**: 2.2.0 (Enterprise Model Gateway, CostLedger & Live Vendor Catalog Sync)
+- **문서 버전**: 2.2.1 (Enterprise Model Gateway, CostLedger & Automated Multi-Provider Catalog Lifecycle)
 - **대상 레이어**: `src/models/`, `src/core/budget/cost-ledger.ts`, `config/models.json`
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md)
 - **핵심 목표**: 다중 LLM 프로바이더 추상화(`google`, `openai`, `nvidia`, `anthropic`, 로컬 `Ollama` 자동 탐지), 프로토콜 기반 실시간 벤더 카탈로그 동기화(`vendor-sync.ts`), 지능형 라우팅, 무중단 장애 폴백, `CostLedger` 실시간 비용 계량 및 하드 예산 상한, 스트리밍 및 취소 신호 전파
@@ -306,3 +306,37 @@ See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for exp
 - **스트리밍 홉별 타임아웃 강제**: `ModelManager.generateStream()`도 `generate()`와 동일하게 전체 `turnTimeoutMs` 잔여 시간과 홉별 `getEffectiveTimeoutMs(currentModelId, i > 0, remainingMs)`를 적용해 느린 스트림 홉에서 전체 턴이 무한 대기하지 않고 다음 폴백 후보로 전환됩니다.
 - **핀 모델 우선 및 멀티모달 컨텍스트 전달**: `engine.ts`는 `--model` 플래그나 세션 핀 모델이 활성 상태일 때 자동 전문 라우팅(`specialized_routing`)을 실행하거나 오해의 소지가 있는 진행 이벤트를 발행하지 않으며, `session.context.pendingImages` 여부를 `hasImages`로 라우터에 전달해 비전 가능 모델 선택 정확도를 유지합니다.
 - **동적 컨텍스트 경계 연동**: `resolveModelCapabilities()`에서 산출된 `maxOutputTokens`와 유효 `tpmLimit`은 [`ELASTIC_CONTEXT.md`](ELASTIC_CONTEXT.md)의 `resolveSoftBudget()` 및 `resolveModelCompactionPolicy()`에 직접 연결되어 출력 여유 공간 확보 및 프로그레시브 압축 임계치를 모델별로 자동 조정합니다.
+
+---
+
+## 11. 프로바이더 무관 카탈로그 자동화, 세대·프리뷰 인식 라우팅 & 동적 기본값 (`src/models/model-scoring.ts`)
+
+고정 모델명 목록이 시간이 지나며 낡는 문제를 없애기 위해, 14개 내장 프로바이더와 커스텀 OpenAI 호환 엔드포인트 모두가 동일한 **4단계 자동 수명주기**를 탑니다.
+
+### 11.1 4단계 자동 수명주기
+1. **Discovery (`vendor-sync-adapters.ts`)**: `GET /models` 계열 어댑터로 실제 API 키에서 접근 가능한 모델·토큰 한도·모달리티·`createdAt`을 수집합니다.
+2. **Taxonomy & Multi-Catalog Auto-Enrich (`taxonomy.ts`, `vendor-sync-merge.ts`, `catalog-sync-ops.ts`)**:
+   - `lyria-*`, `deep-research-*`, `antigravity-preview-*`, `computer-use`, `robotics`, `customtools` 등 특수 비채팅 모델은 `other`로 분류해 일반 채팅 라우팅 오염을 차단합니다.
+   - 기존 모델의 `kind`가 동일해도 더 높은 신뢰도(`vendor-api/high`, `remote-catalog/high`)로 `classification`을 승격합니다.
+   - `models.dev` + OpenRouter + LiteLLM 디스크 캐시(6시간 TTL, 0 LLM 토큰)로 결측 `pricing`/`contextWindow`/`maxOutputTokens`를 자동 보강하고, `inferModelTier()`로 `tier(1|2|3)`를 데이터 기반으로 재계산합니다(`userOverrides` 절대 보존).
+   - `capabilities.ts`에서 원격 `tier: 2`(128k+) 모델은 `standard`(`compactPromptMode: false`)로 정상 분류하며, 로컬·`tier >= 3`·`<= 65k`·`TPM <= 32k`만 `compact`로 제한합니다.
+3. **Endpoint-Scoped Smart Auto-Probe (`catalog-sync-ops.ts`)**:
+   - 동기화된(`status === 'ok'`) 엔드포인트 범위 내에서만 미검증 채팅 모델을 최신 안정판 우선 라운드로빈으로 검사합니다(타 엔드포인트 누수 차단).
+   - 사고(thinking) 모델이 토큰 부족으로 빈 응답을 반환하지 않도록 프로브 한도를 **`maxOutputTokens: 256` / `12s`**로 두고, 빈 응답은 영구 `non_chat` 격리 대신 `unverified`로 유지합니다.
+4. **Dynamic Routing & Self-Healing (`routing-profiles.ts`, `routing-controls.ts`)**:
+   - `healUnavailableRoutingSlots()`가 `deprecated`/`account_unavailable`/`non_chat`/누락 슬롯만 라이브 후보로 자동 치유합니다.
+   - `apps/gateway/src/daemon.ts`의 5분 `healthTimer`에서 `ensureCatalogFreshAsync({ maxAgeMs: 24h, probeLimit: 3 })`를 비차단으로 호출해 카탈로그 신선도를 유지합니다.
+
+### 11.2 세대 점수·프리뷰 정책·미가격 Day-0 모델 처리
+- **세대 파싱 (`extractModelGenerationScore`)**: `gemini-4-neon`, `gemini-3.8-flash`, `qwen/qwen3.8-flash`, `claude-sonnet-4-6`, `gpt-6.1-sol`, `deepseek-v4.1` 등에서 semver 세대 점수를 추출합니다(`-latest` 별칭은 `3.05`, `tier1` 같은 단어 접미사나 `.8` 소수 꼬리는 제외).
+- **프리뷰 정책 (`routing.allowPreview`)**:
+  - `auto` (기본/권장): `balanced`/`economy`는 안정판(`stable`) 우선, `flagship`은 최신 `preview` 허용
+  - `on`: 모든 전략에서 `preview`/`exp`/`beta` 허용
+  - `off`: 모든 전략에서 안정판 우선
+  - 전환: `/model routing preview <auto|on|off>` 또는 `POST /v1/models/routing { "allowPreview": true|false|"auto" }`
+- **Day-0 미가격 & 경량 보호**: `balanced`/`flagship`에서는 미가격 최신 모델이 `Infinity` 페널티로 구형에 밀리지 않으며(`economy`/`fast`만 최저가 우선), `isLightTierModel()`로 `lite`/`mini`/`haiku`가 `balanced`의 `worker` 역할을 빼앗지 않도록 보호합니다.
+
+### 11.3 종류별 카탈로그 정렬 & 동적 `providerDefaults` 병합
+- **정렬 기준 (`compareCatalogModels`)**: `listModels()`, `/model list`, `GET /v1/models`, `models.json` 저장 순서가 모두 **`kind` (`chat`→`realtime`→`tts`→`stt`→...) → 활성 → `verified` → `stable`(preview 후순위) → 최신 세대순 → `tier` 오름차순**으로 통일됩니다. `/model list`는 종류별 섹션 헤더와 `[T#]`/`[preview]` 배지를 표시하며 번호 전환(`/model <n>`)도 동일 순서를 사용합니다.
+- **동적 기본값 병합 (`resolveMergedProviderDefaults`)**: 정상·동일 메이저 세대의 큐레이션 슬롯은 유지하고, `deprecated`/누락/구세대 슬롯만 라이브 후보로 자동 대체합니다. 정적 기본값의 `gemini-3.1-pro`도 `gemini-pro-latest`로 갱신되었습니다.
+- **온보딩·키 등록 자동 연동**: `/key <provider> <KEY>` 및 `brain init`(Step 1→2 사이)가 테스트 환경을 제외하고 해당 엔드포인트에 `sync + enrich + probe`를 자동 실행한 뒤 라이브 파이프라인을 제안합니다(오프라인 시 기존 카탈로그 폴백).

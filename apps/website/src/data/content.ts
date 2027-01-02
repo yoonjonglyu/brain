@@ -152,6 +152,17 @@ export const RELEASE_HIGHLIGHTS: Array<{
   docSlug: string;
 }> = [
   {
+    id: 'model-routing',
+    tag: 'Model Routing & Sync',
+    variant: 'wood',
+    title: { ko: '무하드코딩 자동 모델 라우팅 & 정렬', en: 'Automated Model Routing & Sorting' },
+    summary: {
+      ko: '14개 프로바이더와 커스텀 엔드포인트에서 sync → 멀티 카탈로그 보강 → 256토큰 스마트 프로브 → 세대·preview 인식 라우팅과 종류별 최신순 정렬을 자동 수행합니다.',
+      en: 'Unified sync → multi-catalog enrich → 256-token smart probe → generation/preview-aware routing and kind-grouped newest-first sorting across 14 providers and custom endpoints.',
+    },
+    docSlug: 'model-routing',
+  },
+  {
     id: 'methodology',
     tag: 'Cognitive Kernel v1',
     variant: 'wood',

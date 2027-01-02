@@ -39,7 +39,7 @@
 | [Guards (`GUARDS.md`)](../harness/brain/docs/GUARDS.md) | Active | Zero-Trust 필터링, Path Traversal 격리, SSRF/Egress·셸 정책 |
 | [State (`STATE.md`)](../harness/brain/docs/STATE.md) | Active | 3계층 메모리, 원자적 영속화, 세션 수명주기 |
 | [Elastic Context (`ELASTIC_CONTEXT.md`)](../harness/brain/docs/ELASTIC_CONTEXT.md) | Active | Pull-First 카탈로그, 모델 기반 동적 예산, L1–L4 컴팩션 |
-| [Models (`MODELS.md`)](../harness/brain/docs/MODELS.md) | Active | 14개 프로바이더 추상화, 동적 라우팅, 폴백 메쉬, 비용 계량 |
+| [Models (`MODELS.md`)](../harness/brain/docs/MODELS.md) | Active | 14개 프로바이더 추상화, 자동 sync/enrich/256토큰 스마트 프로브, 세대·프리뷰 인식 라우팅, 종류별 정렬, 폴백 메쉬, 비용 계량 |
 | [Prompts (`PROMPTS.md`)](../harness/brain/docs/PROMPTS.md) | Active | XML 프로토콜 v2.3.0 조립기, `<methodology>`, 캐시 친화 정렬 |
 | [Skillbook (`SKILLBOOK.md`)](../harness/brain/docs/SKILLBOOK.md) | Active | 13대 아토믹 도구(`self`, `voice` 포함) 및 가상 샌드박스 |
 | [RSI Architecture (`RSI_ARCHITECTURE.md`)](../harness/brain/docs/RSI_ARCHITECTURE.md) | Active | Tier 0–3 경계, Worktree 수술실, Watchdog 롤백, 오버레이 동기화 |
