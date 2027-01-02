@@ -122,14 +122,14 @@ export const VERIFIED_METRICS: Array<{
   detail: Record<Locale, string>;
 }> = [
   {
-    value: '383',
+    value: '415',
     label: { ko: '순수 TS 모듈', en: 'Pure TS Modules' },
     detail: { ko: '1,000줄+ 0 · 사이클 0 · Zone B 위반 0', en: '0 >= 1k lines · 0 cycles · 0 Zone B violations' },
   },
   {
-    value: '110 + 27 + 124',
+    value: '12 + 50 + 136',
     label: { ko: '통과 테스트', en: 'Verified Tests' },
-    detail: { ko: '코어 110 · 앱 27 · 용연 124', en: 'Core 110 · Apps 27 · Yongyeon 124' },
+    detail: { ko: '돌 12 · 앱 50 · 용연 136', en: 'Dolls 12 · Apps 50 · Yongyeon 136' },
   },
   {
     value: '30 / 30',
@@ -139,7 +139,7 @@ export const VERIFIED_METRICS: Array<{
   {
     value: '5',
     label: { ko: '모듈형 i18n 표면', en: 'i18n Surfaces' },
-    detail: { ko: '패리티 오류 0 · HTML 경고 0', en: '0 parity errors · 0 HTML warnings' },
+    detail: { ko: '2,424키 · 패리티·HTML 오류 0', en: '2,424 keys · 0 parity/HTML errors' },
   },
 ];
 
@@ -197,12 +197,12 @@ export const RELEASE_HIGHLIGHTS: Array<{
   },
   {
     id: 'dolls-r1-r7',
-    tag: 'Dolls R1–R7',
+    tag: 'Dolls R1–R7 · Companion',
     variant: 'water',
-    title: { ko: '단일 자아 · 다중 역할 Bot & 검증된 경험', en: 'Single Self, Many Bounded Roles & Verified Experience' },
+    title: { ko: '단일 자아 · 다중 역할 Bot & Companion Mode', en: 'Single Self, Bounded Roles & Companion Mode' },
     summary: {
-      ko: '단일 Mounted Doll 아래 개인·커뮤니티·개발 등 여러 Bot 역할을 세션·기억·권한·예산·연결 장애까지 완전 격리해 운영합니다. R3–R6 기본 OFF 플래그, 제한된 proactive outbox·감사, R7 타입 근거 게이트를 완성했습니다.',
-      en: 'Project one mounted Doll into isolated Personal, Community, and Dev Bot roles with strict session, memory, policy, dual-budget, and connection failure boundaries — plus default-OFF R3–R6 rollout flags, bounded proactive outbox, and R7 verified experience gates.',
+      ko: '단일 Mounted Doll 아래 다중 Bot 역할 격리(R1–R7)와 설정형 Companion Mode(Phase 2: incognito 무저장, Memory Drawer, 0=무제한 하트비트 예산, quietHoursEnabled 기본 false)를 통합했습니다.',
+      en: 'Combines isolated multi-role Bots (R1–R7) with configurable Phase 2 Companion Mode: zero-persistence incognito, Memory Drawer, 0=unlimited autonomy budgets, and quietHoursEnabled=false by default.',
     },
     docSlug: 'dolls',
   },
@@ -212,8 +212,8 @@ export const RELEASE_HIGHLIGHTS: Array<{
     variant: 'fire',
     title: { ko: 'React 대비 Pure JSON i18n & CI 래칫', en: 'React-Ready Pure JSON i18n & CI Ratchet' },
     summary: {
-      ko: '하네스 670 · 콕핏 657 · 용연 832 · 라이브 컨트롤 39 · 게이트웨이 27개 EN/KO 키를 Pure JSON으로 모듈화하고 brain_locale 통합 및 audit:i18n CI 게이트를 활성화했습니다.',
-      en: 'Modularized pure-JSON catalogs across Harness (670), Cockpit (657), Yongyeon (832), Live Control (39), and Gateway (27) — unified on brain_locale with strict audit:i18n CI checks.',
+      ko: '하네스 684 · 콕핏 805 · 용연 839 · 라이브 컨트롤 39 · 게이트웨이 57개 EN/KO 키를 Pure JSON으로 모듈화하고 brain_locale 통합 및 audit:i18n CI 게이트를 활성화했습니다.',
+      en: 'Modularized pure-JSON catalogs across Harness (684), Cockpit (805), Yongyeon (839), Live Control (39), and Gateway (57) — unified on brain_locale with strict audit:i18n CI checks.',
     },
     docSlug: 'workspace',
   },
@@ -244,8 +244,8 @@ export const PILLARS: Array<{
     eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
     title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: '383개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개·14개 700줄+)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 코어 110 + 앱 27 + 용연 124 테스트와 30시나리오 --baseline Golden Eval로 잠급니다.',
-      en: 'A 6-layer pure DAG across 383 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines, 14 >= 700) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 110 core + 27 app + 124 Yongyeon tests and a 30-scenario --baseline Golden Eval.',
+      ko: '415개 순수 TS 파일(JS shim 0개·순환 0건·1,000줄 초과 0개)의 6계층 순수 DAG, Invariant #6, 통각 피로 계측, 실시간 CPU·Disk 고유수용감각 반사를 Dolls 12 + 앱 50 + 용연 136 테스트와 30시나리오 --baseline Golden Eval로 잠급니다.',
+      en: 'A 6-layer pure DAG across 415 pure TS files (0 JS shims, 0 cycles, 0 files >= 1,000 lines) with Invariant #6, Nociception fatigue sensing, and CPU/Disk Proprioception reflexes locked by 12 Dolls + 50 app + 136 Yongyeon tests and a 30-scenario --baseline Golden Eval.',
     },
   },
 ];
@@ -341,6 +341,17 @@ export const FAQ_ITEMS: Array<{
     content: {
       ko: 'Dolls는 하네스에 장착된 단 하나의 자아(Mounted Doll)를 유지하면서, 개인·커뮤니티·팀 등 대상에 맞춰 역할별 세션 키·기억 범위·도구 교집합 권한·일일 예산·연결 장애를 완전히 격리합니다. R3–R6 다중 봇 기능은 기본 OFF 환경 변수로 보호되어 기존 환경에 영향 없이 단계적으로 켤 수 있습니다.',
       en: 'Dolls keeps one mounted self while strictly isolating session keys, memory scopes, intersected tool policies, daily budgets, and connection failures per role (owner, community, team). R3–R6 multi-bot features stay behind default-OFF flags so you can enable them incrementally.',
+    },
+  },
+  {
+    id: 'faq-companion',
+    title: {
+      ko: 'Companion Mode를 켜면 기존 코딩·도구 기능이나 시스템 프롬프트에 영향이 있나요?',
+      en: 'Does Companion Mode affect core coding tools or system prompt caching?',
+    },
+    content: {
+      ko: '기본값은 OFF(enabled: false)로 영향이 0입니다. 켜더라도 기억 단서(<companion_cue>)는 동적 <user_request>에만 주입되어 <system> 프롬프트 캐시는 바이트 단위로 유지됩니다. 세션/턴 단위 incognito를 켜면 메모리·에피소드·교훈·일대기 저장이 모두 생략되며, 자율 실행 예산(0=무제한)과 방해 금지 시간(기본 false)은 /doll autonomy 및 Cockpit에서 바로 조정합니다.',
+      en: 'It defaults to OFF (enabled: false) with zero impact. When enabled, <companion_cue> is injected strictly into <user_request> so <system> prompt caching stays byte-immutable. Session/turn incognito skips all memory, episode, lesson, and chronicle writes, while autonomy budgets (0=unlimited) and quietHoursEnabled (default false) are adjustable via /doll autonomy or Cockpit.',
     },
   },
   {

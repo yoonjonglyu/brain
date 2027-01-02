@@ -1,4 +1,5 @@
 import type { Locale } from './content';
+import { DOLLS_DOC_PAGE } from './docs-dolls';
 
 export interface DocSection {
   heading: Record<Locale, string>;
@@ -185,8 +186,8 @@ export const DOC_PAGES: DocPage[] = [
           variant: 'earth',
           title: { ko: '빌드 무결성 보장', en: 'Classic-script build safety' },
           text: {
-            ko: 'apps/cockpit/public/의 브라우저 스크립트(Pure JSON 3개 네임스페이스 657키 i18n locales/, brain_locale 통일, resource-monitor.js 등 38개 에셋)는 코어 TS 컴파일과 분리되어 dist/bundled-apps/cockpit에 스테이징되며 독립 :3198 프록시로도 실행할 수 있습니다.',
-            en: 'Browser scripts in apps/cockpit/public/ (38 assets including 657-key pure-JSON i18n locales/ synced on brain_locale and resource-monitor.js) are decoupled from core TS compilation, staged to dist/bundled-apps/cockpit, and runnable standalone via the :3198 proxy.',
+            ko: 'apps/cockpit/public/의 브라우저 스크립트(Pure JSON 3개 네임스페이스 805키 i18n locales/, brain_locale 통일, resource-monitor.js, companion-settings.js, doll-bots-panel.js 등 20개 classic JS)는 코어 TS 컴파일과 분리되어 dist/bundled-apps/cockpit에 스테이징되며 독립 :3198 프록시로도 실행할 수 있습니다.',
+            en: 'Browser scripts in apps/cockpit/public/ (20 classic JS scripts including 805-key pure-JSON i18n locales/ synced on brain_locale, resource-monitor.js, companion-settings.js, and doll-bots-panel.js) are decoupled from core TS compilation, staged to dist/bundled-apps/cockpit, and runnable standalone via the :3198 proxy.',
           },
         },
       },
@@ -197,14 +198,14 @@ export const DOC_PAGES: DocPage[] = [
             'Mission Control & 호스트 자원 카드: 실시간 실행 현황, 모델 서킷 브레이커, SVG 스파크라인 기반 CPU·RAM·Disk·GPU·상위 5개 프로세스 모니터링(/v1/dashboard/resources), 실시간 토큰 미터, 실행 영수증 API(/v1/dashboard/receipts)를 제공합니다.',
             '원격 데스크톱 & 컴팩트 스트립: 모바일 친화 화면 제어와 실시간 자원 요약(/v1/desktop/resources, /desktop resources, /desktop help)을 지원합니다.',
             'RSI Console: 실패 클러스터 진단과 제안 패치 목록을 검토합니다.',
-            'Dolls Identity: Aria의 기분·에너지·기억·신념을 조회합니다.',
+            'Dolls Identity & Companion Mode: Aria 상태·에너지·신념·Bot 역할 패널(R3–R7), Companion Mode 8개 토글·Memory Drawer·자율 실행 예산(0=무제한)·방해 금지 설정, 세션 Incognito 토글 및 접이식 <tool_call> 카드를 제공합니다.',
             'Memory Hub & Profile Studio: 장기 기억 검색과 직무/페르소나 프로필 편집을 지원합니다.',
           ],
           en: [
             'Mission Control & Host Resources: Live runtime overview, circuit breaker mesh, SVG sparkline CPU/RAM/Disk/GPU/top-5 process monitoring (/v1/dashboard/resources), Live Token Meter, and verifiable Execution Receipts (/v1/dashboard/receipts).',
             'Remote Desktop & Resource Strip: Mobile-first desktop control paired with compact host telemetry (/v1/desktop/resources, /desktop resources, /desktop help).',
             'RSI Console: Review failure-cluster diagnoses and patch proposals.',
-            'Dolls Identity: Inspect Aria state, energy, beliefs, and journal.',
+            'Dolls Identity & Companion Mode: Inspect Aria state, beliefs, R3–R7 Bot Roles, 8 Companion Mode toggles, Memory Drawer, Autonomy Budget (0=unlimited) & Quiet Hours controls, session Incognito toggle, and collapsible <tool_call> cards.',
             'Memory Hub & Profile Studio: Manage long-term memories and persona profiles.',
           ],
         },
@@ -423,161 +424,7 @@ export const DOC_PAGES: DocPage[] = [
       },
     ],
   },
-  {
-    slug: 'dolls',
-    group: 'interfaces',
-    eyebrow: { ko: '자율 자아 · R1–R7', en: 'Autonomous Self · R1–R7' },
-    title: { ko: 'Dolls: 단일 자아 · 다중 역할 Bot', en: 'Dolls: Single Self, Many Bounded Roles' },
-    lead: {
-      ko: '하네스에 장착된 단 하나의 자아(Mounted Doll)가 목적·채널·대상(Audience)에 따라 여러 경계 잡힌 Bot 역할로 투영됩니다. 세션·기억·권한·예산·연결 장애는 역할별로 완전히 격리되며, R3–R6 다중 봇 런타임은 기본 OFF 플래그 뒤에 안전하게 격리되어 있습니다.',
-      en: 'One mounted Doll projects into multiple bounded Bot roles across channels and audiences. Sessions, memory, tool policies, budgets, and connection failures stay strictly isolated per role, with R3–R6 multi-bot runtime features gated behind default-OFF opt-in flags.',
-    },
-    sections: [
-      {
-        heading: { ko: '1. 핵심 철학: 1 Doll, N Roles', en: '1. Core philosophy: 1 Doll, N Roles' },
-        body: {
-          ko: '플랫폼마다 별도 인격을 복제하면 자아와 학습이 파편화되고, 단일 봇에 모든 채널을 합치면 외부 사용자에게 소유자 개인 기억이 유출될 수 있습니다. Dolls는 하나의 Mounted Self를 유지하면서 역할별 투영(Projection)과 정책 교집합으로 두 문제를 동시에 해결합니다.',
-          en: 'Cloning independent personas per platform fragments identity and learning, while sharing one unfiltered bot leaks private owner memory to public chats. Dolls preserves one Mounted Self and projects scoped roles with strict policy intersections.',
-        },
-        bullets: {
-          ko: [
-            'Aria Personal (Telegram #1 · owner): 소유자 전용 대화, 개인 기억 허용, 넓은 도구 권한',
-            'Aria Community (Telegram #2 · public_community): 동일 플랫폼·동일 채팅방에서도 독립 세션 키 부여, 개인 기억 자동 차단, 읽기 전용 도구만 허용',
-            'Aria Dev (Slack · team): 지정 워크스페이스·채널·멤버 allowlist 안에서만 코드 검토 및 업무 지원',
-          ],
-          en: [
-            'Aria Personal (Telegram #1 · owner): private owner chat with owner memory access and broader tool policy',
-            'Aria Community (Telegram #2 · public_community): distinct canonical session key even on the same chat ID, private memory stripped, read-only tools',
-            'Aria Dev (Slack · team): scoped to verified workspace, channel, and actor allowlists for team workflows',
-          ],
-        },
-      },
-      {
-        heading: { ko: '2. R1–R7 단계별 아키텍처와 안전 경계', en: '2. R1–R7 architecture and safety gates' },
-        table: {
-          headers: {
-            ko: ['단계', '영역', '핵심 메커니즘'],
-            en: ['Stage', 'Domain', 'Core mechanism'],
-          },
-          rows: {
-            ko: [
-              ['R1', '단일 자아·정책 안정화', 'doll_mount_state 단일 포인터 + 단조 증가 mountEpoch, 턴 시작 자아 핀 고정, 패치 보존 채널 설정, 정책 불변 롤백'],
-              ['R2', '자율 실행 신뢰성', '하트비트 lease_generation 펜싱, durable proactive outbox(uncertain 재전송 금지), 소유자 이벤트 분류기'],
-              ['R3', '역할 모델 Shadow (기본 OFF)', 'BotRole·ChannelBinding 메타데이터(평문 토큰 거부), 비소유자 개인 신념 제거, 도구 교집합 ACL, 길이 접두사 SHA-256 세션 키'],
-              ['R4', '단일 연결 Opt-In (기본 OFF)', '(connectionId, installationId, providerEventId) 중복 차단, 실시간 /stop, 턴 중 상태 변경 시 pre-commit 차단, 1회성 dollcb: 콜백'],
-              ['R5', '다중 역할·연결·예산 (기본 OFF)', 'connectionId 프로바이더 레지스트리, 중복 토큰/설치 차단, 연결별 429/장애 백오프 격리, 전역+역할별 이중 예산 및 미관측 비용 추적'],
-              ['R6', '제한된 Proactivity·감사 (기본 OFF)', '역할별 owner opt-in, 전역+역할별 Quiet Hours·쿨다운·일일 상한, uncertain 잠금·수동 정산, 원문 없는 감사 로그, Bot 간 Handoff 가드'],
-              ['R7', '검증된 경험·방법론 게이트', 'append-only typed evidence, 재시도·비신뢰 출처·상충 근거 승격 차단, Evidence/Action/Completion 게이트, 비파괴 교정·승인 취소'],
-            ],
-            en: [
-              ['R1', 'Single self & policy integrity', 'Singleton doll_mount_state + monotonic mountEpoch, turn-start identity pinning, patch-preserving channels, policy-preserving rollback'],
-              ['R2', 'Reliable autonomous execution', 'Fenced heartbeat lease_generation, durable proactive outbox (zero uncertain auto-retry), verified owner turn event classifier'],
-              ['R3', 'Role model shadow (default OFF)', 'BotRole & ChannelBinding metadata (raw secret rejection), private belief stripping, tool intersection ACL, length-prefixed SHA-256 session keys'],
-              ['R4', 'Single-connection opt-in (default OFF)', 'Exact (connectionId, installationId, providerEventId) dedup, live /stop abort, mid-turn pre-commit re-check, one-time dollcb: callbacks'],
-              ['R5', 'Multi-role & dual budgets (default OFF)', 'connectionId provider registry, duplicate token/install guards, per-connection 429/failure isolation, global+role budget caps & unobserved cost tracking'],
-              ['R6', 'Bounded proactivity & audit (default OFF)', 'Owner opt-in policy, global+role quiet hours & cooldowns, uncertain lock & manual reconciliation, trace-only audit log, Bot-to-Bot handoff guard'],
-              ['R7', 'Verified experience & gates', 'Append-only typed evidence, replay/untrusted/conflict blocking, Evidence/Action/Completion gates, non-destructive correction & revocation'],
-            ],
-          },
-        },
-      },
-      {
-        heading: { ko: '3. 단계적 활성화 (Feature Flags)', en: '3. Progressive activation (Feature Flags)' },
-        body: {
-          ko: 'R1–R2 무결성과 R7 검증된 경험 계층은 기본 탑재되어 있으며, R3–R6 다중 봇 기능은 기본 OFF 환경 변수로 단계별 활성화합니다. 활성화 전까지는 기존 사용자 환경에 아무런 외부 효과를 일으키지 않습니다.',
-          en: 'R1–R2 integrity and R7 verified experience are built in, while R3–R6 multi-bot features stay disabled by default until explicitly enabled step by step.',
-        },
-        code: {
-          label: 'Feature Flags (.env)',
-          content: `# 1) R3 Role model & read-only shadow evaluation
-BRAIN_DOLL_BOT_ROLES_ENABLED=true
-
-# 2) R4 Authenticated single-connection inbound & dollcb: callbacks
-BRAIN_DOLL_BOT_INBOUND_ENABLED=true
-
-# 3) R5 Multi-role connection registry & per-connection isolation
-BRAIN_DOLL_BOT_MULTI_ENABLED=true
-
-# 4) R6 Bounded proactive outbox (also requires per-role owner opt-in)
-BRAIN_DOLL_BOT_PROACTIVE_ENABLED=true`,
-        },
-      },
-      {
-        heading: { ko: '4. 역할·바인딩·예산·Proactive 설정 흐름', en: '4. Configuring roles, bindings, budgets & proactivity' },
-        body: {
-          ko: '모든 역할은 draft 및 deny-all 상태로 시작합니다. credentialRef에는 실제 API 토큰 평문이 아닌 환경 변수/시크릿 참조 키만 넣어야 하며, 평문 토큰을 전달하면 즉시 거절됩니다.',
-          en: 'Every role starts in draft and deny-all mode. credentialRef must hold a secret or environment reference name — raw provider tokens are rejected fail-closed.',
-        },
-        code: {
-          label: 'Role & Budget API (curl)',
-          content: `# 1. Create a public community role bound to mounted Doll 'aria'
-curl -X POST "$BRAIN_API_URL/v1/dolls/roles" \\
-  -H "Content-Type: application/json" \\
-  -d '{"botId":"aria-community","dollId":"aria","profileRef":"community","publicAlias":"Aria Community","purpose":"Public FAQ helper","audienceKind":"public_community","allowedTools":["search_web"]}'
-
-# 2. Preview scoped identity projection (zero external effects)
-curl -X POST "$BRAIN_API_URL/v1/dolls/roles/aria-community/preview"
-
-# 3. Activate role & set daily role budget cap
-curl -X POST "$BRAIN_API_URL/v1/dolls/roles/aria-community/status" \\
-  -H "Content-Type: application/json" -d '{"status":"active"}'
-
-curl -X PUT "$BRAIN_API_URL/v1/dolls/roles/aria-community/budget" \\
-  -H "Content-Type: application/json" \\
-  -d '{"dailyMaxRuns":30,"dailyMaxTokens":50000,"dailyMaxCostUsd":0.5}'`,
-        },
-      },
-      {
-        heading: { ko: '5. 검증된 경험(R7)과 비파괴 교정·취소', en: '5. Verified experience (R7) & non-destructive correction' },
-        body: {
-          ko: '모델의 추측이나 외부 사용자 발언은 신뢰 근거로 집계되지 않으며, 동일 세션의 재시도나 상충하는 독립 근거가 있는 후보는 승격이 차단됩니다. 사용자가 승인한 뒤에도 교정이나 승인 취소를 실행하면 과거 근거 기록을 지우지 않고 상태를 전이해 감사 추적성을 유지합니다.',
-          en: 'Model guesses and external audience messages never count as trusted evidence, and retries or conflicting independent evidence block promotion. Even after approval, user corrections and revocations transition status without deleting historical evidence records.',
-        },
-        code: {
-          label: 'Verified Experience API (curl)',
-          content: `# Record verified evidence
-curl -X POST "$BRAIN_API_URL/v1/dolls/experience/evidence" \\
-  -H "Content-Type: application/json" \\
-  -d '{"dollId":"aria","category":"habit","statement":"Prefer concise bullet reports","sourceKind":"owner_interaction","sourceId":"msg-101","independenceKey":"session-101","scopeId":"doll:aria:owner:private"}'
-
-# Approve, correct, or revoke a candidate
-curl -X POST "$BRAIN_API_URL/v1/dolls/experience/candidates/<candidateId>/approve" \\
-  -H "Content-Type: application/json" -d '{"approvedBy":"owner"}'`,
-        },
-      },
-      {
-        heading: { ko: '6. 로컬 REST API 요약 (/v1/dolls/*)', en: '6. Local REST API summary (/v1/dolls/*)' },
-        table: {
-          headers: {
-            ko: ['엔드포인트', '기능'],
-            en: ['Endpoint', 'Purpose'],
-          },
-          rows: {
-            ko: [
-              ['GET /v1/dolls/status · POST /v1/dolls/toggle', '단일 마운트 상태·mountEpoch 조회 및 마운트/언마운트'],
-              ['GET / POST /v1/dolls/roles · PATCH /:id · POST /:id/{preview,status}', 'BotRole CRUD, 읽기 전용 투영 미리보기, 상태 전환'],
-              ['POST /v1/dolls/roles/shadow-evaluate', '외부 효과 없는 Shadow 라우팅·세션 키·권한 비교'],
-              ['GET / POST /v1/dolls/bindings', 'ChannelBinding 조회 및 등록 (중복 credentialRef 차단)'],
-              ['GET /v1/dolls/connections/health', '연결별 health·429 백오프·서킷 상태 조회 (녹색 오판 금지)'],
-              ['GET /v1/dolls/budgets · PUT /v1/dolls/roles/:id/budget', '전역+역할별 예산 현황·미관측 비용 조회 및 역할 한도 설정'],
-              ['PUT /v1/dolls/roles/:id/proactive-policy · GET /v1/dolls/proactive/{outbox,audit}', 'Proactive opt-in 정책, outbox·감사 로그 조회 및 수동 정산(reconcile)'],
-              ['GET /v1/dolls/experience/candidates · POST /evidence · POST /candidates/:id/{approve,correct,revoke}', 'R7 검증된 경험 근거 기록, 승인 진화, 비파괴 교정·승인 취소'],
-            ],
-            en: [
-              ['GET /v1/dolls/status · POST /v1/dolls/toggle', 'Inspect singleton mount state & mountEpoch, mount or unmount'],
-              ['GET / POST /v1/dolls/roles · PATCH /:id · POST /:id/{preview,status}', 'BotRole CRUD, read-only projection preview, and lifecycle status'],
-              ['POST /v1/dolls/roles/shadow-evaluate', 'Read-only shadow routing, canonical session key & policy comparison'],
-              ['GET / POST /v1/dolls/bindings', 'List and create ChannelBindings (blocks duplicate credentialRef)'],
-              ['GET /v1/dolls/connections/health', 'Inspect per-connection health, 429 backoff & circuit state'],
-              ['GET /v1/dolls/budgets · PUT /v1/dolls/roles/:id/budget', 'Inspect global+role budgets & unobserved costs, set per-role caps'],
-              ['PUT /v1/dolls/roles/:id/proactive-policy · GET /v1/dolls/proactive/{outbox,audit}', 'Manage proactive opt-in policy, outbox/audit inspection & reconciliation'],
-              ['GET /v1/dolls/experience/candidates · POST /evidence · POST /candidates/:id/{approve,correct,revoke}', 'Record typed evidence, approve evolution, correct or revoke non-destructively'],
-            ],
-          },
-        },
-      },
-    ],
-  },
+  DOLLS_DOC_PAGE,
   {
     slug: 'voice',
     group: 'interfaces',
@@ -838,7 +685,7 @@ curl -X POST "$BRAIN_API_URL/v1/dolls/experience/candidates/<candidateId>/approv
             'Invariant #6 (타입 기반 내부 경계): src/core/ 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행합니다.',
             '통각(Nociception) 피로 누적계: 멀티턴 반복 오류·재시도 피로를 추적해 턴 회복 및 /status 경고를 제공합니다.',
             '고유수용감각(Proprioception) 호스트 텔레메트리: 모듈형 수집기(CPU %, RAM, 디스크 볼륨, GPU, 상위 프로세스, WAL, 지연)가 실제 CPU 압박(70/82/92%)과 디스크 압박(90/95%)을 감지해 반사적 컨텍스트 압축·/status·doctor 경고로 연결합니다.',
-            '순수 DAG 모듈화 완료: harness/brain/src 383개 순수 TS 파일(JS shim 0개) 기준 1,000줄 초과 파일 0개, 700줄 초과 14개, 파일 사이클 0건, Zone B 위반 0건을 유지하며, HTTP/API·선택형 SaaS는 apps/api, 24/7 메신저·IPC 게이트웨이는 apps/gateway로 분리되었습니다. 또한 app-launcher.js 기반 통합 앱 런처로 진입점을 일원화했고 최대 스크립트 길이를 run_gateway.js 505줄로 유지합니다.',
+            '순수 DAG 모듈화 완료: harness/brain/src 415개 순수 TS 파일(JS shim 0개) 기준 1,000줄 초과 파일 0개, 파일 사이클 0건, Zone B 위반 0건을 유지하며, HTTP/API·선택형 SaaS는 apps/api, 24/7 메신저·IPC 게이트웨이는 apps/gateway로 분리되었습니다. 또한 app-launcher.js 기반 통합 앱 런처로 진입점을 일원화했고 최대 스크립트 길이를 run_gateway.js 505줄로 유지합니다.',
             '인지 방법론 커널 v1 & 2단계 기억 다이어트: 동적 Key-Value 아키타입 신호(semantic_dictionary.db), CompletionGate, 폐루프 생체 반사를 통합하고 CacheManager를 폐기해 코어 저장소를 13개 SQLite DB / 31개 테이블로 정제했습니다.',
           ],
           en: [
@@ -846,7 +693,7 @@ curl -X POST "$BRAIN_API_URL/v1/dolls/experience/candidates/<candidateId>/approv
             'Invariant #6 (Typed Internal Boundary): src/core/ passes pure TypeScript DTOs only; XML serialization happens strictly at the LLM wire boundary.',
             'Nociception Fatigue Monitor: tracks multi-turn error/retry fatigue with clean-turn recovery and live /status alerts.',
             'Proprioception Host Telemetry: modular collectors (CPU %, RAM, disk volumes, GPU, top processes, WAL, latency) wire real CPU (70/82/92%) and disk (90/95%) pressure into compact-context reflexes, /status, and doctor.',
-            'Pure DAG Modularization Complete: across 383 pure TS files in harness/brain/src (0 JS shims) — 0 files >= 1,000 lines, 14 files >= 700 lines, 0 file cycles, and 0 Zone B violations; HTTP/API & optional SaaS live in apps/api and the 24/7 messenger/IPC gateway lives in apps/gateway, orchestrated through a unified app launcher (app-launcher.js) with max script size at 505 lines (run_gateway.js).',
+            'Pure DAG Modularization Complete: across 415 pure TS files in harness/brain/src (0 JS shims) — 0 files >= 1,000 lines, 0 file cycles, and 0 Zone B violations; HTTP/API & optional SaaS live in apps/api and the 24/7 messenger/IPC gateway lives in apps/gateway, orchestrated through a unified app launcher (app-launcher.js) with max script size at 505 lines (run_gateway.js).',
             'Cognitive Methodology Kernel v1 & Tier 2 Diet: integrates dynamic Key-Value archetype signals (semantic_dictionary.db), CompletionGate, and closed-loop bio-reflexes while retiring CacheManager to keep core storage at 13 SQLite DBs / 31 tables.',
           ],
         },

@@ -132,10 +132,10 @@ const DOLL_PILLARS: Array<{
   },
   {
     badge: 'FAIL-CLOSED',
-    title: { ko: '자율 Heartbeat & Quiet Hours', en: 'Fail-Closed Heartbeat' },
+    title: { ko: '자율 Heartbeat & Companion Mode', en: 'Configurable Heartbeat & Companion' },
     body: {
-      ko: 'dollAllowedTools 화이트리스트, 경량 chat 프로파일(틱당 ~86% 절감), 야간 Quiet Hours와 일일 상한으로 안전하게 숨 쉽니다.',
-      en: 'Runs inside a strict dollAllowedTools allowlist (~86% fewer tokens/tick) with Quiet Hours and daily token caps.',
+      ko: 'dollAllowedTools 화이트리스트, 경량 chat 프로파일, 설정형 일일 예산(기본 120,000 / 0=∞), 기본 OFF Quiet Hours, incognito 무저장 및 Memory Drawer를 제공합니다.',
+      en: 'Strict dollAllowedTools allowlist, lightweight chat profile, configurable daily budgets (default 120,000 / 0=∞), opt-in Quiet Hours (default OFF), incognito turns, and Memory Drawer.',
     },
   },
   {
