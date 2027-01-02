@@ -3,7 +3,12 @@
 
 import readline from 'readline';
 import config from '../infra/config/index.js';
+import { configuredLocale } from '../infra/i18n/session-locale.js';
 import type { GatewayPlatform } from '../kernel/contracts/gateway.js';
+
+function gwLabel(en: string, ko: string): string {
+  return configuredLocale() === 'ko' ? ko : en;
+}
 
 export interface GatewayWizardOptions {
   existingRl?: readline.Interface;
@@ -115,12 +120,12 @@ function getPlatformSummaryLine(platform: GatewayPlatform): string {
     const token = readEnvVal('TELEGRAM_BOT_TOKEN');
     const chat = readEnvVal('TELEGRAM_CHAT_ID');
     if (token && chat) {
-      return `✅ Configured (Token: ${maskSecret(token)}, Chat: ${chat} | session: telegram-${chat} | ${voiceTag})`;
+      return `✅ ${gwLabel('Configured', '설정됨')} (Token: ${maskSecret(token)}, Chat: ${chat} | session: telegram-${chat} | ${voiceTag})`;
     }
     if (token) {
-      return `🟡 Token set (TELEGRAM_CHAT_ID needed | ${voiceTag})`;
+      return `🟡 ${gwLabel('Token set (TELEGRAM_CHAT_ID needed', '토큰 설정됨 (TELEGRAM_CHAT_ID 필요')} | ${voiceTag})`;
     }
-    return `⚪ Not configured (${voiceTag})`;
+    return `⚪ ${gwLabel('Not configured', '미설정')} (${voiceTag})`;
   }
 
   if (platform === 'slack') {
@@ -128,18 +133,18 @@ function getPlatformSummaryLine(platform: GatewayPlatform): string {
     const app = readEnvVal('SLACK_APP_TOKEN');
     const ch = readEnvVal('SLACK_CHANNEL_ID');
     if (bot) {
-      const mode = app ? 'Socket Mode' : 'Outbound only';
-      return `✅ Configured (${mode}, Channel: ${ch || 'any'} | session: slack-${ch || '<channelId>'} | ${voiceTag})`;
+      const mode = app ? 'Socket Mode' : gwLabel('Outbound only', '발신 전용');
+      return `✅ ${gwLabel('Configured', '설정됨')} (${mode}, Channel: ${ch || 'any'} | session: slack-${ch || '<channelId>'} | ${voiceTag})`;
     }
-    return `⚪ Not configured (${voiceTag})`;
+    return `⚪ ${gwLabel('Not configured', '미설정')} (${voiceTag})`;
   }
 
   const bot = readEnvVal('DISCORD_BOT_TOKEN');
   const ch = readEnvVal('DISCORD_CHANNEL_ID');
   if (bot) {
-    return `✅ Configured (Channel: ${ch || 'any'} | session: discord-${ch || '<channelId>'} | ${voiceTag})`;
+    return `✅ ${gwLabel('Configured', '설정됨')} (Channel: ${ch || 'any'} | session: discord-${ch || '<channelId>'} | ${voiceTag})`;
   }
-  return `⚪ Not configured (${voiceTag})`;
+  return `⚪ ${gwLabel('Not configured', '미설정')} (${voiceTag})`;
 }
 
 async function promptWithKeep(
@@ -150,7 +155,7 @@ async function promptWithKeep(
 ): Promise<string | null> {
   const existing = readEnvVal(envKey);
   const currentHint = existing
-    ? ` [current: ${secret ? maskSecret(existing) : existing}, Enter to keep]`
+    ? ` [${gwLabel('current', '현재')}: ${secret ? maskSecret(existing) : existing}, ${gwLabel('Enter to keep', 'Enter 유지')}]`
     : '';
   const answer = await askQuestion(rl, `${label}${currentHint}: `);
   if (!answer) return null;
@@ -304,20 +309,20 @@ export async function runInteractiveGatewayWizard(
       let running = true;
       while (running) {
         say('\n========================================================');
-        say('🧙 Brain Gateway Setup Wizard (Telegram · Slack · Discord)');
+        say(gwLabel('🧙 Brain Gateway Setup Wizard (Telegram · Slack · Discord)', '🧙 Brain 게이트웨이 설정 마법사 (Telegram · Slack · Discord)'));
         say(`📂 .env: ${envPath}`);
         say('--------------------------------------------------------');
         say(`  [1] Telegram : ${getPlatformSummaryLine('telegram')}`);
         say(`  [2] Slack    : ${getPlatformSummaryLine('slack')}`);
         say(`  [3] Discord  : ${getPlatformSummaryLine('discord')}`);
-        say('  [4] Verify connections');
-        say('  [5] Reset platform config');
-        say('  [6] Outbound voice reply policy (disabled / on-request / mirror-voice)');
-        say('  [0] Finish & Exit');
+        say(`  [4] ${gwLabel('Verify connections', '연결 검증')}`);
+        say(`  [5] ${gwLabel('Reset platform config', '플랫폼 설정 초기화')}`);
+        say(`  [6] ${gwLabel('Outbound voice reply policy (disabled / on-request / mirror-voice)', '발신 음성 응답 정책 (disabled / on-request / mirror-voice)')}`);
+        say(`  [0] ${gwLabel('Finish & Exit', '완료 및 종료')}`);
         say('========================================================');
 
         const choice = (
-          await askQuestion(rl, '👉 Select option [1-6, 0=exit]: ')
+          await askQuestion(rl, gwLabel('👉 Select option [1-6, 0=exit]: ', '👉 메뉴 선택 [1-6, 0=종료]: '))
         ).toLowerCase();
 
         if (!choice || choice === '0' || choice === 's' || choice === 'q' || choice === 'exit') {
@@ -335,7 +340,7 @@ export async function runInteractiveGatewayWizard(
             updatedPlatforms.add('discord');
           }
         } else if (choice === '4' || choice === 'verify') {
-          say('\n🔍 Verifying configured gateways...');
+          say(gwLabel('\n🔍 Verifying configured gateways...', '\n🔍 설정된 게이트웨이 연결 확인 중...'));
           for (const p of ['telegram', 'slack', 'discord'] as GatewayPlatform[]) {
             const res = await verifyFn(p);
             say(`  • ${p.padEnd(9)}: ${res.ok ? `🟢 ${res.detail}` : `⚪ ${res.detail}`}`);
@@ -344,7 +349,10 @@ export async function runInteractiveGatewayWizard(
           const target = (
             await askQuestion(
               rl,
-              'Platform to reset (telegram / slack / discord, Enter=cancel): '
+              gwLabel(
+                'Platform to reset (telegram / slack / discord, Enter=cancel): ',
+                '초기화할 플랫폼 (telegram / slack / discord, Enter=취소): '
+              )
             )
           ).toLowerCase();
           if (target === 'telegram' || target === 'slack' || target === 'discord') {
@@ -354,7 +362,10 @@ export async function runInteractiveGatewayWizard(
           const target = (
             await askQuestion(
               rl,
-              'Platform for voice reply policy (telegram / slack / discord, Enter=cancel): '
+              gwLabel(
+                'Platform for voice reply policy (telegram / slack / discord, Enter=cancel): ',
+                '음성 응답 정책을 설정할 플랫폼 (telegram / slack / discord, Enter=취소): '
+              )
             )
           ).toLowerCase();
           if (target === 'telegram' || target === 'slack' || target === 'discord') {
@@ -362,30 +373,36 @@ export async function runInteractiveGatewayWizard(
             const mode = (
               await askQuestion(
                 rl,
-                `Outbound voice mode for ${target} [current: ${current}] (disabled / on-request / mirror-voice): `
+                gwLabel(
+                  `Outbound voice mode for ${target} [current: ${current}] (disabled / on-request / mirror-voice): `,
+                  `${target} 발신 음성 모드 [현재: ${current}] (disabled / on-request / mirror-voice): `
+                )
               )
             ).toLowerCase();
             if (mode === 'disabled' || mode === 'on-request' || mode === 'mirror-voice') {
               config.setPersistent(`voice.channels.${target}.outboundVoiceReply`, mode);
               updatedPlatforms.add(target);
-              say(`✅ [${target}] Outbound voice reply policy saved: ${mode}`);
+              say(`✅ [${target}] ${gwLabel('Outbound voice reply policy saved:', '발신 음성 응답 정책 저장:')} ${mode}`);
             } else if (mode) {
-              say('⚠️ Invalid mode. Use: disabled | on-request | mirror-voice');
+              say(gwLabel('⚠️ Invalid mode. Use: disabled | on-request | mirror-voice', '⚠️ 잘못된 모드입니다. 사용 가능: disabled | on-request | mirror-voice'));
             }
           }
         } else {
-          say('⚠️ Please choose a valid option (0-6).');
+          say(gwLabel('⚠️ Please choose a valid option (0-6).', '⚠️ 올바른 항목(0-6)을 선택하세요.'));
         }
       }
     }
 
     say('\n--------------------------------------------------------');
-    say('📌 Gateway Session Isolation & Next Steps:');
+    say(gwLabel('📌 Gateway Session Isolation & Next Steps:', '📌 게이트웨이 세션 격리 및 다음 단계:'));
     say('  • Telegram : telegram-<chatId>');
     say('  • Slack    : slack-<channelId>');
     say('  • Discord  : discord-<channelId>');
     say(
-      '\n  👉 Start daemon     : brain gateway start  (or restart)\n  👉 Run foreground   : brain gateway foreground\n  👉 Check status     : brain gateway status\n'
+      gwLabel(
+        '\n  👉 Start daemon     : brain gateway start  (or restart)\n  👉 Run foreground   : brain gateway foreground\n  👉 Check status     : brain gateway status\n',
+        '\n  👉 데몬 시작        : brain gateway start  (또는 restart)\n  👉 포그라운드 실행  : brain gateway foreground\n  👉 상태 확인        : brain gateway status\n'
+      )
     );
 
     return {

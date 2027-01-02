@@ -3,10 +3,12 @@
 
 import os from 'os';
 import config from '../infra/config/index.js';
+import { OUTBOUND_VOICE_REPLY_MODES, STT_PROVIDERS, TTS_PROVIDERS } from '../infra/config/schema.js';
 import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/paths.js';
 import modelManager from '../models/index.js';
 import { verifyGatewayConnection } from './gateway-wizard.js';
 import { listWizards } from './registry.js';
+import { cliLabel } from '../commands/locale-messages.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from '../kernel/contracts/command.js';
 
 export const setupHandler: SlashCommandHandler = {
@@ -21,25 +23,44 @@ export const setupHandler: SlashCommandHandler = {
     const runner = ctx.runner;
 
     if (step === 'deck' || step === '11') {
-      return { output: 'Local Action Deck setup: brain deck setup', stats: { apiCalls: 0, tokens: 0 } };
+      return {
+        output: cliLabel('Local Action Deck setup: brain deck setup', '로컬 액션덱 설정: brain deck setup'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
     }
 
     if (!step) {
       return {
-        output: `=== ⚙️ Brain Setup Wizard ===\n` +
-          `Select an option number to configure your agent harness:\n\n` +
-          `[1]  🤖 AI Model Selection & 3-Stage Pipeline\n` +
-          `[2]  🔑 API Key Status & Setup (14 Built-in Providers)\n` +
-          `[3]  👤 Agent Profile Switching\n` +
-          `[4]  📋 Autonomous Planning Mode (Plan Mode)\n` +
-          `[5]  🎯 Task-Specialized Models & Multi-Modal Feature Slots\n` +
-          `[6]  🛠️ Advanced Developer & Model Catalog Settings\n` +
-          `[7]  📄 .env Environment Variables & Onboarding (/env)\n` +
-          `[8]  🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n` +
-          `[9]  💾 Storage & Drive Paths (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n` +
-          `[10] 🎙️ Unified Voice & Outbound Reply Settings (STT / TTS / Channel Policy)\n` +
-          `[11] 🎛️ Action Deck Setup (local terminal: brain deck setup)\n\n` +
-          `👉 Usage: /setup <number> (e.g. /setup 1, /setup 10) | Wizards list: /setup wizards | Terminal: brain wizard`,
+        output: cliLabel(
+          `=== ⚙️ Brain Setup Wizard ===\n` +
+            `Select an option number to configure your agent harness:\n\n` +
+            `[1]  🤖 AI Model Selection & 3-Stage Pipeline\n` +
+            `[2]  🔑 API Key Status & Setup (14 Built-in Providers)\n` +
+            `[3]  👤 Agent Profile Switching\n` +
+            `[4]  📋 Autonomous Planning Mode (Plan Mode)\n` +
+            `[5]  🎯 Task-Specialized Models & Multi-Modal Feature Slots\n` +
+            `[6]  🛠️ Advanced Developer & Model Catalog Settings\n` +
+            `[7]  📄 .env Environment Variables & Onboarding (/env)\n` +
+            `[8]  🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n` +
+            `[9]  💾 Storage & Drive Paths (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n` +
+            `[10] 🎙️ Unified Voice & Outbound Reply Settings (STT / TTS / Channel Policy)\n` +
+            `[11] 🎛️ Action Deck Setup (local terminal: brain deck setup)\n\n` +
+            `👉 Usage: /setup <number> (e.g. /setup 1, /setup 10) | Wizards list: /setup wizards | Terminal: brain wizard`,
+          `=== ⚙️ Brain 설정 마법사 ===\n` +
+            `설정할 항목 번호를 선택하세요:\n\n` +
+            `[1]  🤖 AI 모델 선택 및 3단계 파이프라인\n` +
+            `[2]  🔑 API 키 상태 및 설정 (내장 프로바이더 14종)\n` +
+            `[3]  👤 에이전트 프로파일 전환\n` +
+            `[4]  📋 자율 계획 모드 (Plan Mode)\n` +
+            `[5]  🎯 작업별 특화 모델 및 멀티모달 기능 슬롯\n` +
+            `[6]  🛠️ 고급 개발자 및 모델 카탈로그 설정\n` +
+            `[7]  📄 .env 환경 변수 및 온보딩 (/env)\n` +
+            `[8]  🤖 24/7 메신저 게이트웨이 마법사 (Telegram / Slack / Discord)\n` +
+            `[9]  💾 저장소 및 드라이브 경로 (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n` +
+            `[10] 🎙️ 통합 음성 및 채널 응답 설정 (STT / TTS / 채널 정책)\n` +
+            `[11] 🎛️ 액션덱 초기 설정 (로컬 터미널: brain deck setup)\n\n` +
+            `👉 사용법: /setup <번호> (예: /setup 1, /setup 10) | 마법사 목록: /setup wizards | 터미널: brain wizard`
+        ),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -48,13 +69,13 @@ export const setupHandler: SlashCommandHandler = {
       const rows = listWizards()
         .map(
           (w) =>
-            `• [${w.id}] ${w.title}\n` +
-            `   ├ ${w.description}\n` +
+            `• [${w.id}] ${cliLabel(w.title, w.titleKo ?? w.title)}\n` +
+            `   ├ ${cliLabel(w.description, w.descriptionKo ?? w.description)}\n` +
             `   └ CLI: ${w.cliInvocation}${w.slashInvocation ? ` | Slash: ${w.slashInvocation}` : ''}`
         )
         .join('\n');
       return {
-        output: `=== 🧙 Registered Interactive Wizards ===\n${rows}`,
+        output: `${cliLabel('=== 🧙 Registered Interactive Wizards ===', '=== 🧙 등록된 대화형 마법사 ===')}\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -203,15 +224,15 @@ export const setupHandler: SlashCommandHandler = {
       const slackReady = Boolean(gwCfg.slack?.botToken);
       const discordReady = Boolean(gwCfg.discord?.botToken);
       const lines = [
-        '=== 🤖 24/7 Messaging Gateway Setup ===',
-        `• Telegram : ${tgReady ? `✅ Configured (session: telegram-${gwCfg.telegram?.chatId || '<chatId>'})` : '⚪ Not configured'}`,
-        `• Slack    : ${slackReady ? `✅ Configured (${gwCfg.slack?.appToken ? 'Socket Mode' : 'REST'}, session: slack-${gwCfg.slack?.defaultChannelId || '<channelId>'})` : '⚪ Not configured'}`,
-        `• Discord  : ${discordReady ? `✅ Configured (session: discord-${gwCfg.discord?.defaultChannelId || '<channelId>'})` : '⚪ Not configured'}`,
+        cliLabel('=== 🤖 24/7 Messaging Gateway Setup ===', '=== 🤖 24/7 메신저 게이트웨이 설정 ==='),
+        `• Telegram : ${tgReady ? `✅ ${cliLabel('Configured', '설정됨')} (session: telegram-${gwCfg.telegram?.chatId || '<chatId>'})` : `⚪ ${cliLabel('Not configured', '미설정')}`}`,
+        `• Slack    : ${slackReady ? `✅ ${cliLabel('Configured', '설정됨')} (${gwCfg.slack?.appToken ? 'Socket Mode' : 'REST'}, session: slack-${gwCfg.slack?.defaultChannelId || '<channelId>'})` : `⚪ ${cliLabel('Not configured', '미설정')}`}`,
+        `• Discord  : ${discordReady ? `✅ ${cliLabel('Configured', '설정됨')} (session: discord-${gwCfg.discord?.defaultChannelId || '<channelId>'})` : `⚪ ${cliLabel('Not configured', '미설정')}`}`,
       ];
 
       const subArg = (args[1] || '').toLowerCase();
       if (subArg === 'test' || subArg === 'verify') {
-        lines.push('', '🔎 Live connection verification results:');
+        lines.push('', cliLabel('🔎 Live connection verification results:', '🔎 실시간 연결 검증 결과:'));
         for (const p of ['telegram', 'slack', 'discord'] as const) {
           const res = await verifyGatewayConnection(p);
           lines.push(`  • ${p}: ${res.ok ? '✅' : '⚪'} ${res.detail}`);
@@ -220,16 +241,16 @@ export const setupHandler: SlashCommandHandler = {
 
       lines.push(
         '',
-        '🧙 Interactive Gateway Wizard (Terminal):',
-        '  • brain gateway setup                  (Unified Telegram / Slack / Discord wizard)',
-        '  • brain gateway setup --platform slack (Configure a specific platform directly)',
-        '  • brain gateway start                  (Start background daemon)',
+        cliLabel('🧙 Interactive Gateway Wizard (Terminal):', '🧙 대화형 게이트웨이 마법사 (터미널):'),
+        `  • brain gateway setup                  (${cliLabel('Unified Telegram / Slack / Discord wizard', '통합 Telegram / Slack / Discord 마법사')})`,
+        `  • brain gateway setup --platform slack (${cliLabel('Configure a specific platform directly', '특정 플랫폼 직접 설정')})`,
+        `  • brain gateway start                  (${cliLabel('Start background daemon', '백그라운드 데몬 시작')})`,
         '',
-        '⚡ Quick .env key configuration in current session:',
+        cliLabel('⚡ Quick .env key configuration in current session:', '⚡ 현재 세션에서 빠른 .env 키 설정:'),
         '  • /env set TELEGRAM_BOT_TOKEN=<token> TELEGRAM_CHAT_ID=<id>',
         '  • /env set SLACK_BOT_TOKEN=xoxb-... SLACK_APP_TOKEN=xapp-... SLACK_CHANNEL_ID=C...',
         '  • /env set DISCORD_BOT_TOKEN=<token> DISCORD_CHANNEL_ID=<id>',
-        '  • /setup 8 verify                      (Verify currently configured bot tokens)'
+        `  • /setup 8 verify                      (${cliLabel('Verify currently configured bot tokens', '현재 설정된 봇 토큰 검증')})`
       );
       return {
         output: lines.join('\n'),
@@ -239,17 +260,17 @@ export const setupHandler: SlashCommandHandler = {
 
     if (step === '9' || step === 'storage' || step === 'paths' || step === 'path') {
       const lines = [
-        '=== 💾 Storage & Drive Paths ===',
-        `• BRAIN_HOME      : ${PATHS.userHome} (${isBrainHomeOverridden() ? 'OS env override' : 'default ~/.brain'})`,
-        `• BRAIN_DATA_DIR  : ${PATHS.data} (${isDataDirOverridden() ? 'override' : 'default <home>/data'})`,
+        cliLabel('=== 💾 Storage & Drive Paths ===', '=== 💾 저장소 및 드라이브 경로 ==='),
+        `• BRAIN_HOME      : ${PATHS.userHome} (${isBrainHomeOverridden() ? cliLabel('OS env override', 'OS 환경변수 지정') : cliLabel('default ~/.brain', '기본 ~/.brain')})`,
+        `• BRAIN_DATA_DIR  : ${PATHS.data} (${isDataDirOverridden() ? cliLabel('override', '사용자 지정') : cliLabel('default <home>/data', '기본 <home>/data')})`,
         `• BRAIN_WORKSPACE : ${config.get('paths.workspace', PATHS.workspace)}`,
         `• Temp (TMP/TEMP) : ${os.tmpdir()}`,
         '',
-        '👉 How to customize (any drive, e.g. E:\\.brain):',
-        '  • Relocate data/ only     : /env set BRAIN_DATA_DIR=E:\\brain-data   (restart to apply)',
-        '  • Relocate workspace only : /env set BRAIN_WORKSPACE=E:\\workspace',
-        '  • Relocate entire home    : Set OS env BRAIN_HOME=E:\\.brain (or installer -BrainHome / --brain-home)',
-        '  • Interactive wizard      : brain init',
+        cliLabel('👉 How to customize (any drive, e.g. E:\\.brain):', '👉 경로 변경 방법 (예: E:\\.brain):'),
+        `  • ${cliLabel('Relocate data/ only     : /env set BRAIN_DATA_DIR=E:\\brain-data   (restart to apply)', 'data/만 이동            : /env set BRAIN_DATA_DIR=E:\\brain-data   (재시작 후 적용)')}`,
+        `  • ${cliLabel('Relocate workspace only : /env set BRAIN_WORKSPACE=E:\\workspace', 'workspace만 이동       : /env set BRAIN_WORKSPACE=E:\\workspace')}`,
+        `  • ${cliLabel('Relocate entire home    : Set OS env BRAIN_HOME=E:\\.brain (or installer -BrainHome / --brain-home)', '전체 홈 이동            : OS 환경변수 BRAIN_HOME=E:\\.brain 설정 (또는 설치 스크립트 -BrainHome / --brain-home)')}`,
+        `  • ${cliLabel('Interactive wizard      : brain init', '대화형 마법사           : brain init')}`,
       ];
       return {
         output: lines.join('\n'),
@@ -267,39 +288,66 @@ export const setupHandler: SlashCommandHandler = {
         return runner.handleSlashCommand(session, restVal ? `/config set ${key} ${restVal}` : `/config get ${key}`);
       }
       if (sub === 'tts' && val) {
-        const allowedTts = new Set(['os:local', 'browser:local', 'edge-tts', 'custom', 'custom-url', 'gemini', 'openai', 'disabled']);
+        const allowedTts = new Set<string>(TTS_PROVIDERS);
         if (!allowedTts.has(val)) {
-          return { output: `❌ Invalid TTS provider '${val}'. Allowed: ${Array.from(allowedTts).join(' | ')}`, stats: { apiCalls: 0, tokens: 0 } };
+          return {
+            output: `❌ ${cliLabel(`Invalid TTS provider '${val}'. Allowed:`, `잘못된 TTS 제공자 '${val}'. 허용 값:`)} ${TTS_PROVIDERS.join(' | ')}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
         }
         config.setPersistent('voice.tts.provider', val);
-        return { output: `✅ Unified TTS provider saved: voice.tts.provider = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
+        return {
+          output: `✅ ${cliLabel('Unified TTS provider saved:', '통합 TTS 제공자 저장:')} voice.tts.provider = '${val}'`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
       }
       if (sub === 'stt' && val) {
-        const allowedStt = new Set(['auto', 'local-cmd', 'groq', 'openai', 'gemini', 'disabled']);
+        const allowedStt = new Set<string>(STT_PROVIDERS);
         if (!allowedStt.has(val)) {
-          return { output: `❌ Invalid STT provider '${val}'. Allowed: ${Array.from(allowedStt).join(' | ')}`, stats: { apiCalls: 0, tokens: 0 } };
+          return {
+            output: `❌ ${cliLabel(`Invalid STT provider '${val}'. Allowed:`, `잘못된 STT 제공자 '${val}'. 허용 값:`)} ${STT_PROVIDERS.join(' | ')}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
         }
         config.setPersistent('voice.stt.provider', val);
-        return { output: `✅ Unified STT provider saved: voice.stt.provider = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
+        return {
+          output: `✅ ${cliLabel('Unified STT provider saved:', '통합 STT 제공자 저장:')} voice.stt.provider = '${val}'`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
       }
       if ((sub === 'telegram' || sub === 'slack' || sub === 'discord') && val) {
         if (val.toLowerCase() === 'stt' && extra) {
           if (!['on', 'off', 'true', 'false'].includes(extra)) {
-            return { output: `❌ Invalid inbound STT flag '${extra}'. Allowed: on | off | true | false`, stats: { apiCalls: 0, tokens: 0 } };
+            return {
+              output: `❌ ${cliLabel(`Invalid inbound STT flag '${extra}'. Allowed: on | off | true | false`, `잘못된 수신 STT 값 '${extra}'. 허용 값: on | off | true | false`)}`,
+              stats: { apiCalls: 0, tokens: 0 },
+            };
           }
           const enabled = extra === 'on' || extra === 'true';
           config.setPersistent(`voice.channels.${sub}.inboundStt`, enabled);
-          return { output: `✅ Inbound STT policy saved: voice.channels.${sub}.inboundStt = ${enabled}`, stats: { apiCalls: 0, tokens: 0 } };
+          return {
+            output: `✅ ${cliLabel('Inbound STT policy saved:', '수신 STT 정책 저장:')} voice.channels.${sub}.inboundStt = ${enabled}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
         }
-        if (val !== 'disabled' && val !== 'on-request' && val !== 'mirror-voice') {
-          return { output: `❌ Invalid voice reply mode '${val}'. Allowed: disabled | on-request | mirror-voice (or '${sub} stt on|off')`, stats: { apiCalls: 0, tokens: 0 } };
+        if (!(OUTBOUND_VOICE_REPLY_MODES as readonly string[]).includes(val)) {
+          return {
+            output: `❌ ${cliLabel(`Invalid voice reply mode '${val}'. Allowed: ${OUTBOUND_VOICE_REPLY_MODES.join(' | ')} (or '${sub} stt on|off')`, `잘못된 음성 응답 모드 '${val}'. 허용 값: ${OUTBOUND_VOICE_REPLY_MODES.join(' | ')} (또는 '${sub} stt on|off')`)}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
         }
         config.setPersistent(`voice.channels.${sub}.outboundVoiceReply`, val);
-        return { output: `✅ Outbound voice reply policy saved: voice.channels.${sub}.outboundVoiceReply = '${val}'`, stats: { apiCalls: 0, tokens: 0 } };
+        return {
+          output: `✅ ${cliLabel('Outbound voice reply policy saved:', '발신 음성 응답 정책 저장:')} voice.channels.${sub}.outboundVoiceReply = '${val}'`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
       }
 
-      const ttsProv = config.get('voice.tts.provider', 'os:local');
-      const ttsVoice = config.get('voice.tts.voice', 'auto');
+      const ttsProv = config.get('voice.tts.provider', 'browser:local');
+      const ttsVoice = config.get('voice.tts.voice', 'default');
+      const ttsModel = String(config.get('voice.tts.model', '') || '').trim();
+      const ttsProtocol = String(config.get('voice.tts.protocol', 'generic') || 'generic');
+      const ttsUrl = String(config.get('voice.tts.url', '') || '').trim();
       const sttProv = config.get('voice.stt.provider', 'auto');
       const tgMode = config.get('voice.channels.telegram.outboundVoiceReply', 'disabled');
       const tgStt = config.get('voice.channels.telegram.inboundStt', true) !== false;
@@ -308,25 +356,36 @@ export const setupHandler: SlashCommandHandler = {
       const dcMode = config.get('voice.channels.discord.outboundVoiceReply', 'disabled');
       const dcStt = config.get('voice.channels.discord.inboundStt', true) !== false;
       const silentCloud = config.get('voice.safety.allowSilentCloudFallback', false);
+      const customTtsLines = [
+        ttsModel ? `• TTS Model          : ${ttsModel}` : '',
+        ttsUrl ? `• TTS Custom URL     : ${cliLabel('configured', '설정됨')} (protocol: ${ttsProtocol})` : '',
+      ].filter(Boolean).join('\n');
       return {
-        output: `=== 🎙️ Unified Voice & Outbound Reply Settings ===\n` +
+        output: `${cliLabel('=== 🎙️ Unified Voice & Outbound Reply Settings ===', '=== 🎙️ 통합 음성 및 채널 응답 설정 ===')}\n` +
           `• TTS Provider       : ${ttsProv} (voice: ${ttsVoice})\n` +
+          (customTtsLines ? `${customTtsLines}\n` : '') +
           `• STT Provider       : ${sttProv}\n` +
           `• Telegram           : reply=${tgMode}, inboundStt=${tgStt ? 'ON' : 'OFF'}\n` +
           `• Slack              : reply=${slMode}, inboundStt=${slStt ? 'ON' : 'OFF'}\n` +
           `• Discord            : reply=${dcMode}, inboundStt=${dcStt ? 'ON' : 'OFF'}\n` +
-          `• Silent Cloud FB    : ${silentCloud ? 'ON' : 'OFF (Protected)'}\n\n` +
-          `👉 Quick update (also available via /voice ... or /config set voice.*):\n` +
-          `  • /voice tts <os:local|browser:local|edge-tts|openai|gemini|custom|disabled>\n` +
-          `  • /voice stt <auto|local-cmd|groq|openai|gemini|disabled>\n` +
-          `  • /voice <telegram|slack|discord> <disabled|on-request|mirror-voice>\n` +
+          `• Silent Cloud FB    : ${silentCloud ? 'ON' : cliLabel('OFF (Protected)', 'OFF (보호됨)')}\n\n` +
+          `${cliLabel('👉 Quick update (also available via /voice ... or /config set voice.*):', '👉 빠른 변경 (/voice ... 또는 /config set voice.* 사용 가능):')}\n` +
+          `  • /voice tts <${TTS_PROVIDERS.join('|')}>\n` +
+          `  • /voice stt <${STT_PROVIDERS.join('|')}>\n` +
+          `  • /voice <telegram|slack|discord> <${OUTBOUND_VOICE_REPLY_MODES.join('|')}>\n` +
           `  • /voice <telegram|slack|discord> stt <on|off>\n` +
           `  • /voice set <key> <value>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
-    return { output: `Unknown setup option: ${step}\nType /setup to view the menu.`, stats: { apiCalls: 0, tokens: 0 } };
+    return {
+      output: cliLabel(
+        `Unknown setup option: ${step}\nType /setup to view the menu.`,
+        `알 수 없는 설정 항목: ${step}\n메뉴를 보려면 /setup을 입력하세요.`
+      ),
+      stats: { apiCalls: 0, tokens: 0 },
+    };
   },
 };
 
@@ -380,11 +439,11 @@ export const envHandler: SlashCommandHandler = {
       const aiSet = status.variables.filter((v) => v.category === 'providers' && v.secret && v.isSet);
       const gwSet = status.variables.filter((v) => v.category === 'gateway' && v.secret && v.isSet);
       return {
-        output: `=== 🔍 .env Readiness Summary ===\n` +
-          `• File Path       : ${status.envPath} (${status.exists ? 'Exists' : 'Not created'})\n` +
-          `• AI Providers    : ${aiSet.length > 0 ? aiSet.map((v) => `${v.key} (${v.value})`).join(', ') : 'None configured'}\n` +
-          `• Gateways        : ${gwSet.length > 0 ? gwSet.map((v) => v.key).join(', ') : 'None configured'}\n` +
-          `• Onboarding Need : ${status.needsOnboarding ? 'Yes (run brain init or /key)' : 'No (Ready)'}`,
+        output: `${cliLabel('=== 🔍 .env Readiness Summary ===', '=== 🔍 .env 준비 상태 요약 ===')}\n` +
+          `• ${cliLabel('File Path', '파일 경로')}       : ${status.envPath} (${status.exists ? cliLabel('Exists', '존재함') : cliLabel('Not created', '미생성')})\n` +
+          `• AI Providers    : ${aiSet.length > 0 ? aiSet.map((v) => `${v.key} (${v.value})`).join(', ') : cliLabel('None configured', '설정되지 않음')}\n` +
+          `• Gateways        : ${gwSet.length > 0 ? gwSet.map((v) => v.key).join(', ') : cliLabel('None configured', '설정되지 않음')}\n` +
+          `• ${cliLabel('Onboarding Need', '초기 설정 필요')} : ${status.needsOnboarding ? cliLabel('Yes (run brain init or /key)', '예 (brain init 또는 /key 실행)') : cliLabel('No (Ready)', '아니오 (준비됨)')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

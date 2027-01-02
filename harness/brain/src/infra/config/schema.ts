@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { DEFAULT_SERVER_PORT } from '../defaults.js';
 
 export const OUTBOUND_VOICE_REPLY_MODES = ['disabled', 'on-request', 'mirror-voice'] as const;
+export const TTS_PROVIDERS = ['browser:local', 'os:local', 'edge-tts', 'custom', 'custom-url', 'custom-cmd', 'gemini', 'openai', 'disabled'] as const;
+export const TTS_PROTOCOLS = ['generic', 'openai', 'openai-compatible'] as const;
+export const STT_PROVIDERS = ['auto', 'local', 'local-cmd', 'gemini', 'google', 'openai', 'groq', 'disabled'] as const;
 
 const AllowedIdsSchema = z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional();
 
@@ -102,17 +105,17 @@ export const AppConfigSchema = z.object({
     enabled: z.boolean().default(false),
     language: z.string().default('ko-KR'),
     stt: z.object({
-      provider: z.enum(['auto', 'local', 'gemini', 'google', 'openai', 'groq', 'disabled']).default('auto'),
+      provider: z.enum(STT_PROVIDERS).default('auto'),
       language: z.string().default('ko-KR'),
       cmd: z.string().optional(),
       timeoutSec: z.number().int().min(3).max(60).default(10),
     }).passthrough().default({} as any),
     tts: z.object({
-      provider: z.enum(['browser:local', 'os:local', 'edge-tts', 'custom', 'gemini', 'openai', 'disabled']).default('browser:local'),
+      provider: z.enum(TTS_PROVIDERS).default('browser:local'),
       voice: z.string().default('default'),
       rate: z.number().min(-10).max(10).default(0),
       url: z.string().optional(),
-      protocol: z.enum(['generic', 'openai']).default('generic'),
+      protocol: z.enum(TTS_PROTOCOLS).default('generic'),
       model: z.string().optional(),
       cmd: z.string().optional(),
     }).passthrough().default({} as any),

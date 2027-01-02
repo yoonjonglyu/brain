@@ -149,14 +149,20 @@ export const configHandler: SlashCommandHandler = {
           try { modelManager.setDefaultModel(String(parsed)); } catch (_) {}
         }
         return {
-          output: `✅ Config [${key}] applied temporarily at runtime as '${valRaw}' (--temp).`,
+          output: cliLabel(
+            `✅ Config [${key}] applied temporarily at runtime as '${valRaw}' (--temp).`,
+            `✅ 설정 [${key}]을(를) 런타임 임시 값 '${valRaw}'(으)로 적용했습니다 (--temp).`
+          ),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       if (dryRun) {
         return {
-          output: `🔍 [Dry-Run] Would persist '${key}' = ${JSON.stringify(parsed)} to ${config.getSettingsFilePath()}.`,
+          output: cliLabel(
+            `🔍 [Dry-Run] Would persist '${key}' = ${JSON.stringify(parsed)} to ${config.getSettingsFilePath()}.`,
+            `🔍 [Dry-Run] '${key}' = ${JSON.stringify(parsed)} 값을 ${config.getSettingsFilePath()}에 저장할 예정입니다.`
+          ),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -166,7 +172,10 @@ export const configHandler: SlashCommandHandler = {
         try { modelManager.setDefaultModel(String(parsed)); } catch (_) {}
       }
       return {
-        output: `✅ Config [${key}] persisted to ${saved.filePath} as '${valRaw}'.`,
+        output: cliLabel(
+          `✅ Config [${key}] persisted to ${saved.filePath} as '${valRaw}'.`,
+          `✅ 설정 [${key}]을(를) '${valRaw}' 값으로 ${saved.filePath}에 저장했습니다.`
+        ),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -176,23 +185,32 @@ export const configHandler: SlashCommandHandler = {
       const keyVal = args[2];
       if (!provider || !keyVal) {
         return {
-          output: `Usage: /config key <provider> <apiKey>\nSupported providers: [gemini, openai, openrouter, anthropic, nvidia, telegram]`,
+          output: cliLabel(
+            `Usage: /config key <provider> <apiKey>\nSupported providers: [gemini, openai, openrouter, anthropic, nvidia, telegram]`,
+            `사용법: /config key <provider> <apiKey>\n지원 프로바이더: [gemini, openai, openrouter, anthropic, nvidia, telegram]`
+          ),
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       try {
         const res = config.setApiKey(provider, keyVal);
         return {
-          output: `✅ [API Key Saved] Provider '${res.provider}' key persisted to .env (${res.envKey}) and models re-initialized.`,
+          output: cliLabel(
+            `✅ [API Key Saved] Provider '${res.provider}' key persisted to .env (${res.envKey}) and models re-initialized.`,
+            `✅ [API 키 저장] '${res.provider}' 키를 .env(${res.envKey})에 저장하고 모델을 다시 초기화했습니다.`
+          ),
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Failed to set API key: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ ${cliLabel('Failed to set API key:', 'API 키 설정 실패:')} ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
     return {
-      output: `Unknown /config subcommand '${sub}'. Usage: /config [list|get|set|schema|history|revert|key]`,
+      output: cliLabel(
+        `Unknown /config subcommand '${sub}'. Usage: /config [list|get|set|schema|history|revert|key]`,
+        `알 수 없는 /config 하위 명령 '${sub}'. 사용법: /config [list|get|set|schema|history|revert|key]`
+      ),
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

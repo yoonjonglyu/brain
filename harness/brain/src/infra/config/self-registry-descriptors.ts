@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import config from './index.js';
-import { OUTBOUND_VOICE_REPLY_MODES } from './schema.js';
+import { OUTBOUND_VOICE_REPLY_MODES, STT_PROVIDERS, TTS_PROTOCOLS, TTS_PROVIDERS } from './schema.js';
 import { requireSelfConfigAdapter, type SettingDescriptor } from './self-registry-types.js';
 
 const VALID_DRIVE_IDS = new Set(['curiosity', 'care', 'craft', 'order']);
@@ -411,13 +411,13 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
   {
     key: 'voice.tts.provider',
     category: 'voice',
-    description: 'Primary Brain TTS provider (os:local | browser:local | edge-tts | custom | custom-url | gemini | openai | disabled).',
+    description: `Primary Brain TTS provider (${TTS_PROVIDERS.join(' | ')}).`,
     valueType: 'enum',
-    allowedValues: ['os:local', 'browser:local', 'edge-tts', 'custom', 'custom-url', 'gemini', 'openai', 'disabled'],
+    allowedValues: [...TTS_PROVIDERS],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['os:local', 'browser:local', 'edge-tts', 'custom', 'custom-url', 'gemini', 'openai', 'disabled']),
-    get: async () => ({ value: config.get('voice.tts.provider', 'os:local'), source: config.getValueSource('voice.tts.provider') }),
+    schema: z.enum(TTS_PROVIDERS),
+    get: async () => ({ value: config.get('voice.tts.provider', 'browser:local'), source: config.getValueSource('voice.tts.provider') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.tts.provider', v);
       else config.set('voice.tts.provider', v);
@@ -426,12 +426,12 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
   {
     key: 'voice.stt.provider',
     category: 'voice',
-    description: 'Primary Brain STT provider (auto | local-cmd | groq | openai | gemini | disabled).',
+    description: `Primary Brain STT provider (${STT_PROVIDERS.join(' | ')}).`,
     valueType: 'enum',
-    allowedValues: ['auto', 'local-cmd', 'groq', 'openai', 'gemini', 'disabled'],
+    allowedValues: [...STT_PROVIDERS],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['auto', 'local-cmd', 'groq', 'openai', 'gemini', 'disabled']),
+    schema: z.enum(STT_PROVIDERS),
     get: async () => ({ value: config.get('voice.stt.provider', 'auto'), source: config.getValueSource('voice.stt.provider') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.stt.provider', v);
@@ -455,13 +455,13 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
   {
     key: 'voice.tts.protocol',
     category: 'voice',
-    description: 'Custom TTS endpoint protocol (openai-compatible | elevenlabs | raw-json).',
+    description: `Custom TTS endpoint protocol (${TTS_PROTOCOLS.join(' | ')}).`,
     valueType: 'enum',
-    allowedValues: ['openai-compatible', 'elevenlabs', 'raw-json'],
+    allowedValues: [...TTS_PROTOCOLS],
     riskTier: 2,
     persistence: 'settings.json',
-    schema: z.enum(['openai-compatible', 'elevenlabs', 'raw-json']),
-    get: async () => ({ value: config.get('voice.tts.protocol', 'openai-compatible'), source: config.getValueSource('voice.tts.protocol') }),
+    schema: z.enum(TTS_PROTOCOLS),
+    get: async () => ({ value: config.get('voice.tts.protocol', 'generic'), source: config.getValueSource('voice.tts.protocol') }),
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.tts.protocol', v);
       else config.set('voice.tts.protocol', v);
@@ -623,20 +623,6 @@ export const STATIC_SETTINGS: SettingDescriptor[] = [
     apply: async (v, ctx) => {
       if (ctx.persist) config.setPersistent('voice.channels.desktop.allowLocalSpeak', Boolean(v));
       else config.set('voice.channels.desktop.allowLocalSpeak', Boolean(v));
-    },
-  },
-  {
-    key: 'voice.safety.allowSilentCloudFallback',
-    category: 'voice',
-    description: 'Allow silent fallback to a cloud TTS/STT provider when local provider fails (default false).',
-    valueType: 'boolean',
-    riskTier: 2,
-    persistence: 'settings.json',
-    schema: z.boolean(),
-    get: async () => ({ value: Boolean(config.get('voice.safety.allowSilentCloudFallback', false)), source: config.getValueSource('voice.safety.allowSilentCloudFallback') }),
-    apply: async (v, ctx) => {
-      if (ctx.persist) config.setPersistent('voice.safety.allowSilentCloudFallback', Boolean(v));
-      else config.set('voice.safety.allowSilentCloudFallback', Boolean(v));
     },
   },
   {

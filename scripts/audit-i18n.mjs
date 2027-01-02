@@ -182,6 +182,18 @@ function auditHarness() {
       else commandsRawOnly.push(f);
     }
   }
+  const wizardFiles = [
+    'harness/brain/src/wizards/setup-commands.ts',
+    'harness/brain/src/wizards/gateway-wizard.ts',
+  ];
+  for (const rel of wizardFiles) {
+    const abs = path.join(ROOT, rel);
+    if (!fs.existsSync(abs)) continue;
+    const txt = fs.readFileSync(abs, 'utf8');
+    const uses = /\bcliMessage\(|\bcliLabel\(|\bgwLabel\(|\btranslate\(|locale-messages|infra\/i18n/.test(txt);
+    if (uses) commandsWithI18n.push(path.basename(rel));
+    else commandsRawOnly.push(path.basename(rel));
+  }
 
   return {
     ...compareDicts(en, ko),
