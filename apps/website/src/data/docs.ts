@@ -1,6 +1,7 @@
 import type { Locale } from './content';
 import { DOLLS_DOC_PAGE } from './docs-dolls';
 import { MODEL_ROUTING_DOC_PAGE } from './docs-models';
+import { SETUP_LIFECYCLE_DOC_PAGE } from './docs-setup-hub';
 
 export interface DocSection {
   heading: Record<Locale, string>;
@@ -129,44 +130,7 @@ export const DOC_PAGES: DocPage[] = [
       },
     ],
   },
-  {
-    slug: 'wizard',
-    group: 'start',
-    eyebrow: { ko: '시작하기 · 마법사', en: 'Getting Started · Wizard' },
-    title: { ko: '초기 설정 마법사', en: 'Onboarding Wizard' },
-    lead: {
-      ko: 'brain init(또는 brain setup)은 한·영 이중 언어 프롬프트로 모델 키, 승인 모드, 메신저 연결 검증, 로컬 STT 감지를 한 번에 안내합니다.',
-      en: 'brain init (or brain setup) walks through language, multi-provider keys, approval modes, live gateway verification, and local STT detection.',
-    },
-    sections: [
-      {
-        heading: { ko: '5단계 설정 흐름', en: 'Five-step flow' },
-        bullets: {
-          ko: [
-            '언어 선택: 한국어(ko) 또는 English(en)를 선택해 system.locale에 영구 저장합니다.',
-            'AI 프로바이더 복수 등록: Gemini · OpenRouter · OpenAI · Anthropic · NVIDIA NIM · Groq · DeepSeek 등 14개 내장 프로바이더 키를 넣어 폴백 메시를 구성하거나 Ollama 로컬을 고릅니다.',
-            '자동 카탈로그 동기화 & 파이프라인 추천: 키 입력 직후 해당 엔드포인트의 최신 모델을 자동 sync · enrich · probe하고, 3단계 협업 파이프라인과 manual / auto / turbo HITL 정책을 즉시 제안합니다.',
-            '24/7 게이트웨이 연결 검증: Telegram · Slack · Discord 토큰을 저장하자마자 실시간 연결 테스트를 실행할 수 있습니다.',
-            '로컬 STT · 저장 경로 · 웹 포트: <BRAIN_HOME>/tools/stt/stt_cli.py를 자동 감지해 연결 제안하고 포트(기본 3199)를 저장합니다.',
-          ],
-          en: [
-            'Language: Select Korean (ko) or English (en), persisted in system.locale.',
-            'Multi-provider keys: Add primary and fallback keys across 14 built-in providers (Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA NIM, Groq, DeepSeek, and more) — or pick local Ollama.',
-            'Live catalog sync & pipeline suggestion: Immediately syncs, enriches, and probes models for your configured endpoint, then proposes a live 3-stage pipeline alongside manual, auto, or turbo HITL policy.',
-            'Live gateway check: Immediately verify Telegram, Slack, or Discord tokens after saving.',
-            'Local STT, paths & port: Auto-detects <BRAIN_HOME>/tools/stt/stt_cli.py and configures BRAIN_DATA_DIR, BRAIN_WORKSPACE, and PORT.',
-          ],
-        },
-      },
-      {
-        heading: { ko: '언제든 재실행하기', en: 'Re-running safely' },
-        code: {
-          label: 'CLI',
-          content: `brain init            # Full 5-step onboarding wizard\nbrain gateway setup   # Messenger bots only\nbrain doctor          # Check config, SQLite, tools, and gateway`,
-        },
-      },
-    ],
-  },
+  SETUP_LIFECYCLE_DOC_PAGE,
   MODEL_ROUTING_DOC_PAGE,
   {
     slug: 'cockpit',

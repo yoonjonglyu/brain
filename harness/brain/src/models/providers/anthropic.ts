@@ -6,6 +6,11 @@ import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
 import {
+  buildAnthropicThinkingParams,
+  isThinkingParamRejectedError,
+  resolveEffectiveReasoningEffort,
+} from '../reasoning-effort.js';
+import {
   executeWithRetry,
   recordProviderMetrics,
   type ModelProvider,
@@ -22,6 +27,8 @@ export class AnthropicProvider implements ModelProvider {
   public temperature: number;
   public maxTokens: number;
   public capabilities: ModelCapabilities;
+  private _runtimeSupportsThinkingParam: boolean = true;
+  private _defaultReasoningEffort?: string;
 
   constructor(_config: Record<string, any>) {
     this.apiKey =
@@ -39,13 +46,15 @@ export class AnthropicProvider implements ModelProvider {
     this.temperature = _config.temperature ?? 0.7;
     this.maxTokens = _config.maxTokens ?? 4096;
     this.capabilities = resolveModelCapabilities(_config);
+    this._defaultReasoningEffort = _config.reasoningEffort;
   }
 
   private buildRequestBody(
     prompt: string,
-    { system = '', config: customConfig = {}, images = [] }: ProviderOptions,
+    options: ProviderOptions,
     stream: boolean
-  ): Record<string, any> {
+  ): { body: Record<string, any>; usedThinking: boolean } {
+    const { system = '', config: customConfig = {}, images = [] } = options;
     const validImages = Array.isArray(images) ? images.filter((img) => img && img.base64) : [];
     const userContent: any =
       validImages.length > 0
@@ -62,13 +71,35 @@ export class AnthropicProvider implements ModelProvider {
           ]
         : prompt;
 
+    const baseMaxTokens = customConfig.maxTokens || customConfig.max_tokens || this.maxTokens;
     const body: Record<string, any> = {
       model: this.modelName,
-      max_tokens: customConfig.maxTokens || customConfig.max_tokens || this.maxTokens,
+      max_tokens: baseMaxTokens,
       temperature: customConfig.temperature ?? this.temperature,
       messages: [{ role: 'user', content: userContent }],
       stream,
     };
+
+    let usedThinking = false;
+    if (this._runtimeSupportsThinkingParam && customConfig.thinking === undefined) {
+      const resolved = resolveEffectiveReasoningEffort({
+        explicit: customConfig.reasoningEffort,
+        modelSetting: this._defaultReasoningEffort,
+        roleHint: (options as any).roleHint || ((options as any).dollOutputCap ? 'doll' : undefined),
+      });
+      const tParams = buildAnthropicThinkingParams({
+        modelName: this.modelName,
+        effort: resolved,
+        maxTokens: baseMaxTokens,
+        supportsReasoning: this.capabilities.supportsReasoning,
+      });
+      if (tParams.thinking) {
+        body.thinking = tParams.thinking;
+        if (tParams.maxTokens) body.max_tokens = tParams.maxTokens;
+        if (tParams.forceTemperatureOne) body.temperature = 1;
+        usedThinking = true;
+      }
+    }
 
     if (system && system.trim().length > 0) {
       // Automatically apply Anthropic Prompt Caching (ephemeral) for long system prompts
@@ -85,7 +116,7 @@ export class AnthropicProvider implements ModelProvider {
       }
     }
 
-    return body;
+    return { body, usedThinking };
   }
 
   private buildHeaders(): Record<string, string> {
@@ -104,11 +135,14 @@ export class AnthropicProvider implements ModelProvider {
     options: ProviderOptions = {}
   ): Promise<ProviderResponse> {
     const startTime = Date.now();
+    let lastUsedThinking = false;
     return executeWithRetry('AnthropicProvider', this.capabilities, options, async ({ signal }) => {
+      const built = this.buildRequestBody(prompt, options, false);
+      lastUsedThinking = built.usedThinking;
       const res = await fetch(`${this.baseURL}/v1/messages`, {
         method: 'POST',
         headers: this.buildHeaders(),
-        body: JSON.stringify(this.buildRequestBody(prompt, options, false)),
+        body: JSON.stringify(built.body),
         signal,
       });
 
@@ -162,6 +196,12 @@ export class AnthropicProvider implements ModelProvider {
         },
         ...(rateLimits ? { rateLimits } : {}),
       };
+    }, (err) => {
+      if (lastUsedThinking && this._runtimeSupportsThinkingParam && isThinkingParamRejectedError(err)) {
+        this._runtimeSupportsThinkingParam = false;
+        logger.warn(`[AnthropicProvider] Model [${this.modelName}] rejected thinking param; disabling and retrying.`);
+        return 'retry';
+      }
     });
   }
 
@@ -171,11 +211,14 @@ export class AnthropicProvider implements ModelProvider {
     onChunk: ProviderStreamChunkCallback | null = null
   ): Promise<ProviderResponse> {
     const startTime = Date.now();
+    let lastUsedThinking = false;
     return executeWithRetry('AnthropicProvider', this.capabilities, options, async ({ signal, markOutputEmitted }) => {
+      const built = this.buildRequestBody(prompt, options, true);
+      lastUsedThinking = built.usedThinking;
       const res = await fetch(`${this.baseURL}/v1/messages`, {
         method: 'POST',
         headers: this.buildHeaders(),
-        body: JSON.stringify(this.buildRequestBody(prompt, options, true)),
+        body: JSON.stringify(built.body),
         signal,
       });
 
@@ -311,6 +354,12 @@ export class AnthropicProvider implements ModelProvider {
           tokens,
         },
       };
+    }, (err) => {
+      if (lastUsedThinking && this._runtimeSupportsThinkingParam && isThinkingParamRejectedError(err)) {
+        this._runtimeSupportsThinkingParam = false;
+        logger.warn(`[AnthropicProvider] Model [${this.modelName}] rejected thinking param in stream; disabling and retrying.`);
+        return 'retry';
+      }
     });
   }
 }

@@ -186,6 +186,9 @@ export const MODEL_ROUTING_DOC_PAGE: DocPage = {
 /model advise [--scope multi|hybrid|single] [--goal balanced|coding|economy|flagship|privacy] [--web] [--judge ID] [--apply]
 /model auto --ai [goal] [--scope multi|hybrid|single] [--apply]
 
+# Cross-provider unified Thinking / Reasoning Effort (auto 400-fallback included)
+/model thinking [auto|minimal|low|medium|high] [MODEL_ID]
+
 # Inspect/reset runtime health & manage endpoints / overrides
 /model health [reset [modelId]]
 /model endpoint [list|add <name> <type> [baseURL]|remove <name>]

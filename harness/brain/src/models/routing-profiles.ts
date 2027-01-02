@@ -600,6 +600,7 @@ export function formatRoutingOverview(summary: {
   strategy: string;
   autoSpecialized: boolean;
   allowPreview?: boolean;
+  reasoningEffort?: string;
   defaultModel: string;
   activeModel: string;
   stages: Record<string, string>;
@@ -618,6 +619,7 @@ export function formatRoutingOverview(summary: {
     `=== 🧭 Model Routing & Dynamic Profiles ===`,
     `• Strategy        : ${summary.strategy}`,
     `• Preview Policy  : ${previewLabel}`,
+    `• Reasoning Effort: ${summary.reasoningEffort || 'auto'}`,
     `• Auto Specialized: ${summary.autoSpecialized ? 'ON (tags + intent/keyword cues)' : 'OFF (explicit [tag] & image attachment only)'}`,
     `• Default / Active: ${summary.defaultModel} / ${summary.activeModel}`,
     `• Fallback Mesh   : ${summary.fallbackPreview.join(' -> ')}`,

@@ -16,11 +16,8 @@ import {
   type RoutingConfig,
   type RoutingResolverInput,
 } from './routing-profiles.js';
-import {
-  runRoutingAdvisor,
-  type RoutingAdvisorOptions,
-  type RoutingAdvisorResult,
-} from './routing-advisor.js';
+import { buildManagerAdvisorContext, runRoutingAdvisor, type RoutingAdvisorOptions, type RoutingAdvisorResult } from './routing-advisor.js';
+import { normalizeReasoningEffort, type ReasoningEffortLevel } from './reasoning-effort.js';
 import { compareCatalogModels } from './model-scoring.js';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
 import tpmPacer, { TpmPacer } from './tpm-pacer.js';
@@ -105,6 +102,7 @@ export * from './rate-limit-observer.js';
 export * from './vendor-sync.js';
 export * from './routing-profiles.js';
 export * from './routing-advisor.js';
+export * from './reasoning-effort.js';
 export * from './model-scoring.js';
 export * from './task-classifier.js';
 export * from './model-health.js';
@@ -209,6 +207,9 @@ export class ModelManager {
         apiKey: resolvedKey || 'EMPTY',
         _disableDefaultApiKeyFallback: settings.endpoint !== 'openai',
       };
+    }
+    if (!providerConfig.reasoningEffort && this.modelDefaults?.reasoningEffort) {
+      providerConfig.reasoningEffort = this.modelDefaults.reasoningEffort;
     }
 
     return {
@@ -411,55 +412,44 @@ export class ModelManager {
     this.routing = next; this.saveRegistry(); return this.routing;
   }
 
+  getReasoningEffort(modelId?: string): ReasoningEffortLevel {
+    const raw = modelId ? this.modelSettings[this.normalizeModelId(modelId)]?.reasoningEffort : this.modelDefaults?.reasoningEffort;
+    return normalizeReasoningEffort(raw) || normalizeReasoningEffort(this.modelDefaults?.reasoningEffort) || 'auto';
+  }
+
+  setReasoningEffort(level: ReasoningEffortLevel, modelId?: string): ReasoningEffortLevel {
+    const norm = normalizeReasoningEffort(level) || 'auto';
+    if (modelId) {
+      const target = this.normalizeModelId(modelId);
+      if (!this.modelSettings[target]) throw new Error(`Model '${modelId}' not found.`);
+      this.modelSettings[target] = { ...this.modelSettings[target], reasoningEffort: norm };
+      const { instance } = this._instantiateProvider(this.modelSettings[target]);
+      if (instance) this.models.set(target, instance);
+    } else {
+      this.modelDefaults = { ...(this.modelDefaults || {}), reasoningEffort: norm };
+      this.reloadProviders();
+    }
+    this.saveRegistry();
+    return norm;
+  }
+
   async adviseRoutingAsync(options: RoutingAdvisorOptions = {}): Promise<RoutingAdvisorResult> {
-    return runRoutingAdvisor(
-      {
-        modelSettings: this.modelSettings,
-        endpoints: this.endpoints || {},
-        defaultModelId: this.defaultModelId,
-        stages: this.stages,
-        specialized: this.specialized,
-        routing: this.routing,
-        isEndpointConfigured: (id, includeLocal) => this._isModelEndpointConfigured(id, includeLocal),
-        isLocalInstalled: (modelName) => this._isLocalModelInstalled(modelName),
-        isModelEligible: (id) => this.isModelAutoRoutingEligible(id),
-        isCrossProviderFallbackAllowed: () =>
-          process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK === 'true' ||
-          (process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK === undefined &&
-            config.get('models.allowCrossProviderFallback') === true),
-        getCapabilities: (id) => this.getModelCapabilities(id),
-        getCombinedCost: (id) => {
-          const s = this.modelSettings[id];
-          const has = Boolean(s?.pricing && (Number.isFinite(Number(s.pricing.inputPer1M)) || Number.isFinite(Number(s.pricing.outputPer1M))));
-          if (!has) return Number.POSITIVE_INFINITY;
-          const r = resolveModelPricingRates(id, s.pricing);
-          return r.input + r.output;
-        },
-        getHealthRecord: (id) => modelHealthStore.getRecord(id),
-        getRuntimeStatus: (id) => this.getModelRuntimeStatus(id),
-        getCircuitState: (id) => this.circuitBreaker.getState(id),
-        getDynamicRoutingProfiles: () => this.getDynamicRoutingProfiles(),
-        invokeModelForJudge: async (judgeId, prompt, opts) => {
-          const provider = this.models.get(judgeId);
-          if (!provider) throw new Error(`Judge model '${judgeId}' is not registered.`);
-          const res = await provider.generate(prompt, {
-            system: opts.system,
-            config: { temperature: 0.1, maxOutputTokens: 1200, maxTokens: 1200 },
-            timeoutMs: opts.timeoutMs,
-          });
-          return typeof res === 'string' ? res : String(res?.text || '');
-        },
-        applyAdvisorSelection: (rec, meta) => {
-          this.defaultModelId = rec.defaultModel;
-          this.activeModelId = rec.defaultModel;
-          this.stages = { ...rec.stages };
-          this.specialized = { ...rec.specialized };
-          this.routing = { ...(this.routing || {}), strategy: 'advisor', advisorMeta: meta };
-          this.saveRegistry();
-        },
-      },
-      options
-    );
+    const ctx = buildManagerAdvisorContext({
+      modelSettings: this.modelSettings, endpoints: this.endpoints || {}, defaultModelId: this.defaultModelId,
+      stages: this.stages, specialized: this.specialized, routing: this.routing, models: this.models,
+      isEndpointConfigured: (id, inc) => this._isModelEndpointConfigured(id, inc),
+      isLocalInstalled: (n) => this._isLocalModelInstalled(n),
+      isModelEligible: (id) => this.isModelAutoRoutingEligible(id),
+      isCrossProviderFallbackAllowed: () => process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK === 'true' || (process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK === undefined && config.get('models.allowCrossProviderFallback') === true),
+      getCapabilities: (id) => this.getModelCapabilities(id),
+      getCombinedCost: (id) => { const s = this.modelSettings[id]; const has = Boolean(s?.pricing && (Number.isFinite(Number(s.pricing.inputPer1M)) || Number.isFinite(Number(s.pricing.outputPer1M)))); if (!has) return Number.POSITIVE_INFINITY; const r = resolveModelPricingRates(id, s.pricing); return r.input + r.output; },
+      getHealthRecord: (id) => modelHealthStore.getRecord(id),
+      getRuntimeStatus: (id) => this.getModelRuntimeStatus(id),
+      getCircuitState: (id) => this.circuitBreaker.getState(id),
+      getDynamicRoutingProfiles: () => this.getDynamicRoutingProfiles(),
+      applySelection: (rec, meta) => { this.defaultModelId = rec.defaultModel; this.activeModelId = rec.defaultModel; this.stages = { ...rec.stages }; this.specialized = { ...rec.specialized }; this.routing = { ...(this.routing || {}), strategy: 'advisor', advisorMeta: meta }; this.saveRegistry(); },
+    });
+    return runRoutingAdvisor(ctx, options);
   }
 
   applyRoutingStrategy(
@@ -489,16 +479,12 @@ export class ModelManager {
 
   getRoutingSummary() {
     return {
-      strategy: this.routing?.strategy || 'balanced',
-      autoSpecialized: this.isAutoSpecializedEnabled(),
-      allowPreview: this.routing?.allowPreview,
-      defaultModel: this.defaultModelId,
-      activeModel: this.activeModelId,
-      stages: this.getStageModels(),
-      specialized: this.getSpecializedModels(),
+      strategy: this.routing?.strategy || 'balanced', autoSpecialized: this.isAutoSpecializedEnabled(),
+      allowPreview: this.routing?.allowPreview, reasoningEffort: this.getReasoningEffort(),
+      defaultModel: this.defaultModelId, activeModel: this.activeModelId,
+      stages: this.getStageModels(), specialized: this.getSpecializedModels(),
       fallbackPreview: this.getFallbackChainPreview(this.activeModelId),
-      profiles: this.getDynamicRoutingProfiles(),
-      criteria: SPECIALIZED_TASK_CRITERIA,
+      profiles: this.getDynamicRoutingProfiles(), criteria: SPECIALIZED_TASK_CRITERIA,
     };
   }
 
@@ -796,70 +782,25 @@ export class ModelManager {
     modelHealthStore.recordToolComplianceSuccess(this.normalizeModelId(id));
   }
 
-  getHealthSummary(): Array<{
-    id: string;
-    origin: string;
-    vendorStatus: string;
-    runtimeStatus: RuntimeModelStatus;
-    circuitState: string;
-    penalty: number;
-    schemaBreachStreak: number;
-    lastErrorSummary?: string;
-  }> {
+  getHealthSummary() {
     return buildHealthSummaries({
-      modelSettings: this.modelSettings,
-      getHealthRecord: (id) => modelHealthStore.getRecord(id),
-      getRuntimeStatus: (id, origin) => modelHealthStore.getRuntimeStatus(id, origin),
-      getCircuitState: (id) => this.circuitBreaker.getState(id),
-      getHealthPenalty: (id) => this.circuitBreaker.getHealthPenalty(id),
+      modelSettings: this.modelSettings, getHealthRecord: (id) => modelHealthStore.getRecord(id),
+      getRuntimeStatus: (id, o) => modelHealthStore.getRuntimeStatus(id, o),
+      getCircuitState: (id) => this.circuitBreaker.getState(id), getHealthPenalty: (id) => this.circuitBreaker.getHealthPenalty(id),
     });
   }
 
   resetModelHealth(modelId?: string): number {
-    if (modelId) {
-      const norm = this.normalizeModelId(modelId);
-      this.circuitBreaker.reset(norm);
-      return modelHealthStore.resetModel(norm);
-    }
-    this.circuitBreaker.reset();
-    return modelHealthStore.resetModel();
+    if (modelId) { const n = this.normalizeModelId(modelId); this.circuitBreaker.reset(n); return modelHealthStore.resetModel(n); }
+    this.circuitBreaker.reset(); return modelHealthStore.resetModel();
   }
 
-  /**
-   * Lightweight capability probe: verifies chat completion works before promoting a vendor-sync model to 'verified'.
-   */
-  async probeModel(
-    modelId: string,
-    opts: { timeoutMs?: number } = {}
-  ): Promise<VendorProbeResult> {
-    return runModelProbe(
-      {
-        models: this.models,
-        modelSettings: this.modelSettings,
-        circuitBreaker: this.circuitBreaker,
-        normalizeModelId: (id) => this.normalizeModelId(id),
-        recordSuccess: (id, durationMs) => this._recordSuccess(id, durationMs),
-      },
-      modelId,
-      opts
-    );
+  async probeModel(modelId: string, opts: { timeoutMs?: number } = {}): Promise<VendorProbeResult> {
+    return runModelProbe({ models: this.models, modelSettings: this.modelSettings, circuitBreaker: this.circuitBreaker, normalizeModelId: (id) => this.normalizeModelId(id), recordSuccess: (id, d) => this._recordSuccess(id, d) }, modelId, opts);
   }
 
-  /**
-   * Self-heals a session's pinned active_model if it became deprecated, account_unavailable, or non_chat.
-   */
   resolveActiveSessionModel(session: any): { modelId: string; healedFrom?: string } {
-    return resolveSessionActiveModel(
-      {
-        models: this.models,
-        defaultModelId: this.defaultModelId,
-        normalizeModelId: (id) => this.normalizeModelId(id),
-        isModelVendorAvailable: (id) => this.isModelVendorAvailable(id),
-        resolveHealthyModelId: (id) => this.resolveHealthyModelId(id),
-        isFallbackProviderAllowed: (reqId, candId) => this.isFallbackProviderAllowed(reqId, candId),
-      },
-      session
-    );
+    return resolveSessionActiveModel({ models: this.models, defaultModelId: this.defaultModelId, normalizeModelId: (id) => this.normalizeModelId(id), isModelVendorAvailable: (id) => this.isModelVendorAvailable(id), resolveHealthyModelId: (id) => this.resolveHealthyModelId(id), isFallbackProviderAllowed: (r, c) => this.isFallbackProviderAllowed(r, c) }, session);
   }
 
   /** Cross-endpoint automatic fallback is a separate, explicit data-transfer policy. */
@@ -867,44 +808,16 @@ export class ModelManager {
     if (requestedId === candidateId) return true;
     const allow = process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK;
     if (allow === 'true' || (allow === undefined && config.get('models.allowCrossProviderFallback') === true)) return true;
-    const requested = this.modelSettings[requestedId]?.endpoint;
-    const candidate = this.modelSettings[candidateId]?.endpoint;
+    const requested = this.modelSettings[requestedId]?.endpoint; const candidate = this.modelSettings[candidateId]?.endpoint;
     return Boolean(requested && candidate && requested === candidate);
   }
 
   private _buildDynamicFallbackHops(requestedId: string): string[] {
-    return rankDynamicFallbackHops({
-      requestedId,
-      modelSettings: this.modelSettings,
-      hasModel: (id) => this.models.has(id),
-      isAutoRoutingEligible: (id) => this.isModelAutoRoutingEligible(id),
-      isFallbackProviderAllowed: (reqId, candId) => this.isFallbackProviderAllowed(reqId, candId),
-      isCircuitBlocked: (id) => this.circuitBreaker.isOpen(id) || this.circuitBreaker.isHalfOpen(id),
-      isEndpointConfigured: (id, includeLocal) => this._isModelEndpointConfigured(id, includeLocal),
-      isLocalModelInstalled: (modelName) => this._isLocalModelInstalled(modelName),
-      getTrustTier: (id) => this.getModelTrustTier(id),
-    });
+    return rankDynamicFallbackHops({ requestedId, modelSettings: this.modelSettings, hasModel: (id) => this.models.has(id), isAutoRoutingEligible: (id) => this.isModelAutoRoutingEligible(id), isFallbackProviderAllowed: (r, c) => this.isFallbackProviderAllowed(r, c), isCircuitBlocked: (id) => this.circuitBreaker.isOpen(id) || this.circuitBreaker.isHalfOpen(id), isEndpointConfigured: (id, inc) => this._isModelEndpointConfigured(id, inc), isLocalModelInstalled: (n) => this._isLocalModelInstalled(n), getTrustTier: (id) => this.getModelTrustTier(id) });
   }
 
   private _fallbackSelectionCtx() {
-    return {
-      models: this.models,
-      modelSettings: this.modelSettings,
-      activeModelId: this.activeModelId,
-      defaultModelId: this.defaultModelId,
-      safetyFallbackChain: this.safetyFallbackChain,
-      fallbackRouter: this.fallbackRouter,
-      normalizeModelId: (id: string) => this.normalizeModelId(id),
-      buildDynamicFallbackHops: (requestedId: string) => this._buildDynamicFallbackHops(requestedId),
-      getEffectiveTpmLimit: (id: string) => this.getEffectiveTpmLimit(id),
-      getEffectiveRpmLimit: (id: string) => this.getEffectiveRpmLimit(id),
-      getModelCapabilities: (id: string) => this.getModelCapabilities(id),
-      isModelVendorAvailable: (id: string) => this.isModelVendorAvailable(id),
-      isModelAutoRoutingEligible: (id: string) => this.isModelAutoRoutingEligible(id),
-      isFallbackProviderAllowed: (reqId: string, candId: string) => this.isFallbackProviderAllowed(reqId, candId),
-      isChatModel: (id: string) => this.isChatModel(id),
-      getModelTrustTier: (id: string) => this.getModelTrustTier(id),
-    };
+    return { models: this.models, modelSettings: this.modelSettings, activeModelId: this.activeModelId, defaultModelId: this.defaultModelId, safetyFallbackChain: this.safetyFallbackChain, fallbackRouter: this.fallbackRouter, normalizeModelId: (id: string) => this.normalizeModelId(id), buildDynamicFallbackHops: (r: string) => this._buildDynamicFallbackHops(r), getEffectiveTpmLimit: (id: string) => this.getEffectiveTpmLimit(id), getEffectiveRpmLimit: (id: string) => this.getEffectiveRpmLimit(id), getModelCapabilities: (id: string) => this.getModelCapabilities(id), isModelVendorAvailable: (id: string) => this.isModelVendorAvailable(id), isModelAutoRoutingEligible: (id: string) => this.isModelAutoRoutingEligible(id), isFallbackProviderAllowed: (r: string, c: string) => this.isFallbackProviderAllowed(r, c), isChatModel: (id: string) => this.isChatModel(id), getModelTrustTier: (id: string) => this.getModelTrustTier(id) };
   }
 
   getFallbackChainPreview(modelId?: string): string[] {
@@ -916,29 +829,7 @@ export class ModelManager {
   }
 
   private _prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[]; reservationId?: string } {
-    return prepareModelExecution(
-      {
-        models: this.models,
-        modelSettings: this.modelSettings,
-        activeModelId: this.activeModelId,
-        defaultModelId: this.defaultModelId,
-        safetyFallbackChain: this.safetyFallbackChain,
-        fallbackRouter: this.fallbackRouter,
-        normalizeModelId: (id) => this.normalizeModelId(id),
-        isChatModel: (id) => this.isChatModel(id),
-        isModelEndpointConfigured: (id, includeLocal) => this._isModelEndpointConfigured(id, includeLocal),
-        isModelAutoRoutingEligible: (id) => this.isModelAutoRoutingEligible(id),
-        isFallbackProviderAllowed: (reqId, candId) => this.isFallbackProviderAllowed(reqId, candId),
-        buildDynamicFallbackHops: (requestedId) => this._buildDynamicFallbackHops(requestedId),
-        getEffectiveTpmLimit: (id) => this.getEffectiveTpmLimit(id),
-        getEffectiveRpmLimit: (id) => this.getEffectiveRpmLimit(id),
-        getModelCapabilities: (id) => this.getModelCapabilities(id),
-        isModelVendorAvailable: (id) => this.isModelVendorAvailable(id),
-        getModelTrustTier: (id) => this.getModelTrustTier(id),
-      },
-      prompt,
-      options
-    );
+    return prepareModelExecution({ models: this.models, modelSettings: this.modelSettings, activeModelId: this.activeModelId, defaultModelId: this.defaultModelId, safetyFallbackChain: this.safetyFallbackChain, fallbackRouter: this.fallbackRouter, normalizeModelId: (id) => this.normalizeModelId(id), isChatModel: (id) => this.isChatModel(id), isModelEndpointConfigured: (id, inc) => this._isModelEndpointConfigured(id, inc), isModelAutoRoutingEligible: (id) => this.isModelAutoRoutingEligible(id), isFallbackProviderAllowed: (r, c) => this.isFallbackProviderAllowed(r, c), buildDynamicFallbackHops: (r) => this._buildDynamicFallbackHops(r), getEffectiveTpmLimit: (id) => this.getEffectiveTpmLimit(id), getEffectiveRpmLimit: (id) => this.getEffectiveRpmLimit(id), getModelCapabilities: (id) => this.getModelCapabilities(id), isModelVendorAvailable: (id) => this.isModelVendorAvailable(id), getModelTrustTier: (id) => this.getModelTrustTier(id) }, prompt, options);
   }
 
   private _prepareExecution(prompt: string, options: any): string[] {

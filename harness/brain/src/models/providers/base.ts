@@ -5,6 +5,11 @@ import OpenAI from 'openai';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
+import {
+  buildOpenAiReasoningParams,
+  isThinkingParamRejectedError,
+  resolveEffectiveReasoningEffort,
+} from '../reasoning-effort.js';
 import { parseRateLimitHeaders, type ObservedRateLimits } from '../rate-limit-observer.js';
 
 export interface ProviderTokens {
@@ -303,6 +308,8 @@ export class OpenAICompatibleProvider implements ModelProvider {
   public temperature: number;
   public capabilities: ModelCapabilities;
   protected providerLabel: string;
+  private _runtimeSupportsReasoningParam: boolean = true;
+  private _defaultReasoningEffort?: string;
 
   constructor(_config: Record<string, any>, defaults: OpenAICompatibleDefaults = { providerLabel: 'OpenAIProvider' }) {
     this.providerLabel = defaults.providerLabel;
@@ -337,6 +344,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
 
     this.modelName = _config.modelName;
     this.temperature = _config.temperature ?? 0.7;
+    this._defaultReasoningEffort = _config.reasoningEffort;
   }
 
   private buildMessages(
@@ -372,8 +380,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
     return messages;
   }
 
-  private normalizeSdkConfig(customConfig: Record<string, any>): { timeoutMs?: number; sdkConfig: Record<string, any> } {
-    const { timeoutMs, maxTokens, ...rest } = customConfig || {};
+  private normalizeSdkConfig(
+    customConfig: Record<string, any>,
+    options: ProviderOptions = {}
+  ): { timeoutMs?: number; sdkConfig: Record<string, any>; usedReasoningParam: boolean } {
+    const { timeoutMs, maxTokens, reasoningEffort, ...rest } = customConfig || {};
     const sdkConfig: Record<string, any> = { ...rest };
     if (
       typeof maxTokens === 'number' &&
@@ -382,56 +393,92 @@ export class OpenAICompatibleProvider implements ModelProvider {
     ) {
       sdkConfig.max_tokens = maxTokens;
     }
-    return { timeoutMs, sdkConfig };
+    let usedReasoningParam = false;
+    if (
+      this._runtimeSupportsReasoningParam &&
+      sdkConfig.reasoning_effort === undefined &&
+      sdkConfig.reasoning === undefined
+    ) {
+      const resolved = resolveEffectiveReasoningEffort({
+        explicit: reasoningEffort,
+        modelSetting: this._defaultReasoningEffort,
+        roleHint: (options as any).roleHint || ((options as any).dollOutputCap ? 'doll' : undefined),
+      });
+      const rParams = buildOpenAiReasoningParams({
+        modelName: this.modelName,
+        baseURL: this.baseURL,
+        effort: resolved,
+        supportsReasoning: this.capabilities.supportsReasoning,
+      });
+      if (Object.keys(rParams).length > 0) {
+        Object.assign(sdkConfig, rParams);
+        usedReasoningParam = true;
+      }
+    }
+    return { timeoutMs, sdkConfig, usedReasoningParam };
   }
 
   async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
     const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
-    const { timeoutMs, sdkConfig } = this.normalizeSdkConfig(customConfig);
+    let lastUsedReasoning = false;
 
-    return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
-      const apiPromise: any = this.ai.chat.completions.create(
-        {
-          model: this.modelName,
-          messages: this.buildMessages(prompt, system, images),
-          temperature: this.temperature,
-          ...sdkConfig,
-        },
-        { signal, ...(timeoutMs ? { timeout: timeoutMs } : {}) }
-      );
-      let response: any;
-      let rateLimits: ObservedRateLimits | null = null;
-      if (typeof apiPromise?.withResponse === 'function') {
-        const wrapped = await apiPromise.withResponse();
-        response = wrapped.data;
-        rateLimits = parseRateLimitHeaders(wrapped.response?.headers);
-      } else {
-        response = await apiPromise;
+    return executeWithRetry(
+      this.providerLabel,
+      this.capabilities,
+      options,
+      async ({ signal }) => {
+        const { timeoutMs, sdkConfig, usedReasoningParam } = this.normalizeSdkConfig(customConfig, options);
+        lastUsedReasoning = usedReasoningParam;
+        const apiPromise: any = this.ai.chat.completions.create(
+          {
+            model: this.modelName,
+            messages: this.buildMessages(prompt, system, images),
+            temperature: this.temperature,
+            ...sdkConfig,
+          },
+          { signal, ...(timeoutMs ? { timeout: timeoutMs } : {}) }
+        );
+        let response: any;
+        let rateLimits: ObservedRateLimits | null = null;
+        if (typeof apiPromise?.withResponse === 'function') {
+          const wrapped = await apiPromise.withResponse();
+          response = wrapped.data;
+          rateLimits = parseRateLimitHeaders(wrapped.response?.headers);
+        } else {
+          response = await apiPromise;
+        }
+
+        const choice = response.choices[0];
+        if (choice?.finish_reason === 'length') {
+          logger.warn(`[${this.providerLabel}] Model [${this.modelName}] response truncated (finish_reason=length).`);
+        }
+        const text = choice?.message?.content || '';
+        const durationMs = Date.now() - startTime;
+        const usage = response.usage || ({} as any);
+        const tokens: ProviderTokens = {
+          prompt: usage.prompt_tokens || 0,
+          completion: usage.completion_tokens || 0,
+          total: usage.total_tokens || 0,
+          cached: usage.prompt_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0,
+        };
+
+        recordProviderMetrics(tokens, durationMs);
+        return {
+          text,
+          modelId: this.modelName,
+          metrics: { durationMs, tokens },
+          ...(rateLimits ? { rateLimits } : {}),
+        };
+      },
+      (err) => {
+        if (lastUsedReasoning && this._runtimeSupportsReasoningParam && isThinkingParamRejectedError(err)) {
+          this._runtimeSupportsReasoningParam = false;
+          logger.warn(`[${this.providerLabel}] Model [${this.modelName}] rejected reasoning param; disabling and retrying.`);
+          return 'retry';
+        }
       }
-
-      const choice = response.choices[0];
-      if (choice?.finish_reason === 'length') {
-        logger.warn(`[${this.providerLabel}] Model [${this.modelName}] response truncated (finish_reason=length).`);
-      }
-      const text = choice?.message?.content || '';
-      const durationMs = Date.now() - startTime;
-      const usage = response.usage || ({} as any);
-      const tokens: ProviderTokens = {
-        prompt: usage.prompt_tokens || 0,
-        completion: usage.completion_tokens || 0,
-        total: usage.total_tokens || 0,
-        cached: usage.prompt_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0,
-      };
-
-      recordProviderMetrics(tokens, durationMs);
-      return {
-        text,
-        modelId: this.modelName,
-        metrics: { durationMs, tokens },
-        ...(rateLimits ? { rateLimits } : {}),
-      };
-    });
+    );
   }
 
   async generateStream(
@@ -441,11 +488,17 @@ export class OpenAICompatibleProvider implements ModelProvider {
   ): Promise<ProviderResponse> {
     const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
-    const { timeoutMs, sdkConfig } = this.normalizeSdkConfig(customConfig);
     const supportsStreamUsage = !this.baseURL || /openai\.com|openrouter\.ai/i.test(this.baseURL);
+    let lastUsedReasoning = false;
 
-    return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal, markOutputEmitted }) => {
-      const stream = (await this.ai.chat.completions.create(
+    return executeWithRetry(
+      this.providerLabel,
+      this.capabilities,
+      options,
+      async ({ signal, markOutputEmitted }) => {
+        const { timeoutMs, sdkConfig, usedReasoningParam } = this.normalizeSdkConfig(customConfig, options);
+        lastUsedReasoning = usedReasoningParam;
+        const stream = (await this.ai.chat.completions.create(
         {
           model: this.modelName,
           messages: this.buildMessages(prompt, system, images),
@@ -498,6 +551,12 @@ export class OpenAICompatibleProvider implements ModelProvider {
         modelId: this.modelName,
         metrics: { durationMs, tokens },
       };
+    }, (err) => {
+      if (lastUsedReasoning && this._runtimeSupportsReasoningParam && isThinkingParamRejectedError(err)) {
+        this._runtimeSupportsReasoningParam = false;
+        logger.warn(`[${this.providerLabel}] Model [${this.modelName}] rejected reasoning param in stream; disabling and retrying.`);
+        return 'retry';
+      }
     });
   }
 }

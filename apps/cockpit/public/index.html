@@ -105,7 +105,10 @@
           </div>
 
           <div class="field-block">
-            <label for="model-select" id="lbl-model" class="field-label">Model</label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <label for="model-select" id="lbl-model" class="field-label" style="margin:0;">Model</label>
+              <button id="btn-open-model-routing" type="button" class="btn-pill" data-i18n-target="modelsRoutingBtn" data-i18n-title="modelsRoutingTitle" title="Model Routing, Advisor &amp; Catalog">🧭 Routing</button>
+            </div>
             <div class="select-wrapper">
               <select id="model-select">
                 <option value="">Loading models...</option>
@@ -1118,6 +1121,77 @@
     </div>
   </div>
 
+  <!-- Model Routing, AI Advisor & Catalog Modal -->
+  <div class="modal-backdrop" id="model-routing-modal" style="display: none;">
+    <div class="modal-card" style="max-width:760px;width:94vw;max-height:88vh;display:flex;flex-direction:column;">
+      <div class="modal-header">
+        <div>
+          <h3 id="models-modal-title" data-i18n-target="modelsModalTitle">🧭 Model Routing &amp; Advisor</h3>
+          <p id="models-modal-sub" class="modal-sub" data-i18n-target="modelsModalSub">Dynamic strategies, AI advisor, preview/thinking policy &amp; sorted catalog</p>
+        </div>
+        <button type="button" class="btn-close-modal" id="btn-close-model-routing" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
+      </div>
+      <div class="modal-body" style="overflow-y:auto;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <div id="routing-strategy-bar" style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn-pill" data-routing-strategy="balanced">balanced</button>
+            <button type="button" class="btn-pill" data-routing-strategy="economy">economy</button>
+            <button type="button" class="btn-pill" data-routing-strategy="flagship">flagship</button>
+            <button type="button" class="btn-pill" data-routing-strategy="local">local</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <select id="routing-preview-select" class="select-input" aria-label="Preview Policy">
+              <option value="auto">preview: auto</option>
+              <option value="on">preview: on</option>
+              <option value="off">preview: off</option>
+            </select>
+            <select id="routing-effort-select" class="select-input" aria-label="Thinking Effort">
+              <option value="auto">thinking: auto</option>
+              <option value="minimal">thinking: minimal</option>
+              <option value="low">thinking: low</option>
+              <option value="medium">thinking: medium</option>
+              <option value="high">thinking: high</option>
+            </select>
+            <button type="button" id="btn-model-sync" class="btn btn-secondary btn-compact" data-i18n-target="modelsSyncBtn">Sync</button>
+          </div>
+        </div>
+        <div id="model-routing-status" class="field-hint"></div>
+        <div id="routing-current-summary" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        <div style="border:1px solid rgba(128,128,128,0.25);border-radius:10px;padding:12px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;">
+            <strong id="advisor-section-title" data-i18n-target="modelsAdvisorTitle">AI Routing Advisor</strong>
+            <select id="advisor-scope-select" class="select-input">
+              <option value="multi">multi</option>
+              <option value="hybrid">hybrid</option>
+              <option value="single">single</option>
+            </select>
+            <select id="advisor-goal-select" class="select-input">
+              <option value="balanced">balanced</option>
+              <option value="coding">coding</option>
+              <option value="economy">economy</option>
+              <option value="flagship">flagship</option>
+              <option value="privacy">privacy</option>
+            </select>
+            <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">
+              <input type="checkbox" id="advisor-web-toggle">
+              <span data-i18n-target="modelsAdvisorWeb">web</span>
+            </label>
+            <button type="button" id="btn-advisor-preview" class="btn btn-secondary btn-compact" data-i18n-target="modelsAdvPreviewBtn">Preview</button>
+            <button type="button" id="btn-advisor-apply" class="btn btn-primary btn-compact" disabled data-i18n-target="modelsAdvApplyBtn">Apply</button>
+          </div>
+          <div id="advisor-result-box"></div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <strong id="model-catalog-title" data-i18n-target="modelsCatalogTitle">Sorted Catalog</strong>
+            <div id="model-catalog-kind-chips" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+          </div>
+          <div id="model-catalog-list" style="max-height:260px;overflow-y:auto;border:1px solid rgba(128,128,128,0.2);border-radius:8px;padding:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Command Palette Modal (Ctrl+K) -->
   <div class="modal-backdrop" id="cmd-palette-modal" style="display: none;">
     <div class="cmd-palette-dialog" role="dialog" aria-label="Command Palette" data-i18n-aria="commandPalette">
@@ -1149,6 +1223,7 @@
   <script src="./cockpit-rsi.js"></script>
   <script src="./cockpit-inspector.js"></script>
   <script src="./cockpit-views.js"></script>
+  <script src="./cockpit-models.js"></script>
   <script src="./doll-view.js"></script>
   <script src="./companion-settings.js"></script>
   <script src="./doll-bots-panel.js"></script>

@@ -67,6 +67,7 @@ const BUILT_WEB_ASSETS = [
   'companion-ui.js',
   'remote-desktop.js',
   'cockpit-views.js',
+  'cockpit-models.js',
   'doll-view.js',
   'companion-settings.js',
   'doll-bots-panel.js',

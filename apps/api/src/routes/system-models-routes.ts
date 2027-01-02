@@ -219,6 +219,9 @@ export async function handleSystemModelRoutes(
       } else if (body.allowPreview === null || body.allowPreview === 'auto') {
         modelManager.setAllowPreview(undefined);
       }
+      if (typeof body.reasoningEffort === 'string' && body.reasoningEffort.trim()) {
+        modelManager.setReasoningEffort(body.reasoningEffort.trim() as any, typeof body.modelId === 'string' ? body.modelId.trim() : undefined);
+      }
       if (body.strategy !== undefined && body.strategy !== null && String(body.strategy).trim() !== '') {
         applied = modelManager.applyRoutingStrategy(body.strategy, {
           dryRun: Boolean(body.dryRun),

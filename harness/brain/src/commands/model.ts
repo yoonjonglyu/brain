@@ -9,6 +9,7 @@ import modelManager, {
   formatAutoAssignResult,
   formatRoutingAdvisorResult,
   isPreviewOrExperimentalModel,
+  normalizeReasoningEffort,
   SPECIALIZED_TASK_CRITERIA,
 } from '../models/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -57,6 +58,20 @@ export const modelHandler: SlashCommandHandler = {
         ? allModelIds.filter((m) => String((modelManager.modelSettings as any)[m]?.kind || 'chat').toLowerCase() === kindFilter)
         : allModelIds;
       const listLines: string[] = [];
+      if (!kindFilter) {
+        const kindCounts = new Map<string, number>();
+        for (const id of allModelIds) {
+          const k = String((modelManager.modelSettings as any)[id]?.kind || 'chat');
+          kindCounts.set(k, (kindCounts.get(k) || 0) + 1);
+        }
+        if (kindCounts.size > 1) {
+          const summary = Array.from(kindCounts.entries())
+            .map(([k, count]) => `${k}(${count})`)
+            .join(' · ');
+          listLines.push(`${cliLabel('Categories', '카테고리')}: ${summary}`);
+          listLines.push('');
+        }
+      }
       let prevKind = '';
       filteredIds.forEach((m, idx) => {
         const isAct = m === active ? ' ⭐ [Active]' : '';
@@ -259,6 +274,30 @@ export const modelHandler: SlashCommandHandler = {
       }
       return {
         output: formatRoutingOverview(modelManager.getRoutingSummary()),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'thinking' || sub === 'reasoning' || sub === 'effort') {
+      const levelArg = args[1];
+      const targetModel = args[2];
+      if (!levelArg) {
+        const cur = modelManager.getReasoningEffort(targetModel);
+        return {
+          output: cliMessage("🧠 현재 Reasoning / Thinking 레벨 ({0}): {1}\n사용법: /model thinking <auto|minimal|low|medium|high> [modelId]")`🧠 Current Reasoning / Thinking Effort (${targetModel || 'global'}): ${cur}\nUsage: /model thinking <auto|minimal|low|medium|high> [modelId]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const norm = normalizeReasoningEffort(levelArg);
+      if (!norm) {
+        return {
+          output: cliMessage("❌ 지원하지 않는 레벨: {0}. 허용: [auto, minimal, low, medium, high]")`❌ Unsupported effort level: ${levelArg}. Allowed: [auto, minimal, low, medium, high]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      modelManager.setReasoningEffort(norm, targetModel);
+      return {
+        output: cliMessage("✅ Reasoning / Thinking 레벨 저장됨 ({0}): {1}")`✅ Reasoning / Thinking Effort updated (${targetModel || 'global'}): ${norm}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

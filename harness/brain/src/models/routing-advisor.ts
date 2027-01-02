@@ -631,6 +631,57 @@ export async function runRoutingAdvisor(
   };
 }
 
+export function buildManagerAdvisorContext(mgr: {
+  modelSettings: Record<string, any>;
+  endpoints: Record<string, any>;
+  defaultModelId: string;
+  stages: Record<string, string>;
+  specialized: Record<string, string>;
+  routing: RoutingConfig;
+  models: Map<string, any>;
+  isEndpointConfigured(id: string, includeLocal: boolean): boolean;
+  isLocalInstalled(modelName?: string): boolean;
+  isModelEligible(id: string): boolean;
+  isCrossProviderFallbackAllowed(): boolean;
+  getCapabilities(id: string): ModelCapabilities;
+  getCombinedCost(id: string): number;
+  getHealthRecord(id: string): ModelHealthRecord | null;
+  getRuntimeStatus(id: string): RuntimeModelStatus;
+  getCircuitState(id: string): string;
+  getDynamicRoutingProfiles(): DynamicRoutingProfile[];
+  applySelection(rec: RoutingAdvisorRecommendation, meta: NonNullable<RoutingConfig['advisorMeta']>): void;
+}): RoutingAdvisorContext {
+  return {
+    modelSettings: mgr.modelSettings,
+    endpoints: mgr.endpoints || {},
+    defaultModelId: mgr.defaultModelId,
+    stages: mgr.stages,
+    specialized: mgr.specialized,
+    routing: mgr.routing,
+    isEndpointConfigured: mgr.isEndpointConfigured,
+    isLocalInstalled: mgr.isLocalInstalled,
+    isModelEligible: mgr.isModelEligible,
+    isCrossProviderFallbackAllowed: mgr.isCrossProviderFallbackAllowed,
+    getCapabilities: mgr.getCapabilities,
+    getCombinedCost: mgr.getCombinedCost,
+    getHealthRecord: mgr.getHealthRecord,
+    getRuntimeStatus: mgr.getRuntimeStatus,
+    getCircuitState: mgr.getCircuitState,
+    getDynamicRoutingProfiles: mgr.getDynamicRoutingProfiles,
+    invokeModelForJudge: async (judgeId, prompt, opts) => {
+      const provider = mgr.models.get(judgeId);
+      if (!provider) throw new Error(`Judge model '${judgeId}' is not registered.`);
+      const res = await provider.generate(prompt, {
+        system: opts.system,
+        config: { temperature: 0.1, maxOutputTokens: 1200, maxTokens: 1200, reasoningEffort: 'low' },
+        timeoutMs: opts.timeoutMs,
+      });
+      return typeof res === 'string' ? res : String(res?.text || '');
+    },
+    applyAdvisorSelection: mgr.applySelection,
+  };
+}
+
 export function formatRoutingAdvisorResult(res: RoutingAdvisorResult): string {
   const badge = res.applied ? ' [APPLIED]' : ' [PREVIEW / DRY-RUN]';
   const lines: string[] = [

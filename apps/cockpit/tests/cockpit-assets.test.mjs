@@ -27,6 +27,7 @@ const WEB_JS_FILES = [
   'cockpit-rsi.js',
   'cockpit-inspector.js',
   'cockpit-views.js',
+  'cockpit-models.js',
   'cockpit-deck.js',
   'doll-view.js',
   'companion-settings.js',

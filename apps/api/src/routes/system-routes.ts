@@ -64,7 +64,7 @@ export async function handleSystemRoutes(
       version: PACKAGE_VERSION,
       installMode: brainUpdater.detectInstallMode(),
       activeModel: modelManager.getActiveModelId(),
-      models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
+      models: modelManager.listModels().filter((m: any) => modelManager.isChatModel(m.id)).map((m: any) => m.id),
       profiles: runner.listProfiles().map((p: any) => p.profileId),
       needsOnboarding: envStatus.needsOnboarding,
       hasAnyApiKey: envStatus.hasAnyApiKey,
@@ -180,7 +180,7 @@ export async function handleSystemRoutes(
       success: true,
       ...envStatus,
       activeModel: modelManager.getActiveModelId(),
-      models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
+      models: modelManager.listModels().filter((m: any) => modelManager.isChatModel(m.id)).map((m: any) => m.id),
     });
     return true;
   }
@@ -265,7 +265,7 @@ export async function handleSystemRoutes(
         success: true,
         ...envStatus,
         activeModel: modelManager.getActiveModelId(),
-        models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
+        models: modelManager.listModels().filter((m: any) => modelManager.isChatModel(m.id)).map((m: any) => m.id),
       });
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });
@@ -292,7 +292,7 @@ export async function handleSystemRoutes(
         removed: targetKey,
         ...envStatus,
         activeModel: modelManager.getActiveModelId(),
-        models: Array.from(modelManager.models.keys()).filter((id) => modelManager.isChatModel(id)),
+        models: modelManager.listModels().filter((m: any) => modelManager.isChatModel(m.id)).map((m: any) => m.id),
       });
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });

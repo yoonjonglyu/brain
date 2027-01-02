@@ -357,3 +357,13 @@ See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for exp
   - CLI/메신저: `/model advise [--scope multi|hybrid|single] [--goal balanced|coding|economy|flagship|privacy] [--web] [--judge <id>] [--apply]` (별칭: `/model auto --ai ...`)
   - 위자드: `brain init` Step 2의 **`[4] AI 라우팅 어드바이저`** (미리보기 확인 후 적용)
   - REST API: `POST /v1/models/routing/advise` (`scope`, `goal`, `endpoint`, `judgeModel`, `useWeb`, `apply`)
+
+### 11.5 전 프로바이더 통합 Thinking / Reasoning Effort 제어 (`src/models/reasoning-effort.ts`)
+각 벤더가 서로 다른 파라미터 이름을 쓰더라도 단일 설정(`auto | minimal | low | medium | high`)으로 사고(thinking) 강도를 통합 제어합니다.
+- **우선순위**: 호출 `options.config.reasoningEffort` → 모델별 `modelSettings[id].reasoningEffort` → 전역 `defaults.reasoningEffort` → `auto` 역할 힌트(`probe`/`fast`/`summary`→`minimal`, `heartbeat`/`doll`→`low`, `worker`/`default`→`medium`, `planner`/`verifier`/`coding`/`reasoning`→`high`).
+- **벤더별 매핑**:
+  - Google Gemini 3/4/`helium`: `thinkingConfig.thinkingLevel` (`MINIMAL`~`HIGH`) / Gemini 2.5: `thinkingBudget` (`0`/`1024`/`4096`/`16384`) / Gemma 등 비추론 모델 생략
+  - OpenAI 공식(`o*`, `gpt-5/6`): `reasoning_effort` / OpenRouter: `reasoning.effort` / 기타 호환 허브: `supportsReasoning === true`일 때만 전달
+  - Anthropic Messages API: `minimal`은 비활성, `low`/`medium`/`high`는 `thinking.budget_tokens` (`1024`/`4096`/`10000`) + `max_tokens` 자동 확보 + `temperature: 1`
+- **자동 400 폴백**: 어떤 모델이 해당 파라미터를 HTTP 400/422로 거부하면 런타임에서 즉시 비활성화하고 1회 자동 재시도합니다.
+- **진입점**: `/model thinking [auto|minimal|low|medium|high] [modelId]`, `POST /v1/models/routing { "reasoningEffort": "..." }`, 웹 콕핏 **Routing & Advisor 모달**.

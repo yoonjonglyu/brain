@@ -5,6 +5,11 @@ import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
 import {
+  buildGoogleThinkingConfig,
+  isThinkingParamRejectedError,
+  resolveEffectiveReasoningEffort,
+} from '../reasoning-effort.js';
+import {
   executeWithRetry,
   recordProviderMetrics,
   type ModelProvider,
@@ -23,6 +28,8 @@ export class GoogleProvider implements ModelProvider {
   public temperature: number;
   public capabilities: ModelCapabilities;
   private _runtimeSupportsSystemInstruction: boolean;
+  private _runtimeSupportsThinkingConfig: boolean = true;
+  private _defaultReasoningEffort?: string;
   private _hasApiKey: boolean;
 
   constructor(_config: Record<string, any>) {
@@ -53,11 +60,12 @@ export class GoogleProvider implements ModelProvider {
     this.temperature = _config.temperature ?? 0.7;
     this.capabilities = resolveModelCapabilities(_config);
     this._runtimeSupportsSystemInstruction = this.capabilities.supportsSystemInstruction;
+    this._defaultReasoningEffort = _config.reasoningEffort;
   }
 
   private buildRequestPayload(prompt: string, options: ProviderOptions, abortSignal: AbortSignal) {
     const { system = '', config: customConfig = {}, images = [] } = options;
-    const { timeoutMs: _ignoredTimeout, maxTokens, response_format, ...rawSdkConfig } = customConfig as Record<string, any>;
+    const { timeoutMs: _ignoredTimeout, maxTokens, response_format, reasoningEffort, ...rawSdkConfig } = customConfig as Record<string, any>;
     const sdkConfig: Record<string, any> = { ...rawSdkConfig };
     if (typeof maxTokens === 'number' && sdkConfig.maxOutputTokens === undefined) {
       sdkConfig.maxOutputTokens = maxTokens;
@@ -68,6 +76,19 @@ export class GoogleProvider implements ModelProvider {
       sdkConfig.responseMimeType === undefined
     ) {
       sdkConfig.responseMimeType = 'application/json';
+    }
+    let usedThinkingConfig = false;
+    if (this._runtimeSupportsThinkingConfig && sdkConfig.thinkingConfig === undefined) {
+      const resolvedEffort = resolveEffectiveReasoningEffort({
+        explicit: reasoningEffort,
+        modelSetting: this._defaultReasoningEffort,
+        roleHint: (options as any).roleHint || ((options as any).dollOutputCap ? 'doll' : undefined),
+      });
+      const thinkingCfg = buildGoogleThinkingConfig(this.modelName, resolvedEffort);
+      if (thinkingCfg) {
+        sdkConfig.thinkingConfig = thinkingCfg;
+        usedThinkingConfig = true;
+      }
     }
     const useSystemField = this._runtimeSupportsSystemInstruction;
     const userText = !useSystemField && system ? `${system}\n\n${prompt}` : prompt;
@@ -93,6 +114,7 @@ export class GoogleProvider implements ModelProvider {
 
     return {
       useSystemField,
+      usedThinkingConfig,
       request: {
         model: this.modelName,
         config: {
@@ -106,8 +128,13 @@ export class GoogleProvider implements ModelProvider {
     };
   }
 
-  private handleSystemInstructionFallback(err: any, useSystemField: boolean): 'retry' | void {
+  private handleSystemInstructionFallback(err: any, useSystemField: boolean, usedThinkingConfig: boolean = false): 'retry' | void {
     const msg = String(err?.message || err);
+    if (usedThinkingConfig && this._runtimeSupportsThinkingConfig && isThinkingParamRejectedError(err)) {
+      this._runtimeSupportsThinkingConfig = false;
+      logger.warn(`[GoogleProvider] Model [${this.modelName}] rejected thinkingConfig; disabling and retrying.`);
+      return 'retry';
+    }
     if (useSystemField && /developer instruction is not enabled|system_instruction/i.test(msg)) {
       this._runtimeSupportsSystemInstruction = false;
       logger.warn(`[GoogleProvider] Model [${this.modelName}] rejected systemInstruction; falling back to inline merge.`);
@@ -124,6 +151,7 @@ export class GoogleProvider implements ModelProvider {
     }
     const startTime = Date.now();
     let lastUsedSystemField = this._runtimeSupportsSystemInstruction;
+    let lastUsedThinkingConfig = false;
 
     try {
       return await executeWithRetry(
@@ -133,6 +161,7 @@ export class GoogleProvider implements ModelProvider {
         async ({ signal }) => {
           const built = this.buildRequestPayload(prompt, options, signal);
           lastUsedSystemField = built.useSystemField;
+          lastUsedThinkingConfig = built.usedThinkingConfig;
           const response = await this.ai.models.generateContent(built.request);
 
           const text = response.text || '';
@@ -156,7 +185,7 @@ export class GoogleProvider implements ModelProvider {
             metrics: { durationMs, tokens },
           };
         },
-        (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
+        (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField, lastUsedThinkingConfig)
       );
     } catch (err: any) {
       const errMsg = String(err?.message || err || '');
@@ -190,6 +219,7 @@ export class GoogleProvider implements ModelProvider {
 
     const startTime = Date.now();
     let lastUsedSystemField = this._runtimeSupportsSystemInstruction;
+    let lastUsedThinkingConfig = false;
 
     try {
       return await executeWithRetry(
@@ -199,6 +229,7 @@ export class GoogleProvider implements ModelProvider {
         async ({ signal, markOutputEmitted }) => {
           const built = this.buildRequestPayload(prompt, options, signal);
           lastUsedSystemField = built.useSystemField;
+          lastUsedThinkingConfig = built.usedThinkingConfig;
           const stream = await this.ai.models.generateContentStream(built.request);
 
           let fullText = '';
@@ -236,7 +267,7 @@ export class GoogleProvider implements ModelProvider {
             metrics: { durationMs, tokens },
           };
         },
-        (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
+        (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField, lastUsedThinkingConfig)
       );
     } catch (err: any) {
       const errMsg = String(err?.message || err || '');
