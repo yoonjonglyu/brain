@@ -456,8 +456,12 @@ export function createStageController({
 
     document.getElementById('btn-theme')?.addEventListener('click', () => {
       state.theme = state.theme === 'night' ? 'light' : 'night';
-      document.documentElement.dataset.theme = state.theme;
-      localStorage.setItem('yongyeon-theme', state.theme);
+      const domTheme = state.theme === 'night' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = domTheme;
+      try {
+        localStorage.setItem('brain_theme', domTheme);
+        localStorage.setItem('yongyeon-theme', state.theme);
+      } catch {}
       state.stage?.setTheme(state.theme);
       renderTopHud();
     });

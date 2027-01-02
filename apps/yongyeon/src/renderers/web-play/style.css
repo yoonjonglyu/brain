@@ -1,5 +1,7 @@
 /* apps/yongyeon/src/renderers/web-play/style.css */
-/* Entry stylesheet importing modular token, layout, popover, and HUD sheets in cascade order. */
+/* Entry stylesheet importing Asharyu Design System tokens/components, then modular layout/HUD sheets. */
+@import url('./vendor/asharyu/tokens.css');
+@import url('./vendor/asharyu/asharyu-design-web.css');
 @import url('./styles/tokens.css');
 @import url('./styles/layout.css');
 @import url('./styles/popovers.css');

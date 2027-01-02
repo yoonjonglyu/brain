@@ -53,7 +53,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
-  box-shadow: 0 4px 14px rgba(19, 34, 41, 0.04);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -79,7 +79,7 @@
   border: 1px solid var(--border);
   border-radius: 18px;
   padding: 10px 12px;
-  box-shadow: 0 12px 32px rgba(19, 34, 41, 0.14);
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -104,7 +104,7 @@ input[type="text"] {
   background: var(--surface-soft);
   border: 1px solid var(--border);
   color: var(--ink);
-  border-radius: 10px;
+  border-radius: var(--radius-gentle);
   padding: 9px 12px;
   font-size: 13.5px;
   font-family: var(--sans);
@@ -126,13 +126,17 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   position: relative;
   flex: 1;
   min-height: 360px;
-  border-radius: 18px;
+  border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--border);
-  background: #e6ece8;
+  background: var(--bg-accent);
   box-shadow: var(--shadow);
 }
-[data-theme="night"] .stage-frame { background: #0c1d24; }
+[data-theme="dark"] .stage-frame,
+[data-theme="yin"] .stage-frame,
+[data-theme="night"] .stage-frame {
+  background: var(--asharyu-color-semantic-scale-soft);
+}
 #world-canvas {
   position: absolute;
   inset: 0;

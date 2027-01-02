@@ -13,6 +13,14 @@
     }
   }
   </script>
+  <script>
+    try {
+      var bt = localStorage.getItem('brain_theme');
+      var yt = localStorage.getItem('yongyeon-theme');
+      var isDark = bt ? (bt === 'dark' || bt === 'yin') : (yt === 'night' || yt === 'dark');
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+    } catch {}
+  </script>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>

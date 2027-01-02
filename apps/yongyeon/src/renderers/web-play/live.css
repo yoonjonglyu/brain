@@ -1,19 +1,22 @@
 /* apps/yongyeon/src/renderers/web-play/live.css */
-/* Dark ink-jade VTuber broadcast & visual-novel studio styling */
+/* Asharyu Yin ink-jade VTuber broadcast & visual-novel studio styling */
 
 :root {
-  --bg-deep: #071318;
-  --glass-bg: rgba(9, 25, 31, 0.72);
-  --glass-border: rgba(114, 222, 194, 0.24);
-  --glass-strong: rgba(8, 22, 28, 0.86);
-  --jade: #5fe0bc;
-  --jade-soft: rgba(95, 224, 188, 0.16);
-  --amber: #f3c96b;
-  --rose: #ff9bb3;
-  --text-main: #edf6f4;
-  --text-dim: #9dbab5;
-  --danger: #ff6b7d;
-  --radius: 16px;
+  --bg-deep: var(--asharyu-color-semantic-background);
+  --glass-bg: color-mix(in srgb, var(--asharyu-color-semantic-scale-primary) 76%, transparent);
+  --glass-border: color-mix(in srgb, var(--asharyu-color-semantic-action-primary) 28%, var(--asharyu-color-semantic-scale-sharp));
+  --glass-strong: color-mix(in srgb, var(--asharyu-color-semantic-scale-deep) 88%, transparent);
+  --jade: var(--asharyu-color-semantic-action-primary);
+  --jade-soft: color-mix(in srgb, var(--asharyu-color-semantic-action-subtle) 42%, transparent);
+  --amber: var(--asharyu-color-semantic-surface-primary);
+  --rose: var(--asharyu-color-semantic-danger-primary);
+  --text-main: var(--asharyu-color-semantic-text);
+  --text-dim: var(--asharyu-color-semantic-info-sharp);
+  --danger: var(--asharyu-color-semantic-danger-deep);
+  --radius: var(--asharyu-radius-smooth);
+  --serif: var(--asharyu-font-family-serif);
+  --sans: var(--asharyu-font-family-sans);
+  --mono: var(--asharyu-font-family-mono);
 }
 
 * {
@@ -29,7 +32,12 @@ body {
   overflow: hidden;
   background: var(--bg-deep);
   color: var(--text-main);
-  font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  font-family: var(--sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
 }
 
 .live-shell {
@@ -64,7 +72,7 @@ body {
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--asharyu-elevation-jung-muk);
 }
 
 .live-brand {
@@ -83,6 +91,7 @@ body {
   background: rgba(255, 107, 125, 0.2);
   border: 1px solid rgba(255, 107, 125, 0.55);
   color: #ffc2ca;
+  font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -103,6 +112,7 @@ body {
 }
 
 .live-session-tag {
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--text-dim);
   padding: 2px 7px;
@@ -208,7 +218,7 @@ body {
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--asharyu-elevation-nong-muk);
 }
 
 .live-drawer[hidden] {
@@ -223,6 +233,7 @@ body {
 
 .drawer-head h3 {
   margin: 0;
+  font-family: var(--serif);
   font-size: 14px;
 }
 
@@ -357,7 +368,7 @@ body {
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+  box-shadow: var(--asharyu-elevation-nong-muk);
 }
 
 .dialogue-head {
@@ -376,6 +387,7 @@ body {
 }
 
 .speaker-name {
+  font-family: var(--serif);
   font-size: 14px;
   font-weight: 700;
   color: var(--jade);
@@ -471,8 +483,8 @@ body {
   padding: 0 18px;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, #3fd0ab, #259e88);
-  color: #06211c;
+  background: var(--jade);
+  color: var(--asharyu-color-semantic-background);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -558,5 +570,20 @@ body {
   .choice-btn {
     font-size: 12px;
     padding: 6px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .on-air-dot {
+    animation: none;
+  }
+  .live-pill,
+  .live-chip,
+  .live-btn,
+  .live-select,
+  .choice-btn,
+  .affinity-fill,
+  .wave-bars span {
+    transition: none;
   }
 }

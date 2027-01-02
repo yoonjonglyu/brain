@@ -1,49 +1,61 @@
-/* apps/yongyeon/src/renderers/web-play/style.css */
-/* Aesthetic: 월백 청자 (Moonlit Paper & Celadon Ink) + Claude Duet calm hierarchy */
+/* apps/yongyeon/src/renderers/web-play/styles/tokens.css */
+/* Asharyu Design System (Zero-Build Web Track A) token bridge for Yongyeon Desktop HUD */
 
 :root {
-  --bg: #f3f5f1;
-  --bg-accent: #e7ede8;
-  --surface: #ffffff;
-  --surface-soft: #eef2ee;
-  --border: #d5ded8;
-  --ink: #132229;
-  --muted: #5a7078;
-  --celadon: #1a6b78;
-  --celadon-soft: rgba(26, 107, 120, 0.11);
-  --working: #2b6cb0;
-  --working-soft: rgba(43, 108, 176, 0.12);
-  --amber: #b97014;
-  --amber-soft: rgba(197, 123, 26, 0.13);
-  --emerald: #1f7452;
-  --emerald-soft: rgba(33, 122, 87, 0.12);
-  --danger: #b83b3b;
-  --danger-soft: rgba(184, 59, 59, 0.12);
-  --shadow: 0 10px 30px rgba(19, 34, 41, 0.06);
-  --radius: 16px;
-  --serif: "Batang", "Georgia", "Noto Serif KR", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --bg: var(--asharyu-color-semantic-background);
+  --bg-accent: var(--asharyu-color-semantic-scale-deep);
+  --surface: var(--asharyu-color-semantic-scale-soft);
+  --surface-soft: var(--asharyu-color-semantic-scale-deep);
+  --border: var(--asharyu-color-semantic-border-primary);
+  --border-strong: var(--asharyu-color-semantic-border-deep);
+  --ink: var(--asharyu-color-semantic-text);
+  --muted: var(--asharyu-color-semantic-info-soft);
+  --celadon: var(--asharyu-color-semantic-action-sharp);
+  --celadon-soft: var(--asharyu-color-semantic-action-subtle);
+  --working: var(--asharyu-color-semantic-action-deep);
+  --working-soft: var(--asharyu-color-semantic-status-action-focus-subtle);
+  --amber: var(--asharyu-color-semantic-surface-sharp);
+  --amber-soft: var(--asharyu-color-semantic-surface-subtle);
+  --emerald: var(--asharyu-color-semantic-status-success-sharp);
+  --emerald-soft: var(--asharyu-color-semantic-status-success-subtle);
+  --danger: var(--asharyu-color-semantic-danger-sharp);
+  --danger-soft: var(--asharyu-color-semantic-danger-subtle);
+  --accent-fg: var(--asharyu-color-semantic-scale-subtle);
+  --shadow: var(--asharyu-elevation-dam-muk);
+  --shadow-float: var(--asharyu-elevation-jung-muk);
+  --shadow-dialog: var(--asharyu-elevation-nong-muk);
+  --radius: var(--asharyu-radius-smooth);
+  --radius-gentle: var(--asharyu-radius-gentle);
+  --serif: var(--asharyu-font-family-serif);
+  --sans: var(--asharyu-font-family-sans);
+  --mono: var(--asharyu-font-family-mono);
 }
 
+[data-theme="dark"],
+[data-theme="yin"],
 [data-theme="night"] {
-  --bg: #081217;
-  --bg-accent: #0f212a;
-  --surface: #112129;
-  --surface-soft: #172b35;
-  --border: rgba(130, 188, 200, 0.2);
-  --ink: #eaf4f4;
-  --muted: #8fb0ba;
-  --celadon: #56cfe1;
-  --celadon-soft: rgba(86, 207, 225, 0.14);
-  --working: #63b3ed;
-  --working-soft: rgba(99, 179, 237, 0.15);
-  --amber: #f6b94e;
-  --amber-soft: rgba(246, 185, 78, 0.16);
-  --emerald: #57cc99;
-  --emerald-soft: rgba(87, 204, 153, 0.15);
-  --danger: #fc8181;
-  --danger-soft: rgba(252, 129, 129, 0.15);
-  --shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+  --bg: var(--asharyu-color-semantic-background);
+  --bg-accent: var(--asharyu-color-semantic-scale-deep);
+  --surface: var(--asharyu-color-semantic-scale-deep);
+  --surface-soft: var(--asharyu-color-semantic-scale-primary);
+  --border: var(--asharyu-color-semantic-scale-sharp);
+  --border-strong: var(--asharyu-color-semantic-info-primary);
+  --ink: var(--asharyu-color-semantic-text);
+  --muted: var(--asharyu-color-semantic-info-sharp);
+  --celadon: var(--asharyu-color-semantic-action-primary);
+  --celadon-soft: color-mix(in srgb, var(--asharyu-color-semantic-action-subtle) 42%, transparent);
+  --working: var(--asharyu-color-semantic-action-primary);
+  --working-soft: color-mix(in srgb, var(--asharyu-color-semantic-action-subtle) 36%, transparent);
+  --amber: var(--asharyu-color-semantic-surface-primary);
+  --amber-soft: color-mix(in srgb, var(--asharyu-color-semantic-surface-subtle) 30%, transparent);
+  --emerald: var(--asharyu-color-semantic-status-success-primary);
+  --emerald-soft: color-mix(in srgb, var(--asharyu-color-semantic-status-success-subtle) 32%, transparent);
+  --danger: var(--asharyu-color-semantic-danger-primary);
+  --danger-soft: color-mix(in srgb, var(--asharyu-color-semantic-danger-subtle) 34%, transparent);
+  --accent-fg: var(--asharyu-color-semantic-background);
+  --shadow: var(--asharyu-elevation-dam-muk);
+  --shadow-float: var(--asharyu-elevation-jung-muk);
+  --shadow-dialog: var(--asharyu-elevation-nong-muk);
 }
 
 * { box-sizing: border-box; }
@@ -51,10 +63,11 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: radial-gradient(circle at 20% 0%, var(--bg-accent) 0%, var(--bg) 65%);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
+  transition: var(--asharyu-interaction-theme-bleed);
 }
 
 :focus-visible {
@@ -76,8 +89,8 @@ html, body {
   justify-content: space-between;
   gap: 14px;
   padding: 10px 20px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border-bottom: var(--asharyu-stroke-weight-sharp) solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(10px);
   z-index: 20;
 }
@@ -130,12 +143,13 @@ html, body {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(19, 34, 41, 0.08);
+  border: var(--asharyu-stroke-weight-sharp) solid var(--border);
+  box-shadow: var(--shadow);
 }
 
 .nav-badge {
   background: var(--amber);
-  color: #fff;
+  color: var(--accent-fg);
   font-size: 10px;
   font-weight: 700;
   padding: 1px 6px;
@@ -144,6 +158,7 @@ html, body {
 
 .hud-actions { display: flex; align-items: center; gap: 8px; }
 .pill {
+  font-family: var(--mono);
   font-size: 12px;
   font-weight: 500;
   padding: 5px 11px;
@@ -178,11 +193,11 @@ html, body {
   background: var(--surface);
   color: var(--ink);
   padding: 7px 13px;
-  border-radius: 10px;
+  border-radius: var(--radius-gentle);
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.08s ease;
+  transition: var(--asharyu-interaction-flow-sang-saeng);
 }
 .btn:hover { background: var(--surface-soft); }
 .btn:active { transform: translateY(1px); }
@@ -191,7 +206,7 @@ html, body {
 .btn-primary {
   background: var(--celadon);
   border-color: var(--celadon);
-  color: #fff;
+  color: var(--accent-fg);
   font-weight: 600;
 }
 .btn-primary:hover { filter: brightness(1.06); background: var(--celadon); }
@@ -232,4 +247,14 @@ html, body {
 @keyframes shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html, body, .nav-tab, .btn, .btn-icon {
+    transition: none;
+  }
+  .badge-working {
+    animation: none;
+    background: var(--working-soft);
+  }
 }

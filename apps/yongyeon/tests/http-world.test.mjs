@@ -311,12 +311,27 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     assert.match(avatarRes.headers.get('content-type') || '', /text\/javascript/);
     assert.match(await avatarRes.text(), /export function createAriaAvatar/);
     const styleCss = await (await fetch(`${baseUrl}/style.css`)).text();
+    for (const vendorSheet of ['tokens.css', 'asharyu-design-web.css']) {
+      assert.match(styleCss, new RegExp(`./vendor/asharyu/${vendorSheet.replace('.', '\\.')}`));
+      const vendorRes = await fetch(`${baseUrl}/vendor/asharyu/${vendorSheet}`);
+      assert.equal(vendorRes.status, 200);
+      assert.match(vendorRes.headers.get('content-type') || '', /text\/css/);
+    }
     for (const sheet of ['tokens.css', 'layout.css', 'popovers.css', 'hud.css', 'hud-collab-mods.css']) {
       assert.match(styleCss, new RegExp(`./styles/${sheet.replace('.', '\\.')}`));
       const sheetRes = await fetch(`${baseUrl}/styles/${sheet}`);
       assert.equal(sheetRes.status, 200);
       assert.match(sheetRes.headers.get('content-type') || '', /text\/css/);
     }
+    assert.match(html, /brain_theme/);
+    const liveHtml = await (await fetch(`${baseUrl}/live`)).text();
+    assert.match(liveHtml, /data-theme="dark"/);
+    assert.match(liveHtml, /\/vendor\/asharyu\/tokens\.css/);
+    assert.match(liveHtml, /\/vendor\/asharyu\/asharyu-design-web\.css/);
+    const liveCssRes = await fetch(`${baseUrl}/live.css`);
+    assert.equal(liveCssRes.status, 200);
+    assert.match(liveCssRes.headers.get('content-type') || '', /text\/css/);
+    assert.match(await liveCssRes.text(), /--asharyu-/);
     const layoutCss = await (await fetch(`${baseUrl}/styles/layout.css`)).text();
     assert.match(layoutCss, /touch-action:\s*none/);
     const popoversCss = await (await fetch(`${baseUrl}/styles/popovers.css`)).text();

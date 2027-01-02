@@ -14,7 +14,7 @@
   height: 100dvh;
   background: var(--surface);
   border-left: 1px solid var(--border);
-  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--shadow-dialog);
   display: flex;
   flex-direction: column;
   padding: 16px;
@@ -58,6 +58,7 @@
   border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
+  font-family: var(--mono);
   font-size: 11px;
   white-space: pre-wrap;
   word-break: break-all;

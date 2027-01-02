@@ -1,6 +1,6 @@
 # Asharyu 디자인 시스템 통합 적용 설계서 (Zero-Build Web 권장 · React 19 선택)
 
-> **Status**: **Blueprint (Wave 1 대기)** — `apps/website`와 동일한 Asharyu 음양오행 디자인 시스템 기준  
+> **Status**: **Track A Waves 1–3 완료** (`/mobile`, Web Cockpit, Yongyeon Desktop HUD & Live Studio) — `apps/website`와 동일한 Asharyu 음양오행 디자인 시스템 기준  
 > **Target Apps**: `apps/cockpit` (Web Cockpit) · `apps/yongyeon` (Yongyeon `/mobile`, Work Studio, Play/Live HUD)  
 > **Reference Packages (npm 검증 완료)**:
 > - **Track A (권장 — Zero-Build Web)**: `asharyu-design-web@1.1.0` + `asharyu-design-token@2.1.3`
@@ -99,13 +99,13 @@ API 계약은 [apps/yongyeon/src/contracts/api-contracts.d.ts](../apps/yongyeon/
 
 ## 4. 단계별 적용 로드맵 (Strangler Fig — 저위험)
 
-1. **Wave 1 (파일럿): Yongyeon `/mobile` 3탭 커맨더**
+1. **Wave 1 (파일럿): Yongyeon `/mobile` 3탭 커맨더** — ✅ 완료 (`4905fc79`)
    - 표면적이 가장 작고 `/api/mobile/*` 타입 계약이 고정되어 있습니다.
-   - `asharyu-design-token@2.1.3` + `asharyu-design-web@1.1.0` 정적 벤더 서빙 → 390px / 768px / 1440px, light/dark 검증.
-2. **Wave 2: Web Cockpit (`apps/cockpit`) 리스킨 & CSS 다이어트**
-   - 3,520줄 단일 `style.css`를 `--asharyu-*` 토큰 + Asharyu 웹 컴포넌트 + 1,000줄 미만 모듈 CSS로 교체.
-3. **Wave 3: Yongyeon 데스크톱 HUD (Work Studio → Play/Live 오버레이)**
-   - Three.js/VRM 및 2D Canvas 엔진은 그대로 두고 드로어·모달·피드·설정 패널만 통일.
+   - `asharyu-design-token@2.1.3` + `asharyu-design-web@1.1.0` 정적 벤더 서빙 → 390px / 768px / 1440px, light/dark 대응.
+2. **Wave 2: Web Cockpit (`apps/cockpit`) 리스킨 & CSS 다이어트** — ✅ 완료 (`fd8c92be`)
+   - 3,520줄 단일 `style.css`를 `--asharyu-*` 토큰 + Asharyu 웹 컴포넌트 + 1,000줄 미만 모듈 CSS(6개 시트)로 교체.
+3. **Wave 3: Yongyeon 데스크톱 HUD (Work Studio → Play/Live 오버레이)** — ✅ 완료
+   - Three.js/VRM 및 2D Canvas 엔진은 그대로 두고 `style.css`/`styles/tokens.css`/`layout.css`/`popovers.css`/`live.html`/`live.css`에 `--asharyu-*` 토큰 및 통합 `brain_theme` 전환을 적용.
 4. **(선택) Track B 전환**: 향후 복잡한 클라이언트 상태/라우팅이 필요해질 때에만 동일 계약(`api-contracts.d.ts`)과 동일 `--asharyu-*` 토큰 위에서 `asharyu-design-react@1.1.0` + React 19 + Vite 6으로 교체.
 
 ---

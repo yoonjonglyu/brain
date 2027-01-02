@@ -60,8 +60,17 @@ export function createAppState() {
     }
   } catch {}
 
-  const theme = localStorage.getItem('yongyeon-theme') === 'night' ? 'night' : 'light';
-  document.documentElement.dataset.theme = theme;
+  let storedBrainTheme = null;
+  let storedLegacyTheme = null;
+  try {
+    storedBrainTheme = localStorage.getItem('brain_theme');
+    storedLegacyTheme = localStorage.getItem('yongyeon-theme');
+  } catch {}
+  const isDarkTheme = storedBrainTheme
+    ? (storedBrainTheme === 'dark' || storedBrainTheme === 'yin')
+    : (storedLegacyTheme === 'night' || storedLegacyTheme === 'dark');
+  const theme = isDarkTheme ? 'night' : 'light';
+  document.documentElement.dataset.theme = isDarkTheme ? 'dark' : 'light';
 
   const state = {
     world: null,
