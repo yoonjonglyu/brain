@@ -1,6 +1,6 @@
 # Command registry and Action Deck composition
 
-**Status:** implemented in the 2.2.1 development branch, not a release. Updated 2027-01-02 (KST).
+**Status:** Released in Brain **v2.2.2**. Updated 2027-01-03 (KST).
 
 ## 목적
 

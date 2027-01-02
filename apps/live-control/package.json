@@ -1,6 +1,6 @@
 {
   "name": "@ryuis-brain/live-control",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
   "description": "Standalone Real-Time Multimodal Audio + Camera/Screen Live Control App (Gemini Live WebSocket Bridge, Screen Streamer, Safety Gate & Live Studio UI).",

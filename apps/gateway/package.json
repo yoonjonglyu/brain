@@ -1,6 +1,6 @@
 {
   "name": "@ryuis-brain/gateway",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
   "description": "Standalone 24/7 Messenger & IPC Gateway Daemon (Telegram, Slack Socket Mode, Discord Gateway WS v10, media attachments, companion hooks) consuming ryuis-brain/runtime in-process.",

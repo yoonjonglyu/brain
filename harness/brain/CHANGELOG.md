@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.2] - 2027-01-03
+
 ### Added
 
 - Add **cross-provider unified Thinking / Reasoning Effort control (`src/models/reasoning-effort.ts`), Web Cockpit Model Routing & Advisor UI (`apps/cockpit/public/cockpit-models.js`), and unified Install/Update/Wizards guide (`apps/website/src/data/docs-setup-hub.ts`)**: map `auto|minimal|low|medium|high` uniformly to Google (`thinkingLevel` / `thinkingBudget`), OpenAI (`reasoning_effort`), OpenRouter (`reasoning.effort`), and Anthropic (`thinking.budget_tokens`) with transparent HTTP 400 auto-disable retry; add `/model thinking`, `POST /v1/models/routing { reasoningEffort }`, Cockpit `#model-routing-modal` (strategies, preview/thinking toggles, sync, Advisor preview+apply, kind-grouped catalog with EN/KO pure-JSON i18n), and consolidate Install, Update, Clean Update, and all Wizards under `#/docs/wizard` (`tests/core/reasoning-effort.test.ts`).
@@ -41,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix Korean `/model list` `cliMessage` template missing the `{1}` interpolation placeholder (which dropped the model rows and category headers under `ko` locale), add a top-level category count summary line, and add a workspace-wide AST regression guard verifying placeholder indices across all 128 `cliMessage` calls (`a9e066b4`).
 - Deprioritize severely TPM-constrained (`<= 32k TPM`) or `supportsSystemInstruction: false` remote models in dynamic routing profiles (`balanced`/`economy`/`flagship`) when unconstrained models exist, and update `pickEndpointModelId` to skip deprecated models (`vendorStatus: 'deprecated'`) and prefer unconstrained active models on the same endpoint.
 - Add cached `npx` binary fast-path (`resolveCachedNpxBin`) in `StdioMcpTransport` to avoid ~10s+ `npx` cold-spawn overhead when unpinned MCP server packages are already cached locally (with `BRAIN_MCP_DISABLE_NPX_FASTPATH=true` opt-out and safe path/version guards).
 - Migrate Yongyeon Ed25519 passport private key (`passport_privkey_pem`) out of SQLite `world_meta` into a mode-`0600` sidecar file (`passport.key`) automatically on load (`apps/yongyeon/src/peers/passport.js`).

@@ -26,8 +26,8 @@ export const ReleaseHighlightsSection: React.FC<ReleaseHighlightsSectionProps> =
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? 'Brain v2.2.1은 승인·실행 격리, 복구, 모델 안정성 및 번들 설치를 보강했습니다. 아래 지표와 기능은 v2.2.0 검증 기준선을 유지합니다.'
-              : 'Brain v2.2.1 hardens approval and execution isolation, recovery, model reliability, and bundled installation. The metrics and features below retain the verified v2.2.0 baseline.'}
+              ? 'Brain v2.2.2는 Action Deck(Phase 1–6), Dolls R1–R7 & 컴패니언 모드, 음성 자동 설치·실패 정직 알림, 데이터 보존 클린 업데이트, 다중 프로바이더 자동 모델 라우팅(AI 어드바이저 · 통합 Thinking Effort)을 정식으로 담았습니다.'
+              : 'Brain v2.2.2 ships Action Deck (Phases 1–6), Dolls R1–R7 & Companion Mode, Voice auto-install & honest failure reporting, data-preserving Clean Update, and automated multi-provider model routing with the AI Advisor and unified Thinking Effort.'}
           </p>
         </div>
 

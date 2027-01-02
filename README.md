@@ -12,7 +12,7 @@
     <strong>English</strong> ·
     <a href="README.ko.md">한국어</a> ·
     <a href="https://www.npmjs.com/package/ryuis-brain">npm</a> ·
-    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.2.1">v2.2.1 release</a> ·
+    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.2.2">v2.2.2 release</a> ·
     <a href="docs/GETTING_STARTED.md">Getting Started</a> ·
     <a href="harness/brain/docs/CORE_RULES.md">Core Rules</a> ·
     <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">Architecture Atlas</a> ·
@@ -61,7 +61,7 @@ Brain structures agent control with explicit state machines and hard boundaries:
 Requires **Node.js 22.12+** and npm (optional features like Yongyeon VRM/TTS and Python sandbox use **Python 3.9+**, `pillow`, `edge-tts`, and `uv` — all version rules live in [`harness/brain/config/runtime-deps.json`](harness/brain/config/runtime-deps.json)).
 
 ```sh
-npm install -g ryuis-brain@2.2.1
+npm install -g ryuis-brain@2.2.2
 brain init        # Bilingual interactive wizard (providers, approval mode, gateway, STT, paths)
 brain doctor      # Verify core/optional runtimes, API keys, and gateway health
 brain             # Launch interactive terminal REPL
@@ -69,6 +69,8 @@ brain             # Launch interactive terminal REPL
 
 On Windows PowerShell environments with `AllSigned`/`Restricted` execution policy, invoke **`brain.cmd`** instead of `brain`.
 
+> **v2.2.2:** Adds **Action Deck** (Phase 1–6 zero-LLM direct actions, sequences & setup wizard), **Dolls R1–R7 & Companion Mode** (roles, bindings, dual budgets, bounded proactivity, verified experience, autonomy controls), **Voice** (`edge-tts` auto-install, `/voice` UX & honest failures), **data-preserving Clean Update**, and **automated multi-provider model routing** (AI Routing Advisor, cross-provider Thinking Effort, Cockpit Routing UI & Korean `/model list` fix). See [changelog](harness/brain/CHANGELOG.md#222---2027-01-03).
+>
 > **v2.2.1:** Approval/execution isolation, durable recovery, model reliability and bundled installation hardening. See [changelog](harness/brain/CHANGELOG.md#221---2026-12-31).
 >
 > **v2.2.0 baseline:** Brain v2.2.0 introduces the dynamic Key-Value **Core Cognitive Methodology Kernel v1** (`CompletionGate` + bio-reflexes), Tier 2 Memory Diet (retired `CacheManager`), standalone composable workspace apps (`apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`), workspace-wide modular React-ready i18n (Phase 0–4 with CI `audit:i18n` ratchet), and **Yongyeon v0.2.0** (`Play`/`Work` domain separation + 4-Shell UI + 5 CC BY companions), building on the v2.1.x foundation (Invariant #6, Nociception, Proprioception, `/receipt`, `/identity`, egress guard, integrity lockfile, context-aware shell policy, judgment-first skills + `AGENTS.md` bridge, and 30-scenario `--baseline` Golden Eval). See the [release changelog](harness/brain/CHANGELOG.md) for details and the [Live Scenario Harness specification](harness/brain/docs/LIVE_SCENARIO_HARNESS.md) for planned work.

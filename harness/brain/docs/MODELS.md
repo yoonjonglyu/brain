@@ -1,7 +1,7 @@
 # Brain Model Subsystem Specification (Production Major Version)
 
 ---
-- **문서 버전**: 2.2.1 (Enterprise Model Gateway, CostLedger & Automated Multi-Provider Catalog Lifecycle)
+- **문서 버전**: 2.2.2 (Enterprise Model Gateway, CostLedger & Automated Multi-Provider Catalog Lifecycle)
 - **대상 레이어**: `src/models/`, `src/core/budget/cost-ledger.ts`, `config/models.json`
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md)
 - **핵심 목표**: 다중 LLM 프로바이더 추상화(`google`, `openai`, `nvidia`, `anthropic`, 로컬 `Ollama` 자동 탐지), 프로토콜 기반 실시간 벤더 카탈로그 동기화(`vendor-sync.ts`), 지능형 라우팅, 무중단 장애 폴백, `CostLedger` 실시간 비용 계량 및 하드 예산 상한, 스트리밍 및 취소 신호 전파

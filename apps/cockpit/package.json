@@ -1,6 +1,6 @@
 {
   "name": "@ryuis-brain/cockpit",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
   "description": "Standalone zero-build Brain Mission Control Web Cockpit SPA & /v1/* reverse proxy decoupled from harness/brain.",

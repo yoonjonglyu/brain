@@ -1,6 +1,6 @@
 # Brain Action Deck — 등록형 즉시 실행 아키텍처
 
-**상태:** 2.2.1 이후 개발 브랜치의 **Phase 1–6 전체 구현 완료** (2027-01-02 KST). npm 릴리즈/운영 Gateway 재시작 전.
+**상태:** Brain **v2.2.2** 정식 포함 — **Phase 1–6 전체 구현 완료** (2027-01-03 KST).
 **정본:** 실행·등록·도움말 합성 규칙은 [COMMAND_REGISTRY.md](COMMAND_REGISTRY.md). 초기 설계와 장기 로드맵은 [아카이브 초안](archive/ACTION_DECK_DESIGN_DRAFT_2027-01-02.md)에 보존한다.
 
 ## 1. 실행 원칙

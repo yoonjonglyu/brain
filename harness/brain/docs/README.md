@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.2.1)
+# Brain System Architecture Documentation (v2.2.2)
 
 > [Getting Started](../../../docs/GETTING_STARTED.md) | [Workspace Docs Hub](../../../docs/README.md) | [Official Website](https://archive.ryuislabs.com/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
@@ -173,7 +173,11 @@ Historical implementation roadmaps kept for design traceability:
 
 See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.
 
-### Current release v2.2.1 / 현재 릴리스
+### Current release v2.2.2 / 현재 릴리스
+
+See [v2.2.2 changelog](../CHANGELOG.md#222---2027-01-03) for Action Deck (Phase 1–6), Dolls R1–R7 & Companion Mode, Voice auto-install/UX, data-preserving Clean Update, and automated multi-provider model routing + AI Routing Advisor + Thinking Effort.
+
+### Previous release v2.2.1
 
 See [v2.2.1 changelog](../CHANGELOG.md#221---2026-12-31) for execution, recovery, model and packaging hardening.
 

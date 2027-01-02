@@ -15,7 +15,7 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) => {
   const [copiedCmd, setCopiedCmd] = useState(false);
 
-  const installCmd = 'npm install -g ryuis-brain@2.2.1';
+  const installCmd = 'npm install -g ryuis-brain@2.2.2';
   const copyHeroCmd = async () => {
     try {
       await navigator.clipboard.writeText(installCmd);
@@ -81,7 +81,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
 
       <div className="site-container"><Divider /></div>
 
-      {/* ── v2.2.1 Release Highlights & Verified Metrics ─────────────────── */}
+      {/* ── v2.2.2 Release Highlights & Verified Metrics ─────────────────── */}
       <ReleaseHighlightsSection locale={locale} onOpenDoc={onOpenDoc} />
 
       <div className="site-container"><Divider /></div>

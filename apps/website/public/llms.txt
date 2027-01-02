@@ -5,7 +5,7 @@
 - Website: https://archive.ryuislabs.com/brain/
 - GitHub Repository: https://github.com/yoonjonglyu/brain
 - npm Package: https://www.npmjs.com/package/ryuis-brain
-- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.2.1
+- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.2.2
 - Design System: https://docs.ryuislabs.com/
 - License: GPL-3.0-or-later (with Section 7 attribution terms)
 - Author: Yoonjong Ryu (@yoonjonglyu), RyuisLabs (https://github.com/yoonjonglyu)
@@ -15,7 +15,7 @@
 Requires Node.js 22.12+ and npm. All core (`Node.js >= 22.12.0`, `Git >= 2.30.0`) and optional (`Python 3.9+`, `pillow >= 10.0.0`, `edge-tts >= 6.1.0`, `uv >= 0.4.0`) runtime versions are declared in `harness/brain/config/runtime-deps.json` and verified automatically by `brain doctor` and `brain update apply`.
 
 ```sh
-npm install -g ryuis-brain@2.2.1
+npm install -g ryuis-brain@2.2.2
 brain init
 brain doctor
 brain
@@ -27,9 +27,9 @@ On Windows PowerShell with `AllSigned` or `Restricted` execution policy, invoke 
 
 - **Biomimetic 1:1 Mapping**: Maps deterministic control subsystems to human physiology — Thalamus (adaptive 3-stage context routing), Hippocampus (verified `FactLedger` & vector memory), Amygdala (zero-trust hardline guards with `manual` / `auto` / `turbo` HITL modes), Nociception (multi-turn session fatigue monitor), and Proprioception (live CPU%/RAM/Disk/GPU/WAL/latency host telemetry wired into pressure reflexes).
 - **Two-Zone Complexity Boundary & Invariant #6**: Separates Zone A (state-machine orchestration) from Zone B (context-blind atomic tools). Internal modules exchange pure TypeScript DTOs only; XML serialization occurs strictly at the LLM wire boundary and is locked in CI (`tests/core/invariants.test.ts`).
-- **6-Layer Pure DAG**: Strict one-way dependency order (`Kernel -> Infra -> Guards -> Models -> Core -> Modules & Interfaces`) across 383 pure TypeScript files (`0` JS shims) with 0 files >= 1,000 lines, 14 files >= 700 lines, 0 file cycles, and 0 Zone B violations.
+- **6-Layer Pure DAG**: Strict one-way dependency order (`Kernel -> Infra -> Guards -> Models -> Core -> Modules & Interfaces`) across 421 pure TypeScript files (`0` JS shims) with 0 files >= 1,000 lines, 14 files >= 700 lines, 0 file cycles, and 0 Zone B violations.
 - **Cognitive Methodology Kernel v1 & Tier 2 Memory Diet**: Dynamic Key-Value archetype signals (`semantic_dictionary.db`, `memory.learnSignalAsync`/`listSignalsAsync`), `CompletionGate`, closed-loop bio-reflexes, retired `CacheManager`, unified `/memory ingest|chronicle`, and 13 SQLite DBs / 31 tables.
-- **Composable Standalone Apps & Modular i18n**: `apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`, and `apps/yongyeon` (**v0.2.0**) run on `ryuis-brain/runtime`. Pure-JSON EN/KO catalogs across 5 surfaces (Harness 670, Cockpit 657, Yongyeon 832, Live Control 39, Gateway 27) unified on `brain_locale` with CI `audit:i18n` ratchet (`0` parity errors, `0` HTML warnings).
+- **Composable Standalone Apps & Modular i18n**: `apps/api`, `apps/gateway`, `apps/cockpit`, `apps/live-control`, and `apps/yongyeon` (**v0.2.0**) run on `ryuis-brain/runtime`. Pure-JSON EN/KO catalogs across 5 surfaces (Harness 773, Cockpit 830, Yongyeon 839, Live Control 39, Gateway 57 — 2,538 keys total) unified on `brain_locale` with CI `audit:i18n` ratchet (`0` parity errors, `0` HTML warnings).
 - **Trust, Verification & Harness Defense**: Execution Receipts & Live Token Meter (`tool_executions.db`, `/receipt`, `/status`, `GET /v1/dashboard/receipts`), Scoped Short-Lived Agent Identity (`agent_identities.db`, SHA-256 `bid_` tokens, `/identity`, `identity_denied`), Context-Aware Shell Policy (`command-prefixes.ts` + `command-classifier.ts`, `ws=` grants, opt-in `BRAIN_SANDBOX_SHELL=true`), Outbound Egress Guard (`egress-guard.ts`), SHA-256 Harness Integrity Lockfile (`/doctor --lock-integrity|--verify-integrity`, repo auto-exec config warnings, opt-in `security.integrity.enforcePlugins`), 12 Judgment-First portable skills + untrusted `AGENTS.md` wire-boundary bridge, **110 core + 27 app + 124 Yongyeon** tests, and **30**-scenario `--baseline` Golden Eval.
 - **Local-First Sovereignty**: Sessions, memories, SQLite WAL databases, and logs stay inside `BRAIN_HOME` (`~/.brain` by default). Cloud LLM providers, remote MCP servers, and messaging gateways transmit data externally only when configured and used.
 

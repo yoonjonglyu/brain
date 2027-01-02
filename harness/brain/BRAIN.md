@@ -69,7 +69,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.2.1 (Composable Apps Extraction, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, Modular i18n Phase 0–4, Yongyeon v0.2.0) |
+| **버전** | 2.2.2 (Action Deck, Dolls R1–R7 & Companion Mode, Voice, Clean Update, Automated Model Routing & Thinking Effort) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -925,8 +925,8 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-12-30*
-*규격 버전: Brain Agent v2.2.1 / Protocol v2.3.0 (Extracted Workspace Apps, Tier 2 Memory Diet, Cognitive Methodology Kernel v1, Modular i18n, Yongyeon v0.2.0)*
+*문서 최종 갱신: 2027-01-03*
+*규격 버전: Brain Agent v2.2.2 / Protocol v2.3.0 (Action Deck, Dolls R1–R7, Companion Mode, Voice, Clean Update, Automated Model Routing)*
 
 ## v2.0.10 안정성 보완
 

@@ -12,10 +12,10 @@ export interface RuntimeNode {
   docSlug: string;
 }
 
-export const SITE_VERSION = 'v2.2.1';
+export const SITE_VERSION = 'v2.2.2';
 export const GITHUB_URL = 'https://github.com/yoonjonglyu/brain';
 export const NPM_URL = 'https://www.npmjs.com/package/ryuis-brain';
-export const RELEASES_URL = 'https://github.com/yoonjonglyu/brain/releases/tag/v2.2.1';
+export const RELEASES_URL = 'https://github.com/yoonjonglyu/brain/releases/tag/v2.2.2';
 
 export const RUNTIME_NODES: RuntimeNode[] = [
   {
@@ -122,7 +122,7 @@ export const VERIFIED_METRICS: Array<{
   detail: Record<Locale, string>;
 }> = [
   {
-    value: '415',
+    value: '421',
     label: { ko: '순수 TS 모듈', en: 'Pure TS Modules' },
     detail: { ko: '1,000줄+ 0 · 사이클 0 · Zone B 위반 0', en: '0 >= 1k lines · 0 cycles · 0 Zone B violations' },
   },
@@ -139,7 +139,7 @@ export const VERIFIED_METRICS: Array<{
   {
     value: '5',
     label: { ko: '모듈형 i18n 표면', en: 'i18n Surfaces' },
-    detail: { ko: '2,424키 · 패리티·HTML 오류 0', en: '2,424 keys · 0 parity/HTML errors' },
+    detail: { ko: '2,538키 · 패리티·HTML 오류 0', en: '2,538 keys · 0 parity/HTML errors' },
   },
 ];
 

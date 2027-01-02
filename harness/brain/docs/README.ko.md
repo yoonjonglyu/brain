@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.2.1)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.2.2)
 
 > [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [전체 문서 허브](../../../docs/README.md) | [공식 웹사이트](https://archive.ryuislabs.com/brain/) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
 
@@ -173,7 +173,11 @@
 
 도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.
 
-### Current release v2.2.1 / 현재 릴리스
+### Current release v2.2.2 / 현재 릴리스
+
+Action Deck(Phase 1–6), Dolls R1–R7 & 컴패니언 모드, 음성 `edge-tts` 자동 설치·`/voice` UX, 데이터 보존 클린 업데이트, 다중 프로바이더 자동 모델 라우팅·AI 어드바이저·통합 Thinking Effort 내역은 [v2.2.2 변경 이력](../CHANGELOG.md#222---2027-01-03)을 참고하세요.
+
+### Previous release v2.2.1
 
 See [v2.2.1 changelog](../CHANGELOG.md#221---2026-12-31) for execution, recovery, model and packaging hardening.
 

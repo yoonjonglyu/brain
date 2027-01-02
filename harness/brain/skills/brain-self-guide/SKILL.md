@@ -1,6 +1,6 @@
 ---
 name: brain-self-guide
-version: 2.2.1
+version: 2.2.2
 description: Query Brain's live runtime state, capability snapshots, Action Deck (read/draft-only), voice readiness, latest docs/changelog, commands, tools, and safely inspect or update harness settings with rollback support.
 tools: [self, deck, voice]
 tags: [self, brain, harness, config, settings, version, commands, routing, doll, yongyeon, backup, rsi, docs, voice, deck, action-deck]
@@ -23,7 +23,7 @@ Use the `self` tool instead of guessing:
   - Local owner setup & draft preview: `brain deck setup`, `brain deck assist`, `brain deck register`, `brain deck bind`, or Cockpit UI.
 - **Latest bundled documentation / changelog** (works even inside an external `-C` project workspace; also supports `docs/methodology/*` and `docs/doll-bot/*`):
   - `self.readHarnessDocAsync({"topic": "list"})`
-  - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.2.1"})`
+  - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.2.2"})`
   - `self.readHarnessDocAsync({"topic": "docs/methodology/09-self-awareness-and-rsi"})`
   - `self.readHarnessDocAsync({"topic": "docs/COGNITIVE_METHODOLOGY"})`
   - `self.readHarnessDocAsync({"topic": "docs/CORE_ARCHITECTURE"})`

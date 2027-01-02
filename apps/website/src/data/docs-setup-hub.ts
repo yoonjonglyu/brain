@@ -15,7 +15,7 @@ export const SETUP_LIFECYCLE_DOC_PAGE: DocPage = {
       code: {
         label: 'npm / Installer / Git Source',
         content: `# 1) Global npm install
-npm install -g ryuis-brain@2.2.1
+npm install -g ryuis-brain@2.2.2
 brain init
 brain doctor
 
