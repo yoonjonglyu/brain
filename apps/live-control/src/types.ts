@@ -27,6 +27,8 @@ export interface LiveControlConfig {
   model?: string;
   /** Optional native Windows click-through overlay (prototype opt-in, default: false). */
   enableNativeOverlay?: boolean;
+  /** Optional custom system instruction (e.g. bound Doll companion persona). */
+  systemInstruction?: string;
 }
 
 export interface LiveControlStats {

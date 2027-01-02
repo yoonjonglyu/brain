@@ -5,7 +5,14 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import url from 'url';
-import { dollManager,VALID_SANCTUARY_EVENTS } from 'ryuis-brain/runtime';
+import {
+  buildLiveCompanionInstruction,
+  buildMemoryDrawerSnapshot,
+  dollManager,
+  getCompanionConfig,
+  updateCompanionConfig,
+  VALID_SANCTUARY_EVENTS,
+} from 'ryuis-brain/runtime';
 import type { BeliefCategory, DollExpressionState,
   DollInteractionDensity,
   DollSanctuaryEvent,
@@ -598,6 +605,53 @@ export async function handleDollRoutes(
     }
     const records = dollManager.botProactive.listAudit(dollId);
     sendJson(res, 200, { success: true, records });
+    return true;
+  }
+
+  // ── Companion Mode (Phase 2: configurable thin glue, zero duplicate DB) ──
+  if (pathname === '/v1/dolls/companion' && method === 'GET') {
+    const mounted = dollManager.getMountedDoll();
+    sendJson(res, 200, {
+      success: true,
+      config: getCompanionConfig(),
+      mounted: Boolean(mounted),
+      dollId: mounted?.id || null,
+      dollName: mounted?.anchor.name || null,
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/companion' && (method === 'PUT' || method === 'POST')) {
+    try {
+      const body = await parseJsonBody(req);
+      const updated = updateCompanionConfig(body || {}, { persist: true });
+      const mounted = dollManager.getMountedDoll();
+      sendJson(res, 200, {
+        success: true,
+        config: updated,
+        mounted: Boolean(mounted),
+        dollId: mounted?.id || null,
+        dollName: mounted?.anchor.name || null,
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err?.message || 'Invalid companion config patch.' });
+    }
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/companion/memory-drawer' && method === 'GET') {
+    const dollId = typeof _parsedUrl.query?.dollId === 'string' && _parsedUrl.query.dollId.trim()
+      ? _parsedUrl.query.dollId.trim()
+      : undefined;
+    const drawer = buildMemoryDrawerSnapshot(dollManager, dollId);
+    sendJson(res, 200, { success: true, drawer });
+    return true;
+  }
+
+  if (pathname === '/v1/dolls/companion/live-instruction' && method === 'GET') {
+    const base = typeof _parsedUrl.query?.base === 'string' ? _parsedUrl.query.base : undefined;
+    const result = buildLiveCompanionInstruction(dollManager, base);
+    sendJson(res, 200, { success: true, ...result });
     return true;
   }
 

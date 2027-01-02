@@ -6,10 +6,14 @@ import type http from 'http';
 import { LiveSessionClient, type LiveSessionClientConfig } from './live-session-client.js';
 import { registerLiveKillSwitchHook } from './kill-switch.js';
 
+export type LiveSystemInstructionResolver = (requested?: string) => string | undefined;
+
 export interface LiveBridgeSessionOptions {
   model?: string;
   modalities?: Array<'TEXT' | 'AUDIO'>;
   systemInstruction?: string;
+  bindCompanion?: boolean;
+  resolveSystemInstruction?: LiveSystemInstructionResolver;
   apiKey?: string;
   signal?: AbortSignal;
   clientFactory?: (cfg: LiveSessionClientConfig) => LiveSessionClient;
@@ -48,6 +52,11 @@ const DEFAULT_LIVE_MODEL = 'models/gemini-2.5-flash-native-audio-preview';
 export class LiveStreamBridge {
   private static instance: LiveStreamBridge | null = null;
   private sessions = new Map<string, ManagedLiveSession>();
+  private systemInstructionResolver: LiveSystemInstructionResolver | null = null;
+
+  public setSystemInstructionResolver(resolver: LiveSystemInstructionResolver | null): void {
+    this.systemInstructionResolver = resolver;
+  }
 
   public static getInstance(): LiveStreamBridge {
     if (!LiveStreamBridge.instance) {
@@ -89,12 +98,28 @@ export class LiveStreamBridge {
         ? options.modalities
         : ['AUDIO'];
 
+    const requestedInstruction = typeof options.systemInstruction === 'string' && options.systemInstruction.trim()
+      ? options.systemInstruction.trim()
+      : undefined;
+    let resolvedInstruction = requestedInstruction;
+    const resolver = options.resolveSystemInstruction ?? (options.bindCompanion !== false ? this.systemInstructionResolver : null);
+    if (resolver) {
+      try {
+        const candidate = resolver(requestedInstruction);
+        if (typeof candidate === 'string' && candidate.trim()) {
+          resolvedInstruction = candidate.trim();
+        }
+      } catch {
+        // Keep fallback instruction if companion resolver fails.
+      }
+    }
+
     const clientCfg: LiveSessionClientConfig = {
       model,
       apiKey: options.apiKey,
       responseModalities: modalities,
       systemInstruction:
-        options.systemInstruction ||
+        resolvedInstruction ||
         'You are Brain Live, a concise, helpful real-time multimodal assistant. Respond naturally to spoken audio and visual screen/camera frames.',
     };
     const client = options.clientFactory ? options.clientFactory(clientCfg) : new LiveSessionClient(clientCfg);

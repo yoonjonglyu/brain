@@ -57,6 +57,7 @@ export async function handleLiveRoutes(
     if (
       !body || typeof body !== 'object' || Array.isArray(body) ||
       (body.apiKey !== undefined && typeof body.apiKey !== 'string') ||
+      (body.companionMode !== undefined && typeof body.companionMode !== 'boolean') ||
       (body.modalities !== undefined && (
         !Array.isArray(body.modalities) ||
         body.modalities.length !== 1 ||
@@ -83,6 +84,7 @@ export async function handleLiveRoutes(
         model: typeof body?.model === 'string' ? body.model : undefined,
         modalities: Array.isArray(body?.modalities) ? body.modalities : ['AUDIO'],
         systemInstruction: typeof body?.systemInstruction === 'string' ? body.systemInstruction : undefined,
+        bindCompanion: body?.companionMode !== false,
         apiKey: typeof body?.apiKey === 'string' ? body.apiKey : undefined,
       });
       if (controller.signal.aborted || res.destroyed) {

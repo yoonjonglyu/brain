@@ -96,6 +96,7 @@ export class LiveControlOrchestrator {
       pushToTalkDefault: config.pushToTalkDefault ?? true,
       model: config.model ?? 'models/gemini-2.5-flash-native-audio-preview',
       enableNativeOverlay: config.enableNativeOverlay ?? false,
+      systemInstruction: config.systemInstruction ?? '',
     };
     this._client = deps.client ?? null;
     this._captureFrame = deps.captureFrame;
@@ -122,6 +123,7 @@ export class LiveControlOrchestrator {
       new LiveSessionClient({
         model: this._config.model,
         systemInstruction:
+          (typeof this._config.systemInstruction === 'string' && this._config.systemInstruction.trim()) ||
           'You are a real-time desktop assistant. Observe screen frames and voice instructions, keep responses concise, and confirm before any risky action.',
         tools: DEFAULT_LIVE_DESKTOP_TOOLS,
       });

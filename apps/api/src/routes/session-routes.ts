@@ -9,7 +9,13 @@ import url from 'url';
 import { runner } from 'ryuis-brain/runtime';
 import { stateManager } from 'ryuis-brain/runtime';
 import { contextManager } from 'ryuis-brain/runtime';
-import { resolveHistoryLimit, calculateRelationshipTier, isPersonaProfile } from 'ryuis-brain/runtime';
+import {
+  resolveHistoryLimit,
+  calculateRelationshipTier,
+  isPersonaProfile,
+  getCompanionConfig,
+  resolveEffectiveIncognito,
+} from 'ryuis-brain/runtime';
 import { orchestrator } from 'ryuis-brain/runtime';
 import { profileMemory } from 'ryuis-brain/runtime';
 import { modelManager } from 'ryuis-brain/runtime';
@@ -74,6 +80,7 @@ function buildCompanionState(session: any) {
   const rec = isolated ? {relational: undefined, currentScene: ''} : profileMemory.load(profileId);
   const affinity = rec.relational?.affinity ?? 0;
   const tier = rec.relational?.tier || calculateRelationshipTier(affinity);
+  const cfg = getCompanionConfig();
   return { profileId, name: prof?.name || profileId,
     isPersona: isPersonaProfile(prof, profileId),
     avatar: prof?.character?.avatar || null,
@@ -81,6 +88,8 @@ function buildCompanionState(session: any) {
     affinity,
     tier,
     currentScene: rec.currentScene || '',
+    companionEnabled: Boolean(cfg.enabled),
+    incognito: resolveEffectiveIncognito(session?.context),
   };
 }
 
@@ -129,6 +138,7 @@ export async function handleSessionRoutes(
       updatedAt: session.lastUpdated || (session as any).updatedAt || null,
       ledger: session.context?.ledger || null,
       interrupted: session.interrupted || null,
+      incognito: resolveEffectiveIncognito(session.context),
       companionState: buildCompanionState(session),
     });
     return true;
@@ -145,6 +155,32 @@ export async function handleSessionRoutes(
     sendJson(res, 200, { success: true, sessionId });
     return true;
   }
+  // POST /v1/sessions/:id/incognito
+  const incognitoMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/incognito$/);
+  if (incognitoMatch && method === 'POST') {
+    const sessionId = decodeURIComponent(incognitoMatch[1]);
+    if (isBroadcastSession(sessionId)) {
+      sendJson(res, 403, { success: false, error: 'Not permitted for broadcast sessions' });
+      return true;
+    }
+    const body = await parseJsonBody(req);
+    if (typeof body?.enabled !== 'boolean') {
+      sendJson(res, 400, { success: false, error: 'Field "enabled" must be a boolean' });
+      return true;
+    }
+    const session = stateManager.loadSession(sessionId);
+    if (!session.context) session.context = {};
+    session.context.incognito = body.enabled;
+    stateManager.saveSession(session);
+    sendJson(res, 200, {
+      success: true,
+      sessionId,
+      incognito: Boolean(session.context.incognito),
+      companionState: buildCompanionState(session),
+    });
+    return true;
+  }
+
   // POST /v1/sessions/:id/switch
   const switchMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/switch$/);
   if (switchMatch && method === 'POST') {
@@ -234,6 +270,8 @@ export async function handleSessionRoutes(
     const prevProfile = session.profile?.profileId;
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
+    const prevIncognito = session.context.incognito;
+    const hasPerTurnIncognito = typeof body.incognito === 'boolean';
     const rawProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
     const rawProfileId = typeof body.profileId === 'string' && body.profileId.trim() ? body.profileId.trim() : '';
     if (rawProfile && rawProfileId && rawProfile !== rawProfileId) {
@@ -258,6 +296,9 @@ export async function handleSessionRoutes(
     }
     if (normalizedImages.length > 0) {
       session.context._pendingVisionImages = normalizedImages;
+    }
+    if (hasPerTurnIncognito) {
+      session.context.incognito = body.incognito;
     }
 
     const WINDOW_SIZE = resolveHistoryLimit(session.profile);
@@ -295,6 +336,10 @@ export async function handleSessionRoutes(
     } finally {
       cancellation.dispose();
       delete session.context._pendingVisionImages;
+      if (hasPerTurnIncognito) {
+        if (prevIncognito === undefined) delete session.context.incognito;
+        else session.context.incognito = prevIncognito;
+      }
       if (canOverrideModel) {
         session.context.model = prevModel;
         session.context.activeModel = prevActiveModel;
@@ -357,6 +402,8 @@ export async function handleSessionRoutes(
 
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
+    const prevIncognito = session.context.incognito;
+    const hasPerTurnIncognito = typeof body.incognito === 'boolean';
     const overrideProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
     const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
 
@@ -400,6 +447,9 @@ export async function handleSessionRoutes(
       if (normalizedImages.length > 0) {
         session.context._pendingVisionImages = normalizedImages;
       }
+      if (hasPerTurnIncognito) {
+        session.context.incognito = body.incognito;
+      }
 
       const WINDOW_SIZE = resolveHistoryLimit(session.profile);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
@@ -431,6 +481,10 @@ export async function handleSessionRoutes(
     } finally {
       cancellation.dispose();
       delete session.context._pendingVisionImages;
+      if (hasPerTurnIncognito) {
+        if (prevIncognito === undefined) delete session.context.incognito;
+        else session.context.incognito = prevIncognito;
+      }
       if (overrideModel && modelManager.models.has(overrideModel)) {
         session.context.model = prevModel;
         session.context.activeModel = prevActiveModel;
